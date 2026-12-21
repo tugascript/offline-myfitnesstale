@@ -313,9 +313,12 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
                       _nudgeWeight(widget.units == Units.imperial ? 5 : 2.5),
                   onChanged: (value) {
                     final parsed = double.tryParse(value) ?? 0.0;
-                    setState(() {
-                      _weightGrams = _weightToGrams(parsed);
-                    });
+                    final nextGrams = _weightToGrams(parsed);
+                    if (nextGrams != _weightGrams) {
+                      setState(() {
+                        _weightGrams = nextGrams;
+                      });
+                    }
                     _notifyDraft();
                   },
                   onFieldSubmitted: (_) => _repsFocusNode.requestFocus(),
@@ -342,9 +345,12 @@ class ActiveSetExerciseLogState extends State<ActiveSetExerciseLog> {
                   onDecrement: () => _nudgeReps(-1),
                   onIncrement: () => _nudgeReps(1),
                   onChanged: (value) {
-                    setState(() {
-                      _reps = int.tryParse(value) ?? 0;
-                    });
+                    final nextReps = int.tryParse(value) ?? 0;
+                    if (nextReps != _reps) {
+                      setState(() {
+                        _reps = nextReps;
+                      });
+                    }
                     _notifyDraft();
                   },
                   onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),

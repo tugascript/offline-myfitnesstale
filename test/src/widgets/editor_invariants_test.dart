@@ -71,75 +71,70 @@ void main() {
     }
   }
 
+  Future<void> pumpWeeksEditor(
+    WidgetTester tester, {
+    required List<WorkoutPlanWeekDto> initialWeeks,
+    ValueChanged<bool>? onRequiresAdvancedChanged,
+  }) async {
+    final planCubit = WorkoutPlanCubit(
+      workoutPlanRepository: WorkoutPlanRepository.create(),
+    );
+    final workoutCubit = WorkoutCubit(
+      workoutRepository: WorkoutRepository.create(),
+    );
+    addTearDown(() async {
+      await planCubit.close();
+      await workoutCubit.close();
+    });
+
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+          BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+        ],
+        child: MaterialApp(
+          home: WorkoutPlanWeeksEditor(
+            workoutPlanId: 1,
+            currentVersion: 1,
+            scheduleType: WorkoutPlanScheduleType.fixed,
+            onRequiresAdvancedChanged: onRequiresAdvancedChanged,
+            initialWeeks: initialWeeks,
+            header: const Text('Header'),
+          ),
+        ),
+      ),
+    );
+    await pumpUntilFound(tester, find.text('SAVE'));
+  }
+
+  WorkoutPlanWeekDto weekDto(
+    int id, {
+    List<WorkoutPlanWorkoutDto> workouts = const [],
+  }) => WorkoutPlanWeekDto(
+    id: id,
+    planVersion: 1,
+    startWeek: id,
+    endWeek: id,
+    totalDays: 1,
+    totalWorkouts: workouts.length,
+    scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+    days: [
+      WorkoutPlanDayDto(
+        id: id,
+        planVersion: 1,
+        day: 1,
+        totalWorkouts: workouts.length,
+        isRestDay: workouts.isEmpty,
+        planWorkouts: workouts,
+      ),
+    ],
+  );
+
   testWidgets(
     'WorkoutPlanWeeksEditor renumbers blocks on duplicate, duration edit, and delete',
     (tester) async {
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
-      );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(() async {
-        await planCubit.close();
-        await workoutCubit.close();
-      });
-
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: 1,
-              currentVersion: 1,
-              scheduleType: WorkoutPlanScheduleType.fixed,
-              initialWeeks: const [
-                WorkoutPlanWeekDto(
-                  id: 1,
-                  planVersion: 1,
-                  startWeek: 1,
-                  endWeek: 1,
-                  totalDays: 1,
-                  totalWorkouts: 0,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-                  days: [
-                    WorkoutPlanDayDto(
-                      id: 1,
-                      planVersion: 1,
-                      day: 1,
-                      totalWorkouts: 0,
-                      isRestDay: true,
-                    ),
-                  ],
-                ),
-                WorkoutPlanWeekDto(
-                  id: 2,
-                  planVersion: 1,
-                  startWeek: 2,
-                  endWeek: 2,
-                  totalDays: 1,
-                  totalWorkouts: 0,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-                  days: [
-                    WorkoutPlanDayDto(
-                      id: 2,
-                      planVersion: 1,
-                      day: 1,
-                      totalWorkouts: 0,
-                      isRestDay: true,
-                    ),
-                  ],
-                ),
-              ],
-              header: const Text('Header'),
-            ),
-          ),
-        ),
-      );
-      await pumpUntilFound(tester, find.text('SAVE'));
+      await pumpWeeksEditor(tester, initialWeeks: [weekDto(1), weekDto(2)]);
 
       // Duplicate Week 1 -> becomes 3 contiguous blocks (Week 1, Week 2, Week 3).
       await tester.tap(find.byIcon(Icons.more_vert).first);
@@ -179,70 +174,30 @@ void main() {
   testWidgets(
     'WorkoutPlanWeeksEditor updates onRequiresAdvancedChanged when advanced block is removed',
     (tester) async {
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
-      );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(() async {
-        await planCubit.close();
-        await workoutCubit.close();
-      });
-
       final reported = <bool>[];
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: 1,
-              currentVersion: 1,
-              scheduleType: WorkoutPlanScheduleType.fixed,
-              onRequiresAdvancedChanged: reported.add,
-              initialWeeks: const [
-                WorkoutPlanWeekDto(
-                  id: 1,
-                  planVersion: 1,
-                  startWeek: 1,
-                  endWeek: 1,
-                  totalDays: 1,
-                  totalWorkouts: 2,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-                  days: [
-                    WorkoutPlanDayDto(
-                      id: 1,
-                      planVersion: 1,
-                      day: 1,
-                      totalWorkouts: 2,
-                      isRestDay: false,
-                      planWorkouts: [
-                        WorkoutPlanWorkoutDto(
-                          id: 1,
-                          planVersion: 1,
-                          position: 1,
-                          workoutId: 1,
-                        ),
-                        WorkoutPlanWorkoutDto(
-                          id: 2,
-                          planVersion: 1,
-                          position: 2,
-                          workoutId: 2,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-              header: const Text('Header'),
-            ),
+      await pumpWeeksEditor(
+        tester,
+        onRequiresAdvancedChanged: reported.add,
+        initialWeeks: [
+          weekDto(
+            1,
+            workouts: const [
+              WorkoutPlanWorkoutDto(
+                id: 1,
+                planVersion: 1,
+                position: 1,
+                workoutId: 1,
+              ),
+              WorkoutPlanWorkoutDto(
+                id: 2,
+                planVersion: 1,
+                position: 2,
+                workoutId: 2,
+              ),
+            ],
           ),
-        ),
+        ],
       );
-      await pumpUntilFound(tester, find.text('SAVE'));
 
       // Delete the multi-workout block -> onRequiresAdvancedChanged(false) fires.
       await tester.tap(find.byIcon(Icons.more_vert).first);

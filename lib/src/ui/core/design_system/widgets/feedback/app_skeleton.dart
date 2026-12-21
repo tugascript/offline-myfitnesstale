@@ -44,8 +44,14 @@ class AppSkeleton extends StatelessWidget {
   }
 
   /// Ready-made skeleton detail placeholder for initial detail/edit loading.
-  static Widget detailPlaceholder({EdgeInsetsGeometry? padding}) {
-    return _AppSkeletonDetailPlaceholder(padding: padding);
+  static Widget detailPlaceholder({
+    EdgeInsetsGeometry? padding,
+    bool scrollable = true,
+  }) {
+    return _AppSkeletonDetailPlaceholder(
+      padding: padding,
+      scrollable: scrollable,
+    );
   }
 
   @override
@@ -104,74 +110,76 @@ class _AppSkeletonListPlaceholder extends StatelessWidget {
 
 class _AppSkeletonDetailPlaceholder extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
+  final bool scrollable;
 
-  const _AppSkeletonDetailPlaceholder({this.padding});
+  const _AppSkeletonDetailPlaceholder({this.padding, this.scrollable = true});
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final resolvedPadding = padding ?? EdgeInsets.all(sizes.viewPadding);
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppCard(
+          fullWidth: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Loading details title',
+                style: TextStyle(
+                  fontSize: sizes.titleFontSize,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: sizes.spacing),
+              Text(
+                'Placeholder details description line one',
+                style: TextStyle(fontSize: sizes.fontSize),
+              ),
+              SizedBox(height: sizes.halfSpacing),
+              Text(
+                'Placeholder details description line two',
+                style: TextStyle(fontSize: sizes.fontSize),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: sizes.betweenSpacing),
+        AppCard(
+          fullWidth: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Section heading',
+                style: TextStyle(
+                  fontSize: sizes.subtitleFontSize,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: sizes.spacing),
+              Text(
+                'Placeholder row content',
+                style: TextStyle(fontSize: sizes.fontSize),
+              ),
+              SizedBox(height: sizes.halfSpacing),
+              Text(
+                'Additional placeholder row content',
+                style: TextStyle(fontSize: sizes.fontSize),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
 
     return AppSkeleton(
       enabled: true,
-      child: SingleChildScrollView(
-        padding: padding ?? EdgeInsets.all(sizes.viewPadding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppCard(
-              fullWidth: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Loading details title',
-                    style: TextStyle(
-                      fontSize: sizes.titleFontSize,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  Text(
-                    'Placeholder details description line one',
-                    style: TextStyle(fontSize: sizes.fontSize),
-                  ),
-                  SizedBox(height: sizes.halfSpacing),
-                  Text(
-                    'Placeholder details description line two',
-                    style: TextStyle(fontSize: sizes.fontSize),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: sizes.betweenSpacing),
-            AppCard(
-              fullWidth: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Section heading',
-                    style: TextStyle(
-                      fontSize: sizes.subtitleFontSize,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  Text(
-                    'Placeholder row content',
-                    style: TextStyle(fontSize: sizes.fontSize),
-                  ),
-                  SizedBox(height: sizes.halfSpacing),
-                  Text(
-                    'Additional placeholder row content',
-                    style: TextStyle(fontSize: sizes.fontSize),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: scrollable
+          ? SingleChildScrollView(padding: resolvedPadding, child: content)
+          : Padding(padding: resolvedPadding, child: content),
     );
   }
 }

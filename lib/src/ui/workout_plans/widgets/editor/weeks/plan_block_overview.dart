@@ -52,6 +52,9 @@ class PlanBlockOverview extends StatefulWidget {
 class _PlanBlockOverviewState extends State<PlanBlockOverview> {
   late WorkoutPlanWeekEditorData _week;
   final ValueNotifier<int> _settingsVersion = ValueNotifier<int>(0);
+  late final ValueNotifier<int> _cycleLimit = ValueNotifier<int>(
+    _cycleLimitFor(_duration),
+  );
   late final EditorRowsController<WorkoutPlanDayEditorData> _movingRows =
       EditorRowsController<WorkoutPlanDayEditorData>(
         isInvalid: (day) => day.isIncomplete,
@@ -75,15 +78,18 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
       if (widget.moving) {
         _movingRows.replaceAll(_orderedDays(_week.days));
       }
+      _cycleLimit.value = _cycleLimitFor(_duration);
       _settingsVersion.value++;
     } else if (oldWidget.moving != widget.moving && widget.moving) {
       _movingRows.replaceAll(_orderedDays(_week.days));
+      _cycleLimit.value = _cycleLimitFor(_duration);
     }
   }
 
   @override
   void dispose() {
     _settingsVersion.dispose();
+    _cycleLimit.dispose();
     _movingRows.dispose();
     super.dispose();
   }
@@ -106,6 +112,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
   }) {
     _week = next;
     widget.onChanged(next);
+    _cycleLimit.value = _cycleLimitFor(_duration);
     if (updateSettings) {
       _settingsVersion.value++;
     }
@@ -116,7 +123,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     return raw < 1 ? 1 : raw;
   }
 
-  int _cycleLimit(int duration) => widget.moving
+  int _cycleLimitFor(int duration) => widget.moving
       ? (duration * 7).clamp(1, WorkoutPlanScheduleUtils.maxMovingCycleDays)
       : 7;
 
@@ -288,9 +295,9 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
                   ),
                 ],
                 ListenableBuilder(
-                  listenable: _settingsVersion,
+                  listenable: _cycleLimit,
                   builder: (context, _) {
-                    final limit = _cycleLimit(_duration);
+                    final limit = _cycleLimit.value;
                     return PlanBlockMovingCycle(
                       rows: _movingRows,
                       maxDays: limit,

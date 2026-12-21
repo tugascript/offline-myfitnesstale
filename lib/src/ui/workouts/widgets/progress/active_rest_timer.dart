@@ -62,6 +62,9 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
   Timer? _restTimer;
   int _adjustmentSecs = 0;
   ActiveRestPhase? _lastNotifiedPhase;
+  late final ValueNotifier<int> _elapsedNotifier = ValueNotifier<int>(0);
+  late final ValueNotifier<ActiveRestPhase> _phaseNotifier =
+      ValueNotifier<ActiveRestPhase>(ActiveRestPhase.resting);
 
   DateTime _now() => (widget.now ?? clock.now)();
 
@@ -80,13 +83,17 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
         )
       : null;
 
-  void _checkPhaseHaptic() {
+  void _syncTimerState({bool triggerHaptic = true}) {
+    final elapsed = _elapsedSeconds;
     final snapshot = computeRestSnapshot(
-      elapsedSecs: _elapsedSeconds,
+      elapsedSecs: elapsed,
       recommendedSecs: _adjustedRecommendedSecs,
       maxSecs: _adjustedMaxSecs,
     );
-    if (snapshot.phase != _lastNotifiedPhase &&
+    _elapsedNotifier.value = elapsed;
+    _phaseNotifier.value = snapshot.phase;
+    if (triggerHaptic &&
+        snapshot.phase != _lastNotifiedPhase &&
         (snapshot.phase == ActiveRestPhase.ready ||
             snapshot.phase == ActiveRestPhase.overtime)) {
       _lastNotifiedPhase = snapshot.phase;
@@ -113,6 +120,7 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
       _adjustmentSecs = next;
       _lastNotifiedPhase = null;
     });
+    _syncTimerState();
     widget.onAdjustmentChanged?.call(next);
   }
 
@@ -122,11 +130,9 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     WidgetsBinding.instance.addObserver(this);
     _startedAt = widget.startedAt ?? _now();
     _adjustmentSecs = _clampAdjustment(widget.initialAdjustmentSecs);
+    _syncTimerState(triggerHaptic: false);
     _restTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) {
-        _checkPhaseHaptic();
-        setState(() {});
-      }
+      if (mounted) _syncTimerState();
     });
   }
 
@@ -137,18 +143,19 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
       _startedAt = widget.startedAt!;
       _adjustmentSecs = _clampAdjustment(widget.initialAdjustmentSecs);
       _lastNotifiedPhase = null;
+      _syncTimerState(triggerHaptic: false);
     } else if (widget.initialAdjustmentSecs !=
         oldWidget.initialAdjustmentSecs) {
       _adjustmentSecs = _clampAdjustment(widget.initialAdjustmentSecs);
       _lastNotifiedPhase = null;
+      _syncTimerState(triggerHaptic: false);
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      _checkPhaseHaptic();
-      setState(() {});
+      _syncTimerState();
     }
   }
 
@@ -156,6 +163,8 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _restTimer?.cancel();
+    _elapsedNotifier.dispose();
+    _phaseNotifier.dispose();
     super.dispose();
   }
 
@@ -198,12 +207,6 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
 
     final adjustedRecommended = _adjustedRecommendedSecs;
     final adjustedMax = _adjustedMaxSecs;
-    final snapshot = computeRestSnapshot(
-      elapsedSecs: _elapsedSeconds,
-      recommendedSecs: adjustedRecommended,
-      maxSecs: adjustedMax,
-    );
-    final phaseColor = _phaseColor(colors, snapshot.phase);
     final hasRange = adjustedMax != null && adjustedMax > adjustedRecommended;
     final rangeCaption = hasRange
         ? 'Rec ${Formatters.formatDuration(adjustedRecommended)} · Max ${Formatters.formatDuration(adjustedMax)}'
@@ -212,38 +215,80 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
     final canAdd = adjustedRecommended < 3600;
     final adjustEnabled = !widget.isLoading && !_isSubmitting;
 
-    return AppCard(
-      fullWidth: true,
-      borderColor: snapshot.phase == ActiveRestPhase.overtime
-          ? colors.danger
-          : null,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: sizes.fontSize * 12),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final staticControls = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceVariant,
+            border: Border.all(color: colors.borderSubtle),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _RestAdjustButton(
+                  key: const ValueKey('active-rest-minus-15'),
+                  label: '-15s',
+                  semanticLabel: 'Subtract 15 seconds from rest timer',
+                  enabled: adjustEnabled && canSubtract,
+                  onPressed: () => _adjustRest(-15),
+                ),
+              ),
+              Container(
+                width: 1,
+                height: sizes.minTapTarget,
+                color: colors.borderSubtle,
+              ),
+              Expanded(
+                child: _RestAdjustButton(
+                  key: const ValueKey('active-rest-plus-15'),
+                  label: '+15s',
+                  semanticLabel: 'Add 15 seconds to rest timer',
+                  enabled: adjustEnabled && canAdd,
+                  onPressed: () => _adjustRest(15),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (widget.nextStepSummary != null) ...[
+          SizedBox(height: sizes.halfSpacing),
+          Text(
+            'Next up: ${widget.nextStepSummary}',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textMuted,
+            ),
+          ),
+        ],
+        if (widget.showNextButton) ...[
+          SizedBox(height: sizes.spacing),
+          AppElevatedButton(
+            label: 'Next',
+            icon: Icons.skip_next,
+            fullWidth: true,
+            isLoading: _isSubmitting || widget.isLoading,
+            onPressed: triggerNext,
+          ),
+        ],
+      ],
+    );
+
+    final liveCountdown = ValueListenableBuilder<int>(
+      valueListenable: _elapsedNotifier,
+      builder: (_, elapsed, _) {
+        final snapshot = computeRestSnapshot(
+          elapsedSecs: elapsed,
+          recommendedSecs: adjustedRecommended,
+          maxSecs: adjustedMax,
+        );
+        final phaseColor = _phaseColor(colors, snapshot.phase);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: sizes.halfSpacing,
-              runSpacing: sizes.quarterSpacing,
-              children: [
-                AppBadge(
-                  label: _phaseLabel(snapshot.phase),
-                  color: phaseColor,
-                  isCompact: true,
-                ),
-                Text(
-                  rangeCaption,
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
             Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -269,64 +314,54 @@ class ActiveRestTimerState extends State<ActiveRestTimer>
               backgroundColor: theme.colorScheme.surfaceContainerHighest,
               minHeight: 8,
             ),
-            SizedBox(height: sizes.halfSpacing),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colors.surfaceVariant,
-                border: Border.all(color: colors.borderSubtle),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _RestAdjustButton(
-                      key: const ValueKey('active-rest-minus-15'),
-                      label: '-15s',
-                      semanticLabel: 'Subtract 15 seconds from rest timer',
-                      enabled: adjustEnabled && canSubtract,
-                      onPressed: () => _adjustRest(-15),
-                    ),
-                  ),
-                  Container(
-                    width: 1,
-                    height: sizes.minTapTarget,
-                    color: colors.borderSubtle,
-                  ),
-                  Expanded(
-                    child: _RestAdjustButton(
-                      key: const ValueKey('active-rest-plus-15'),
-                      label: '+15s',
-                      semanticLabel: 'Add 15 seconds to rest timer',
-                      enabled: adjustEnabled && canAdd,
-                      onPressed: () => _adjustRest(15),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (widget.nextStepSummary != null) ...[
-              SizedBox(height: sizes.halfSpacing),
-              Text(
-                'Next up: ${widget.nextStepSummary}',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: sizes.smallFontSize,
-                  color: colors.textMuted,
-                ),
-              ),
-            ],
-            if (widget.showNextButton) ...[
-              SizedBox(height: sizes.spacing),
-              AppElevatedButton(
-                label: 'Next',
-                icon: Icons.skip_next,
-                fullWidth: true,
-                isLoading: _isSubmitting || widget.isLoading,
-                onPressed: triggerNext,
-              ),
-            ],
           ],
-        ),
-      ),
+        );
+      },
+    );
+
+    return ValueListenableBuilder<ActiveRestPhase>(
+      valueListenable: _phaseNotifier,
+      child: staticControls,
+      builder: (_, phase, controls) {
+        final phaseColor = _phaseColor(colors, phase);
+        return AppCard(
+          fullWidth: true,
+          borderColor: phase == ActiveRestPhase.overtime ? colors.danger : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: sizes.fontSize * 12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: sizes.halfSpacing,
+                  runSpacing: sizes.quarterSpacing,
+                  children: [
+                    AppBadge(
+                      label: _phaseLabel(phase),
+                      color: phaseColor,
+                      isCompact: true,
+                    ),
+                    Text(
+                      rangeCaption,
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        color: colors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: sizes.spacing),
+                liveCountdown,
+                SizedBox(height: sizes.halfSpacing),
+                controls!,
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

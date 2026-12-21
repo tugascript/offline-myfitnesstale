@@ -306,7 +306,7 @@ final class WorkoutRecordRepository implements Repository {
   }
 
   Future<Result<WorkoutRecordDto, ServiceError<SingleErrorTypes>>>
-  getWorkoutRecord(int id) async {
+  getWorkoutRecord(int id, {bool? isCardio}) async {
     _logger.info('Getting workout record with id $id');
     try {
       final WorkoutRecord? record = await _workoutRecordDao.selectOne(id);
@@ -319,45 +319,59 @@ final class WorkoutRecordRepository implements Repository {
         );
       }
 
+      final fetchStrength = isCardio != true;
+      final fetchCardio = isCardio != false;
       final childResults = await Future.wait([
-        _setRecordDao.selectMany(
-          where: WorkoutSetRecordColumns.workoutRecordId.equal,
-          whereArgs: [id],
-          orderBy: [
-            WorkoutSetRecordColumns.workoutRecordId.orderAsc,
-            WorkoutSetRecordColumns.setNumber.orderAsc,
-            WorkoutSetRecordColumns.id.orderAsc,
-          ],
-        ),
-        _setExerciseRecordDao.selectMany(
-          where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-          whereArgs: [id],
-          orderBy: [
-            WorkoutSetExerciseRecordColumns.workoutSetRecordId.orderAsc,
-            WorkoutSetExerciseRecordColumns.position.orderAsc,
-            WorkoutSetExerciseRecordColumns.id.orderAsc,
-          ],
-        ),
-        _cardioSetRecordDao.selectMany(
-          where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
-          whereArgs: [id],
-          orderBy: [
-            WorkoutCardioSetRecordColumns.workoutRecordId.orderAsc,
-            WorkoutCardioSetRecordColumns.roundNumber.orderAsc,
-            WorkoutCardioSetRecordColumns.id.orderAsc,
-          ],
-        ),
-        _cardioSetExerciseRecordDao.selectMany(
-          where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
-          whereArgs: [id],
-          orderBy: [
-            WorkoutCardioSetExerciseRecordColumns
-                .workoutCardioSetRecordId
-                .orderAsc,
-            WorkoutCardioSetExerciseRecordColumns.position.orderAsc,
-            WorkoutCardioSetExerciseRecordColumns.id.orderAsc,
-          ],
-        ),
+        if (fetchStrength)
+          _setRecordDao.selectMany(
+            where: WorkoutSetRecordColumns.workoutRecordId.equal,
+            whereArgs: [id],
+            orderBy: [
+              WorkoutSetRecordColumns.workoutRecordId.orderAsc,
+              WorkoutSetRecordColumns.setNumber.orderAsc,
+              WorkoutSetRecordColumns.id.orderAsc,
+            ],
+          )
+        else
+          Future.value(const <WorkoutSetRecord>[]),
+        if (fetchStrength)
+          _setExerciseRecordDao.selectMany(
+            where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+            whereArgs: [id],
+            orderBy: [
+              WorkoutSetExerciseRecordColumns.workoutSetRecordId.orderAsc,
+              WorkoutSetExerciseRecordColumns.position.orderAsc,
+              WorkoutSetExerciseRecordColumns.id.orderAsc,
+            ],
+          )
+        else
+          Future.value(const <WorkoutSetExerciseRecord>[]),
+        if (fetchCardio)
+          _cardioSetRecordDao.selectMany(
+            where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+            whereArgs: [id],
+            orderBy: [
+              WorkoutCardioSetRecordColumns.workoutRecordId.orderAsc,
+              WorkoutCardioSetRecordColumns.roundNumber.orderAsc,
+              WorkoutCardioSetRecordColumns.id.orderAsc,
+            ],
+          )
+        else
+          Future.value(const <WorkoutCardioSetRecord>[]),
+        if (fetchCardio)
+          _cardioSetExerciseRecordDao.selectMany(
+            where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
+            whereArgs: [id],
+            orderBy: [
+              WorkoutCardioSetExerciseRecordColumns
+                  .workoutCardioSetRecordId
+                  .orderAsc,
+              WorkoutCardioSetExerciseRecordColumns.position.orderAsc,
+              WorkoutCardioSetExerciseRecordColumns.id.orderAsc,
+            ],
+          )
+        else
+          Future.value(const <WorkoutCardioSetExerciseRecord>[]),
       ]);
       final setRecords = childResults[0] as List<WorkoutSetRecord>;
       final setExerciseRecords =

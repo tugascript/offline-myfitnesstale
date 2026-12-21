@@ -208,6 +208,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
 
     final hydratedRecordResult = await _workoutRecordService.getWorkoutRecord(
       workoutRecordResult.value.id,
+      isCardio: workoutResult.value.isCardio,
     );
     if (isClosed || requestId != _startWorkoutRequestId) return;
     if (hydratedRecordResult.isErr()) {
@@ -636,6 +637,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     // Refresh workout record to get updated sets
     final updatedRecordResult = await _workoutRecordService.getWorkoutRecord(
       state.workoutRecord!.id,
+      isCardio: false,
     );
     if (isClosed) return;
     if (updatedRecordResult.isErr()) {
@@ -728,6 +730,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
 
     final updatedRecordResult = await _workoutRecordService.getWorkoutRecord(
       workoutRecord.id,
+      isCardio: true,
     );
     if (isClosed) return;
     if (updatedRecordResult.isErr()) {
@@ -789,6 +792,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     }
     final refreshed = await _workoutRecordService.getWorkoutRecord(
       workoutRecord.id,
+      isCardio: false,
     );
     if (isClosed) return;
     if (refreshed.isErr()) {
@@ -859,6 +863,7 @@ class ActiveWorkoutCubit extends Cubit<ActiveWorkoutState> {
     }
     final refreshed = await _workoutRecordService.getWorkoutRecord(
       workoutRecord.id,
+      isCardio: true,
     );
     if (isClosed) return;
     if (refreshed.isErr()) {

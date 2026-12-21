@@ -213,11 +213,13 @@ void main() {
     cubit.publish(cubit.state.copyWith(isLoading: true));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
+    expect(find.byType(ActiveWorkoutPlanContent), findsOneWidget);
+    expect(find.text('My current plan'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
         (widget) => widget is Skeletonizer && widget.enabled,
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.byType(CircularProgressIndicator), findsNothing);
     cubit.publish(WorkoutPlanRecordState.initial());

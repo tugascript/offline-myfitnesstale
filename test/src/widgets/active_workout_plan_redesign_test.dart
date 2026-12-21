@@ -114,6 +114,72 @@ class _UndoTrackingPlanRecordCubit extends WorkoutPlanRecordCubit {
   }
 }
 
+Future<({int planId, int workoutId})> _seedPlanWithDays(
+  dynamic db, {
+  required String workoutName,
+  required String planName,
+  required int dayCount,
+  int? existingWorkoutId,
+}) async {
+  final int workoutId =
+      existingWorkoutId ??
+      await db.insert(
+        Workout.table,
+        Workout.create(
+          name: workoutName,
+          difficulty: Difficulty.beginner,
+        ).toMap(),
+      ) as int;
+  final int planId = await db.insert(
+    WorkoutPlan.table,
+    WorkoutPlan.create(
+      name: planName,
+      difficulty: Difficulty.beginner,
+      totalWeeks: 1,
+      totalWorkouts: dayCount,
+      createdBy: CreatedBy.user,
+    ).toMap(),
+  ) as int;
+  final weekId = await db.insert(
+    WorkoutPlanWeek.table,
+    WorkoutPlanWeek.create(
+      workoutPlanId: planId,
+      planVersion: 1,
+      phase: WorkoutPhase.hypertrophy,
+      startWeek: 1,
+      endWeek: 1,
+      totalDays: dayCount,
+      totalWorkouts: dayCount,
+      scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+    ).toMap(),
+  );
+  for (int day = 1; day <= dayCount; day++) {
+    final dayId = await db.insert(
+      WorkoutPlanDay.table,
+      WorkoutPlanDay.create(
+        workoutPlanId: planId,
+        workoutPlanWeekId: weekId,
+        planVersion: 1,
+        day: day,
+        totalWorkouts: 1,
+        isRestDay: false,
+      ).toMap(),
+    );
+    await db.insert(
+      WorkoutPlanWorkout.table,
+      WorkoutPlanWorkout.create(
+        workoutPlanId: planId,
+        workoutPlanWeekId: weekId,
+        workoutPlanDayId: dayId,
+        planVersion: 1,
+        position: 1,
+        workoutId: workoutId,
+      ).toMap(),
+    );
+  }
+  return (planId: planId, workoutId: workoutId);
+}
+
 void main() {
   group('repository skip undo', () {
     final testDatabase = TestDatabase();
@@ -180,73 +246,14 @@ void main() {
         ).toMap(),
       );
 
-      final planId = await db.insert(
-        WorkoutPlan.table,
-        WorkoutPlan.create(
-          name: 'Strength Plan',
-          difficulty: Difficulty.intermediate,
-          totalWeeks: 1,
-          totalWorkouts: 2,
-          createdBy: CreatedBy.user,
-        ).toMap(),
+      final seededPlan = await _seedPlanWithDays(
+        db,
+        workoutName: 'Leg Day',
+        planName: 'Strength Plan',
+        dayCount: 2,
+        existingWorkoutId: workoutId,
       );
-      final weekId = await db.insert(
-        WorkoutPlanWeek.table,
-        WorkoutPlanWeek.create(
-          workoutPlanId: planId,
-          planVersion: 1,
-          phase: WorkoutPhase.hypertrophy,
-          startWeek: 1,
-          endWeek: 1,
-          totalDays: 2,
-          totalWorkouts: 2,
-          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-        ).toMap(),
-      );
-      final day1Id = await db.insert(
-        WorkoutPlanDay.table,
-        WorkoutPlanDay.create(
-          workoutPlanId: planId,
-          workoutPlanWeekId: weekId,
-          planVersion: 1,
-          day: 1,
-          totalWorkouts: 1,
-          isRestDay: false,
-        ).toMap(),
-      );
-      final day2Id = await db.insert(
-        WorkoutPlanDay.table,
-        WorkoutPlanDay.create(
-          workoutPlanId: planId,
-          workoutPlanWeekId: weekId,
-          planVersion: 1,
-          day: 2,
-          totalWorkouts: 1,
-          isRestDay: false,
-        ).toMap(),
-      );
-      await db.insert(
-        WorkoutPlanWorkout.table,
-        WorkoutPlanWorkout.create(
-          workoutPlanId: planId,
-          workoutPlanWeekId: weekId,
-          workoutPlanDayId: day1Id,
-          planVersion: 1,
-          position: 1,
-          workoutId: workoutId,
-        ).toMap(),
-      );
-      await db.insert(
-        WorkoutPlanWorkout.table,
-        WorkoutPlanWorkout.create(
-          workoutPlanId: planId,
-          workoutPlanWeekId: weekId,
-          workoutPlanDayId: day2Id,
-          planVersion: 1,
-          position: 1,
-          workoutId: workoutId,
-        ).toMap(),
-      );
+      final planId = seededPlan.planId;
 
       final repo = WorkoutPlanRecordRepository.create();
       final createdPlanRecord = (await repo.createWorkoutPlanRecord(
@@ -329,6 +336,54 @@ void main() {
   });
 
   group('active plan redesign widgets', () {
+    WorkoutDto sampleWorkout(String name) => WorkoutDto(
+      id: 10,
+      name: name,
+      version: 1,
+      muscleGroups: const {MuscleGroup.push},
+      muscles: const TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+      difficulty: Difficulty.beginner,
+      isFavorite: false,
+      totalSets: 3,
+      totalReps: 24,
+      editorType: EditorType.basic,
+      createdBy: CreatedBy.user,
+    );
+
+    WorkoutPlanWeekDto singleDayWeek(
+      WorkoutDto workout, {
+      WorkoutPhase phase = WorkoutPhase.hypertrophy,
+      List<WorkoutPlanDayDto>? extraDays,
+    }) => WorkoutPlanWeekDto(
+      id: 1,
+      planVersion: 1,
+      startWeek: 1,
+      endWeek: 1,
+      phase: phase,
+      totalDays: 1 + (extraDays?.length ?? 0),
+      totalWorkouts: 1,
+      scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+      days: [
+        WorkoutPlanDayDto(
+          id: 1,
+          planVersion: 1,
+          day: 1,
+          totalWorkouts: 1,
+          isRestDay: false,
+          planWorkouts: [
+            WorkoutPlanWorkoutDto(
+              id: 10,
+              planVersion: 1,
+              position: 1,
+              workoutId: 10,
+              workout: workout,
+            ),
+          ],
+        ),
+        ...?extraDays,
+      ],
+    );
+
     testWidgets(
       'ActivePlanProgressSummary shows compact metrics and toggles collapsible notes',
       (tester) async {
@@ -365,56 +420,21 @@ void main() {
     testWidgets(
       'ActivePlanScheduleHeader hides 1-week strip and jumps back to Today',
       (tester) async {
-        const workout = WorkoutDto(
-          id: 10,
-          name: 'Push Day',
-          version: 1,
-          muscleGroups: {MuscleGroup.push},
-          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
-          difficulty: Difficulty.beginner,
-          isFavorite: false,
-          totalSets: 3,
-          totalReps: 24,
-          editorType: EditorType.basic,
-          createdBy: CreatedBy.user,
-        );
-        const day1 = WorkoutPlanDayDto(
-          id: 1,
-          planVersion: 1,
-          day: 1,
-          totalWorkouts: 1,
-          isRestDay: false,
-          planWorkouts: [
-            WorkoutPlanWorkoutDto(
-              id: 100,
+        final oneWeekBlock = singleDayWeek(
+          sampleWorkout('Push Day'),
+          extraDays: const [
+            WorkoutPlanDayDto(
+              id: 2,
               planVersion: 1,
-              position: 1,
-              workoutId: 10,
-              workout: workout,
+              day: 2,
+              totalWorkouts: 0,
+              isRestDay: true,
             ),
           ],
         );
-        const day2 = WorkoutPlanDayDto(
-          id: 2,
-          planVersion: 1,
-          day: 2,
-          totalWorkouts: 0,
-          isRestDay: true,
-        );
-        const oneWeekBlock = WorkoutPlanWeekDto(
-          id: 1,
-          planVersion: 1,
-          startWeek: 1,
-          endWeek: 1,
-          phase: WorkoutPhase.hypertrophy,
-          totalDays: 2,
-          totalWorkouts: 1,
-          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-          days: [day1, day2],
-        );
 
         await tester.pumpWidget(
-          const MaterialApp(
+          MaterialApp(
             home: Scaffold(
               body: SingleChildScrollView(
                 child: ActiveWorkoutPlanScheduleCard(
@@ -459,20 +479,7 @@ void main() {
     testWidgets(
       'ActivePlanAppBarMenu confirms Skip Week and triggers Undo via snackbar',
       (tester) async {
-        const workout = WorkoutDto(
-          id: 10,
-          name: 'Bench Day',
-          version: 1,
-          muscleGroups: {MuscleGroup.push},
-          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
-          difficulty: Difficulty.beginner,
-          isFavorite: false,
-          totalSets: 3,
-          totalReps: 24,
-          editorType: EditorType.basic,
-          createdBy: CreatedBy.user,
-        );
-        const planDto = WorkoutPlanDto(
+        final planDto = WorkoutPlanDto(
           id: 1,
           name: 'Undo Plan',
           currentVersion: 1,
@@ -483,33 +490,9 @@ void main() {
           isFavorite: false,
           createdBy: CreatedBy.user,
           weeks: [
-            WorkoutPlanWeekDto(
-              id: 1,
-              planVersion: 1,
-              startWeek: 1,
-              endWeek: 1,
+            singleDayWeek(
+              sampleWorkout('Bench Day'),
               phase: WorkoutPhase.endurance,
-              totalDays: 1,
-              totalWorkouts: 1,
-              scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-              days: [
-                WorkoutPlanDayDto(
-                  id: 1,
-                  planVersion: 1,
-                  day: 1,
-                  totalWorkouts: 1,
-                  isRestDay: false,
-                  planWorkouts: [
-                    WorkoutPlanWorkoutDto(
-                      id: 10,
-                      planVersion: 1,
-                      position: 1,
-                      workoutId: 10,
-                      workout: workout,
-                    ),
-                  ],
-                ),
-              ],
             ),
           ],
         );
@@ -708,58 +691,14 @@ void main() {
     >
     seedSkippedPlanRecord() async {
       final db = await testDatabase.db;
-      final workoutId = await db.insert(
-        Workout.table,
-        Workout.create(
-          name: 'Undo Queue Workout',
-          difficulty: Difficulty.beginner,
-        ).toMap(),
+      final seededPlan = await _seedPlanWithDays(
+        db,
+        workoutName: 'Undo Queue Workout',
+        planName: 'Undo Queue Plan',
+        dayCount: 1,
       );
-      final planId = await db.insert(
-        WorkoutPlan.table,
-        WorkoutPlan.create(
-          name: 'Undo Queue Plan',
-          difficulty: Difficulty.beginner,
-          totalWeeks: 1,
-          totalWorkouts: 1,
-          createdBy: CreatedBy.user,
-        ).toMap(),
-      );
-      final weekId = await db.insert(
-        WorkoutPlanWeek.table,
-        WorkoutPlanWeek.create(
-          workoutPlanId: planId,
-          planVersion: 1,
-          phase: WorkoutPhase.hypertrophy,
-          startWeek: 1,
-          endWeek: 1,
-          totalDays: 1,
-          totalWorkouts: 1,
-          scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-        ).toMap(),
-      );
-      final day1Id = await db.insert(
-        WorkoutPlanDay.table,
-        WorkoutPlanDay.create(
-          workoutPlanId: planId,
-          workoutPlanWeekId: weekId,
-          planVersion: 1,
-          day: 1,
-          totalWorkouts: 1,
-          isRestDay: false,
-        ).toMap(),
-      );
-      await db.insert(
-        WorkoutPlanWorkout.table,
-        WorkoutPlanWorkout.create(
-          workoutPlanId: planId,
-          workoutPlanWeekId: weekId,
-          workoutPlanDayId: day1Id,
-          planVersion: 1,
-          position: 1,
-          workoutId: workoutId,
-        ).toMap(),
-      );
+      final workoutId = seededPlan.workoutId;
+      final planId = seededPlan.planId;
 
       final repo = WorkoutPlanRecordRepository.create();
       final planRepo = WorkoutPlanRepository.create();
@@ -802,6 +741,48 @@ void main() {
       return (skippedRecord: afterSkip, undoSlots: undoSlots, cubit: cubit);
     }
 
+    Future<void> pumpShowUndo(
+      WidgetTester tester,
+      WorkoutPlanRecordCubit cubit,
+      int planRecordId,
+      List<UndoSkipPlanSlotInput> slots,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => AppElevatedButton(
+                label: 'Show Undo',
+                onPressed: () => showUndoSkipSnackBar(
+                  context,
+                  cubit: cubit,
+                  message: 'Skipped workout',
+                  planRecordId: planRecordId,
+                  week: 1,
+                  slots: slots,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('SHOW UNDO'));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> pumpUntilReal(
+      WidgetTester tester,
+      bool Function() done, {
+      int maxTicks = 40,
+    }) async {
+      for (var i = 0; i < maxTicks && !done(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
     testWidgets(
       'queues undo behind in-flight loading state and restores skipped slot',
       (tester) async {
@@ -809,35 +790,14 @@ void main() {
         final cubit = seeded.cubit;
         addTearDown(cubit.close);
 
-        // Simulate an in-flight operation.
         cubit.seedState(cubit.state.copyWith(isLoading: true));
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => AppElevatedButton(
-                  label: 'Show Undo',
-                  onPressed: () {
-                    showUndoSkipSnackBar(
-                      context,
-                      cubit: cubit,
-                      message: 'Skipped workout',
-                      planRecordId: seeded.skippedRecord.id,
-                      week: 1,
-                      slots: seeded.undoSlots,
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
+        await pumpShowUndo(
+          tester,
+          cubit,
+          seeded.skippedRecord.id,
+          seeded.undoSlots,
         );
 
-        await tester.tap(find.text('SHOW UNDO'));
-        await tester.pumpAndSettle();
-
-        // Tap Undo while cubit is still busy — must remain queued, not applied yet.
         await tester.tap(find.text('Undo'));
         await tester.pump();
         expect(
@@ -845,31 +805,19 @@ void main() {
           ProgressStatus.skipped,
         );
 
-        // Release the in-flight operation; Undo should execute automatically.
         cubit.seedState(cubit.state.copyWith(isLoading: false));
-        for (var i = 0; i < 40; i++) {
-          if (cubit.state.currentPlanRecord.currentPlanRecord?.status ==
+        await pumpUntilReal(
+          tester,
+          () =>
+              cubit.state.currentPlanRecord.currentPlanRecord?.status ==
                   ProgressStatus.inProgress &&
-              !cubit.state.isLoading) {
-            break;
-          }
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 25)),
-          );
-          await tester.pump();
-        }
-
+              !cubit.state.isLoading,
+        );
         expect(
           cubit.state.currentPlanRecord.currentPlanRecord?.status,
           ProgressStatus.inProgress,
         );
         expect(cubit.state.error, isNull);
-        expect(
-          find.text(
-            'Could not undo skip because this plan is no longer active.',
-          ),
-          findsNothing,
-        );
       },
     );
 
@@ -879,65 +827,30 @@ void main() {
         final seeded = (await tester.runAsync(seedSkippedPlanRecord))!;
         final cubit = seeded.cubit;
         addTearDown(cubit.close);
-
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => AppElevatedButton(
-                  label: 'Show Undo',
-                  onPressed: () {
-                    showUndoSkipSnackBar(
-                      context,
-                      cubit: cubit,
-                      message: 'Skipped workout',
-                      planRecordId: seeded.skippedRecord.id,
-                      week: 1,
-                      slots: seeded.undoSlots,
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
+        await pumpShowUndo(
+          tester,
+          cubit,
+          seeded.skippedRecord.id,
+          seeded.undoSlots,
         );
 
-        await tester.tap(find.text('SHOW UNDO'));
-        await tester.pumpAndSettle();
-
-        // Start deletion and tap Undo while deletion is in flight.
         final deleteFuture = cubit.deleteWorkoutPlanRecord(
           seeded.skippedRecord.id,
         );
         await tester.tap(find.text('Undo'));
         await tester.pump();
-        final expectedError = find.text(
-          'Could not undo skip because this plan is no longer active.',
-        );
+        const message =
+            'Could not undo skip because this plan is no longer active.';
+        final expectedError = find.text(message);
         var deleteDone = false;
         deleteFuture.whenComplete(() => deleteDone = true);
-        for (var i = 0; i < 80; i++) {
-          if (deleteDone && expectedError.evaluate().isNotEmpty) {
-            break;
-          }
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 25)),
-          );
-          await tester.pump();
-        }
-
-        expect(deleteDone, isTrue);
-        for (var i = 0; i < 20; i++) {
-          if (expectedError.evaluate().isNotEmpty) break;
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 25)),
-          );
-          await tester.pump(const Duration(milliseconds: 50));
-        }
-        expect(
-          cubit.state.error?.description,
-          'Could not undo skip because this plan is no longer active.',
+        await pumpUntilReal(
+          tester,
+          () => deleteDone && expectedError.evaluate().isNotEmpty,
+          maxTicks: 80,
         );
+        expect(deleteDone, isTrue);
+        expect(cubit.state.error?.description, message);
         expect(expectedError, findsOneWidget);
       },
     );
@@ -949,14 +862,13 @@ void main() {
         final cubit = seeded.cubit;
         addTearDown(cubit.close);
 
-        // Start from the unskipped record so Skip Workout runs through AppSkeleton.
-        await tester.runAsync(() async {
-          await cubit.undoSkipPlanSlots(
+        await tester.runAsync(
+          () => cubit.undoSkipPlanSlots(
             workoutPlanRecordId: seeded.skippedRecord.id,
             week: 1,
             slots: seeded.undoSlots,
-          );
-        });
+          ),
+        );
 
         await tester.pumpWidget(
           BlocProvider<WorkoutPlanRecordCubit>.value(
@@ -992,14 +904,7 @@ void main() {
         );
 
         final undoFinder = find.text('Undo');
-        for (var i = 0; i < 40; i++) {
-          if (undoFinder.evaluate().isNotEmpty) break;
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 25)),
-          );
-          await tester.pump(const Duration(milliseconds: 50));
-        }
-
+        await pumpUntilReal(tester, () => undoFinder.evaluate().isNotEmpty);
         expect(undoFinder, findsOneWidget);
       },
     );

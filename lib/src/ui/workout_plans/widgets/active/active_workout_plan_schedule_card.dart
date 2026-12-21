@@ -39,6 +39,7 @@ class ActiveWorkoutPlanScheduleCard extends StatefulWidget {
   final int relativeDayIndex;
   final WorkoutPlanRecordDto? workoutPlanRecord;
   final bool isLoading;
+  final bool effectiveProgressResolved;
 
   const ActiveWorkoutPlanScheduleCard({
     super.key,
@@ -47,6 +48,7 @@ class ActiveWorkoutPlanScheduleCard extends StatefulWidget {
     required this.relativeDayIndex,
     required this.workoutPlanRecord,
     this.isLoading = false,
+    this.effectiveProgressResolved = false,
   });
 
   @override
@@ -67,6 +69,9 @@ class _ActiveWorkoutPlanScheduleCardState
   Map<int, List<WorkoutPlanDayDto>> _cachedProjectedDaysByWeek = const {};
   Map<(int, int), List<WorkoutPlanWorkoutRecordDto>> _cachedRecordsByWeekDay =
       const {};
+  Map<int, bool> _cachedWeekCompleted = const {};
+  Map<(int, int), bool> _cachedDayCompleted = const {};
+  Map<int, int> _cachedWeekWorkoutCount = const {};
 
   ({int currentWeekNum, int relativeDayIndex}) get _effectiveProgress =>
       _cachedEffectiveProgress;
@@ -87,36 +92,73 @@ class _ActiveWorkoutPlanScheduleCardState
   }
 
   void _rebuildProgressAndProjectionCache() {
-    _cachedEffectiveProgress =
-        WorkoutPlanScheduleUtils.resolveEffectiveProgress(
-          weeks: widget.weeks,
-          calendarWeekNum: widget.currentWeekNum,
-          calendarDayNum: widget.relativeDayIndex,
-          workoutPlanRecord: widget.workoutPlanRecord,
-        );
+    _cachedEffectiveProgress = widget.effectiveProgressResolved
+        ? (
+            currentWeekNum: widget.currentWeekNum,
+            relativeDayIndex: widget.relativeDayIndex,
+          )
+        : WorkoutPlanScheduleUtils.resolveEffectiveProgress(
+            weeks: widget.weeks,
+            calendarWeekNum: widget.currentWeekNum,
+            calendarDayNum: widget.relativeDayIndex,
+            workoutPlanRecord: widget.workoutPlanRecord,
+          );
     if (widget.weeks.isEmpty) {
       _cachedProjectedDaysByWeek = const {};
+      _cachedWeekCompleted = const {};
+      _cachedDayCompleted = const {};
+      _cachedWeekWorkoutCount = const {};
       return;
     }
     final safeIndex = _selectedGroupIndex.clamp(0, widget.weeks.length - 1);
     final group = widget.weeks[safeIndex];
-    _cachedProjectedDaysByWeek = <int, List<WorkoutPlanDayDto>>{
-      for (int w = group.startWeek; w <= group.endWeek; w++)
-        w: WorkoutPlanScheduleUtils.resolveDaysForWeek(week: group, weekNum: w),
-    };
+    final projectedByWeek = <int, List<WorkoutPlanDayDto>>{};
+    final weekCompleted = <int, bool>{};
+    final dayCompleted = <(int, int), bool>{};
+    final weekWorkoutCount = <int, int>{};
+    for (int w = group.startWeek; w <= group.endWeek; w++) {
+      final days = WorkoutPlanScheduleUtils.resolveDaysForWeek(
+        week: group,
+        weekNum: w,
+      );
+      projectedByWeek[w] = days;
+      weekCompleted[w] = WorkoutPlanScheduleUtils.isWeekFinished(
+        weeks: widget.weeks,
+        weekNum: w,
+        workoutPlanRecord: widget.workoutPlanRecord,
+      );
+      weekWorkoutCount[w] = WorkoutPlanScheduleUtils.countScheduledWorkouts(
+        days,
+      );
+      for (final day in days) {
+        dayCompleted[(w, day.day)] = WorkoutPlanScheduleUtils.isDayFinished(
+          day: day,
+          weekNum: w,
+          workoutPlanRecord: widget.workoutPlanRecord,
+        );
+      }
+    }
+    _cachedProjectedDaysByWeek = projectedByWeek;
+    _cachedWeekCompleted = weekCompleted;
+    _cachedDayCompleted = dayCompleted;
+    _cachedWeekWorkoutCount = weekWorkoutCount;
   }
 
   @override
   void initState() {
     super.initState();
     _rebuildRecordCache();
-    _cachedEffectiveProgress =
-        WorkoutPlanScheduleUtils.resolveEffectiveProgress(
-          weeks: widget.weeks,
-          calendarWeekNum: widget.currentWeekNum,
-          calendarDayNum: widget.relativeDayIndex,
-          workoutPlanRecord: widget.workoutPlanRecord,
-        );
+    _cachedEffectiveProgress = widget.effectiveProgressResolved
+        ? (
+            currentWeekNum: widget.currentWeekNum,
+            relativeDayIndex: widget.relativeDayIndex,
+          )
+        : WorkoutPlanScheduleUtils.resolveEffectiveProgress(
+            weeks: widget.weeks,
+            calendarWeekNum: widget.currentWeekNum,
+            calendarDayNum: widget.relativeDayIndex,
+            workoutPlanRecord: widget.workoutPlanRecord,
+          );
     _selectedGroupIndex = _initialGroupIndex();
     _selectedWeek = _initialSelectedWeek(_selectedGroupIndex);
     _selectedDayByWeek[_selectedWeek] = _initialSelectedDay(
@@ -143,6 +185,9 @@ class _ActiveWorkoutPlanScheduleCardState
         _rebuildRecordCache();
       }
       _rebuildProgressAndProjectionCache();
+      final previousPage = (_carouselController.hasClients && _lastWidth > 0)
+          ? (_carouselController.offset / _lastWidth).round()
+          : null;
       if (_selectedGroupIndex >= widget.weeks.length) {
         _selectedGroupIndex = _initialGroupIndex();
       }
@@ -162,7 +207,9 @@ class _ActiveWorkoutPlanScheduleCardState
           0,
           currentGroup.endWeek - currentGroup.startWeek,
         );
-        _carouselController.jumpTo(targetPage * _lastWidth);
+        if (oldWidget.weeks != widget.weeks || targetPage != previousPage) {
+          _carouselController.jumpTo(targetPage * _lastWidth);
+        }
       }
     }
   }
@@ -241,11 +288,12 @@ class _ActiveWorkoutPlanScheduleCardState
 
   bool _isDayCompleted(WorkoutPlanDayDto? day, int weekNum) {
     if (day == null) return false;
-    return WorkoutPlanScheduleUtils.isDayFinished(
-      day: day,
-      weekNum: weekNum,
-      workoutPlanRecord: widget.workoutPlanRecord,
-    );
+    return _cachedDayCompleted[(weekNum, day.day)] ??
+        WorkoutPlanScheduleUtils.isDayFinished(
+          day: day,
+          weekNum: weekNum,
+          workoutPlanRecord: widget.workoutPlanRecord,
+        );
   }
 
   bool _isDayMissed(
@@ -261,11 +309,12 @@ class _ActiveWorkoutPlanScheduleCardState
   }
 
   bool _isWeekCompleted(int weekNum) {
-    return WorkoutPlanScheduleUtils.isWeekFinished(
-      weeks: widget.weeks,
-      weekNum: weekNum,
-      workoutPlanRecord: widget.workoutPlanRecord,
-    );
+    return _cachedWeekCompleted[weekNum] ??
+        WorkoutPlanScheduleUtils.isWeekFinished(
+          weeks: widget.weeks,
+          weekNum: weekNum,
+          workoutPlanRecord: widget.workoutPlanRecord,
+        );
   }
 
   void _jumpToToday(({int currentWeekNum, int relativeDayIndex}) effective) {
@@ -318,17 +367,18 @@ class _ActiveWorkoutPlanScheduleCardState
     final effective = _effectiveProgress;
     final effectiveWeekNum = effective.currentWeekNum;
     final isCurrentWeek = effectiveWeekNum == _selectedWeek;
+    final projectedDaysByWeek = _cachedProjectedDaysByWeek;
     final currentSelectedDay =
         _selectedDayByWeek[_selectedWeek] ??
         _initialSelectedDay(
           safeGroupIndex,
           _selectedWeek,
           effective: effective,
+          projectedDays: projectedDaysByWeek[_selectedWeek],
         );
     final isViewingToday =
         _selectedWeek == effectiveWeekNum &&
         currentSelectedDay == effective.relativeDayIndex;
-    final projectedDaysByWeek = _cachedProjectedDaysByWeek;
 
     return AppCard(
       margin: EdgeInsets.only(bottom: sizes.margins),
@@ -395,10 +445,8 @@ class _ActiveWorkoutPlanScheduleCardState
               currentWeekNum: effectiveWeekNum,
               isWeekCompleted: _isWeekCompleted,
               getWeekWorkoutCount: (weekNum) {
-                final days = projectedDaysByWeek[weekNum];
-                if (days != null) {
-                  return WorkoutPlanScheduleUtils.countScheduledWorkouts(days);
-                }
+                final cached = _cachedWeekWorkoutCount[weekNum];
+                if (cached != null) return cached;
                 return WorkoutPlanScheduleUtils.getScheduledWorkoutsCountForWeek(
                   week: currentGroup,
                   weekNum: weekNum,

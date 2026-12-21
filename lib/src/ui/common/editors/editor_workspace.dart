@@ -97,13 +97,23 @@ class EditorWorkspace extends StatefulWidget {
 class _EditorWorkspaceState extends State<EditorWorkspace>
     with WidgetsBindingObserver {
   static final Logger _logger = Logger('EditorWorkspace');
-  late final _draft = EditorDraftSession(
+  late final EditorDraftSession _draft = EditorDraftSession(
     scope: widget.scope,
     context: context,
     onStatusChanged: () {
-      if (mounted) setState(() {});
+      if (!mounted) return;
+      if (_lastWriteFailure != _draft.hasWriteFailure ||
+          _lastCanPop != _canPop) {
+        setState(() {});
+      }
     },
   );
+  bool _lastWriteFailure = false;
+  bool _lastCanPop = true;
+
+  bool get _canPop =>
+      (!_dirty && !_draft.hasPending && !widget.busy && _interactive) ||
+      _phase == _Phase.loadFailed;
   late String _baseSnapshot;
   late String _baseHash;
   late String _initialItems;
@@ -177,8 +187,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         : null;
   }
 
-  void _recordSyncedInputs() {
+  void _recordSyncedInputs({bool includeMetadata = true}) {
     _syncedDataVersion = _effectiveDataVersion;
+    if (!includeMetadata) return;
     _syncedRevision = widget.revision;
     _syncedMetadata = widget.metadata == null
         ? null
@@ -235,7 +246,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
     if (dataVersionChanged) _itemsStale = true;
     if (metadataChanged) _metadataStale = true;
-    _recordSyncedInputs();
+    _recordSyncedInputs(includeMetadata: metadataChanged);
     _dirty = true;
 
     if (scheduleAutosave) {
@@ -763,7 +774,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                   ),
                 )
               else
-                SliverToBoxAdapter(child: AppSkeleton.detailPlaceholder()),
+                SliverToBoxAdapter(
+                  child: AppSkeleton.detailPlaceholder(scrollable: false),
+                ),
             ],
           ),
         ),
@@ -777,11 +790,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final colors = context.appColors;
     final disabled = widget.busy || !_interactive;
     final emphasizeSave = _dirty || widget.startsDirty || widget.isUnpublished;
+    _lastWriteFailure = _draft.hasWriteFailure;
+    _lastCanPop = _canPop;
 
     return PopScope(
-      canPop:
-          (!_dirty && !_draft.hasPending && !widget.busy && _interactive) ||
-          _phase == _Phase.loadFailed,
+      canPop: _lastCanPop,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _leave();
       },

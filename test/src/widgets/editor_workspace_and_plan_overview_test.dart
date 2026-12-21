@@ -63,6 +63,96 @@ void main() {
     await testDatabase.destroy();
   });
 
+  Widget buildWorkspace({
+    Key? key,
+    required String scope,
+    String title = 'Test Editor',
+    String revision = '',
+    Map<String, Object?>? metadata,
+    Map<String, Object?>? baselineMetadata,
+    bool autoResume = false,
+    bool isUnpublished = false,
+    bool startsDirty = false,
+    String? sectionTitle,
+    int? itemCount,
+    ValueNotifier<int>? dataVersion,
+    List<Map<String, Object?>> Function()? buildItems,
+    void Function(List<Map<String, dynamic>>)? restore,
+    void Function(Map<String, dynamic>)? restoreMetadata,
+    Future<bool> Function()? save,
+    Widget? sliver,
+    String addLabel = 'Add item',
+  }) => EditorWorkspace(
+    key: key,
+    scope: scope,
+    title: title,
+    revision: revision,
+    metadata: metadata,
+    baselineMetadata: baselineMetadata,
+    autoResume: autoResume,
+    isUnpublished: isUnpublished,
+    startsDirty: startsDirty,
+    sectionTitle: sectionTitle,
+    itemCount: itemCount,
+    header: const Text('Header'),
+    dataVersion: dataVersion ?? ValueNotifier(0),
+    buildItems:
+        buildItems ??
+        () => const [
+          {'id': 1},
+        ],
+    restore: restore ?? (_) {},
+    restoreMetadata: restoreMetadata,
+    add: () {},
+    addLabel: addLabel,
+    save: save ?? () async => true,
+    busy: false,
+    sliver: sliver ?? const SliverToBoxAdapter(child: Text('Body')),
+  );
+
+  Future<String?> waitForDraft(
+    WidgetTester tester,
+    EditorDraftDao dao,
+    String scope,
+    String expectedSubstring,
+  ) async {
+    String? draft;
+    for (int i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+      draft = await tester.runAsync<String?>(() => dao.read(scope));
+      if (draft != null && draft.contains(expectedSubstring)) return draft;
+    }
+    return draft;
+  }
+
+  String draftEnvelope({
+    String revision = '',
+    Map<String, Object?>? baseDetails,
+    Map<String, Object?>? details,
+    List<Map<String, Object?>> baseRows = const [
+      {'id': 1},
+    ],
+    List<Map<String, Object?>> itemRows = const [
+      {'id': 99},
+    ],
+  }) => jsonEncode({
+    'base': jsonEncode({
+      'revision': revision,
+      'baseDetails': ?baseDetails,
+      'details': baseDetails,
+      'rows': baseRows,
+    }),
+    'items': {
+      'revision': revision,
+      'baseDetails': ?baseDetails,
+      'details': details,
+      'rows': itemRows,
+    },
+  });
+
   testWidgets(
     'EditorWorkspace clears corrupt draft, respects autoResume, and does not freeze when !canPop',
     (tester) async {
@@ -70,25 +160,7 @@ void main() {
       const scope = 'test:workspace';
       await tester.runAsync(() => dao.write(scope, '{corrupt'));
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EditorWorkspace(
-            scope: scope,
-            title: 'Test Editor',
-            header: const Text('Header'),
-            dataVersion: ValueNotifier(0),
-            buildItems: () => const [
-              {'id': 1},
-            ],
-            restore: (_) {},
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
-          ),
-        ),
-      );
+      await tester.pumpWidget(MaterialApp(home: buildWorkspace(scope: scope)));
       await pumpUntilFound(tester, find.text('Body'));
 
       expect(await tester.runAsync(() => dao.read(scope)), isNull);
@@ -100,47 +172,15 @@ void main() {
       expect(find.text('Body'), findsOneWidget);
 
       // Verify autoResume restores directly without a second prompt
-      final base = jsonEncode({
-        'revision': '',
-        'details': null,
-        'rows': [
-          {'id': 1},
-        ],
-      });
-      await tester.runAsync(
-        () => dao.write(
-          scope,
-          jsonEncode({
-            'base': base,
-            'items': {
-              'revision': '',
-              'details': null,
-              'rows': [
-                {'id': 99},
-              ],
-            },
-          }),
-        ),
-      );
+      await tester.runAsync(() => dao.write(scope, draftEnvelope()));
       List<Map<String, dynamic>>? restored;
       await tester.pumpWidget(
         MaterialApp(
-          home: EditorWorkspace(
+          home: buildWorkspace(
             key: const ValueKey('auto'),
             scope: scope,
             autoResume: true,
-            title: 'Test Editor',
-            header: const Text('Header'),
-            dataVersion: ValueNotifier(0),
-            buildItems: () => const [
-              {'id': 1},
-            ],
             restore: (rows) => restored = rows,
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -151,6 +191,33 @@ void main() {
       expect(find.text('Resume unfinished changes?'), findsNothing);
     },
   );
+
+  Widget buildBlockApp(
+    WorkoutPlanWeekEditorData week, {
+    bool advanced = false,
+    bool moving = false,
+    ValueChanged<WorkoutPlanWeekEditorData>? onChanged,
+    bool scale2x = false,
+  }) {
+    final body = Scaffold(
+      body: PlanBlockOverview(
+        week: week,
+        advanced: advanced,
+        moving: moving,
+        onChanged: onChanged ?? (_) {},
+      ),
+    );
+    return MaterialApp(
+      builder: scale2x
+          ? (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: child!,
+            )
+          : null,
+      home: body,
+    );
+  }
 
   testWidgets(
     'PlanBlockOverview handles >12 week duration at 320px/200% scale and uses weekday names in copy menu',
@@ -168,21 +235,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: const TextScaler.linear(2)),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: PlanBlockOverview(
-              week: week,
-              advanced: false,
-              moving: false,
-              onChanged: (next) => week = next,
-            ),
-          ),
-        ),
+        buildBlockApp(week, onChanged: (next) => week = next, scale2x: true),
       );
       await tester.pumpAndSettle();
 
@@ -195,6 +248,49 @@ void main() {
       expect(find.text('Copy to day 2'), findsNothing);
     },
   );
+
+  Future<WorkoutPlanCubit> pumpWeeksEditor(
+    WidgetTester tester, {
+    required int workoutPlanId,
+    int currentVersion = 1,
+    WorkoutPlanScheduleType scheduleType = WorkoutPlanScheduleType.fixed,
+    List<WorkoutPlanWeekDto> initialWeeks = const [],
+    WorkoutPlanInput? creation,
+    WorkoutPlanRepository? planRepo,
+    MediaQueryData? mediaQuery,
+    String waitFor = 'SAVE',
+  }) async {
+    final planCubit = WorkoutPlanCubit(
+      workoutPlanRepository: planRepo ?? WorkoutPlanRepository.create(),
+    );
+    final workoutCubit = WorkoutCubit(
+      workoutRepository: WorkoutRepository.create(),
+    );
+    addTearDown(() async {
+      await planCubit.close();
+      await workoutCubit.close();
+    });
+    Widget app = MultiBlocProvider(
+      providers: [
+        BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+        BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+      ],
+      child: MaterialApp(
+        home: WorkoutPlanWeeksEditor(
+          workoutPlanId: workoutPlanId,
+          currentVersion: currentVersion,
+          scheduleType: scheduleType,
+          initialWeeks: initialWeeks,
+          creation: creation,
+          header: const Text('Header'),
+        ),
+      ),
+    );
+    if (mediaQuery != null) app = MediaQuery(data: mediaQuery, child: app);
+    await tester.pumpWidget(app);
+    await pumpUntilFound(tester, find.text(waitFor));
+    return planCubit;
+  }
 
   testWidgets(
     'WorkoutPlanWeeksEditor saves staged header metadata even when week fingerprint matches',
@@ -209,57 +305,17 @@ void main() {
         );
         return res.value.id;
       });
-
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
-      );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(() async {
-        await planCubit.close();
-        await workoutCubit.close();
-      });
-
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: planId!,
-              currentVersion: 1,
-              initialWeeks: const [],
-              creation: const WorkoutPlanInput(
-                name: 'Renamed Plan Header',
-                difficulty: Difficulty.intermediate,
-              ),
-              header: const Text('Header'),
-            ),
-          ),
+      await pumpWeeksEditor(
+        tester,
+        workoutPlanId: planId!,
+        creation: const WorkoutPlanInput(
+          name: 'Renamed Plan Header',
+          difficulty: Difficulty.intermediate,
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('SAVE').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
 
       await tester.tap(find.text('SAVE'));
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('SAVE').evaluate().isEmpty) break;
-      }
-      await tester.pumpAndSettle();
-
+      await pumpUntilFound(tester, find.text('SAVE'));
       final refreshed = await tester.runAsync(
         () => WorkoutPlanRepository.create().getWorkoutPlan(planId),
       );
@@ -313,20 +369,14 @@ void main() {
       await tester.runAsync(
         () => dao.write(
           scope,
-          jsonEncode({
-            'base': jsonEncode({
-              'revision': '',
-              'details': {'name': 'Original Draft Name'},
-              'rows': <Map<String, dynamic>>[],
-            }),
-            'items': {
-              'revision': '',
-              'details': {'name': 'Renamed Draft Name'},
-              'rows': [
-                {'id': 42},
-              ],
-            },
-          }),
+          draftEnvelope(
+            baseDetails: const {'name': 'Original Draft Name'},
+            details: const {'name': 'Renamed Draft Name'},
+            baseRows: const [],
+            itemRows: const [
+              {'id': 42},
+            ],
+          ),
         ),
       );
 
@@ -334,22 +384,15 @@ void main() {
       Map<String, dynamic>? restoredMeta;
       await tester.pumpWidget(
         MaterialApp(
-          home: EditorWorkspace(
+          home: buildWorkspace(
             scope: scope,
             isUnpublished: true,
             autoResume: true,
             title: 'Unpublished Editor',
-            header: const Text('Header'),
             metadata: const {'name': 'Renamed Draft Name'},
             restoreMetadata: (meta) => restoredMeta = meta,
-            dataVersion: ValueNotifier(0),
             buildItems: () => const [],
             restore: (rows) => restoredRows = rows,
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -363,25 +406,15 @@ void main() {
       int saveCalls = 0;
       await tester.pumpWidget(
         MaterialApp(
-          home: EditorWorkspace(
+          home: buildWorkspace(
             key: const ValueKey('force-save'),
             scope: 'workout:999',
             startsDirty: true,
             title: 'Upgraded Editor',
-            header: const Text('Header'),
-            dataVersion: ValueNotifier(0),
-            buildItems: () => const [
-              {'id': 1},
-            ],
-            restore: (_) {},
-            add: () {},
-            addLabel: 'Add item',
             save: () async {
               saveCalls++;
               return true;
             },
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -500,22 +533,13 @@ void main() {
                 .copyWith(textScaler: const TextScaler.linear(2)),
             child: child!,
           ),
-          home: EditorWorkspace(
+          home: buildWorkspace(
             scope: 'test:polish-state',
             startsDirty: true,
             title: 'Edit Workout',
             sectionTitle: 'Exercises',
             itemCount: 3,
-            header: const Text('Header'),
-            dataVersion: ValueNotifier(0),
-            buildItems: () => const [
-              {'id': 1},
-            ],
-            restore: (_) {},
-            add: () {},
             addLabel: 'Add exercise',
-            save: () async => true,
-            busy: false,
             sliver: SliverToBoxAdapter(
               child: SizedBox(
                 height: 600,
@@ -550,16 +574,7 @@ void main() {
           ),
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('Recovery day').evaluate().isNotEmpty) {
-          break;
-        }
-      }
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('Recovery day'));
 
       expect(tester.takeException(), isNull);
       expect(
@@ -582,86 +597,45 @@ void main() {
         final db = await testDatabase.db;
         return createTestWorkout(db, name: 'Sparse Day Workout');
       }))!;
-      final planCubit = WorkoutPlanCubit(workoutPlanRepository: planRepo);
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(planCubit.close);
-      addTearDown(workoutCubit.close);
-
-      // Schedule only Tuesday (day 2) and Thursday (day 4)
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: 0,
-              currentVersion: 0,
-              scheduleType: WorkoutPlanScheduleType.fixed,
-              initialWeeks: [
-                WorkoutPlanWeekDto(
-                  id: 1,
-                  planVersion: 1,
-                  startWeek: 1,
-                  endWeek: 1,
-                  totalDays: 2,
-                  totalWorkouts: 2,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-                  days: [
-                    WorkoutPlanDayDto(
-                      id: 1,
-                      planVersion: 1,
-                      day: 2,
-                      totalWorkouts: 1,
-                      isRestDay: false,
-                      planWorkouts: [
-                        WorkoutPlanWorkoutDto(
-                          id: 1,
-                          planVersion: 1,
-                          position: 1,
-                          workoutId: workoutId,
-                        ),
-                      ],
-                    ),
-                    WorkoutPlanDayDto(
-                      id: 2,
-                      planVersion: 1,
-                      day: 4,
-                      totalWorkouts: 1,
-                      isRestDay: false,
-                      planWorkouts: [
-                        WorkoutPlanWorkoutDto(
-                          id: 2,
-                          planVersion: 1,
-                          position: 1,
-                          workoutId: workoutId,
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-              creation: const WorkoutPlanInput(
-                name: 'Sparse Fixed Plan',
-                difficulty: Difficulty.beginner,
-                scheduleType: WorkoutPlanScheduleType.fixed,
-              ),
-              header: const Text('Header'),
-            ),
+      WorkoutPlanDayDto dayWithWorkout(int id, int day) => WorkoutPlanDayDto(
+        id: id,
+        planVersion: 1,
+        day: day,
+        totalWorkouts: 1,
+        isRestDay: false,
+        planWorkouts: [
+          WorkoutPlanWorkoutDto(
+            id: id,
+            planVersion: 1,
+            position: 1,
+            workoutId: workoutId,
           ),
+        ],
+      );
+      // Schedule only Tuesday (day 2) and Thursday (day 4)
+      final planCubit = await pumpWeeksEditor(
+        tester,
+        workoutPlanId: 0,
+        currentVersion: 0,
+        planRepo: planRepo,
+        initialWeeks: [
+          WorkoutPlanWeekDto(
+            id: 1,
+            planVersion: 1,
+            startWeek: 1,
+            endWeek: 1,
+            totalDays: 2,
+            totalWorkouts: 2,
+            scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+            days: [dayWithWorkout(1, 2), dayWithWorkout(2, 4)],
+          ),
+        ],
+        creation: const WorkoutPlanInput(
+          name: 'Sparse Fixed Plan',
+          difficulty: Difficulty.beginner,
+          scheduleType: WorkoutPlanScheduleType.fixed,
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('SAVE').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
 
       // Open the Week 1 block card, change duration 1 week -> 2 weeks, tap DONE, then SAVE
       await tester.tap(find.text('Week 1'));
@@ -707,46 +681,17 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
-      );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(planCubit.close);
-      addTearDown(workoutCubit.close);
-
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(
-            size: Size(320, 844),
-            textScaler: TextScaler.linear(2.0),
-          ),
-          child: MultiBlocProvider(
-            providers: [
-              BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-            ],
-            child: MaterialApp(
-              home: WorkoutPlanWeeksEditor(
-                workoutPlanId: 0,
-                currentVersion: 0,
-                scheduleType: WorkoutPlanScheduleType.moving,
-                initialWeeks: const [],
-                header: const Text('Header'),
-              ),
-            ),
-          ),
+      await pumpWeeksEditor(
+        tester,
+        workoutPlanId: 0,
+        currentVersion: 0,
+        scheduleType: WorkoutPlanScheduleType.moving,
+        mediaQuery: const MediaQueryData(
+          size: Size(320, 844),
+          textScaler: TextScaler.linear(2.0),
         ),
+        waitFor: 'ADD BLOCK',
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('ADD BLOCK').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
 
       await tester.tap(find.text('ADD BLOCK'));
       await tester.pumpAndSettle();
@@ -771,18 +716,7 @@ void main() {
       );
 
       // 1. Basic mode -> Bottom sheet with direct single-workout row (no Add Workout button)
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PlanBlockOverview(
-              week: week,
-              advanced: false,
-              moving: false,
-              onChanged: (_) {},
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(buildBlockApp(week));
       await tester.tap(find.text('Monday'));
       await tester.pumpAndSettle();
 
@@ -792,18 +726,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 2. Advanced mode -> Full page with Add Workout list
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PlanBlockOverview(
-              week: week,
-              advanced: true,
-              moving: false,
-              onChanged: (_) {},
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(buildBlockApp(week, advanced: true));
       await tester.tap(find.text('Monday'));
       await tester.pumpAndSettle();
 
@@ -812,11 +735,41 @@ void main() {
     },
   );
 
+  Future<void> pumpHeaderCard(
+    WidgetTester tester, {
+    required WorkoutPlanDto plan,
+    required bool initialAdvanced,
+    required bool canChangeEditorMode,
+    ValueChanged<bool>? onAdvancedSubmitted,
+  }) => tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: WorkoutPlanHeaderEditCard(
+            plan: plan,
+            isLoading: false,
+            initialAdvanced: initialAdvanced,
+            canChangeEditorMode: canChangeEditorMode,
+            onAdvancedSubmitted: onAdvancedSubmitted,
+            onCancel: () {},
+            onSubmit: ({
+              required name,
+              required isFavorite,
+              required difficulty,
+              required scheduleType,
+              description,
+            }) {},
+          ),
+        ),
+      ),
+    ),
+  );
+
   testWidgets(
     'WorkoutPlanHeaderEditCard switches Basic/Advanced mode and locks when required by schedule',
     (tester) async {
       bool? submittedAdvanced;
-      final plan = WorkoutPlanDto(
+      const plan = WorkoutPlanDto(
         id: 1,
         name: 'Plan A',
         isFavorite: false,
@@ -829,28 +782,12 @@ void main() {
         createdBy: CreatedBy.user,
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: WorkoutPlanHeaderEditCard(
-                plan: plan,
-                isLoading: false,
-                initialAdvanced: false,
-                canChangeEditorMode: true,
-                onAdvancedSubmitted: (v) => submittedAdvanced = v,
-                onCancel: () {},
-                onSubmit: ({
-                  required name,
-                  required isFavorite,
-                  required difficulty,
-                  required scheduleType,
-                  description,
-                }) {},
-              ),
-            ),
-          ),
-        ),
+      await pumpHeaderCard(
+        tester,
+        plan: plan,
+        initialAdvanced: false,
+        canChangeEditorMode: true,
+        onAdvancedSubmitted: (v) => submittedAdvanced = v,
       );
       await tester.tap(
         find.byKey(const ValueKey('workout-plan-form-editor-mode')),
@@ -862,28 +799,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(submittedAdvanced, isTrue);
 
-      // Locked when schedule requires Advanced
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: WorkoutPlanHeaderEditCard(
-                plan: plan,
-                isLoading: false,
-                initialAdvanced: true,
-                canChangeEditorMode: false,
-                onCancel: () {},
-                onSubmit: ({
-                  required name,
-                  required isFavorite,
-                  required difficulty,
-                  required scheduleType,
-                  description,
-                }) {},
-              ),
-            ),
-          ),
-        ),
+      await pumpHeaderCard(
+        tester,
+        plan: plan,
+        initialAdvanced: true,
+        canChangeEditorMode: false,
       );
       expect(
         find.text(
@@ -905,31 +825,18 @@ void main() {
       ];
 
       Widget buildEditor(Key key) => MaterialApp(
-        home: EditorWorkspace(
+        home: buildWorkspace(
           key: key,
           scope: scope,
-          title: 'Test Editor',
-          header: const Text('Header'),
           dataVersion: dataVersion,
           buildItems: () => rows,
           restore: (restored) => rows = restored.cast<Map<String, Object?>>(),
-          add: () {},
-          addLabel: 'Add item',
-          save: () async => true,
-          busy: false,
-          sliver: const SliverToBoxAdapter(child: Text('Body')),
         ),
       );
 
       // 1. Open, edit, and flush draft after 400ms
       await tester.pumpWidget(buildEditor(const ValueKey('session-1')));
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-        if (find.text('Body').evaluate().isNotEmpty) break;
-      }
+      await pumpUntilFound(tester, find.text('Body'), settle: false);
       rows = [
         {'id': 1, 'reps': 10},
       ];
@@ -944,15 +851,11 @@ void main() {
         {'id': 1, 'reps': 8},
       ];
       await tester.pumpWidget(buildEditor(const ValueKey('session-2')));
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-        if (find.text('Resume unfinished changes?').evaluate().isNotEmpty) {
-          break;
-        }
-      }
+      await pumpUntilFound(
+        tester,
+        find.text('Resume unfinished changes?'),
+        settle: false,
+      );
       expect(find.text('Resume unfinished changes?'), findsOneWidget);
       await tester.tap(find.text('RESUME'));
       await tester.pumpAndSettle();
@@ -971,15 +874,11 @@ void main() {
         {'id': 1, 'reps': 8},
       ];
       await tester.pumpWidget(buildEditor(const ValueKey('session-3')));
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-        if (find.text('Resume unfinished changes?').evaluate().isNotEmpty) {
-          break;
-        }
-      }
+      await pumpUntilFound(
+        tester,
+        find.text('Resume unfinished changes?'),
+        settle: false,
+      );
       expect(find.text('Resume unfinished changes?'), findsOneWidget);
       expect(find.text('Saved version changed'), findsNothing);
     },
@@ -994,18 +893,7 @@ void main() {
         days: const [],
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PlanBlockOverview(
-              week: week,
-              advanced: false,
-              moving: false,
-              onChanged: (_) {},
-            ),
-          ),
-        ),
-      );
+      await tester.pumpWidget(buildBlockApp(week));
 
       // Tap the + icon directly on unscheduled Monday
       await tester.tap(find.byIcon(Icons.add).first);
@@ -1060,28 +948,12 @@ void main() {
         createdBy: CreatedBy.user,
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: WorkoutPlanHeaderEditCard(
-                plan: plan,
-                isLoading: false,
-                initialAdvanced: false,
-                canChangeEditorMode: true,
-                onAdvancedSubmitted: (v) => submittedAdvanced = v,
-                onCancel: () {},
-                onSubmit: ({
-                  required name,
-                  required isFavorite,
-                  required difficulty,
-                  required scheduleType,
-                  description,
-                }) {},
-              ),
-            ),
-          ),
-        ),
+      await pumpHeaderCard(
+        tester,
+        plan: plan,
+        initialAdvanced: false,
+        canChangeEditorMode: true,
+        onAdvancedSubmitted: (v) => submittedAdvanced = v,
       );
 
       await tester.tap(find.text('Fixed Weekly'));
@@ -1126,22 +998,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(
-            size: Size(320, 844),
-            textScaler: TextScaler.linear(2.0),
-          ),
-          child: MaterialApp(
-            home: Scaffold(
-              body: PlanBlockOverview(
-                week: week,
-                advanced: true,
-                moving: true,
-                onChanged: (_) {},
-              ),
-            ),
-          ),
-        ),
+        buildBlockApp(week, advanced: true, moving: true, scale2x: true),
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -1170,15 +1027,10 @@ void main() {
       );
 
       await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: PlanBlockOverview(
-              week: latestWeek,
-              advanced: false,
-              moving: true,
-              onChanged: (next) => latestWeek = next,
-            ),
-          ),
+        buildBlockApp(
+          latestWeek,
+          moving: true,
+          onChanged: (next) => latestWeek = next,
         ),
       );
       await tester.pumpAndSettle();
@@ -1226,18 +1078,11 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
-          home: EditorWorkspace(
+          home: buildWorkspace(
             scope: scope,
-            title: 'Test Editor',
-            header: const Text('Header'),
             dataVersion: dataVersion,
             buildItems: () => rows,
             restore: (restored) => rows = restored.cast<Map<String, Object?>>(),
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -1250,25 +1095,16 @@ void main() {
       ];
       dataVersion.value++;
       await tester.pump();
-
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Leave editor?'), findsOneWidget);
       await tester.tap(find.text('CONTINUE EDITING'));
       await tester.pumpAndSettle();
-
       await tester.pump(const Duration(milliseconds: 400));
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-        final draft = await tester.runAsync(() => dao.read(scope));
-        if (draft != null && draft.contains('"reps":10')) break;
-      }
-      final afterTimer = await tester.runAsync(() => dao.read(scope));
-      expect(afterTimer, isNotNull);
-      expect(afterTimer, contains('"reps":10'));
+      expect(
+        await waitForDraft(tester, dao, scope, '"reps":10'),
+        contains('"reps":10'),
+      );
 
       // 2. Mutate again, tap Back before 350ms, choose Continue editing,
       //    then immediately pause the app and verify flushPending persists it.
@@ -1277,25 +1113,16 @@ void main() {
       ];
       dataVersion.value++;
       await tester.pump();
-
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Leave editor?'), findsOneWidget);
       await tester.tap(find.text('CONTINUE EDITING'));
       await tester.pumpAndSettle();
-
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump();
-        final draft = await tester.runAsync(() => dao.read(scope));
-        if (draft != null && draft.contains('"reps":14')) break;
-      }
-      final afterPause = await tester.runAsync(() => dao.read(scope));
-      expect(afterPause, isNotNull);
-      expect(afterPause, contains('"reps":14'));
+      expect(
+        await waitForDraft(tester, dao, scope, '"reps":14'),
+        contains('"reps":14'),
+      );
     },
   );
 
@@ -1311,50 +1138,14 @@ void main() {
         () => db.execute('DROP TABLE IF EXISTS ${EditorDraft.table}'),
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EditorWorkspace(
-            scope: scope,
-            title: 'Test Editor',
-            header: const Text('Header'),
-            dataVersion: ValueNotifier(0),
-            buildItems: () => const [
-              {'id': 1},
-            ],
-            restore: (_) {},
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
-          ),
-        ),
-      );
+      await tester.pumpWidget(MaterialApp(home: buildWorkspace(scope: scope)));
       await pumpUntilFound(tester, find.text('Could not load local draft'));
       expect(find.text('Body'), findsNothing);
       expect(find.text('RETRY'), findsOneWidget);
 
       await tester.runAsync(() async {
         await db.execute(EditorDraft.tableCreate);
-        await EditorDraftDao().write(
-          scope,
-          jsonEncode({
-            'base': jsonEncode({
-              'revision': '1',
-              'details': null,
-              'rows': [
-                {'id': 1},
-              ],
-            }),
-            'items': {
-              'revision': '1',
-              'details': null,
-              'rows': [
-                {'id': 99},
-              ],
-            },
-          }),
-        );
+        await EditorDraftDao().write(scope, draftEnvelope(revision: '1'));
       });
 
       await tester.tap(find.text('RETRY'));
@@ -1375,52 +1166,30 @@ void main() {
       const scope = 'workout:baseline-metadata';
       final dataVersion = ValueNotifier<int>(0);
       addTearDown(dataVersion.dispose);
-      final baseSnapshot = jsonEncode({
-        'revision': '1',
-        'baseDetails': {'name': 'Saved A', 'difficulty': 'beginner'},
-        'details': {'name': 'Draft B', 'difficulty': 'beginner'},
-        'rows': [
-          {'id': 1},
-        ],
-      });
       await tester.runAsync(
         () => dao.write(
           scope,
-          jsonEncode({
-            'base': baseSnapshot,
-            'items': {
-              'revision': '1',
-              'baseDetails': {'name': 'Saved A', 'difficulty': 'beginner'},
-              'details': {'name': 'Draft B', 'difficulty': 'beginner'},
-              'rows': [
-                {'id': 2},
-              ],
-            },
-          }),
+          draftEnvelope(
+            revision: '1',
+            baseDetails: const {'name': 'Saved A', 'difficulty': 'beginner'},
+            details: const {'name': 'Draft B', 'difficulty': 'beginner'},
+            itemRows: const [
+              {'id': 2},
+            ],
+          ),
         ),
       );
 
       await tester.pumpWidget(
         MaterialApp(
-          home: EditorWorkspace(
+          home: buildWorkspace(
             scope: scope,
             revision: '1',
             baselineMetadata: const {
               'name': 'Saved C',
               'difficulty': 'beginner',
             },
-            title: 'Test Editor',
-            header: const Text('Header'),
             dataVersion: dataVersion,
-            buildItems: () => const [
-              {'id': 1},
-            ],
-            restore: (_) {},
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
           ),
         ),
       );
@@ -1434,159 +1203,147 @@ void main() {
     },
   );
 
-  testWidgets(
-    'EditorWorkspace retries failed autosave on lifecycle pause instead of leaving stale draft',
-    (tester) async {
-      final dao = EditorDraftDao();
-      const scope = 'test:failed-autosave-retry';
-      final dataVersion = ValueNotifier<int>(0);
-      addTearDown(dataVersion.dispose);
-      var currentId = 1;
-      final db = await testDatabase.db;
-      addTearDown(() async {
-        await db.execute('DROP TRIGGER IF EXISTS fail_draft_update_test');
+  Future<void> setDraftTrigger(
+    WidgetTester tester,
+    String name,
+    String event,
+  ) async {
+    final db = await testDatabase.db;
+    await tester.runAsync(() async {
+      await db.execute('''
+        CREATE TRIGGER $name BEFORE $event ON ${EditorDraft.table}
+        BEGIN SELECT RAISE(ABORT, 'simulated $event failure'); END;
+      ''');
+    });
+  }
+
+  Future<void> dropDraftTrigger(WidgetTester tester, String name) async {
+    final db = await testDatabase.db;
+    await tester.runAsync(() => db.execute('DROP TRIGGER IF EXISTS $name'));
+  }
+
+  Future<
+    ({
+      EditorDraftDao dao,
+      ValueNotifier<int> dataVersion,
+      void Function(int) setId,
+    })
+  >
+  startDraftTriggerTest(
+    WidgetTester tester, {
+    required String scope,
+    required String trigger,
+    bool resetLifecycle = false,
+    bool wrapInNavigator = false,
+  }) async {
+    final dao = EditorDraftDao();
+    final dataVersion = ValueNotifier<int>(0);
+    addTearDown(dataVersion.dispose);
+    addTearDown(() async {
+      await dropDraftTrigger(tester, trigger);
+      if (resetLifecycle) {
         tester.binding.handleAppLifecycleStateChanged(
           AppLifecycleState.resumed,
         );
-      });
+      }
+    });
+    var currentId = 1;
+    Widget workspace() => buildWorkspace(
+      scope: scope,
+      dataVersion: dataVersion,
+      buildItems: () => [
+        {'id': currentId},
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: wrapInNavigator
+            ? Scaffold(
+                body: Builder(
+                  builder: (context) => AppElevatedButton(
+                    label: 'Open Editor',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => workspace()),
+                    ),
+                  ),
+                ),
+              )
+            : workspace(),
+      ),
+    );
+    if (wrapInNavigator) await tester.tap(find.text('OPEN EDITOR'));
+    await pumpUntilFound(tester, find.text('Body'));
+    currentId = 2;
+    dataVersion.value++;
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(await tester.runAsync(() => dao.read(scope)), contains('"id":2'));
+    return (dao: dao, dataVersion: dataVersion, setId: (id) => currentId = id);
+  }
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EditorWorkspace(
-            scope: scope,
-            title: 'Test Editor',
-            header: const Text('Header'),
-            dataVersion: dataVersion,
-            buildItems: () => [
-              {'id': currentId},
-            ],
-            restore: (_) {},
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
-          ),
-        ),
+  testWidgets(
+    'EditorWorkspace retries failed autosave on lifecycle pause instead of leaving stale draft',
+    (tester) async {
+      const scope = 'test:failed-autosave-retry';
+      const trigger = 'fail_draft_update_test';
+      final h = await startDraftTriggerTest(
+        tester,
+        scope: scope,
+        trigger: trigger,
+        resetLifecycle: true,
       );
-      await pumpUntilFound(tester, find.text('Body'));
-
-      // Save Draft v1.
-      currentId = 2;
-      dataVersion.value++;
-      await tester.pump(const Duration(milliseconds: 450));
-      await tester.runAsync(() async {
-        final raw = await dao.read(scope);
-        expect(raw, contains('"id":2'));
-      });
       await tester.pump();
       expect(
         find.text('Unsaved changes · Draft saved locally'),
         findsOneWidget,
       );
 
-      // Fail UPDATE for Edit v2.
-      await tester.runAsync(() async {
-        await db.execute('''
-          CREATE TRIGGER fail_draft_update_test BEFORE UPDATE ON ${EditorDraft.table}
-          BEGIN
-            SELECT RAISE(ABORT, 'simulated update failure');
-          END;
-        ''');
-      });
-      currentId = 3;
-      dataVersion.value++;
+      await setDraftTrigger(tester, trigger, 'UPDATE');
+      h.setId(3);
+      h.dataVersion.value++;
       await tester.pump(const Duration(milliseconds: 450));
       await pumpUntilFound(
         tester,
         find.text('Unsaved changes · Local draft failed to save'),
       );
       expect(
-        find.text('Unsaved changes · Local draft failed to save'),
-        findsOneWidget,
+        await tester.runAsync(() => h.dao.read(scope)),
+        contains('"id":2'),
       );
-      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":2'));
 
-      // Clear trigger and pause app — failed autosave must retry v2.
-      await tester.runAsync(
-        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_update_test'),
-      );
+      await dropDraftTrigger(tester, trigger);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await pumpUntilFound(
         tester,
         find.text('Unsaved changes · Draft saved locally'),
       );
-      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":3'));
+      expect(
+        await tester.runAsync(() => h.dao.read(scope)),
+        contains('"id":3'),
+      );
     },
   );
 
   testWidgets(
     'EditorWorkspace reschedules autosave on Continue editing after failed autosave',
     (tester) async {
-      final dao = EditorDraftDao();
       const scope = 'test:failed-autosave-continue';
-      final dataVersion = ValueNotifier<int>(0);
-      addTearDown(dataVersion.dispose);
-      var currentId = 1;
-      final db = await testDatabase.db;
-      addTearDown(() async {
-        await db.execute('DROP TRIGGER IF EXISTS fail_draft_update_continue');
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EditorWorkspace(
-            scope: scope,
-            title: 'Test Editor',
-            header: const Text('Header'),
-            dataVersion: dataVersion,
-            buildItems: () => [
-              {'id': currentId},
-            ],
-            restore: (_) {},
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
-          ),
-        ),
+      const trigger = 'fail_draft_update_continue';
+      final h = await startDraftTriggerTest(
+        tester,
+        scope: scope,
+        trigger: trigger,
       );
-      await pumpUntilFound(tester, find.text('Body'));
 
-      // Save Draft v1.
-      currentId = 2;
-      dataVersion.value++;
-      await tester.pump(const Duration(milliseconds: 450));
-      await tester.runAsync(() async {
-        expect(await dao.read(scope), contains('"id":2'));
-      });
-
-      // Fail UPDATE for Edit v2.
-      await tester.runAsync(() async {
-        await db.execute('''
-          CREATE TRIGGER fail_draft_update_continue BEFORE UPDATE ON ${EditorDraft.table}
-          BEGIN
-            SELECT RAISE(ABORT, 'simulated update failure');
-          END;
-        ''');
-      });
-      currentId = 3;
-      dataVersion.value++;
+      await setDraftTrigger(tester, trigger, 'UPDATE');
+      h.setId(3);
+      h.dataVersion.value++;
       await tester.pump(const Duration(milliseconds: 450));
       await pumpUntilFound(
         tester,
         find.text('Unsaved changes · Local draft failed to save'),
       );
-      expect(
-        find.text('Unsaved changes · Local draft failed to save'),
-        findsOneWidget,
-      );
 
-      // Clear trigger, tap Back -> Continue editing, and verify rescheduled autosave persists v2.
-      await tester.runAsync(
-        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_update_continue'),
-      );
+      await dropDraftTrigger(tester, trigger);
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('CONTINUE EDITING'));
@@ -1596,185 +1353,78 @@ void main() {
         tester,
         find.text('Unsaved changes · Draft saved locally'),
       );
-      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":3'));
+      expect(
+        await tester.runAsync(() => h.dao.read(scope)),
+        contains('"id":3'),
+      );
     },
   );
 
   testWidgets(
     'EditorWorkspace blocks exit when reverting to clean fails to delete draft',
     (tester) async {
-      final dao = EditorDraftDao();
       const scope = 'test:failed-delete-exit';
-      final dataVersion = ValueNotifier<int>(0);
-      addTearDown(dataVersion.dispose);
-      var currentId = 1;
-      final db = await testDatabase.db;
-      addTearDown(() async {
-        await db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_exit');
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => AppElevatedButton(
-                label: 'Open Editor',
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => EditorWorkspace(
-                        scope: scope,
-                        title: 'Test Editor',
-                        header: const Text('Header'),
-                        dataVersion: dataVersion,
-                        buildItems: () => [
-                          {'id': currentId},
-                        ],
-                        restore: (_) {},
-                        add: () {},
-                        addLabel: 'Add item',
-                        save: () async => true,
-                        busy: false,
-                        sliver: const SliverToBoxAdapter(child: Text('Body')),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ),
+      const trigger = 'fail_draft_delete_exit';
+      final h = await startDraftTriggerTest(
+        tester,
+        scope: scope,
+        trigger: trigger,
+        wrapInNavigator: true,
       );
 
-      await tester.tap(find.text('OPEN EDITOR'));
-      await pumpUntilFound(tester, find.text('Body'));
-
-      // Save Draft v1.
-      currentId = 2;
-      dataVersion.value++;
-      await tester.pump(const Duration(milliseconds: 450));
-      await tester.runAsync(() async {
-        expect(await dao.read(scope), contains('"id":2'));
-      });
-
-      // Block DELETE and revert back to clean.
-      await tester.runAsync(() async {
-        await db.execute('''
-          CREATE TRIGGER fail_draft_delete_exit BEFORE DELETE ON ${EditorDraft.table}
-          BEGIN
-            SELECT RAISE(ABORT, 'simulated delete failure');
-          END;
-        ''');
-      });
-      currentId = 1;
-      dataVersion.value++;
+      await setDraftTrigger(tester, trigger, 'DELETE');
+      h.setId(1);
+      h.dataVersion.value++;
       await tester.pump(const Duration(milliseconds: 450));
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump();
-      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":2'));
+      expect(
+        await tester.runAsync(() => h.dao.read(scope)),
+        contains('"id":2'),
+      );
 
-      // Back must show error and stay in the editor.
       await tester.tap(find.byTooltip('Back'));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Could not update draft.'), findsOneWidget);
+      await pumpUntilFound(tester, find.text('Could not update draft.'));
       expect(find.text('Local draft could not be removed'), findsOneWidget);
       expect(find.text('Body'), findsOneWidget);
 
-      // Clear trigger and exit cleanly.
-      await tester.runAsync(
-        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_exit'),
-      );
+      await dropDraftTrigger(tester, trigger);
       await tester.tap(find.byTooltip('Back'));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
       await pumpUntilFound(tester, find.text('OPEN EDITOR'));
-      expect(find.text('OPEN EDITOR'), findsOneWidget);
-      expect(await tester.runAsync(() => dao.read(scope)), isNull);
+      expect(await tester.runAsync(() => h.dao.read(scope)), isNull);
     },
   );
 
   testWidgets(
     'EditorWorkspace does not silently delete draft on pause after aborted Discard',
     (tester) async {
-      final dao = EditorDraftDao();
       const scope = 'test:aborted-discard-delete';
-      final dataVersion = ValueNotifier<int>(0);
-      addTearDown(dataVersion.dispose);
-      var currentId = 1;
-      final db = await testDatabase.db;
-      addTearDown(() async {
-        await db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_discard');
-        tester.binding.handleAppLifecycleStateChanged(
-          AppLifecycleState.resumed,
-        );
-      });
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: EditorWorkspace(
-            scope: scope,
-            title: 'Test Editor',
-            header: const Text('Header'),
-            dataVersion: dataVersion,
-            buildItems: () => [
-              {'id': currentId},
-            ],
-            restore: (_) {},
-            add: () {},
-            addLabel: 'Add item',
-            save: () async => true,
-            busy: false,
-            sliver: const SliverToBoxAdapter(child: Text('Body')),
-          ),
-        ),
+      const trigger = 'fail_draft_delete_discard';
+      final h = await startDraftTriggerTest(
+        tester,
+        scope: scope,
+        trigger: trigger,
+        resetLifecycle: true,
       );
-      await pumpUntilFound(tester, find.text('Body'));
 
-      // Save Draft v1.
-      currentId = 2;
-      dataVersion.value++;
-      await tester.pump(const Duration(milliseconds: 450));
-      await tester.runAsync(() async {
-        expect(await dao.read(scope), contains('"id":2'));
-      });
-
-      // Block DELETE, attempt Discard via Back, and verify it fails cleanly.
-      await tester.runAsync(() async {
-        await db.execute('''
-          CREATE TRIGGER fail_draft_delete_discard BEFORE DELETE ON ${EditorDraft.table}
-          BEGIN
-            SELECT RAISE(ABORT, 'simulated delete failure');
-          END;
-        ''');
-      });
+      await setDraftTrigger(tester, trigger, 'DELETE');
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('DISCARD'));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Could not update draft.'), findsOneWidget);
+      await pumpUntilFound(tester, find.text('Could not update draft.'));
 
-      // Clear trigger and pause app — aborted Discard must NOT wipe the draft.
-      await tester.runAsync(
-        () => db.execute('DROP TRIGGER IF EXISTS fail_draft_delete_discard'),
-      );
+      await dropDraftTrigger(tester, trigger);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump();
-      expect(await tester.runAsync(() => dao.read(scope)), contains('"id":2'));
+      expect(
+        await tester.runAsync(() => h.dao.read(scope)),
+        contains('"id":2'),
+      );
     },
   );
 }

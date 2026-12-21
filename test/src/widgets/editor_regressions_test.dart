@@ -75,6 +75,13 @@ void main() {
     await testDatabase.destroy();
   });
 
+  Future<void> pumpScrollable(WidgetTester tester, Widget child) =>
+      tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: child)),
+        ),
+      );
+
   testWidgets(
     'compact AdvancedSetEditor updates minReps atomically on Superset exercises',
     (tester) async {
@@ -95,18 +102,13 @@ void main() {
         ],
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: StatefulBuilder(
-                builder: (context, setState) => AdvancedSetEditor(
-                  setData: latestSet,
-                  isLoading: false,
-                  onChanged: (next) => setState(() => latestSet = next),
-                ),
-              ),
-            ),
+      await pumpScrollable(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) => AdvancedSetEditor(
+            setData: latestSet,
+            isLoading: false,
+            onChanged: (next) => setState(() => latestSet = next),
           ),
         ),
       );
@@ -152,18 +154,13 @@ void main() {
         ],
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              child: StatefulBuilder(
-                builder: (context, setState) => CardioSetEditor(
-                  setData: setData,
-                  isLoading: false,
-                  onChanged: (next) => setState(() => setData = next),
-                ),
-              ),
-            ),
+      await pumpScrollable(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) => CardioSetEditor(
+            setData: setData,
+            isLoading: false,
+            onChanged: (next) => setState(() => setData = next),
           ),
         ),
       );
@@ -210,83 +207,84 @@ void main() {
           ),
         ),
       );
-      for (int i = 0; i < 20; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 25)),
-        );
-        await tester.pump();
-        if (find.text('RESUME DRAFT').evaluate().isNotEmpty) break;
-      }
-      await tester.pumpAndSettle();
+      await pumpUntilFound(tester, find.text('RESUME DRAFT'));
 
       expect(tester.takeException(), isNull);
       expect(find.text('RESUME DRAFT'), findsOneWidget);
     },
   );
 
+  Future<void> pumpWeeksEditor(
+    WidgetTester tester, {
+    int workoutPlanId = 1,
+    WorkoutPlanScheduleType scheduleType = WorkoutPlanScheduleType.moving,
+    required List<WorkoutPlanWeekDto> initialWeeks,
+    String waitForText = 'SAVE',
+  }) async {
+    final planCubit = WorkoutPlanCubit(
+      workoutPlanRepository: WorkoutPlanRepository.create(),
+    );
+    final workoutCubit = WorkoutCubit(
+      workoutRepository: WorkoutRepository.create(),
+    );
+    addTearDown(() async {
+      await planCubit.close();
+      await workoutCubit.close();
+    });
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
+          BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+        ],
+        child: MaterialApp(
+          home: WorkoutPlanWeeksEditor(
+            workoutPlanId: workoutPlanId,
+            currentVersion: 1,
+            scheduleType: scheduleType,
+            initialWeeks: initialWeeks,
+            header: const Text('Header'),
+          ),
+        ),
+      ),
+    );
+    await pumpUntilFound(tester, find.text(waitForText));
+  }
+
+  WorkoutPlanWeekDto planWeek(
+    int id, {
+    WorkoutPlanWeekScheduleMode mode = WorkoutPlanWeekScheduleMode.moving,
+    bool withRestDay = false,
+  }) => WorkoutPlanWeekDto(
+    id: id,
+    planVersion: 1,
+    startWeek: id,
+    endWeek: id,
+    totalDays: withRestDay ? 1 : 0,
+    totalWorkouts: 0,
+    scheduleMode: mode,
+    days: withRestDay
+        ? const [
+            WorkoutPlanDayDto(
+              id: 1,
+              planVersion: 1,
+              day: 1,
+              totalWorkouts: 0,
+              isRestDay: true,
+              isOptional: false,
+              planWorkouts: [],
+            ),
+          ]
+        : const [],
+  );
+
   testWidgets(
     'WorkoutPlanWeeksEditor moves _invalidKey cleanly when block 1 becomes invalid before invalid block 2',
     (tester) async {
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
+      await pumpWeeksEditor(
+        tester,
+        initialWeeks: [planWeek(1, withRestDay: true), planWeek(2)],
       );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(() async {
-        await planCubit.close();
-        await workoutCubit.close();
-      });
-
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: 1,
-              currentVersion: 1,
-              scheduleType: WorkoutPlanScheduleType.moving,
-              initialWeeks: const [
-                WorkoutPlanWeekDto(
-                  id: 1,
-                  planVersion: 1,
-                  startWeek: 1,
-                  endWeek: 1,
-                  totalDays: 1,
-                  totalWorkouts: 0,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
-                  days: [
-                    WorkoutPlanDayDto(
-                      id: 1,
-                      planVersion: 1,
-                      day: 1,
-                      totalWorkouts: 0,
-                      isRestDay: true,
-                      isOptional: false,
-                      planWorkouts: [],
-                    ),
-                  ],
-                ),
-                WorkoutPlanWeekDto(
-                  id: 2,
-                  planVersion: 1,
-                  startWeek: 2,
-                  endWeek: 2,
-                  totalDays: 0,
-                  totalWorkouts: 0,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
-                  days: [],
-                ),
-              ],
-              header: const Text('Header'),
-            ),
-          ),
-        ),
-      );
-      await pumpUntilFound(tester, find.text('SAVE'));
 
       // Open Block 1 (valid) and delete its only day so Block 1 becomes invalid
       // while Block 2 already holds _invalidKey.
@@ -311,56 +309,7 @@ void main() {
   testWidgets(
     'WorkoutPlanWeeksEditor moves _invalidKey to block 2 when block 1 becomes valid',
     (tester) async {
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
-      );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(() async {
-        await planCubit.close();
-        await workoutCubit.close();
-      });
-
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: 1,
-              currentVersion: 1,
-              scheduleType: WorkoutPlanScheduleType.moving,
-              initialWeeks: const [
-                WorkoutPlanWeekDto(
-                  id: 1,
-                  planVersion: 1,
-                  startWeek: 1,
-                  endWeek: 1,
-                  totalDays: 0,
-                  totalWorkouts: 0,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
-                  days: [],
-                ),
-                WorkoutPlanWeekDto(
-                  id: 2,
-                  planVersion: 1,
-                  startWeek: 2,
-                  endWeek: 2,
-                  totalDays: 0,
-                  totalWorkouts: 0,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.moving,
-                  days: [],
-                ),
-              ],
-              header: const Text('Header'),
-            ),
-          ),
-        ),
-      );
-      await pumpUntilFound(tester, find.text('SAVE'));
+      await pumpWeeksEditor(tester, initialWeeks: [planWeek(1), planWeek(2)]);
 
       // Open Block 1 (holds _invalidKey) and add a Rest Day so Block 1 becomes valid.
       await tester.tap(find.text('Week 1'));
@@ -393,46 +342,11 @@ void main() {
   testWidgets(
     'WorkoutPlanWeeksEditor treats empty fixed block as valid like _validateWeeks',
     (tester) async {
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
+      await pumpWeeksEditor(
+        tester,
+        scheduleType: WorkoutPlanScheduleType.fixed,
+        initialWeeks: [planWeek(1, mode: WorkoutPlanWeekScheduleMode.manual)],
       );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(() async {
-        await planCubit.close();
-        await workoutCubit.close();
-      });
-
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: 1,
-              currentVersion: 1,
-              scheduleType: WorkoutPlanScheduleType.fixed,
-              initialWeeks: const [
-                WorkoutPlanWeekDto(
-                  id: 1,
-                  planVersion: 1,
-                  startWeek: 1,
-                  endWeek: 1,
-                  totalDays: 0,
-                  totalWorkouts: 0,
-                  scheduleMode: WorkoutPlanWeekScheduleMode.manual,
-                  days: [],
-                ),
-              ],
-              header: const Text('Header'),
-            ),
-          ),
-        ),
-      );
-      await pumpUntilFound(tester, find.text('SAVE'));
 
       expect(find.text('Add at least one day to this block'), findsNothing);
     },
@@ -441,61 +355,14 @@ void main() {
   testWidgets(
     'WorkoutPlanWeeksEditor SAVE scrolls offscreen Week 20 invalid block into view',
     (tester) async {
-      final planCubit = WorkoutPlanCubit(
-        workoutPlanRepository: WorkoutPlanRepository.create(),
+      await pumpWeeksEditor(
+        tester,
+        workoutPlanId: 0,
+        waitForText: 'Week 1',
+        initialWeeks: [
+          for (int i = 1; i <= 20; i++) planWeek(i, withRestDay: i != 20),
+        ],
       );
-      final workoutCubit = WorkoutCubit(
-        workoutRepository: WorkoutRepository.create(),
-      );
-      addTearDown(() async {
-        await planCubit.close();
-        await workoutCubit.close();
-      });
-
-      final weeks = [
-        for (int i = 1; i <= 20; i++)
-          WorkoutPlanWeekDto(
-            id: i,
-            planVersion: 1,
-            startWeek: i,
-            endWeek: i,
-            totalDays: i == 20 ? 0 : 1,
-            totalWorkouts: 0,
-            scheduleMode: WorkoutPlanWeekScheduleMode.moving,
-            days: i == 20
-                ? const []
-                : const [
-                    WorkoutPlanDayDto(
-                      id: 1,
-                      planVersion: 1,
-                      day: 1,
-                      totalWorkouts: 0,
-                      isRestDay: true,
-                      isOptional: false,
-                      planWorkouts: [],
-                    ),
-                  ],
-          ),
-      ];
-
-      await tester.pumpWidget(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider<WorkoutPlanCubit>.value(value: planCubit),
-            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-          ],
-          child: MaterialApp(
-            home: WorkoutPlanWeeksEditor(
-              workoutPlanId: 0,
-              currentVersion: 1,
-              scheduleType: WorkoutPlanScheduleType.moving,
-              initialWeeks: weeks,
-              header: const Text('Header'),
-            ),
-          ),
-        ),
-      );
-      await pumpUntilFound(tester, find.text('Week 1'));
       expect(find.text('Week 20'), findsNothing);
 
       // Make the editor dirty so SAVE triggers validation and revealFirstInvalid().
@@ -690,18 +557,13 @@ void main() {
           ],
         );
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: StatefulBuilder(
-                  builder: (_, setState) => AdvancedSetEditor(
-                    setData: current,
-                    isLoading: false,
-                    onChanged: (next) => setState(() => current = next),
-                  ),
-                ),
-              ),
+        await pumpScrollable(
+          tester,
+          StatefulBuilder(
+            builder: (_, setState) => AdvancedSetEditor(
+              setData: current,
+              isLoading: false,
+              onChanged: (next) => setState(() => current = next),
             ),
           ),
         );

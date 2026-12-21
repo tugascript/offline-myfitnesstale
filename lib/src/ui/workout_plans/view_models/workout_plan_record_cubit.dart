@@ -1360,6 +1360,16 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     WorkoutPlanDto plan,
   ) async {
     try {
+      final hasMatchingTotal =
+          plan.id == record.workoutPlanId &&
+          plan.currentVersion == record.workoutPlanVersion &&
+          plan.weeks != null;
+      if (hasMatchingTotal) {
+        final completedResult = await _workoutPlanRecordService
+            .getCompletedWorkoutsCount(record.id);
+        if (completedResult.isErr()) return null;
+        return (completedResult.value, plan.totalWorkouts);
+      }
       final results = await Future.wait([
         _workoutPlanRecordService.getCompletedWorkoutsCount(record.id),
         _workoutPlanRecordService.getTotalWorkoutsCount(

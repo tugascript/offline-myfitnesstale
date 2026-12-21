@@ -117,6 +117,11 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
     final sizes = context.appSizes;
 
     return BlocConsumer<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.hasLoadedActivePlan != current.hasLoadedActivePlan ||
+          previous.currentPlanRecord != current.currentPlanRecord ||
+          previous.error != current.error,
       listenWhen: (previous, current) =>
           widget.isVisible &&
           (ModalRoute.of(context)?.isCurrent ?? true) &&
@@ -132,13 +137,14 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
             state.error != null && !state.hasLoadedActivePlan;
         final current = state.currentPlanRecord;
         final activeRecord = current.currentPlanRecord;
+        final canDisplay = current.canDisplayCurrentExecution;
         final isLoaded =
             _hasLoaded &&
             !_refreshing &&
             !state.isLoading &&
             !showPlaceholder &&
             activeRecord != null &&
-            current.canDisplayCurrentExecution;
+            canDisplay;
 
         Widget body;
         if (!_hasLoaded || _refreshing || state.isLoading) {
@@ -148,8 +154,7 @@ class _CurrentWorkoutPlanScreenState extends State<CurrentWorkoutPlanScreen> {
             errorDescription: state.error!.description,
             onRetry: () => _refresh(force: true),
           );
-        } else if (activeRecord == null ||
-            !current.canDisplayCurrentExecution) {
+        } else if (activeRecord == null || !canDisplay) {
           body = CurrentWorkoutPlanPlaceholder(
             onRetry: () => _refresh(force: true),
             onBrowsePlans: _openAllPlans,

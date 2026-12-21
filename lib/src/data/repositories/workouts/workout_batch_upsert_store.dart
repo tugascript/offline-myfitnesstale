@@ -249,6 +249,64 @@ final class WorkoutBatchUpsertStore {
     return ok((workout: workout, isNew: false));
   }
 
+  Future<ServiceError<SingleErrorTypes>?> _ensureUniqueWorkoutNameIfNeeded(
+    Transaction txn, {
+    required bool isNew,
+    required bool updateVersion,
+    required Workout workout,
+    required WorkoutInput? creation,
+    required int workoutVersion,
+    required int workoutId,
+  }) async {
+    if (isNew ||
+        (!updateVersion &&
+            (creation == null || creation.name == workout.name))) {
+      return null;
+    }
+    return _ensureUniqueWorkoutName(
+      txn,
+      name: creation?.name ?? workout.name,
+      version: workoutVersion,
+      excludeId: workoutId,
+    );
+  }
+
+  Workout _queueWorkoutUpdate(
+    Batch writeBatch, {
+    required Workout workout,
+    required WorkoutInput? creation,
+    required int workoutVersion,
+    required int now,
+    required int totalSets,
+    int totalReps = 0,
+    Set<MuscleGroup> muscleGroups = const {},
+    TargetMuscles muscles = const TargetMuscles(primary: {}, secondary: {}),
+  }) {
+    final updatedWorkout = workout.copyWith(
+      name: creation?.name,
+      difficulty: creation?.difficulty,
+      isFavorite: creation?.isFavorite,
+      description: creation?.description,
+      picture: creation?.picture,
+      video: creation?.video,
+      phase: creation?.phase,
+      editorType: creation?.editorType,
+      muscleGroups: muscleGroups,
+      muscles: muscles,
+      totalSets: totalSets,
+      totalReps: totalReps,
+      version: workoutVersion,
+      updatedAt: now,
+    );
+    writeBatch.update(
+      Workout.table,
+      updatedWorkout.toMap(),
+      where: WorkoutColumns.id.equal,
+      whereArgs: [updatedWorkout.id],
+    );
+    return updatedWorkout;
+  }
+
   Future<ServiceError<SingleErrorTypes>?> _ensureUniqueWorkoutName(
     Transaction txn, {
     required String name,
@@ -869,12 +927,7 @@ final class WorkoutBatchUpsertStore {
           updateVersion = false;
           existingSets = const [];
         } else {
-          final workoutRecords = await _workoutRecordDao.count(
-            where: WorkoutRecordColumns.workoutId.equal,
-            whereArgs: [workoutId],
-            trx: txn,
-          );
-          updateVersion = workoutRecords > 0;
+          updateVersion = await _hasWorkoutRecords(workoutId, txn);
           final existingSetQuery = WhereBuilder()
             ..and(WorkoutSetColumns.workoutId.equal, workoutId)
             ..and(WorkoutSetColumns.workoutVersion.equal, workout.version);
@@ -888,17 +941,16 @@ final class WorkoutBatchUpsertStore {
         final int workoutVersion = updateVersion
             ? workout.version + 1
             : workout.version;
-        if (!isNew &&
-            (updateVersion ||
-                (creation != null && creation.name != workout.name))) {
-          final nameError = await _ensureUniqueWorkoutName(
-            txn,
-            name: creation?.name ?? workout.name,
-            version: workoutVersion,
-            excludeId: workoutId,
-          );
-          if (nameError != null) return err(nameError);
-        }
+        final nameError = await _ensureUniqueWorkoutNameIfNeeded(
+          txn,
+          isNew: isNew,
+          updateVersion: updateVersion,
+          workout: workout,
+          creation: creation,
+          workoutVersion: workoutVersion,
+          workoutId: workoutId,
+        );
+        if (nameError != null) return err(nameError);
 
         final existingSetMap = <int, WorkoutSet>{
           for (final set in existingSets) set.id!: set,
@@ -1007,27 +1059,16 @@ final class WorkoutBatchUpsertStore {
             survivingInputs,
             exerciseMap,
           );
-          final updatedWorkout = workout.copyWith(
-            name: creation?.name,
-            difficulty: creation?.difficulty,
-            isFavorite: creation?.isFavorite,
-            description: creation?.description,
-            picture: creation?.picture,
-            video: creation?.video,
-            phase: creation?.phase,
-            editorType: creation?.editorType,
-            muscleGroups: totals.muscleGroups,
-            muscles: totals.muscles,
+          _queueWorkoutUpdate(
+            writeBatch,
+            workout: workout,
+            creation: creation,
+            workoutVersion: workoutVersion,
+            now: now,
             totalSets: totals.totalSets,
             totalReps: totals.totalReps,
-            version: workoutVersion,
-            updatedAt: now,
-          );
-          writeBatch.update(
-            Workout.table,
-            updatedWorkout.toMap(),
-            where: WorkoutColumns.id.equal,
-            whereArgs: [updatedWorkout.id],
+            muscleGroups: totals.muscleGroups,
+            muscles: totals.muscles,
           );
         }
 
@@ -1604,12 +1645,7 @@ final class WorkoutBatchUpsertStore {
           updateVersion = false;
           existingSets = const [];
         } else {
-          final int workoutRecords = await _workoutRecordDao.count(
-            where: WorkoutRecordColumns.workoutId.equal,
-            whereArgs: [workoutId],
-            trx: txn,
-          );
-          updateVersion = workoutRecords > 0;
+          updateVersion = await _hasWorkoutRecords(workoutId, txn);
           final existingSetQuery = WhereBuilder()
             ..and(WorkoutCardioSetColumns.workoutId.equal, workoutId)
             ..and(
@@ -1626,17 +1662,16 @@ final class WorkoutBatchUpsertStore {
         final int workoutVersion = updateVersion
             ? workout.version + 1
             : workout.version;
-        if (!isNew &&
-            (updateVersion ||
-                (creation != null && creation.name != workout.name))) {
-          final nameError = await _ensureUniqueWorkoutName(
-            txn,
-            name: creation?.name ?? workout.name,
-            version: workoutVersion,
-            excludeId: workoutId,
-          );
-          if (nameError != null) return err(nameError);
-        }
+        final nameError = await _ensureUniqueWorkoutNameIfNeeded(
+          txn,
+          isNew: isNew,
+          updateVersion: updateVersion,
+          workout: workout,
+          creation: creation,
+          workoutVersion: workoutVersion,
+          workoutId: workoutId,
+        );
+        if (nameError != null) return err(nameError);
 
         final Map<int, WorkoutCardioSet> existingSetMap = {
           for (final set in existingSets) set.id!: set,
@@ -1710,33 +1745,16 @@ final class WorkoutBatchUpsertStore {
         final allCardioSetDtos = [...updatedDtos, ...createdDtos]
           ..sort((a, b) => a.position.compareTo(b.position));
 
-        final Workout updatedWorkout;
-        if (isNew) {
-          updatedWorkout = workout;
-        } else {
-          updatedWorkout = workout.copyWith(
-            name: creation?.name,
-            difficulty: creation?.difficulty,
-            isFavorite: creation?.isFavorite,
-            description: creation?.description,
-            picture: creation?.picture,
-            video: creation?.video,
-            phase: creation?.phase,
-            editorType: creation?.editorType,
-            muscleGroups: const {},
-            muscles: const TargetMuscles(primary: {}, secondary: {}),
-            totalSets: updatedTotalSets,
-            totalReps: 0,
-            version: workoutVersion,
-            updatedAt: now,
-          );
-          writeBatch.update(
-            Workout.table,
-            updatedWorkout.toMap(),
-            where: WorkoutColumns.id.equal,
-            whereArgs: [updatedWorkout.id],
-          );
-        }
+        final Workout updatedWorkout = isNew
+            ? workout
+            : _queueWorkoutUpdate(
+                writeBatch,
+                workout: workout,
+                creation: creation,
+                workoutVersion: workoutVersion,
+                now: now,
+                totalSets: updatedTotalSets,
+              );
 
         if (writeBatch.length > 0) {
           await writeBatch.commit(noResult: true);
@@ -1758,5 +1776,15 @@ final class WorkoutBatchUpsertStore {
         ),
       );
     }
+  }
+
+  Future<bool> _hasWorkoutRecords(int workoutId, Transaction txn) async {
+    final count = await _workoutRecordDao.rawCount(
+      'SELECT EXISTS(SELECT 1 FROM ${WorkoutRecord.table} '
+      'WHERE ${WorkoutRecordColumns.workoutId.equal})',
+      [workoutId],
+      txn,
+    );
+    return count > 0;
   }
 }

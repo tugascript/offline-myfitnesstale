@@ -31,7 +31,6 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../../utils/nullable.dart';
 import '../../../core/view_models/states/common_state.dart';
-import '../../widgets/progress/active_target_evaluation.dart';
 
 class ActiveWorkoutState extends Equatable {
   final WorkoutDto? workout;
@@ -117,14 +116,12 @@ class ActiveWorkoutState extends Equatable {
         );
         final bool? hitTarget = resolvedTarget == null
             ? null
-            : evaluateStrengthTarget(
-                    target: resolvedTarget,
-                    weightGrams: record.weightGrams,
-                    reps: record.reps,
-                    weightProgress: weightProgress,
-                    units: Units.metric,
-                  ).status !=
-                  ActiveTargetMatchStatus.below;
+            : _didHitStrengthTarget(
+                target: resolvedTarget,
+                weightGrams: record.weightGrams,
+                reps: record.reps,
+                weightProgress: weightProgress,
+              );
         items.add((
           setNumber: setRecord.setNumber,
           weightGrams: record.weightGrams,
@@ -136,6 +133,23 @@ class ActiveWorkoutState extends Equatable {
     }
     items.sort((a, b) => a.setNumber.compareTo(b.setNumber));
     return items;
+  }
+
+  static bool _didHitStrengthTarget({
+    required ResolvedWorkoutSetExerciseTarget target,
+    required int weightGrams,
+    required int reps,
+    required ExerciseWeightProgress weightProgress,
+  }) {
+    final targetWeight = target.targetWeight;
+    final targetReps = target.targetReps;
+    final meetsWeight = switch (weightProgress) {
+      ExerciseWeightProgress.negative =>
+        targetWeight == null || weightGrams <= targetWeight,
+      ExerciseWeightProgress.positive =>
+        targetWeight == null || weightGrams >= targetWeight,
+    };
+    return meetsWeight && reps >= targetReps;
   }
 
   String? get nextStepSummary {

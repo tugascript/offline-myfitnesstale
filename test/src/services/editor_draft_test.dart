@@ -52,19 +52,18 @@ void main() {
       );
       expect(tables, hasLength(1));
 
+      Future<Map<String, Object?>> rowForScope(String scope) async =>
+          (await db.query(
+            EditorDraft.table,
+            where: EditorDraftColumns.scope.equal,
+            whereArgs: [scope],
+          )).single;
+
       await dao.write('basic:new:Push', '{"a":1}');
-      final first = (await db.query(
-        EditorDraft.table,
-        where: EditorDraftColumns.scope.equal,
-        whereArgs: ['basic:new:Push'],
-      )).single;
+      final first = await rowForScope('basic:new:Push');
 
       await dao.write('basic:new:Push', '{"a":2}');
-      final second = (await db.query(
-        EditorDraft.table,
-        where: EditorDraftColumns.scope.equal,
-        whereArgs: ['basic:new:Push'],
-      )).single;
+      final second = await rowForScope('basic:new:Push');
 
       expect(second['id'], first['id']);
       expect(second['created_at'], first['created_at']);
@@ -98,11 +97,7 @@ void main() {
         EditorDraftColumns.updatedAt.value: 100,
       });
       await dao.write('basic:new:Older', '{"v":2}');
-      final updatedOlder = (await db.query(
-        EditorDraft.table,
-        where: EditorDraftColumns.scope.equal,
-        whereArgs: ['basic:new:Older'],
-      )).single;
+      final updatedOlder = await rowForScope('basic:new:Older');
       expect(updatedOlder[EditorDraftColumns.id.value], olderId);
       expect(updatedOlder[EditorDraftColumns.createdAt.value], 100);
       expect(updatedOlder[EditorDraftColumns.payload.value], '{"v":2}');

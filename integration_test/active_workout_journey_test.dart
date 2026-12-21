@@ -231,7 +231,7 @@ void main() {
       await tester.tap(find.text('Finish Workout'));
       await harness.pumpUntilFound(tester, find.text('COMPLETE WORKOUT'));
       await tester.tap(find.text('YES'));
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('START'));
 
       expect(
         await _countWhere(db, WorkoutRecord.table, 'id = ? AND status = ?', [
@@ -279,7 +279,7 @@ void main() {
       await tester.tap(find.text('NEXT'));
       await harness.pumpUntilFound(tester, find.text('FINISH WORKOUT'));
       await tester.tap(find.text('FINISH WORKOUT'));
-      await harness.pumpUntilFound(tester, find.text('START WORKOUT'));
+      await harness.pumpUntilFound(tester, find.text('START'));
 
       expect(
         await _countWhere(db, WorkoutRecord.table, 'id = ? AND status = ?', [
