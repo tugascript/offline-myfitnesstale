@@ -19,6 +19,7 @@ import 'package:flutter/services.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../data/utils/time_of_day_value.dart';
+import 'converters.dart';
 
 sealed class Formatters {
   static String _pad2(int value) => value < 10 ? '0$value' : '$value';
@@ -169,5 +170,25 @@ sealed class Formatters {
       return formatted.substring(0, formatted.length - 1);
     }
     return formatted;
+  }
+
+  static String formatWeightGrams(
+    Units unit,
+    int grams, {
+    bool includeUnit = true,
+  }) {
+    final value = unit == Units.imperial
+        ? Converters.gramsToLbs(grams)
+        : Converters.gramsToKg(grams);
+    final formatted = value.toStringAsFixed(2);
+    if (!includeUnit) {
+      return formatted;
+    }
+    final unitLabel = unit == Units.imperial ? 'LBS' : 'KG';
+    return '$formatted $unitLabel';
+  }
+
+  static String formatBodyFatPercent(int percentTimes100) {
+    return '${Converters.intPercentToDouble(percentTimes100).toStringAsFixed(2)}%';
   }
 }
