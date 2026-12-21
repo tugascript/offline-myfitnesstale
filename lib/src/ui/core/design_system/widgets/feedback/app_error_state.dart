@@ -29,6 +29,7 @@ class AppErrorState extends StatelessWidget {
   final String? actionLabel;
   final IconData? actionIcon;
   final VoidCallback? onAction;
+  final Key? actionButtonKey;
 
   const AppErrorState({
     super.key,
@@ -39,6 +40,7 @@ class AppErrorState extends StatelessWidget {
     this.actionLabel,
     this.actionIcon,
     this.onAction,
+    this.actionButtonKey,
   });
 
   @override
@@ -77,6 +79,7 @@ class AppErrorState extends StatelessWidget {
             if (onAction != null && actionLabel != null) ...[
               SizedBox(height: sizes.spacing),
               AppElevatedButton(
+                key: actionButtonKey,
                 label: actionLabel!,
                 icon: actionIcon,
                 onPressed: onAction,

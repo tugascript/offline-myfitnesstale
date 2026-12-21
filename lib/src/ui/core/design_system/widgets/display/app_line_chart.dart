@@ -289,23 +289,26 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     final textScaler = MediaQuery.textScalerOf(context);
 
     return AxisTitles(
-      axisNameWidget:
-          widget.xAxisLabel ??
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.calendar_today, size: sizes.iconSm),
-              SizedBox(width: sizes.quarterSpacing),
-              Text(
-                widget.defaultXAxisTitle ?? '',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.textSubtle,
-                  fontWeight: FontWeight.w600,
-                  fontSize: sizes.fontSize,
+      axisNameWidget: FittedBox(
+        fit: BoxFit.scaleDown,
+        child:
+            widget.xAxisLabel ??
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.calendar_today, size: sizes.iconSm),
+                SizedBox(width: sizes.quarterSpacing),
+                Text(
+                  widget.defaultXAxisTitle ?? '',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.textSubtle,
+                    fontWeight: FontWeight.w600,
+                    fontSize: sizes.fontSize,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+      ),
       axisNameSize: textScaler.scale(sizes.chartAxisNameSize),
       sideTitles: SideTitles(
         showTitles: true,
@@ -341,7 +344,10 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     final textScaler = MediaQuery.textScalerOf(context);
 
     return AxisTitles(
-      axisNameWidget: widget.yAxisLabel,
+      axisNameWidget: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: widget.yAxisLabel,
+      ),
       axisNameSize: textScaler.scale(sizes.chartAxisNameSize),
       sideTitles: SideTitles(
         showTitles: true,

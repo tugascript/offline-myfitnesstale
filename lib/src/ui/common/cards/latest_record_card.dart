@@ -25,9 +25,12 @@ class LatestRecordCard extends StatelessWidget {
   final String title;
   final Widget child;
   final bool isLoading;
+  final bool isActionLoading;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
   final Key? editButtonKey;
+  final Key? deleteButtonKey;
   final Widget? trailing;
   final bool showChevron;
   final CrossAxisAlignment crossAxisAlignment;
@@ -37,9 +40,12 @@ class LatestRecordCard extends StatelessWidget {
     required this.title,
     required this.child,
     this.isLoading = false,
+    this.isActionLoading = false,
     this.onTap,
     this.onEdit,
+    this.onDelete,
     this.editButtonKey,
+    this.deleteButtonKey,
     this.trailing,
     this.showChevron = false,
     this.crossAxisAlignment = CrossAxisAlignment.start,
@@ -52,11 +58,7 @@ class LatestRecordCard extends StatelessWidget {
 
     return AppCard(
       fullWidth: true,
-      onTap: isLoading ? null : onTap,
-      padding: EdgeInsets.symmetric(
-        horizontal: sizes.padding,
-        vertical: sizes.doublePadding,
-      ),
+      onTap: (isLoading || isActionLoading) ? null : onTap,
       child: AppSkeleton(
         enabled: isLoading,
         child: Column(
@@ -79,7 +81,15 @@ class LatestRecordCard extends StatelessWidget {
                   AppEditIconButton(
                     key: editButtonKey,
                     onEdit: onEdit,
-                    isLoading: isLoading,
+                    isLoading: isLoading || isActionLoading,
+                  ),
+                if (onEdit != null && onDelete != null)
+                  SizedBox(width: sizes.quarterSpacing),
+                if (onDelete != null)
+                  AppDeleteIconButton(
+                    key: deleteButtonKey,
+                    onDelete: onDelete,
+                    isLoading: isLoading || isActionLoading,
                   ),
                 if (showChevron)
                   Icon(
