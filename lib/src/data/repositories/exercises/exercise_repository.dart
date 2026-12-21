@@ -692,38 +692,40 @@ final class ExerciseRepository implements Repository {
         }
 
         final List<ExerciseEquipment> allJoinRows = [];
+        final List<Exercise> exerciseModels = [
+          for (int index = 0; index < exerciseInputs.length; index++)
+            Exercise.create(
+              name: exerciseInputs[index].name,
+              type: normalizedDetails[index].type,
+              description: exerciseInputs[index].description.value,
+              picture: exerciseInputs[index].picture.value,
+              video: exerciseInputs[index].video.value,
+              difficulty: exerciseInputs[index].difficulty.value,
+              isFavorite: exerciseInputs[index].isFavorite,
+              createdBy: createdBy,
+            ),
+        ];
+        final exerciseIds = await _exerciseDao.insertManyReturningIds(
+          exerciseModels,
+          txn,
+        );
+        final strengthModels = <StrengthExercise>[];
+        final cardioModels = <CardioExercise>[];
+
         for (int index = 0; index < exerciseInputs.length; index++) {
           final exerciseInput = exerciseInputs[index];
           final details = normalizedDetails[index];
-          final exercise = Exercise.create(
-            name: exerciseInput.name,
-            type: details.type,
-            description: exerciseInput.description.value,
-            picture: exerciseInput.picture.value,
-            video: exerciseInput.video.value,
-            difficulty: exerciseInput.difficulty.value,
-            isFavorite: exerciseInput.isFavorite,
-            createdBy: createdBy,
-          );
-          final id = await _exerciseDao.insert(exercise, txn);
-          if (id <= 0) {
-            return err(
-              const ServiceError(
-                type: OperationErrorTypes.operationFailure,
-                description: 'Failed to create exercises',
-              ),
-            );
-          }
+          final exercise = exerciseModels[index];
+          final id = exerciseIds[index];
 
-          final detailsInsertResult = await _insertExerciseDetails(
-            exerciseId: id,
-            details: details,
-            txn: txn,
-            failureType: OperationErrorTypes.operationFailure,
-            failureDescription: 'Failed to create exercises',
-          );
-          if (detailsInsertResult.isErr()) {
-            return err(detailsInsertResult.error);
+          if (details is StrengthExerciseDetails) {
+            strengthModels.add(
+              StrengthExercise.fromDetails(exerciseId: id, details: details),
+            );
+          } else if (details is CardioExerciseDetails) {
+            cardioModels.add(
+              CardioExercise.fromDetails(exerciseId: id, details: details),
+            );
           }
 
           if (exerciseInput.equipmentIds.isEmpty) {
@@ -759,6 +761,15 @@ final class ExerciseRepository implements Repository {
           );
         }
 
+        if (strengthModels.isNotEmpty) {
+          await _strengthExerciseDao.insertManyReturningIds(
+            strengthModels,
+            txn,
+          );
+        }
+        if (cardioModels.isNotEmpty) {
+          await _cardioExerciseDao.insertManyReturningIds(cardioModels, txn);
+        }
         if (allJoinRows.isNotEmpty) {
           await _exerciseEquipmentJoinDao.insertMany(allJoinRows, txn);
         }
@@ -1261,16 +1272,15 @@ final class ExerciseRepository implements Repository {
         Transaction txn,
       ) async {
         try {
-          final List<Equipment> equipments = [];
-
-          for (final name in names) {
-            final equipment = Equipment.create(
-              name: name,
-              createdBy: createdBy,
-            );
-            final id = await _equipmentDao.insert(equipment, txn);
-            equipments.add(equipment.copyWith(id: Nullable(id)));
-          }
+          final models = [
+            for (final name in names)
+              Equipment.create(name: name, createdBy: createdBy),
+          ];
+          final ids = await _equipmentDao.insertManyReturningIds(models, txn);
+          final equipments = [
+            for (int i = 0; i < models.length; i++)
+              models[i].copyWith(id: Nullable(ids[i])),
+          ];
 
           return ok(equipments);
         } catch (e) {

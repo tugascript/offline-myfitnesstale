@@ -23,6 +23,7 @@ import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/workout_cardio_set_exercise_record_model.dart';
 import '../../models/sqlite/workout_cardio_set_record_model.dart';
@@ -1954,31 +1955,52 @@ final class WorkoutRecordRepository implements Repository {
       }
     }
 
-    if (selectedExerciseBySlot.isNotEmpty) {
-      final slotIds = selectedExerciseBySlot.keys;
-      final slotResults = await Future.wait([
+    final slotIds = selectedExerciseBySlot.keys;
+    final preloadFutures = await Future.wait([
+      if (selectedExerciseBySlot.isNotEmpty)
         selectManyInChunks(
           failureType: OperationErrorTypes.operationFailure,
           dao: _setExerciseDao,
           column: WorkoutSetExerciseColumns.id,
           values: slotIds,
+        )
+      else
+        Future.value(
+          ok<List<WorkoutSetExercise>, ServiceError<OperationErrorTypes>>(
+            const [],
+          ),
         ),
+      if (selectedExerciseBySlot.isNotEmpty)
         selectManyInChunks(
           failureType: OperationErrorTypes.operationFailure,
           dao: _setExerciseOptionDao,
           column: WorkoutSetExerciseOptionColumns.workoutSetExerciseId,
           values: slotIds,
+        )
+      else
+        Future.value(
+          ok<List<WorkoutSetExerciseOption>, ServiceError<OperationErrorTypes>>(
+            const [],
+          ),
         ),
-      ]);
+      selectManyInChunks(
+        failureType: OperationErrorTypes.operationFailure,
+        dao: _exerciseDao,
+        column: ExerciseColumns.id,
+        values: allExerciseIds,
+      ),
+    ]);
+
+    if (selectedExerciseBySlot.isNotEmpty) {
       final slotsResult =
-          slotResults[0]
+          preloadFutures[0]
               as Result<
                 List<WorkoutSetExercise>,
                 ServiceError<OperationErrorTypes>
               >;
       if (slotsResult.isErr()) return err(slotsResult.error);
       final optionsResult =
-          slotResults[1]
+          preloadFutures[1]
               as Result<
                 List<WorkoutSetExerciseOption>,
                 ServiceError<OperationErrorTypes>
@@ -2040,12 +2062,9 @@ final class WorkoutRecordRepository implements Repository {
       }
     }
 
-    final fetchedExercisesResult = await selectManyInChunks(
-      failureType: OperationErrorTypes.operationFailure,
-      dao: _exerciseDao,
-      column: ExerciseColumns.id,
-      values: allExerciseIds,
-    );
+    final fetchedExercisesResult =
+        preloadFutures[2]
+            as Result<List<Exercise>, ServiceError<OperationErrorTypes>>;
     if (fetchedExercisesResult.isErr()) {
       return err(fetchedExercisesResult.error);
     }
@@ -2216,83 +2235,131 @@ final class WorkoutRecordRepository implements Repository {
     ));
   }
 
+  Future<Result<List<TSetDto>, ServiceError<OperationErrorTypes>>>
+  _insertBatchSetRecords<
+    TSetInput,
+    TSetModel extends Model,
+    TExModel extends Model,
+    TSetDto,
+    TExDto
+  >({
+    required Transaction trx,
+    required List<TSetInput> sets,
+    required Dao<TSetModel> setDao,
+    required Dao<TExModel> exerciseDao,
+    required TSetModel Function(TSetInput input) buildSetModel,
+    required Iterable<TExModel> Function(TSetInput input, int setRecordId)
+    buildExerciseModels,
+    required int Function(TExModel model) parentSetIdOf,
+    required int Function(TExModel model) positionOf,
+    required TExDto Function(TExModel model, int id) buildExerciseDto,
+    required int Function(TExDto dto) exerciseDtoId,
+    required TSetDto Function(TSetModel model, int id, List<TExDto>? exercises)
+    buildSetDto,
+    required int Function(TSetDto a, TSetDto b) compareSetDtos,
+    required String failureDescription,
+  }) async {
+    try {
+      if (sets.isEmpty) return ok(const []);
+      final setModels = [for (final s in sets) buildSetModel(s)];
+      final setIds = await setDao.insertManyReturningIds(setModels, trx);
+
+      final exModels = <TExModel>[
+        for (int i = 0; i < sets.length; i++)
+          ...buildExerciseModels(sets[i], setIds[i]),
+      ];
+      final exBySetId = <int, List<(int, TExDto)>>{};
+      if (exModels.isNotEmpty) {
+        final exIds = await exerciseDao.insertManyReturningIds(exModels, trx);
+        for (int i = 0; i < exModels.length; i++) {
+          final model = exModels[i];
+          exBySetId.putIfAbsent(parentSetIdOf(model), () => []).add((
+            positionOf(model),
+            buildExerciseDto(model, exIds[i]),
+          ));
+        }
+      }
+
+      final result = <TSetDto>[
+        for (int i = 0; i < sets.length; i++)
+          () {
+            final exs = exBySetId[setIds[i]];
+            exs?.sort((a, b) {
+              final byPos = a.$1.compareTo(b.$1);
+              return byPos == 0
+                  ? exerciseDtoId(a.$2).compareTo(exerciseDtoId(b.$2))
+                  : byPos;
+            });
+            return buildSetDto(
+              setModels[i],
+              setIds[i],
+              exs == null ? null : [for (final e in exs) e.$2],
+            );
+          }(),
+      ]..sort(compareSetDtos);
+      return ok(result);
+    } catch (error, stackTrace) {
+      _logger.severe(failureDescription, error, stackTrace);
+      return err(
+        ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: failureDescription,
+        ),
+      );
+    }
+  }
+
   Future<Result<List<WorkoutSetRecordDto>, ServiceError<OperationErrorTypes>>>
   _insertBatchSetsAndExercises({
     required Transaction trx,
     required int workoutRecordId,
     required List<WorkoutSetRecordBatchInput> sets,
     required Map<int, ExerciseDto> exerciseMap,
-  }) async {
-    const failure = ServiceError(
-      type: OperationErrorTypes.operationFailure,
-      description: 'Failed to save workout record sets',
-    );
-    try {
-      final List<WorkoutSetRecordDto> setRecordDtos = [];
-      for (final setDto in sets) {
-        final WorkoutSetRecord setRecord = WorkoutSetRecord.create(
-          workoutSetId: setDto.workoutSetId,
+  }) => _insertBatchSetRecords(
+    trx: trx,
+    sets: sets,
+    setDao: _setRecordDao,
+    exerciseDao: _setExerciseRecordDao,
+    buildSetModel: (s) => WorkoutSetRecord.create(
+      workoutSetId: s.workoutSetId,
+      workoutRecordId: workoutRecordId,
+      setNumber: s.setNumber,
+      startedAt: DateUtilities.getDateUnix(s.startedAt),
+      completedAt: s.completedAt != null
+          ? DateUtilities.getDateUnix(s.completedAt!)
+          : null,
+      totalRestSecs: s.totalRestSecs,
+    ),
+    buildExerciseModels: (s, setRecordId) => [
+      for (final ex in s.exercises)
+        WorkoutSetExerciseRecord.create(
+          workoutSetExerciseId: ex.workoutSetExerciseId,
           workoutRecordId: workoutRecordId,
-          setNumber: setDto.setNumber,
-          startedAt: DateUtilities.getDateUnix(setDto.startedAt),
-          completedAt: setDto.completedAt != null
-              ? DateUtilities.getDateUnix(setDto.completedAt!)
-              : null,
-          totalRestSecs: setDto.totalRestSecs,
-        );
-        final int setRecordId = await _setRecordDao.insert(setRecord, trx);
-        if (setRecordId <= 0) return err(failure);
-
-        final exercises = <(int, WorkoutSetExerciseRecordDto)>[];
-        for (final exDto in setDto.exercises) {
-          final WorkoutSetExerciseRecord exRecord =
-              WorkoutSetExerciseRecord.create(
-                workoutSetExerciseId: exDto.workoutSetExerciseId,
-                workoutRecordId: workoutRecordId,
-                workoutSetRecordId: setRecordId,
-                exerciseId: exDto.exerciseId,
-                position: exDto.position,
-                reps: exDto.reps,
-                weightGrams: exDto.weight,
-                difficulty: exDto.difficulty,
-              );
-          final int exRecordId = await _setExerciseRecordDao.insert(
-            exRecord,
-            trx,
-          );
-          if (exRecordId <= 0) return err(failure);
-          exercises.add((
-            exDto.position,
-            WorkoutSetExerciseRecordDto.fromModel(
-              exRecord.copyWith(id: Nullable(exRecordId)),
-              exercise: exerciseMap[exDto.exerciseId],
-            ),
-          ));
-        }
-
-        exercises.sort((a, b) {
-          final byPosition = a.$1.compareTo(b.$1);
-          return byPosition == 0 ? a.$2.id.compareTo(b.$2.id) : byPosition;
-        });
-        setRecordDtos.add(
-          WorkoutSetRecordDto.fromModel(
-            setRecord.copyWith(id: Nullable(setRecordId)),
-            setExerciseRecords: exercises.isEmpty
-                ? null
-                : exercises.map((exercise) => exercise.$2).toList(),
-          ),
-        );
-      }
-      setRecordDtos.sort((a, b) {
-        final bySetNumber = a.setNumber.compareTo(b.setNumber);
-        return bySetNumber == 0 ? a.id.compareTo(b.id) : bySetNumber;
-      });
-      return ok(setRecordDtos);
-    } catch (error, stackTrace) {
-      _logger.severe('Failed to save workout record sets', error, stackTrace);
-      return err(failure);
-    }
-  }
+          workoutSetRecordId: setRecordId,
+          exerciseId: ex.exerciseId,
+          position: ex.position,
+          reps: ex.reps,
+          weightGrams: ex.weight,
+          difficulty: ex.difficulty,
+        ),
+    ],
+    parentSetIdOf: (m) => m.workoutSetRecordId,
+    positionOf: (m) => m.position,
+    buildExerciseDto: (m, id) => WorkoutSetExerciseRecordDto.fromModel(
+      m.copyWith(id: Nullable(id)),
+      exercise: exerciseMap[m.exerciseId],
+    ),
+    exerciseDtoId: (dto) => dto.id,
+    buildSetDto: (m, id, exercises) => WorkoutSetRecordDto.fromModel(
+      m.copyWith(id: Nullable(id)),
+      setExerciseRecords: exercises,
+    ),
+    compareSetDtos: (a, b) {
+      final byNum = a.setNumber.compareTo(b.setNumber);
+      return byNum == 0 ? a.id.compareTo(b.id) : byNum;
+    },
+    failureDescription: 'Failed to save workout record sets',
+  );
 
   Future<
     Result<List<WorkoutCardioSetRecordDto>, ServiceError<OperationErrorTypes>>
@@ -2302,86 +2369,53 @@ final class WorkoutRecordRepository implements Repository {
     required int workoutRecordId,
     required List<WorkoutCardioSetRecordBatchInput> cardioSets,
     required Map<int, ExerciseDto> exerciseMap,
-  }) async {
-    const failure = ServiceError(
-      type: OperationErrorTypes.operationFailure,
-      description: 'Failed to save cardio workout record sets',
-    );
-    try {
-      final List<WorkoutCardioSetRecordDto> cardioSetRecordDtos = [];
-      for (final setDto in cardioSets) {
-        final WorkoutCardioSetRecord setRecord = WorkoutCardioSetRecord.create(
-          workoutCardioSetId: setDto.workoutCardioSetId,
+  }) => _insertBatchSetRecords(
+    trx: trx,
+    sets: cardioSets,
+    setDao: _cardioSetRecordDao,
+    exerciseDao: _cardioSetExerciseRecordDao,
+    buildSetModel: (s) => WorkoutCardioSetRecord.create(
+      workoutCardioSetId: s.workoutCardioSetId,
+      workoutRecordId: workoutRecordId,
+      roundNumber: s.roundNumber,
+      startedAt: DateUtilities.getDateUnix(s.startedAt),
+      completedAt: s.completedAt != null
+          ? DateUtilities.getDateUnix(s.completedAt!)
+          : null,
+      totalRestSecs: s.totalRestSecs,
+    ),
+    buildExerciseModels: (s, setRecordId) => [
+      for (final ex in s.exercises)
+        WorkoutCardioSetExerciseRecord.create(
+          workoutCardioSetExerciseId: ex.workoutCardioSetExerciseId,
           workoutRecordId: workoutRecordId,
-          roundNumber: setDto.roundNumber,
-          startedAt: DateUtilities.getDateUnix(setDto.startedAt),
-          completedAt: setDto.completedAt != null
-              ? DateUtilities.getDateUnix(setDto.completedAt!)
-              : null,
-          totalRestSecs: setDto.totalRestSecs,
-        );
-        final int setRecordId = await _cardioSetRecordDao.insert(
-          setRecord,
-          trx,
-        );
-        if (setRecordId <= 0) return err(failure);
-
-        final exercises = <(int, WorkoutCardioSetExerciseRecordDto)>[];
-        for (final exDto in setDto.exercises) {
-          final WorkoutCardioSetExerciseRecord exRecord =
-              WorkoutCardioSetExerciseRecord.create(
-                workoutCardioSetExerciseId: exDto.workoutCardioSetExerciseId,
-                workoutRecordId: workoutRecordId,
-                workoutCardioSetRecordId: setRecordId,
-                exerciseId: exDto.exerciseId,
-                position: exDto.position,
-                mode: exDto.mode,
-                quantity: exDto.quantity,
-                durationSecs: exDto.durationSecs,
-                restSecs: exDto.restSecs,
-                rpe: exDto.rpe,
-              );
-          final int exRecordId = await _cardioSetExerciseRecordDao.insert(
-            exRecord,
-            trx,
-          );
-          if (exRecordId <= 0) return err(failure);
-          exercises.add((
-            exDto.position,
-            WorkoutCardioSetExerciseRecordDto.fromModel(
-              exRecord.copyWith(id: Nullable(exRecordId)),
-              exercise: exerciseMap[exDto.exerciseId],
-            ),
-          ));
-        }
-
-        exercises.sort((a, b) {
-          final byPosition = a.$1.compareTo(b.$1);
-          return byPosition == 0 ? a.$2.id.compareTo(b.$2.id) : byPosition;
-        });
-        cardioSetRecordDtos.add(
-          WorkoutCardioSetRecordDto.fromModel(
-            setRecord.copyWith(id: Nullable(setRecordId)),
-            exerciseRecords: exercises.isEmpty
-                ? null
-                : exercises.map((exercise) => exercise.$2).toList(),
-          ),
-        );
-      }
-      cardioSetRecordDtos.sort((a, b) {
-        final byRoundNumber = a.roundNumber.compareTo(b.roundNumber);
-        return byRoundNumber == 0 ? a.id.compareTo(b.id) : byRoundNumber;
-      });
-      return ok(cardioSetRecordDtos);
-    } catch (error, stackTrace) {
-      _logger.severe(
-        'Failed to save cardio workout record sets',
-        error,
-        stackTrace,
-      );
-      return err(failure);
-    }
-  }
+          workoutCardioSetRecordId: setRecordId,
+          exerciseId: ex.exerciseId,
+          position: ex.position,
+          mode: ex.mode,
+          quantity: ex.quantity,
+          durationSecs: ex.durationSecs,
+          restSecs: ex.restSecs,
+          rpe: ex.rpe,
+        ),
+    ],
+    parentSetIdOf: (m) => m.workoutCardioSetRecordId,
+    positionOf: (m) => m.position,
+    buildExerciseDto: (m, id) => WorkoutCardioSetExerciseRecordDto.fromModel(
+      m.copyWith(id: Nullable(id)),
+      exercise: exerciseMap[m.exerciseId],
+    ),
+    exerciseDtoId: (dto) => dto.id,
+    buildSetDto: (m, id, exercises) => WorkoutCardioSetRecordDto.fromModel(
+      m.copyWith(id: Nullable(id)),
+      exerciseRecords: exercises,
+    ),
+    compareSetDtos: (a, b) {
+      final byNum = a.roundNumber.compareTo(b.roundNumber);
+      return byNum == 0 ? a.id.compareTo(b.id) : byNum;
+    },
+    failureDescription: 'Failed to save cardio workout record sets',
+  );
 
   Future<Result<WorkoutRecordDto, ServiceError<OperationErrorTypes>>>
   batchCreateWorkoutRecord(WorkoutRecordBatchInput input) async {
@@ -2578,27 +2612,38 @@ final class WorkoutRecordRepository implements Repository {
         final updatedDto = await _workoutRecordDao.startTransaction((
           trx,
         ) async {
-          await _cardioSetExerciseRecordDao.deleteMany(
-            where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-            trx: trx,
+          final clearBatch = trx.batch()
+            ..delete(
+              WorkoutCardioSetExerciseRecord.table,
+              where:
+                  WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
+              whereArgs: [workoutRecordId],
+            )
+            ..delete(
+              WorkoutCardioSetRecord.table,
+              where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+              whereArgs: [workoutRecordId],
+            );
+          if (record.workoutId != input.workoutId) {
+            clearBatch
+              ..delete(
+                WorkoutSetExerciseRecord.table,
+                where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+                whereArgs: [workoutRecordId],
+              )
+              ..delete(
+                WorkoutSetRecord.table,
+                where: WorkoutSetRecordColumns.workoutRecordId.equal,
+                whereArgs: [workoutRecordId],
+              );
+          }
+          clearBatch.update(
+            WorkoutRecord.table,
+            updatedRecord.toMap(),
+            where: WorkoutRecordColumns.id.equal,
+            whereArgs: [updatedRecord.id],
           );
-          await _cardioSetRecordDao.deleteMany(
-            where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-            trx: trx,
-          );
-          await _setExerciseRecordDao.deleteMany(
-            where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-            trx: trx,
-          );
-          await _setRecordDao.deleteMany(
-            where: WorkoutSetRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-            trx: trx,
-          );
-          await _workoutRecordDao.update(updatedRecord, trx);
+          await clearBatch.commit(noResult: true);
 
           final savedChildren = await _insertBatchCardioSetsAndExercises(
             trx: trx,
@@ -2652,27 +2697,38 @@ final class WorkoutRecordRepository implements Repository {
       );
 
       final updatedDto = await _workoutRecordDao.startTransaction((trx) async {
-        await _setExerciseRecordDao.deleteMany(
-          where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-          whereArgs: [workoutRecordId],
-          trx: trx,
+        final clearBatch = trx.batch()
+          ..delete(
+            WorkoutSetExerciseRecord.table,
+            where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+            whereArgs: [workoutRecordId],
+          )
+          ..delete(
+            WorkoutSetRecord.table,
+            where: WorkoutSetRecordColumns.workoutRecordId.equal,
+            whereArgs: [workoutRecordId],
+          );
+        if (record.workoutId != input.workoutId) {
+          clearBatch
+            ..delete(
+              WorkoutCardioSetExerciseRecord.table,
+              where:
+                  WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
+              whereArgs: [workoutRecordId],
+            )
+            ..delete(
+              WorkoutCardioSetRecord.table,
+              where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+              whereArgs: [workoutRecordId],
+            );
+        }
+        clearBatch.update(
+          WorkoutRecord.table,
+          updatedRecord.toMap(),
+          where: WorkoutRecordColumns.id.equal,
+          whereArgs: [updatedRecord.id],
         );
-        await _setRecordDao.deleteMany(
-          where: WorkoutSetRecordColumns.workoutRecordId.equal,
-          whereArgs: [workoutRecordId],
-          trx: trx,
-        );
-        await _cardioSetExerciseRecordDao.deleteMany(
-          where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
-          whereArgs: [workoutRecordId],
-          trx: trx,
-        );
-        await _cardioSetRecordDao.deleteMany(
-          where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
-          whereArgs: [workoutRecordId],
-          trx: trx,
-        );
-        await _workoutRecordDao.update(updatedRecord, trx);
+        await clearBatch.commit(noResult: true);
 
         final savedChildren = await _insertBatchSetsAndExercises(
           trx: trx,

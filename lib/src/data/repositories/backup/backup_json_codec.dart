@@ -215,7 +215,6 @@ sealed class BackupJsonCodec {
         value > DateUtilities.maxUnixSeconds) {
       throw const FormatException('Unix timestamp out of range');
     }
-    DateUtilities.getDateFromUnix(value);
   }
 
   static void _validateRowTemporalFields(

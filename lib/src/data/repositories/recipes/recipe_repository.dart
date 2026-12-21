@@ -593,22 +593,21 @@ final class RecipeRepository implements Repository {
       description: 'Failed to save recipe items',
     );
     try {
-      final List<RecipeItemDto> itemDtos = [];
-      for (final item in items) {
-        final withRecipeId = item.copyWith(recipeId: recipeId);
-        final int itemId = await _itemDao.insert(withRecipeId, txn);
-        if (itemId <= 0) return err(failure);
-        itemDtos.add(
+      if (items.isEmpty) return ok(const []);
+      final models = [
+        for (final item in items) item.copyWith(recipeId: recipeId),
+      ];
+      final ids = await _itemDao.insertManyReturningIds(models, txn);
+      return ok([
+        for (int i = 0; i < models.length; i++)
           RecipeItemDto.fromModel(
-            withRecipeId.copyWith(id: Nullable(itemId)),
-            foodName: foodNames[item.foodId],
-            portionName: item.portionId != null
-                ? portionNames[item.portionId]
+            models[i].copyWith(id: Nullable(ids[i])),
+            foodName: foodNames[models[i].foodId],
+            portionName: models[i].portionId != null
+                ? portionNames[models[i].portionId]
                 : null,
           ),
-        );
-      }
-      return ok(itemDtos);
+      ]);
     } catch (error, stackTrace) {
       _logger.severe('Failed to save recipe items', error, stackTrace);
       return err(failure);
