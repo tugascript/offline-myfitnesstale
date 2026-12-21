@@ -121,7 +121,19 @@ void main() {
         }
       }
 
-      expect(strengthCount, greaterThanOrEqualTo(110));
+      expect(strengthCount, greaterThanOrEqualTo(145));
+      expect(
+        names,
+        containsAll([
+          'Barbell Bench Press',
+          'Barbell Overhead Press',
+          'Barbell Bent-Over Row',
+          'Bodyweight Squat',
+          'Dumbbell Drag Curl',
+          'Sit-Up',
+          'Jumping Jacks',
+        ]),
+      );
       expect(
         cardioByName.keys,
         containsAll([
@@ -225,7 +237,7 @@ void main() {
     final workoutNames = workoutBundle.items.map((w) => w.name).toSet();
 
     expect(planBundle.version, greaterThanOrEqualTo(1));
-    expect(planBundle.items.length, 5);
+    expect(planBundle.items.length, 7);
 
     final planNames = <String>{};
     var hasMovingPlan = false;
@@ -268,18 +280,25 @@ void main() {
     expect(hasMovingPlan, isTrue);
     expect(hasOptionalDay, isTrue);
 
-    final upperLower = planBundle.items.firstWhere(
-      (p) => p.name == 'Standard Upper/Lower Workout Plan',
+    expect(
+      planBundle.items.map((p) => p.name),
+      containsAll([
+        'PHUL — Power Hypertrophy Upper/Lower',
+        'StrongLifts 5x5 Beginner Plan',
+        'GZCLP 4-Day Linear Progression',
+        'Reddit PPL (6-Day Split)',
+        'Arnold Split (6-Day Bodybuilding)',
+        'Home Dumbbell & Bodyweight 3-Day Plan',
+        'Hybrid Strength & Conditioning Cycle',
+      ]),
     );
-    for (final week in upperLower.weeks) {
-      final day1Workout = week.days.first.workouts.first.workoutName;
-      expect(
-        day1Workout,
-        contains('Upper Body Workout'),
-        reason:
-            'Weeks ${week.startWeek}-${week.endWeek} Day 1 should be Upper Body',
-      );
-    }
+    final phul = planBundle.items.firstWhere(
+      (p) => p.name == 'PHUL — Power Hypertrophy Upper/Lower',
+    );
+    expect(
+      phul.weeks.first.days.first.workouts.first.workoutName,
+      'PHUL — Upper Power',
+    );
   });
 
   test(
@@ -287,7 +306,7 @@ void main() {
     () async {
       final bundle = await loader.loadFoods();
       expect(bundle.version, greaterThanOrEqualTo(1));
-      expect(bundle.items.length, greaterThanOrEqualTo(120));
+      expect(bundle.items.length, greaterThanOrEqualTo(180));
 
       final names = <String>{};
       final categories = <FoodCategory>{};
@@ -329,7 +348,7 @@ void main() {
 
     final foodByName = {for (final f in foodBundle.items) f.name: f};
     expect(recipeBundle.version, greaterThanOrEqualTo(1));
-    expect(recipeBundle.items.length, greaterThanOrEqualTo(15));
+    expect(recipeBundle.items.length, greaterThanOrEqualTo(40));
 
     final recipeNames = <String>{};
     for (final recipe in recipeBundle.items) {

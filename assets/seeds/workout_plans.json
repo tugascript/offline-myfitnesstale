@@ -2,149 +2,1148 @@
   "version": 1,
   "items": [
     {
-      "name": "Standard Upper/Lower Workout Plan",
-      "description": "Workout with Upper and Lower body split.\n\nIt has the standard volume of 8 sets per muscle per week with 4 workouts per week, 2 upper body and 2 lower body alternating between each.\n\nIt goes through the 4 phases of the workout plan: Endurance, Hypertrophy, Max Strength and Power, each phase with a duration of 4 weeks for a total of 16 weeks.\n\nIt is recommended 1 rest day between each pair of workouts, and 2 rest days before the following week workouts.",
+      "name": "PHUL — Power Hypertrophy Upper/Lower",
+      "description": "Brandon Campbell's popular 4-day intermediate split combining 2 heavy Power days with 2 Hypertrophy volume days across 8 weeks.",
+      "difficulty": 3,
+      "schedule_type": "fixed",
+      "weeks": [
+        {
+          "start_week": 1,
+          "end_week": 8,
+          "phase": "hypertrophy",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Upper Power",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Lower Power",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Upper Hypertrophy",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Lower Hypertrophy",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "StrongLifts 5x5 Beginner Plan",
+      "description": "Classic 12-week, 3-day full-body novice barbell program alternating Workout A and Workout B.",
       "difficulty": 1,
       "schedule_type": "fixed",
       "weeks": [
         {
           "start_week": 1,
-          "end_week": 4,
-          "phase": "endurance",
-          "schedule_mode": "automatic",
+          "end_week": 1,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
           "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Push Focused Endurance Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Quad Focused Endurance Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Pull Focused Endurance Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Hamstring Focused Endurance Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] }
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 2,
+          "end_week": 2,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 3,
+          "end_week": 3,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 4,
+          "end_week": 4,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
           ]
         },
         {
           "start_week": 5,
-          "end_week": 8,
-          "phase": "hypertrophy",
-          "schedule_mode": "automatic",
+          "end_week": 5,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
           "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Push Focused Hypertrophy Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Quad Focused Hypertrophy Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Pull Focused Hypertrophy Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Hamstring Focused Hypertrophy Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] }
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 6,
+          "end_week": 6,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 7,
+          "end_week": 7,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 8,
+          "end_week": 8,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
           ]
         },
         {
           "start_week": 9,
-          "end_week": 12,
+          "end_week": 9,
           "phase": "max_strength",
-          "schedule_mode": "automatic",
+          "schedule_mode": "manual",
           "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Push Focused Max Strength Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Quad Focused Max Strength Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Pull Focused Max Strength Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Hamstring Focused Max Strength Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] }
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
           ]
         },
         {
-          "start_week": 13,
-          "end_week": 16,
-          "phase": "power",
-          "schedule_mode": "automatic",
+          "start_week": 10,
+          "end_week": 10,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
           "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Push Focused Power Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Quad Focused Power Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Pull Focused Power Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Hamstring Focused Power Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] }
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 11,
+          "end_week": 11,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        },
+        {
+          "start_week": 12,
+          "end_week": 12,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout A",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "StrongLifts 5x5 — Workout B",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
           ]
         }
       ]
     },
     {
-      "name": "Beginner Full Body 3-Day Plan",
-      "description": "An 8-week foundational full-body routine training 3 days per week (Mon/Wed/Fri) with built-in recovery days.",
+      "name": "GZCLP 4-Day Linear Progression",
+      "description": "The r/Fitness wiki's top beginner-to-intermediate linear progression using T1 strength, T2 volume, and T3 accessories.",
+      "difficulty": 2,
+      "schedule_type": "fixed",
+      "weeks": [
+        {
+          "start_week": 1,
+          "end_week": 12,
+          "phase": "max_strength",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "GZCLP — Day 1 (Squat & Bench)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "GZCLP — Day 2 (OHP & Deadlift)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "GZCLP — Day 3 (Bench & Squat)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "GZCLP — Day 4 (Deadlift & OHP)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Reddit PPL (6-Day Split)",
+      "description": "Metallicadpa's iconic 6-day Push/Pull/Legs routine balancing compound progression with hypertrophy accessories.",
+      "difficulty": 3,
+      "schedule_type": "fixed",
+      "weeks": [
+        {
+          "start_week": 1,
+          "end_week": 12,
+          "phase": "hypertrophy",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Reddit PPL — Pull A (Deadlift)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Reddit PPL — Push A (Bench)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Reddit PPL — Legs A (Squat)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Reddit PPL — Pull B (Barbell Row)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Reddit PPL — Push B (OHP)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Reddit PPL — Legs B (Posterior Focus)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Arnold Split (6-Day Bodybuilding)",
+      "description": "Classic high-volume 6-day Chest/Back, Shoulders/Arms, and Legs/Abs split featuring antagonist supersets.",
+      "difficulty": 4,
+      "schedule_type": "fixed",
+      "weeks": [
+        {
+          "start_week": 1,
+          "end_week": 8,
+          "phase": "hypertrophy",
+          "schedule_mode": "manual",
+          "days": [
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Arnold Split — Chest & Back",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Arnold Split — Shoulders & Arms",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Arnold Split — Legs & Abs",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Arnold Split — Chest & Back",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Arnold Split — Shoulders & Arms",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Arnold Split — Legs & Abs",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Home Dumbbell & Bodyweight 3-Day Plan",
+      "description": "Minimal-equipment 8-week home program with 3 full-body dumbbell/bodyweight days and an optional Zone 2 run.",
       "difficulty": 1,
       "schedule_type": "fixed",
       "weeks": [
         {
           "start_week": 1,
           "end_week": 8,
-          "phase": "endurance",
-          "schedule_mode": "manual",
-          "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Beginner Full Body A", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Beginner Full Body B", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Beginner Full Body C", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Classic Push / Pull / Legs Plan",
-      "description": "A 12-week 6-day Push / Pull / Legs split pairing hypertrophy and strength progression with one full rest day each week.",
-      "difficulty": 3,
-      "schedule_type": "fixed",
-      "weeks": [
-        {
-          "start_week": 1,
-          "end_week": 6,
           "phase": "hypertrophy",
           "schedule_mode": "manual",
           "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Push A (Chest Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Pull A (Vertical Back Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Legs A (Quad Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Push B (Shoulder Focus — Advanced)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Pull B (Horizontal Back Focus — Advanced)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Legs B (Posterior Chain Focus — Advanced)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] }
-          ]
-        },
-        {
-          "start_week": 7,
-          "end_week": 12,
-          "phase": "max_strength",
-          "schedule_mode": "manual",
-          "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Push A (Chest Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Pull A (Vertical Back Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Legs A (Quad Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Push B (Shoulder Focus — Advanced)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Pull B (Horizontal Back Focus — Advanced)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Legs B (Posterior Chain Focus — Advanced)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] }
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Home Full Body A (Dumbbell & Bodyweight)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Home Full Body B (Dumbbell & Bodyweight)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Home Full Body A (Dumbbell & Bodyweight)",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": true,
+              "workouts": [
+                {
+                  "workout_name": "Zone 2 Easy Run",
+                  "time_of_day": "anytime",
+                  "is_optional": true
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
           ]
         }
       ]
     },
     {
-      "name": "Hybrid Strength & Cardio Plan",
-      "description": "An 8-week hybrid schedule combining 4 Upper/Lower hypertrophy workouts, 1 steady-state run, and 1 optional conditioning bonus day.",
+      "name": "Hybrid Strength & Conditioning Cycle",
+      "description": "Rolling 7-day moving cycle combining PHUL strength/hypertrophy with Zone 2 running and Norwegian 4x4 VO2 max intervals.",
       "difficulty": 3,
-      "schedule_type": "fixed",
-      "weeks": [
-        {
-          "start_week": 1,
-          "end_week": 8,
-          "phase": "hypertrophy",
-          "schedule_mode": "manual",
-          "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Push Focused Hypertrophy Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Quad Focused Hypertrophy Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Steady-State Zone 2 Run", "time_of_day": "morning", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Pull Focused Hypertrophy Upper Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Standard Hamstring Focused Hypertrophy Lower Body Workout", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": true, "workouts": [{ "workout_name": "Skip & Climb Conditioning", "time_of_day": "anytime", "is_optional": true }] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Rolling PPL + Cardio Cycle",
-      "description": "An 8-week moving-cycle plan rotating Push, Pull, Legs, Rest, and Rowing Intervals every 5 days regardless of weekday.",
-      "difficulty": 4,
       "schedule_type": "moving",
       "weeks": [
         {
@@ -153,11 +1152,77 @@
           "phase": "hypertrophy",
           "schedule_mode": "moving",
           "days": [
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Push A (Chest Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Pull A (Vertical Back Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Legs A (Quad Focus)", "time_of_day": "anytime", "is_optional": false }] },
-            { "is_rest_day": true, "is_optional": false, "workouts": [] },
-            { "is_rest_day": false, "is_optional": false, "workouts": [{ "workout_name": "Rowing 500m Intervals", "time_of_day": "anytime", "is_optional": false }] }
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Upper Power",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Lower Power",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Zone 2 Easy Run",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Upper Hypertrophy",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "PHUL — Lower Hypertrophy",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": false,
+              "is_optional": false,
+              "workouts": [
+                {
+                  "workout_name": "Norwegian 4x4 VO2 Max Intervals",
+                  "time_of_day": "anytime",
+                  "is_optional": false
+                }
+              ]
+            },
+            {
+              "is_rest_day": true,
+              "is_optional": false,
+              "workouts": []
+            }
           ]
         }
       ]

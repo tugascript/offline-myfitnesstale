@@ -1,163 +1,4506 @@
 {
   "version": 1,
   "items": [
-    { "name": "Chicken Breast (Raw)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 120, "protein_base": 23, "carbs_base": 0, "fat_base": 3, "fiber_base": 0, "sodium_base": 65, "micros": { "potassium_mg": 334, "magnesium_mg": 28, "iron_mg": 1, "zinc_mg": 1, "vitamin_b6_mg": 1 }, "portions": [{ "portion_name": "1 medium breast", "gram_weight": 175 }, { "portion_name": "150g serve", "gram_weight": 150 }] },
-    { "name": "Chicken Breast (Cooked)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 165, "protein_base": 31, "carbs_base": 0, "fat_base": 4, "fiber_base": 0, "sodium_base": 74, "micros": { "potassium_mg": 256, "magnesium_mg": 29, "iron_mg": 1, "zinc_mg": 1, "vitamin_b6_mg": 1 }, "portions": [{ "portion_name": "1 medium cooked breast", "gram_weight": 150 }, { "portion_name": "100g serve", "gram_weight": 100 }] },
-    { "name": "Chicken Thigh (Skinless, Raw)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 121, "protein_base": 20, "carbs_base": 0, "fat_base": 4, "fiber_base": 0, "sodium_base": 86, "micros": { "potassium_mg": 240, "magnesium_mg": 24, "iron_mg": 1, "zinc_mg": 2 }, "portions": [{ "portion_name": "1 thigh fillet", "gram_weight": 120 }] },
-    { "name": "Chicken Drumstick (Skinless)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 155, "protein_base": 24, "carbs_base": 0, "fat_base": 6, "fiber_base": 0, "sodium_base": 95, "micros": { "iron_mg": 1, "zinc_mg": 3 }, "portions": [{ "portion_name": "1 drumstick", "gram_weight": 95 }] },
-    { "name": "Lean Beef Mince (5% Fat, Raw)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 137, "protein_base": 21, "carbs_base": 0, "fat_base": 5, "fiber_base": 0, "sodium_base": 66, "micros": { "potassium_mg": 350, "iron_mg": 3, "zinc_mg": 5, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "150g serve", "gram_weight": 150 }, { "portion_name": "200g serve", "gram_weight": 200 }] },
-    { "name": "Beef Mince (Regular, Raw)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 215, "protein_base": 19, "carbs_base": 0, "fat_base": 15, "fiber_base": 0, "sodium_base": 70, "micros": { "iron_mg": 2, "zinc_mg": 4, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "150g serve", "gram_weight": 150 }] },
-    { "name": "Rump Steak (Lean, Trimmed)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 145, "protein_base": 23, "carbs_base": 0, "fat_base": 6, "fiber_base": 0, "sodium_base": 55, "micros": { "potassium_mg": 340, "iron_mg": 2, "zinc_mg": 4, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "1 steak (200g)", "gram_weight": 200 }] },
-    { "name": "Eye Fillet Steak (Lean)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 152, "protein_base": 22, "carbs_base": 0, "fat_base": 7, "fiber_base": 0, "sodium_base": 52, "micros": { "iron_mg": 3, "zinc_mg": 4, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "1 fillet (180g)", "gram_weight": 180 }] },
-    { "name": "Kangaroo Steak (Raw)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 98, "protein_base": 21, "carbs_base": 0, "fat_base": 1, "fiber_base": 0, "sodium_base": 50, "micros": { "potassium_mg": 360, "iron_mg": 4, "zinc_mg": 3, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "1 steak (180g)", "gram_weight": 180 }, { "portion_name": "150g serve", "gram_weight": 150 }] },
-    { "name": "Lamb Loin Chop (Trimmed)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 168, "protein_base": 21, "carbs_base": 0, "fat_base": 9, "fiber_base": 0, "sodium_base": 62, "micros": { "iron_mg": 2, "zinc_mg": 4, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "1 chop", "gram_weight": 110 }] },
-    { "name": "Pork Tenderloin (Raw)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 120, "protein_base": 21, "carbs_base": 0, "fat_base": 4, "fiber_base": 0, "sodium_base": 52, "micros": { "potassium_mg": 390, "magnesium_mg": 26, "iron_mg": 1, "zinc_mg": 2 }, "portions": [{ "portion_name": "150g serve", "gram_weight": 150 }] },
-    { "name": "Turkey Breast (Sliced Deli)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 104, "protein_base": 22, "carbs_base": 1, "fat_base": 1, "fiber_base": 0, "sodium_base": 820, "micros": { "potassium_mg": 260, "iron_mg": 1, "zinc_mg": 1 }, "portions": [{ "portion_name": "2 slices", "gram_weight": 50 }, { "portion_name": "1 slice", "gram_weight": 25 }] },
-    { "name": "Shortcut Bacon (Raw)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 182, "protein_base": 19, "carbs_base": 1, "fat_base": 11, "fiber_base": 0, "sodium_base": 1280, "micros": { "iron_mg": 1, "zinc_mg": 2 }, "portions": [{ "portion_name": "1 rasher", "gram_weight": 45 }] },
-    { "name": "Leg Ham (Lean, Sliced)", "category": "meat_and_poultry", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 110, "protein_base": 18, "carbs_base": 1, "fat_base": 4, "fiber_base": 0, "sodium_base": 1050, "micros": { "potassium_mg": 290, "iron_mg": 1, "zinc_mg": 2 }, "portions": [{ "portion_name": "2 slices", "gram_weight": 50 }] },
-
-    { "name": "Atlantic Salmon Fillet (Raw)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 208, "protein_base": 20, "carbs_base": 0, "fat_base": 13, "fiber_base": 0, "sodium_base": 59, "micros": { "potassium_mg": 363, "magnesium_mg": 27, "vitamin_d_iu": 526, "vitamin_b12_mcg": 3 }, "portions": [{ "portion_name": "1 fillet (150g)", "gram_weight": 150 }, { "portion_name": "1 fillet (125g)", "gram_weight": 125 }] },
-    { "name": "Canned Tuna in Springwater (Drained)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 116, "protein_base": 26, "carbs_base": 0, "fat_base": 1, "fiber_base": 0, "sodium_base": 330, "micros": { "potassium_mg": 240, "magnesium_mg": 28, "iron_mg": 1, "vitamin_d_iu": 80, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "1 small tin (95g)", "gram_weight": 95 }, { "portion_name": "1 large tin (185g)", "gram_weight": 185 }] },
-    { "name": "Barramundi Fillet (Raw)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 108, "protein_base": 20, "carbs_base": 0, "fat_base": 3, "fiber_base": 0, "sodium_base": 65, "micros": { "potassium_mg": 320, "magnesium_mg": 30, "vitamin_d_iu": 150, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "1 fillet (160g)", "gram_weight": 160 }] },
-    { "name": "Snapper Fillet (Raw)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 100, "protein_base": 21, "carbs_base": 0, "fat_base": 1, "fiber_base": 0, "sodium_base": 64, "micros": { "potassium_mg": 417, "magnesium_mg": 32, "vitamin_b12_mcg": 3 }, "portions": [{ "portion_name": "1 fillet (150g)", "gram_weight": 150 }] },
-    { "name": "Prawns (Cooked, Peeled)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 99, "protein_base": 24, "carbs_base": 0, "fat_base": 1, "fiber_base": 0, "sodium_base": 220, "micros": { "calcium_mg": 70, "iron_mg": 1, "zinc_mg": 2, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "100g serve", "gram_weight": 100 }] },
-    { "name": "Sardines in Springwater", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 155, "protein_base": 22, "carbs_base": 0, "fat_base": 7, "fiber_base": 0, "sodium_base": 350, "micros": { "calcium_mg": 382, "iron_mg": 3, "vitamin_d_iu": 270, "vitamin_b12_mcg": 9 }, "portions": [{ "portion_name": "1 tin (110g)", "gram_weight": 110 }] },
-    { "name": "Smoked Salmon", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 158, "protein_base": 22, "carbs_base": 0, "fat_base": 8, "fiber_base": 0, "sodium_base": 1100, "micros": { "potassium_mg": 290, "vitamin_d_iu": 400, "vitamin_b12_mcg": 3 }, "portions": [{ "portion_name": "50g serve", "gram_weight": 50 }] },
-    { "name": "Hoki / White Fish Fillet (Raw)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 88, "protein_base": 18, "carbs_base": 0, "fat_base": 2, "fiber_base": 0, "sodium_base": 78, "micros": { "potassium_mg": 310, "magnesium_mg": 26, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "1 fillet (140g)", "gram_weight": 140 }] },
-    { "name": "Green-Lipped Mussels (Cooked)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 120, "protein_base": 19, "carbs_base": 5, "fat_base": 3, "fiber_base": 0, "sodium_base": 320, "micros": { "iron_mg": 6, "zinc_mg": 2, "vitamin_b12_mcg": 18 }, "portions": [{ "portion_name": "100g serve", "gram_weight": 100 }] },
-    { "name": "Calamari / Squid (Raw)", "category": "fish_and_seafood", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 92, "protein_base": 16, "carbs_base": 3, "fat_base": 1, "fiber_base": 0, "sodium_base": 44, "micros": { "potassium_mg": 246, "zinc_mg": 2, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "100g serve", "gram_weight": 100 }] },
-
-    { "name": "Whole Egg", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 143, "protein_base": 13, "carbs_base": 1, "fat_base": 10, "fiber_base": 0, "sodium_base": 142, "micros": { "potassium_mg": 138, "calcium_mg": 56, "iron_mg": 2, "zinc_mg": 1, "vitamin_a_mcg": 160, "vitamin_d_iu": 82, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "1 large egg", "gram_weight": 50 }, { "portion_name": "1 medium egg", "gram_weight": 44 }] },
-    { "name": "Egg Whites", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 52, "protein_base": 11, "carbs_base": 1, "fat_base": 0, "fiber_base": 0, "sodium_base": 166, "micros": { "potassium_mg": 163, "magnesium_mg": 11 }, "portions": [{ "portion_name": "1 egg white", "gram_weight": 33 }, { "portion_name": "1/2 cup", "gram_weight": 120 }] },
-    { "name": "Full Cream Milk", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 64, "protein_base": 3, "carbs_base": 5, "fat_base": 3, "fiber_base": 0, "sodium_base": 44, "micros": { "potassium_mg": 150, "calcium_mg": 120, "vitamin_d_iu": 40, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "1 cup (250ml)", "gram_weight": 250 }, { "portion_name": "100ml", "gram_weight": 100 }] },
-    { "name": "Skim Milk", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 35, "protein_base": 4, "carbs_base": 5, "fat_base": 0, "fiber_base": 0, "sodium_base": 46, "micros": { "potassium_mg": 160, "calcium_mg": 125, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "1 cup (250ml)", "gram_weight": 250 }] },
-    { "name": "Unsweetened Oat Milk", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 46, "protein_base": 1, "carbs_base": 7, "fat_base": 2, "fiber_base": 1, "sodium_base": 42, "micros": { "calcium_mg": 120 }, "portions": [{ "portion_name": "1 cup (250ml)", "gram_weight": 250 }] },
-    { "name": "Unsweetened Almond Milk", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 15, "protein_base": 1, "carbs_base": 0, "fat_base": 1, "fiber_base": 0, "sodium_base": 60, "micros": { "calcium_mg": 120, "vitamin_e_mg": 2 }, "portions": [{ "portion_name": "1 cup (250ml)", "gram_weight": 250 }] },
-    { "name": "Chobani Plain Greek Yogurt", "category": "dairy_and_eggs", "brand": "Chobani", "barcode": "9310653107625", "serving_size_base_grams": 100, "calories_base": 88, "protein_base": 9, "carbs_base": 4, "fat_base": 4, "fiber_base": 0, "sodium_base": 45, "micros": { "potassium_mg": 141, "calcium_mg": 115, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "1 serve (150g)", "gram_weight": 150 }, { "portion_name": "1/2 cup", "gram_weight": 125 }] },
-    { "name": "YoPRO High Protein Yogurt (Plain)", "category": "dairy_and_eggs", "brand": "Danone YoPRO", "barcode": null, "serving_size_base_grams": 100, "calories_base": 64, "protein_base": 10, "carbs_base": 4, "fat_base": 1, "fiber_base": 0, "sodium_base": 40, "micros": { "calcium_mg": 130 }, "portions": [{ "portion_name": "1 pouch/tub (160g)", "gram_weight": 160 }] },
-    { "name": "Cottage Cheese (Low Fat)", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 84, "protein_base": 12, "carbs_base": 3, "fat_base": 2, "fiber_base": 0, "sodium_base": 360, "micros": { "potassium_mg": 104, "calcium_mg": 83, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 115 }, { "portion_name": "1 cup", "gram_weight": 230 }] },
-    { "name": "Cheddar Cheese", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 403, "protein_base": 25, "carbs_base": 1, "fat_base": 33, "fiber_base": 0, "sodium_base": 621, "micros": { "calcium_mg": 721, "zinc_mg": 3, "vitamin_a_mcg": 265, "vitamin_b12_mcg": 1 }, "portions": [{ "portion_name": "1 slice", "gram_weight": 25 }, { "portion_name": "30g serve", "gram_weight": 30 }] },
-    { "name": "Mozzarella Cheese (Part-Skim)", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 254, "protein_base": 24, "carbs_base": 3, "fat_base": 16, "fiber_base": 0, "sodium_base": 520, "micros": { "calcium_mg": 650, "zinc_mg": 3 }, "portions": [{ "portion_name": "30g serve", "gram_weight": 30 }] },
-    { "name": "Parmesan Cheese", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 431, "protein_base": 38, "carbs_base": 4, "fat_base": 29, "fiber_base": 0, "sodium_base": 1529, "micros": { "calcium_mg": 1184, "zinc_mg": 3 }, "portions": [{ "portion_name": "1 tbsp grated", "gram_weight": 10 }] },
-    { "name": "Ricotta Cheese (Part-Skim)", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 138, "protein_base": 11, "carbs_base": 5, "fat_base": 8, "fiber_base": 0, "sodium_base": 105, "micros": { "calcium_mg": 272 }, "portions": [{ "portion_name": "1/4 cup", "gram_weight": 62 }] },
-    { "name": "Feta Cheese", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 264, "protein_base": 14, "carbs_base": 4, "fat_base": 21, "fiber_base": 0, "sodium_base": 917, "micros": { "calcium_mg": 493, "vitamin_b12_mcg": 2 }, "portions": [{ "portion_name": "30g crumbled", "gram_weight": 30 }] },
-    { "name": "Butter (Unsalted)", "category": "dairy_and_eggs", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 717, "protein_base": 1, "carbs_base": 0, "fat_base": 81, "fiber_base": 0, "sodium_base": 11, "micros": { "vitamin_a_mcg": 684 }, "portions": [{ "portion_name": "1 tsp", "gram_weight": 5 }, { "portion_name": "1 tbsp", "gram_weight": 14 }] },
-
-    { "name": "Rolled Oats", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 389, "protein_base": 17, "carbs_base": 66, "fat_base": 7, "fiber_base": 11, "sodium_base": 2, "micros": { "potassium_mg": 429, "magnesium_mg": 177, "calcium_mg": 54, "iron_mg": 5, "zinc_mg": 4 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 45 }, { "portion_name": "1 cup", "gram_weight": 90 }] },
-    { "name": "Sanitarium Weet-Bix (Original)", "category": "grains_and_cereals", "brand": "Sanitarium", "barcode": "9300652012224", "serving_size_base_grams": 100, "calories_base": 354, "protein_base": 12, "carbs_base": 66, "fat_base": 1, "fiber_base": 11, "sodium_base": 270, "micros": { "iron_mg": 12, "zinc_mg": 2, "magnesium_mg": 110 }, "portions": [{ "portion_name": "2 biscuits", "gram_weight": 30 }, { "portion_name": "3 biscuits", "gram_weight": 45 }] },
-    { "name": "White Rice (Cooked)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 130, "protein_base": 3, "carbs_base": 28, "fat_base": 0, "fiber_base": 0, "sodium_base": 1, "micros": { "potassium_mg": 35, "magnesium_mg": 12 }, "portions": [{ "portion_name": "1 cup cooked", "gram_weight": 158 }, { "portion_name": "1/2 cup cooked", "gram_weight": 79 }] },
-    { "name": "Basmati Rice (Cooked)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 121, "protein_base": 3, "carbs_base": 25, "fat_base": 0, "fiber_base": 1, "sodium_base": 1, "micros": { "magnesium_mg": 12 }, "portions": [{ "portion_name": "1 cup cooked", "gram_weight": 160 }, { "portion_name": "150g serve", "gram_weight": 150 }] },
-    { "name": "Brown Rice (Cooked)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 111, "protein_base": 3, "carbs_base": 23, "fat_base": 1, "fiber_base": 2, "sodium_base": 5, "micros": { "potassium_mg": 43, "magnesium_mg": 43, "zinc_mg": 1 }, "portions": [{ "portion_name": "1 cup cooked", "gram_weight": 195 }] },
-    { "name": "White Rice (Dry)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 365, "protein_base": 7, "carbs_base": 80, "fat_base": 1, "fiber_base": 1, "sodium_base": 5, "micros": { "magnesium_mg": 25, "iron_mg": 1 }, "portions": [{ "portion_name": "1/2 cup dry", "gram_weight": 92 }] },
-    { "name": "Quinoa (Cooked)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 120, "protein_base": 4, "carbs_base": 21, "fat_base": 2, "fiber_base": 3, "sodium_base": 7, "micros": { "potassium_mg": 172, "magnesium_mg": 64, "iron_mg": 2, "zinc_mg": 1 }, "portions": [{ "portion_name": "1 cup cooked", "gram_weight": 185 }] },
-    { "name": "Wholemeal Bread", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 247, "protein_base": 10, "carbs_base": 41, "fat_base": 3, "fiber_base": 7, "sodium_base": 400, "micros": { "potassium_mg": 250, "magnesium_mg": 80, "iron_mg": 3 }, "portions": [{ "portion_name": "1 slice", "gram_weight": 35 }, { "portion_name": "2 slices", "gram_weight": 70 }] },
-    { "name": "Sourdough Bread", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 258, "protein_base": 9, "carbs_base": 50, "fat_base": 2, "fiber_base": 3, "sodium_base": 460, "micros": { "iron_mg": 2, "magnesium_mg": 28 }, "portions": [{ "portion_name": "1 slice", "gram_weight": 45 }, { "portion_name": "2 slices", "gram_weight": 90 }] },
-    { "name": "Multigrain Wrap", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 295, "protein_base": 9, "carbs_base": 49, "fat_base": 6, "fiber_base": 6, "sodium_base": 540, "micros": { "iron_mg": 2 }, "portions": [{ "portion_name": "1 wrap", "gram_weight": 60 }] },
-    { "name": "Pasta (Dry)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 371, "protein_base": 13, "carbs_base": 75, "fat_base": 2, "fiber_base": 3, "sodium_base": 6, "micros": { "potassium_mg": 223, "magnesium_mg": 53, "iron_mg": 1 }, "portions": [{ "portion_name": "1 serve dry (85g)", "gram_weight": 85 }] },
-    { "name": "Pasta (Cooked)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 158, "protein_base": 6, "carbs_base": 31, "fat_base": 1, "fiber_base": 2, "sodium_base": 1, "micros": { "magnesium_mg": 18, "iron_mg": 1 }, "portions": [{ "portion_name": "1 cup cooked", "gram_weight": 140 }] },
-    { "name": "Couscous (Cooked)", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 112, "protein_base": 4, "carbs_base": 23, "fat_base": 0, "fiber_base": 1, "sodium_base": 5, "micros": { "potassium_mg": 58 }, "portions": [{ "portion_name": "1 cup cooked", "gram_weight": 157 }] },
-    { "name": "Plain Rice Cakes", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 387, "protein_base": 8, "carbs_base": 82, "fat_base": 3, "fiber_base": 4, "sodium_base": 250, "micros": { "magnesium_mg": 115 }, "portions": [{ "portion_name": "1 rice cake", "gram_weight": 9 }, { "portion_name": "2 rice cakes", "gram_weight": 18 }] },
-    { "name": "English Muffin", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 235, "protein_base": 8, "carbs_base": 46, "fat_base": 2, "fiber_base": 3, "sodium_base": 450, "micros": { "calcium_mg": 100, "iron_mg": 2 }, "portions": [{ "portion_name": "1 muffin", "gram_weight": 67 }] },
-    { "name": "Plain Bagel", "category": "grains_and_cereals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 257, "protein_base": 10, "carbs_base": 51, "fat_base": 2, "fiber_base": 2, "sodium_base": 440, "micros": { "iron_mg": 2 }, "portions": [{ "portion_name": "1 bagel", "gram_weight": 95 }] },
-
-    { "name": "Banana", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 89, "protein_base": 1, "carbs_base": 23, "fat_base": 0, "fiber_base": 3, "sodium_base": 1, "micros": { "potassium_mg": 358, "magnesium_mg": 27, "vitamin_c_mg": 9, "vitamin_b6_mg": 0 }, "portions": [{ "portion_name": "1 medium banana", "gram_weight": 118 }, { "portion_name": "1 large banana", "gram_weight": 136 }] },
-    { "name": "Apple", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 52, "protein_base": 0, "carbs_base": 14, "fat_base": 0, "fiber_base": 2, "sodium_base": 1, "micros": { "potassium_mg": 107, "vitamin_c_mg": 5 }, "portions": [{ "portion_name": "1 medium apple", "gram_weight": 182 }] },
-    { "name": "Orange", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 47, "protein_base": 1, "carbs_base": 12, "fat_base": 0, "fiber_base": 2, "sodium_base": 0, "micros": { "potassium_mg": 181, "calcium_mg": 40, "vitamin_c_mg": 53 }, "portions": [{ "portion_name": "1 medium orange", "gram_weight": 131 }] },
-    { "name": "Blueberries", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 57, "protein_base": 1, "carbs_base": 14, "fat_base": 0, "fiber_base": 2, "sodium_base": 1, "micros": { "potassium_mg": 77, "vitamin_c_mg": 10, "vitamin_k_mcg": 19 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 75 }, { "portion_name": "1 cup", "gram_weight": 148 }] },
-    { "name": "Strawberries", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 32, "protein_base": 1, "carbs_base": 8, "fat_base": 0, "fiber_base": 2, "sodium_base": 1, "micros": { "potassium_mg": 153, "vitamin_c_mg": 59 }, "portions": [{ "portion_name": "1 cup halved", "gram_weight": 152 }] },
-    { "name": "Raspberries", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 52, "protein_base": 1, "carbs_base": 12, "fat_base": 1, "fiber_base": 7, "sodium_base": 1, "micros": { "potassium_mg": 151, "magnesium_mg": 22, "vitamin_c_mg": 26 }, "portions": [{ "portion_name": "1 cup", "gram_weight": 123 }] },
-    { "name": "Kiwi Fruit", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 61, "protein_base": 1, "carbs_base": 15, "fat_base": 1, "fiber_base": 3, "sodium_base": 3, "micros": { "potassium_mg": 312, "vitamin_c_mg": 93, "vitamin_k_mcg": 40 }, "portions": [{ "portion_name": "1 kiwi", "gram_weight": 76 }] },
-    { "name": "Mango", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 60, "protein_base": 1, "carbs_base": 15, "fat_base": 0, "fiber_base": 2, "sodium_base": 1, "micros": { "potassium_mg": 168, "vitamin_a_mcg": 54, "vitamin_c_mg": 36 }, "portions": [{ "portion_name": "1 cup sliced", "gram_weight": 165 }] },
-    { "name": "Avocado", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 160, "protein_base": 2, "carbs_base": 9, "fat_base": 15, "fiber_base": 7, "sodium_base": 7, "micros": { "potassium_mg": 485, "magnesium_mg": 29, "vitamin_c_mg": 10, "vitamin_e_mg": 2, "vitamin_k_mcg": 21 }, "portions": [{ "portion_name": "1/2 avocado", "gram_weight": 75 }, { "portion_name": "1 medium avocado", "gram_weight": 150 }] },
-    { "name": "Grapes", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 69, "protein_base": 1, "carbs_base": 18, "fat_base": 0, "fiber_base": 1, "sodium_base": 2, "micros": { "potassium_mg": 191, "vitamin_k_mcg": 15 }, "portions": [{ "portion_name": "1 cup", "gram_weight": 151 }] },
-    { "name": "Watermelon", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 30, "protein_base": 1, "carbs_base": 8, "fat_base": 0, "fiber_base": 0, "sodium_base": 1, "micros": { "potassium_mg": 112, "vitamin_a_mcg": 28, "vitamin_c_mg": 8 }, "portions": [{ "portion_name": "1 cup diced", "gram_weight": 152 }] },
-    { "name": "Pear", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 57, "protein_base": 0, "carbs_base": 15, "fat_base": 0, "fiber_base": 3, "sodium_base": 1, "micros": { "potassium_mg": 116, "vitamin_c_mg": 4 }, "portions": [{ "portion_name": "1 medium pear", "gram_weight": 178 }] },
-    { "name": "Pineapple", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 50, "protein_base": 1, "carbs_base": 13, "fat_base": 0, "fiber_base": 1, "sodium_base": 1, "micros": { "potassium_mg": 109, "vitamin_c_mg": 48 }, "portions": [{ "portion_name": "1 cup chunks", "gram_weight": 165 }] },
-    { "name": "Peach", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 39, "protein_base": 1, "carbs_base": 10, "fat_base": 0, "fiber_base": 2, "sodium_base": 0, "micros": { "potassium_mg": 190, "vitamin_c_mg": 7 }, "portions": [{ "portion_name": "1 medium peach", "gram_weight": 150 }] },
-    { "name": "Medjool Dates", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 277, "protein_base": 2, "carbs_base": 75, "fat_base": 0, "fiber_base": 7, "sodium_base": 1, "micros": { "potassium_mg": 696, "magnesium_mg": 54, "iron_mg": 1 }, "portions": [{ "portion_name": "1 date", "gram_weight": 24 }, { "portion_name": "2 dates", "gram_weight": 48 }] },
-    { "name": "Sultanas / Raisins", "category": "fruits", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 299, "protein_base": 3, "carbs_base": 79, "fat_base": 0, "fiber_base": 4, "sodium_base": 11, "micros": { "potassium_mg": 749, "iron_mg": 2 }, "portions": [{ "portion_name": "1 small box", "gram_weight": 40 }] },
-
-    { "name": "Broccoli", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 34, "protein_base": 3, "carbs_base": 7, "fat_base": 0, "fiber_base": 3, "sodium_base": 33, "micros": { "potassium_mg": 316, "calcium_mg": 47, "iron_mg": 1, "vitamin_c_mg": 89, "vitamin_k_mcg": 102 }, "portions": [{ "portion_name": "1 cup florets", "gram_weight": 91 }] },
-    { "name": "Baby Spinach", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 23, "protein_base": 3, "carbs_base": 4, "fat_base": 0, "fiber_base": 2, "sodium_base": 79, "micros": { "potassium_mg": 558, "magnesium_mg": 79, "calcium_mg": 99, "iron_mg": 3, "vitamin_a_mcg": 469, "vitamin_c_mg": 28, "vitamin_k_mcg": 483 }, "portions": [{ "portion_name": "1 handful", "gram_weight": 30 }, { "portion_name": "2 cups", "gram_weight": 60 }] },
-    { "name": "Sweet Potato (Raw)", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 86, "protein_base": 2, "carbs_base": 20, "fat_base": 0, "fiber_base": 3, "sodium_base": 55, "micros": { "potassium_mg": 337, "magnesium_mg": 25, "vitamin_a_mcg": 709, "vitamin_c_mg": 2 }, "portions": [{ "portion_name": "1 medium potato", "gram_weight": 150 }, { "portion_name": "200g serve", "gram_weight": 200 }] },
-    { "name": "White Potato (Raw)", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 77, "protein_base": 2, "carbs_base": 17, "fat_base": 0, "fiber_base": 2, "sodium_base": 6, "micros": { "potassium_mg": 421, "magnesium_mg": 23, "vitamin_c_mg": 20 }, "portions": [{ "portion_name": "1 medium potato", "gram_weight": 173 }] },
-    { "name": "Carrots", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 41, "protein_base": 1, "carbs_base": 10, "fat_base": 0, "fiber_base": 3, "sodium_base": 69, "micros": { "potassium_mg": 320, "vitamin_a_mcg": 835, "vitamin_c_mg": 6, "vitamin_k_mcg": 13 }, "portions": [{ "portion_name": "1 medium carrot", "gram_weight": 61 }] },
-    { "name": "Cherry Tomatoes", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 18, "protein_base": 1, "carbs_base": 4, "fat_base": 0, "fiber_base": 1, "sodium_base": 5, "micros": { "potassium_mg": 237, "vitamin_a_mcg": 42, "vitamin_c_mg": 14 }, "portions": [{ "portion_name": "1 cup", "gram_weight": 149 }] },
-    { "name": "Cucumber", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 15, "protein_base": 1, "carbs_base": 4, "fat_base": 0, "fiber_base": 1, "sodium_base": 2, "micros": { "potassium_mg": 147, "vitamin_k_mcg": 16 }, "portions": [{ "portion_name": "1/2 cup sliced", "gram_weight": 60 }] },
-    { "name": "Capsicum / Red Bell Pepper", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 31, "protein_base": 1, "carbs_base": 6, "fat_base": 0, "fiber_base": 2, "sodium_base": 4, "micros": { "potassium_mg": 211, "vitamin_a_mcg": 157, "vitamin_c_mg": 128 }, "portions": [{ "portion_name": "1 medium capsicum", "gram_weight": 120 }] },
-    { "name": "Zucchini / Courgette", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 17, "protein_base": 1, "carbs_base": 3, "fat_base": 0, "fiber_base": 1, "sodium_base": 8, "micros": { "potassium_mg": 261, "vitamin_c_mg": 18 }, "portions": [{ "portion_name": "1 medium zucchini", "gram_weight": 196 }] },
-    { "name": "Mushrooms (Button)", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 22, "protein_base": 3, "carbs_base": 3, "fat_base": 0, "fiber_base": 1, "sodium_base": 5, "micros": { "potassium_mg": 318, "vitamin_d_iu": 7 }, "portions": [{ "portion_name": "1 cup sliced", "gram_weight": 70 }] },
-    { "name": "Brown Onion", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 40, "protein_base": 1, "carbs_base": 9, "fat_base": 0, "fiber_base": 2, "sodium_base": 4, "micros": { "potassium_mg": 146, "vitamin_c_mg": 7 }, "portions": [{ "portion_name": "1 medium onion", "gram_weight": 110 }] },
-    { "name": "Garlic", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 149, "protein_base": 6, "carbs_base": 33, "fat_base": 1, "fiber_base": 2, "sodium_base": 17, "micros": { "potassium_mg": 401, "calcium_mg": 181, "vitamin_c_mg": 31 }, "portions": [{ "portion_name": "1 clove", "gram_weight": 5 }] },
-    { "name": "Cauliflower", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 25, "protein_base": 2, "carbs_base": 5, "fat_base": 0, "fiber_base": 2, "sodium_base": 30, "micros": { "potassium_mg": 299, "vitamin_c_mg": 48, "vitamin_k_mcg": 16 }, "portions": [{ "portion_name": "1 cup florets", "gram_weight": 100 }] },
-    { "name": "Green Beans", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 31, "protein_base": 2, "carbs_base": 7, "fat_base": 0, "fiber_base": 3, "sodium_base": 6, "micros": { "potassium_mg": 211, "vitamin_c_mg": 12, "vitamin_k_mcg": 43 }, "portions": [{ "portion_name": "1 cup", "gram_weight": 100 }] },
-    { "name": "Asparagus", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 20, "protein_base": 2, "carbs_base": 4, "fat_base": 0, "fiber_base": 2, "sodium_base": 2, "micros": { "potassium_mg": 202, "iron_mg": 2, "vitamin_k_mcg": 42 }, "portions": [{ "portion_name": "6 spears", "gram_weight": 96 }] },
-    { "name": "Cos / Romaine Lettuce", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 17, "protein_base": 1, "carbs_base": 3, "fat_base": 0, "fiber_base": 2, "sodium_base": 8, "micros": { "potassium_mg": 247, "vitamin_a_mcg": 436, "vitamin_k_mcg": 103 }, "portions": [{ "portion_name": "1 cup shredded", "gram_weight": 47 }] },
-    { "name": "Frozen Peas", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 81, "protein_base": 5, "carbs_base": 14, "fat_base": 0, "fiber_base": 5, "sodium_base": 5, "micros": { "potassium_mg": 244, "iron_mg": 2, "vitamin_c_mg": 40, "vitamin_k_mcg": 25 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 80 }] },
-    { "name": "Corn Kernels", "category": "vegetables", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 86, "protein_base": 3, "carbs_base": 19, "fat_base": 1, "fiber_base": 2, "sodium_base": 15, "micros": { "potassium_mg": 270, "magnesium_mg": 37 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 82 }] },
-
-    { "name": "Chickpeas (Canned, Drained)", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 164, "protein_base": 9, "carbs_base": 27, "fat_base": 3, "fiber_base": 8, "sodium_base": 240, "micros": { "potassium_mg": 291, "magnesium_mg": 48, "iron_mg": 3, "zinc_mg": 2 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 82 }, { "portion_name": "1 cup", "gram_weight": 164 }] },
-    { "name": "Black Beans (Canned, Drained)", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 132, "protein_base": 9, "carbs_base": 24, "fat_base": 1, "fiber_base": 9, "sodium_base": 230, "micros": { "potassium_mg": 355, "magnesium_mg": 70, "iron_mg": 2 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 86 }] },
-    { "name": "Red Kidney Beans (Canned, Drained)", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 127, "protein_base": 9, "carbs_base": 23, "fat_base": 1, "fiber_base": 7, "sodium_base": 220, "micros": { "potassium_mg": 405, "magnesium_mg": 42, "iron_mg": 2 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 88 }] },
-    { "name": "Brown Lentils (Cooked)", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 116, "protein_base": 9, "carbs_base": 20, "fat_base": 0, "fiber_base": 8, "sodium_base": 2, "micros": { "potassium_mg": 369, "magnesium_mg": 36, "iron_mg": 3, "zinc_mg": 1 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 99 }, { "portion_name": "1 cup", "gram_weight": 198 }] },
-    { "name": "Edamame (Shelled, Cooked)", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 121, "protein_base": 12, "carbs_base": 9, "fat_base": 5, "fiber_base": 5, "sodium_base": 6, "micros": { "potassium_mg": 436, "magnesium_mg": 64, "calcium_mg": 63, "iron_mg": 2 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 78 }] },
-    { "name": "Firm Tofu", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 144, "protein_base": 17, "carbs_base": 3, "fat_base": 9, "fiber_base": 2, "sodium_base": 14, "micros": { "calcium_mg": 350, "magnesium_mg": 58, "iron_mg": 3, "zinc_mg": 2 }, "portions": [{ "portion_name": "150g serve", "gram_weight": 150 }] },
-    { "name": "Tempeh", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 193, "protein_base": 20, "carbs_base": 8, "fat_base": 11, "fiber_base": 5, "sodium_base": 9, "micros": { "potassium_mg": 412, "magnesium_mg": 81, "calcium_mg": 111, "iron_mg": 3 }, "portions": [{ "portion_name": "100g serve", "gram_weight": 100 }] },
-    { "name": "Hummus", "category": "legumes", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 166, "protein_base": 8, "carbs_base": 14, "fat_base": 10, "fiber_base": 6, "sodium_base": 379, "micros": { "potassium_mg": 228, "magnesium_mg": 71, "iron_mg": 2 }, "portions": [{ "portion_name": "2 tbsp", "gram_weight": 30 }] },
-
-    { "name": "Almonds", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 579, "protein_base": 21, "carbs_base": 22, "fat_base": 50, "fiber_base": 13, "sodium_base": 1, "micros": { "potassium_mg": 733, "magnesium_mg": 270, "calcium_mg": 269, "iron_mg": 4, "zinc_mg": 3, "vitamin_e_mg": 26 }, "portions": [{ "portion_name": "1 handful (30g)", "gram_weight": 30 }] },
-    { "name": "Walnuts", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 654, "protein_base": 15, "carbs_base": 14, "fat_base": 65, "fiber_base": 7, "sodium_base": 2, "micros": { "potassium_mg": 441, "magnesium_mg": 158, "iron_mg": 3, "zinc_mg": 3 }, "portions": [{ "portion_name": "1 handful (30g)", "gram_weight": 30 }] },
-    { "name": "Cashews", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 553, "protein_base": 18, "carbs_base": 30, "fat_base": 44, "fiber_base": 3, "sodium_base": 12, "micros": { "potassium_mg": 660, "magnesium_mg": 292, "iron_mg": 7, "zinc_mg": 6 }, "portions": [{ "portion_name": "1 handful (30g)", "gram_weight": 30 }] },
-    { "name": "Peanuts (Roasted, Unsalted)", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 587, "protein_base": 24, "carbs_base": 21, "fat_base": 50, "fiber_base": 8, "sodium_base": 6, "micros": { "potassium_mg": 658, "magnesium_mg": 176, "zinc_mg": 3 }, "portions": [{ "portion_name": "1 handful (30g)", "gram_weight": 30 }] },
-    { "name": "Natural Peanut Butter", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 598, "protein_base": 25, "carbs_base": 16, "fat_base": 51, "fiber_base": 8, "sodium_base": 15, "micros": { "potassium_mg": 649, "magnesium_mg": 168, "iron_mg": 2, "zinc_mg": 3, "vitamin_e_mg": 9 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 16 }, { "portion_name": "2 tbsp", "gram_weight": 32 }] },
-    { "name": "Almond Butter", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 614, "protein_base": 21, "carbs_base": 19, "fat_base": 56, "fiber_base": 10, "sodium_base": 7, "micros": { "magnesium_mg": 279, "calcium_mg": 347, "vitamin_e_mg": 24 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 16 }] },
-    { "name": "Chia Seeds", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 486, "protein_base": 17, "carbs_base": 42, "fat_base": 31, "fiber_base": 34, "sodium_base": 16, "micros": { "potassium_mg": 407, "magnesium_mg": 335, "calcium_mg": 631, "iron_mg": 8, "zinc_mg": 5 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 12 }] },
-    { "name": "Flaxseeds / Linseeds", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 534, "protein_base": 18, "carbs_base": 29, "fat_base": 42, "fiber_base": 27, "sodium_base": 30, "micros": { "potassium_mg": 813, "magnesium_mg": 392, "calcium_mg": 255, "iron_mg": 6 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 10 }] },
-    { "name": "Pumpkin Seeds / Pepitas", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 559, "protein_base": 30, "carbs_base": 11, "fat_base": 49, "fiber_base": 6, "sodium_base": 7, "micros": { "potassium_mg": 809, "magnesium_mg": 592, "iron_mg": 9, "zinc_mg": 8 }, "portions": [{ "portion_name": "2 tbsp", "gram_weight": 28 }] },
-    { "name": "Sunflower Seeds", "category": "nuts_and_seeds", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 584, "protein_base": 21, "carbs_base": 20, "fat_base": 51, "fiber_base": 9, "sodium_base": 9, "micros": { "potassium_mg": 645, "magnesium_mg": 325, "vitamin_e_mg": 35 }, "portions": [{ "portion_name": "2 tbsp", "gram_weight": 28 }] },
-
-    { "name": "Extra Virgin Olive Oil", "category": "fats_and_oils", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 884, "protein_base": 0, "carbs_base": 0, "fat_base": 100, "fiber_base": 0, "sodium_base": 2, "micros": { "vitamin_e_mg": 14, "vitamin_k_mcg": 60 }, "portions": [{ "portion_name": "1 tsp", "gram_weight": 5 }, { "portion_name": "1 tbsp", "gram_weight": 14 }] },
-    { "name": "Coconut Oil", "category": "fats_and_oils", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 862, "protein_base": 0, "carbs_base": 0, "fat_base": 100, "fiber_base": 0, "sodium_base": 0, "micros": {}, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 14 }] },
-    { "name": "Avocado Oil", "category": "fats_and_oils", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 884, "protein_base": 0, "carbs_base": 0, "fat_base": 100, "fiber_base": 0, "sodium_base": 0, "micros": { "vitamin_e_mg": 14 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 14 }] },
-    { "name": "Canola Oil", "category": "fats_and_oils", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 884, "protein_base": 0, "carbs_base": 0, "fat_base": 100, "fiber_base": 0, "sodium_base": 0, "micros": { "vitamin_e_mg": 17, "vitamin_k_mcg": 71 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 14 }] },
-    { "name": "Tahini", "category": "fats_and_oils", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 595, "protein_base": 17, "carbs_base": 21, "fat_base": 54, "fiber_base": 9, "sodium_base": 115, "micros": { "calcium_mg": 426, "iron_mg": 9, "magnesium_mg": 95 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 15 }] },
-
-    { "name": "Whey Protein Isolate", "category": "supplements", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 370, "protein_base": 88, "carbs_base": 2, "fat_base": 1, "fiber_base": 0, "sodium_base": 220, "micros": { "calcium_mg": 400 }, "portions": [{ "portion_name": "1 scoop", "gram_weight": 30 }] },
-    { "name": "Whey Protein Concentrate", "category": "supplements", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 395, "protein_base": 78, "carbs_base": 8, "fat_base": 6, "fiber_base": 0, "sodium_base": 240, "micros": { "calcium_mg": 450 }, "portions": [{ "portion_name": "1 scoop", "gram_weight": 30 }] },
-    { "name": "Casein Protein", "category": "supplements", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 360, "protein_base": 80, "carbs_base": 6, "fat_base": 2, "fiber_base": 0, "sodium_base": 200, "micros": { "calcium_mg": 1400 }, "portions": [{ "portion_name": "1 scoop", "gram_weight": 30 }] },
-    { "name": "Plant Protein Powder", "category": "supplements", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 375, "protein_base": 75, "carbs_base": 8, "fat_base": 5, "fiber_base": 6, "sodium_base": 600, "micros": { "iron_mg": 14 }, "portions": [{ "portion_name": "1 scoop", "gram_weight": 30 }] },
-    { "name": "Creatine Monohydrate", "category": "supplements", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 0, "protein_base": 0, "carbs_base": 0, "fat_base": 0, "fiber_base": 0, "sodium_base": 0, "micros": {}, "portions": [{ "portion_name": "1 scoop (5g)", "gram_weight": 5 }] },
-    { "name": "Electrolyte Drink Mix", "category": "supplements", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 240, "protein_base": 0, "carbs_base": 60, "fat_base": 0, "fiber_base": 0, "sodium_base": 4500, "micros": { "potassium_mg": 1500, "magnesium_mg": 400 }, "portions": [{ "portion_name": "1 sachet (10g)", "gram_weight": 10 }] },
-
-    { "name": "Black Coffee", "category": "beverages", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 2, "protein_base": 0, "carbs_base": 0, "fat_base": 0, "fiber_base": 0, "sodium_base": 2, "micros": { "potassium_mg": 49 }, "portions": [{ "portion_name": "1 cup (240ml)", "gram_weight": 240 }] },
-    { "name": "Flat White (Full Cream)", "category": "beverages", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 52, "protein_base": 3, "carbs_base": 4, "fat_base": 3, "fiber_base": 0, "sodium_base": 36, "micros": { "calcium_mg": 98 }, "portions": [{ "portion_name": "1 regular cup (220ml)", "gram_weight": 220 }] },
-    { "name": "Flat White (Oat Milk)", "category": "beverages", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 40, "protein_base": 1, "carbs_base": 6, "fat_base": 2, "fiber_base": 1, "sodium_base": 35, "micros": { "calcium_mg": 95 }, "portions": [{ "portion_name": "1 regular cup (220ml)", "gram_weight": 220 }] },
-    { "name": "Green Tea", "category": "beverages", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 1, "protein_base": 0, "carbs_base": 0, "fat_base": 0, "fiber_base": 0, "sodium_base": 1, "micros": {}, "portions": [{ "portion_name": "1 cup (250ml)", "gram_weight": 250 }] },
-    { "name": "Sanitarium UP&GO (Vanilla Ice)", "category": "beverages", "brand": "Sanitarium", "barcode": "9300652801231", "serving_size_base_grams": 100, "calories_base": 78, "protein_base": 3, "carbs_base": 11, "fat_base": 2, "fiber_base": 2, "sodium_base": 63, "micros": { "calcium_mg": 114 }, "portions": [{ "portion_name": "1 popper (250ml)", "gram_weight": 250 }, { "portion_name": "1 bottle (500ml)", "gram_weight": 500 }] },
-    { "name": "Nestlé Milo (Powder)", "category": "beverages", "brand": "Nestlé", "barcode": "9300605012014", "serving_size_base_grams": 100, "calories_base": 382, "protein_base": 13, "carbs_base": 60, "fat_base": 10, "fiber_base": 4, "sodium_base": 140, "micros": { "calcium_mg": 400, "iron_mg": 12 }, "portions": [{ "portion_name": "3 heaped tsp (20g)", "gram_weight": 20 }] },
-    { "name": "Orange Juice (100%)", "category": "beverages", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 45, "protein_base": 1, "carbs_base": 10, "fat_base": 0, "fiber_base": 0, "sodium_base": 1, "micros": { "potassium_mg": 200, "vitamin_c_mg": 50 }, "portions": [{ "portion_name": "1 glass (250ml)", "gram_weight": 250 }] },
-    { "name": "Coconut Water", "category": "beverages", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 19, "protein_base": 1, "carbs_base": 4, "fat_base": 0, "fiber_base": 1, "sodium_base": 105, "micros": { "potassium_mg": 250, "magnesium_mg": 25 }, "portions": [{ "portion_name": "1 bottle (330ml)", "gram_weight": 330 }] },
-
-    { "name": "Vegemite", "category": "other", "brand": "Bega", "barcode": "9300650658479", "serving_size_base_grams": 100, "calories_base": 176, "protein_base": 25, "carbs_base": 11, "fat_base": 1, "fiber_base": 9, "sodium_base": 3300, "micros": { "potassium_mg": 2400 }, "portions": [{ "portion_name": "1 tsp (5g)", "gram_weight": 5 }] },
-    { "name": "Marmite (NZ)", "category": "other", "brand": "Sanitarium", "barcode": null, "serving_size_base_grams": 100, "calories_base": 185, "protein_base": 26, "carbs_base": 16, "fat_base": 1, "fiber_base": 3, "sodium_base": 3350, "micros": { "iron_mg": 20 }, "portions": [{ "portion_name": "1 tsp (5g)", "gram_weight": 5 }] },
-    { "name": "Dark Chocolate (70%)", "category": "snacks_and_sweets", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 598, "protein_base": 8, "carbs_base": 46, "fat_base": 43, "fiber_base": 11, "sodium_base": 20, "micros": { "potassium_mg": 715, "magnesium_mg": 228, "iron_mg": 12 }, "portions": [{ "portion_name": "2 squares", "gram_weight": 20 }] },
-    { "name": "Milk Chocolate", "category": "snacks_and_sweets", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 535, "protein_base": 8, "carbs_base": 59, "fat_base": 30, "fiber_base": 3, "sodium_base": 79, "micros": { "calcium_mg": 189 }, "portions": [{ "portion_name": "4 squares", "gram_weight": 25 }] },
-    { "name": "Honey", "category": "snacks_and_sweets", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 304, "protein_base": 0, "carbs_base": 82, "fat_base": 0, "fiber_base": 0, "sodium_base": 4, "micros": { "potassium_mg": 52 }, "portions": [{ "portion_name": "1 tsp", "gram_weight": 7 }, { "portion_name": "1 tbsp", "gram_weight": 21 }] },
-    { "name": "Maple Syrup", "category": "snacks_and_sweets", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 260, "protein_base": 0, "carbs_base": 67, "fat_base": 0, "fiber_base": 0, "sodium_base": 12, "micros": { "potassium_mg": 212, "calcium_mg": 102 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 20 }] },
-    { "name": "Protein Bar (Standard 60g)", "category": "snacks_and_sweets", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 355, "protein_base": 33, "carbs_base": 32, "fat_base": 11, "fiber_base": 12, "sodium_base": 310, "micros": {}, "portions": [{ "portion_name": "1 bar (60g)", "gram_weight": 60 }] },
-    { "name": "Muesli Bar (Oat)", "category": "snacks_and_sweets", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 415, "protein_base": 8, "carbs_base": 64, "fat_base": 14, "fiber_base": 7, "sodium_base": 190, "micros": {}, "portions": [{ "portion_name": "1 bar (32g)", "gram_weight": 32 }] },
-    { "name": "Popcorn (Air-Popped)", "category": "snacks_and_sweets", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 387, "protein_base": 13, "carbs_base": 78, "fat_base": 5, "fiber_base": 15, "sodium_base": 8, "micros": { "magnesium_mg": 144, "iron_mg": 3 }, "portions": [{ "portion_name": "3 cups popped", "gram_weight": 24 }] },
-    { "name": "Wholegrain Wheat Crackers", "category": "snacks_and_sweets", "brand": "Arnott's Vita-Weat Style", "barcode": null, "serving_size_base_grams": 100, "calories_base": 390, "protein_base": 11, "carbs_base": 68, "fat_base": 6, "fiber_base": 10, "sodium_base": 350, "micros": { "magnesium_mg": 85 }, "portions": [{ "portion_name": "4 crackers", "gram_weight": 24 }] },
-
-    { "name": "Sushi Roll (Salmon Avocado)", "category": "prepared_meals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 165, "protein_base": 6, "carbs_base": 24, "fat_base": 5, "fiber_base": 2, "sodium_base": 380, "micros": { "potassium_mg": 150 }, "portions": [{ "portion_name": "1 hand roll", "gram_weight": 110 }] },
-    { "name": "Chicken Burrito Bowl", "category": "prepared_meals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 152, "protein_base": 11, "carbs_base": 16, "fat_base": 5, "fiber_base": 3, "sodium_base": 410, "micros": {}, "portions": [{ "portion_name": "1 regular bowl", "gram_weight": 400 }] },
-    { "name": "Margherita Pizza Slice", "category": "prepared_meals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 266, "protein_base": 11, "carbs_base": 33, "fat_base": 10, "fiber_base": 2, "sodium_base": 598, "micros": { "calcium_mg": 180 }, "portions": [{ "portion_name": "1 slice", "gram_weight": 110 }] },
-    { "name": "Falafel Wrap", "category": "prepared_meals", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 215, "protein_base": 8, "carbs_base": 27, "fat_base": 8, "fiber_base": 5, "sodium_base": 450, "micros": {}, "portions": [{ "portion_name": "1 wrap", "gram_weight": 260 }] },
-
-    { "name": "Soy Sauce (Regular)", "category": "other", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 53, "protein_base": 8, "carbs_base": 5, "fat_base": 0, "fiber_base": 1, "sodium_base": 5493, "micros": { "potassium_mg": 435 }, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 15 }] },
-    { "name": "Tomato Passata", "category": "other", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 32, "protein_base": 1, "carbs_base": 5, "fat_base": 0, "fiber_base": 2, "sodium_base": 210, "micros": { "potassium_mg": 290, "vitamin_c_mg": 13 }, "portions": [{ "portion_name": "1/2 cup", "gram_weight": 125 }] },
-    { "name": "Balsamic Vinegar", "category": "other", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 88, "protein_base": 0, "carbs_base": 17, "fat_base": 0, "fiber_base": 0, "sodium_base": 23, "micros": {}, "portions": [{ "portion_name": "1 tbsp", "gram_weight": 15 }] },
-    { "name": "Tomato Salsa", "category": "other", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 36, "protein_base": 2, "carbs_base": 7, "fat_base": 0, "fiber_base": 2, "sodium_base": 460, "micros": { "potassium_mg": 250, "vitamin_c_mg": 10 }, "portions": [{ "portion_name": "2 tbsp", "gram_weight": 32 }] },
-    { "name": "Dijon Mustard", "category": "other", "brand": null, "barcode": null, "serving_size_base_grams": 100, "calories_base": 66, "protein_base": 4, "carbs_base": 6, "fat_base": 3, "fiber_base": 3, "sodium_base": 1200, "micros": {}, "portions": [{ "portion_name": "1 tsp", "gram_weight": 5 }] }
+    {
+      "name": "Chicken Breast (Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 120,
+      "protein_base": 23,
+      "carbs_base": 0,
+      "fat_base": 3,
+      "fiber_base": 0,
+      "sodium_base": 65,
+      "micros": {
+        "potassium_mg": 334,
+        "magnesium_mg": 28,
+        "iron_mg": 1,
+        "zinc_mg": 1,
+        "vitamin_b6_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium breast",
+          "gram_weight": 175
+        },
+        {
+          "portion_name": "150g serve",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Chicken Breast (Cooked)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 165,
+      "protein_base": 31,
+      "carbs_base": 0,
+      "fat_base": 4,
+      "fiber_base": 0,
+      "sodium_base": 74,
+      "micros": {
+        "potassium_mg": 256,
+        "magnesium_mg": 29,
+        "iron_mg": 1,
+        "zinc_mg": 1,
+        "vitamin_b6_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium cooked breast",
+          "gram_weight": 150
+        },
+        {
+          "portion_name": "100g serve",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Chicken Thigh (Skinless, Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 121,
+      "protein_base": 20,
+      "carbs_base": 0,
+      "fat_base": 4,
+      "fiber_base": 0,
+      "sodium_base": 86,
+      "micros": {
+        "potassium_mg": 240,
+        "magnesium_mg": 24,
+        "iron_mg": 1,
+        "zinc_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 thigh fillet",
+          "gram_weight": 120
+        }
+      ]
+    },
+    {
+      "name": "Chicken Drumstick (Skinless)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 155,
+      "protein_base": 24,
+      "carbs_base": 0,
+      "fat_base": 6,
+      "fiber_base": 0,
+      "sodium_base": 95,
+      "micros": {
+        "iron_mg": 1,
+        "zinc_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "1 drumstick",
+          "gram_weight": 95
+        }
+      ]
+    },
+    {
+      "name": "Lean Beef Mince (5% Fat, Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 137,
+      "protein_base": 21,
+      "carbs_base": 0,
+      "fat_base": 5,
+      "fiber_base": 0,
+      "sodium_base": 66,
+      "micros": {
+        "potassium_mg": 350,
+        "iron_mg": 3,
+        "zinc_mg": 5,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "150g serve",
+          "gram_weight": 150
+        },
+        {
+          "portion_name": "200g serve",
+          "gram_weight": 200
+        }
+      ]
+    },
+    {
+      "name": "Beef Mince (Regular, Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 215,
+      "protein_base": 19,
+      "carbs_base": 0,
+      "fat_base": 15,
+      "fiber_base": 0,
+      "sodium_base": 70,
+      "micros": {
+        "iron_mg": 2,
+        "zinc_mg": 4,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "150g serve",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Rump Steak (Lean, Trimmed)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 145,
+      "protein_base": 23,
+      "carbs_base": 0,
+      "fat_base": 6,
+      "fiber_base": 0,
+      "sodium_base": 55,
+      "micros": {
+        "potassium_mg": 340,
+        "iron_mg": 2,
+        "zinc_mg": 4,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 steak (200g)",
+          "gram_weight": 200
+        }
+      ]
+    },
+    {
+      "name": "Eye Fillet Steak (Lean)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 152,
+      "protein_base": 22,
+      "carbs_base": 0,
+      "fat_base": 7,
+      "fiber_base": 0,
+      "sodium_base": 52,
+      "micros": {
+        "iron_mg": 3,
+        "zinc_mg": 4,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 fillet (180g)",
+          "gram_weight": 180
+        }
+      ]
+    },
+    {
+      "name": "Kangaroo Steak (Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 98,
+      "protein_base": 21,
+      "carbs_base": 0,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 50,
+      "micros": {
+        "potassium_mg": 360,
+        "iron_mg": 4,
+        "zinc_mg": 3,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 steak (180g)",
+          "gram_weight": 180
+        },
+        {
+          "portion_name": "150g serve",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Lamb Loin Chop (Trimmed)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 168,
+      "protein_base": 21,
+      "carbs_base": 0,
+      "fat_base": 9,
+      "fiber_base": 0,
+      "sodium_base": 62,
+      "micros": {
+        "iron_mg": 2,
+        "zinc_mg": 4,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 chop",
+          "gram_weight": 110
+        }
+      ]
+    },
+    {
+      "name": "Pork Tenderloin (Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 120,
+      "protein_base": 21,
+      "carbs_base": 0,
+      "fat_base": 4,
+      "fiber_base": 0,
+      "sodium_base": 52,
+      "micros": {
+        "potassium_mg": 390,
+        "magnesium_mg": 26,
+        "iron_mg": 1,
+        "zinc_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "150g serve",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Turkey Breast (Sliced Deli)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 104,
+      "protein_base": 22,
+      "carbs_base": 1,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 820,
+      "micros": {
+        "potassium_mg": 260,
+        "iron_mg": 1,
+        "zinc_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 50
+        },
+        {
+          "portion_name": "1 slice",
+          "gram_weight": 25
+        }
+      ]
+    },
+    {
+      "name": "Shortcut Bacon (Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 182,
+      "protein_base": 19,
+      "carbs_base": 1,
+      "fat_base": 11,
+      "fiber_base": 0,
+      "sodium_base": 1280,
+      "micros": {
+        "iron_mg": 1,
+        "zinc_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 rasher",
+          "gram_weight": 45
+        }
+      ]
+    },
+    {
+      "name": "Leg Ham (Lean, Sliced)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 110,
+      "protein_base": 18,
+      "carbs_base": 1,
+      "fat_base": 4,
+      "fiber_base": 0,
+      "sodium_base": 1050,
+      "micros": {
+        "potassium_mg": 290,
+        "iron_mg": 1,
+        "zinc_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 50
+        }
+      ]
+    },
+    {
+      "name": "Atlantic Salmon Fillet (Raw)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 208,
+      "protein_base": 20,
+      "carbs_base": 0,
+      "fat_base": 13,
+      "fiber_base": 0,
+      "sodium_base": 59,
+      "micros": {
+        "potassium_mg": 363,
+        "magnesium_mg": 27,
+        "vitamin_d_iu": 526,
+        "vitamin_b12_mcg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "1 fillet (150g)",
+          "gram_weight": 150
+        },
+        {
+          "portion_name": "1 fillet (125g)",
+          "gram_weight": 125
+        }
+      ]
+    },
+    {
+      "name": "Canned Tuna in Springwater (Drained)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 116,
+      "protein_base": 26,
+      "carbs_base": 0,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 330,
+      "micros": {
+        "potassium_mg": 240,
+        "magnesium_mg": 28,
+        "iron_mg": 1,
+        "vitamin_d_iu": 80,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 small tin (95g)",
+          "gram_weight": 95
+        },
+        {
+          "portion_name": "1 large tin (185g)",
+          "gram_weight": 185
+        }
+      ]
+    },
+    {
+      "name": "Barramundi Fillet (Raw)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 108,
+      "protein_base": 20,
+      "carbs_base": 0,
+      "fat_base": 3,
+      "fiber_base": 0,
+      "sodium_base": 65,
+      "micros": {
+        "potassium_mg": 320,
+        "magnesium_mg": 30,
+        "vitamin_d_iu": 150,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 fillet (160g)",
+          "gram_weight": 160
+        }
+      ]
+    },
+    {
+      "name": "Snapper Fillet (Raw)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 100,
+      "protein_base": 21,
+      "carbs_base": 0,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 64,
+      "micros": {
+        "potassium_mg": 417,
+        "magnesium_mg": 32,
+        "vitamin_b12_mcg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "1 fillet (150g)",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Prawns (Cooked, Peeled)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 99,
+      "protein_base": 24,
+      "carbs_base": 0,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 220,
+      "micros": {
+        "calcium_mg": 70,
+        "iron_mg": 1,
+        "zinc_mg": 2,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "100g serve",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Sardines in Springwater",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 155,
+      "protein_base": 22,
+      "carbs_base": 0,
+      "fat_base": 7,
+      "fiber_base": 0,
+      "sodium_base": 350,
+      "micros": {
+        "calcium_mg": 382,
+        "iron_mg": 3,
+        "vitamin_d_iu": 270,
+        "vitamin_b12_mcg": 9
+      },
+      "portions": [
+        {
+          "portion_name": "1 tin (110g)",
+          "gram_weight": 110
+        }
+      ]
+    },
+    {
+      "name": "Smoked Salmon",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 158,
+      "protein_base": 22,
+      "carbs_base": 0,
+      "fat_base": 8,
+      "fiber_base": 0,
+      "sodium_base": 1100,
+      "micros": {
+        "potassium_mg": 290,
+        "vitamin_d_iu": 400,
+        "vitamin_b12_mcg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "50g serve",
+          "gram_weight": 50
+        }
+      ]
+    },
+    {
+      "name": "Hoki / White Fish Fillet (Raw)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 88,
+      "protein_base": 18,
+      "carbs_base": 0,
+      "fat_base": 2,
+      "fiber_base": 0,
+      "sodium_base": 78,
+      "micros": {
+        "potassium_mg": 310,
+        "magnesium_mg": 26,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 fillet (140g)",
+          "gram_weight": 140
+        }
+      ]
+    },
+    {
+      "name": "Green-Lipped Mussels (Cooked)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 120,
+      "protein_base": 19,
+      "carbs_base": 5,
+      "fat_base": 3,
+      "fiber_base": 0,
+      "sodium_base": 320,
+      "micros": {
+        "iron_mg": 6,
+        "zinc_mg": 2,
+        "vitamin_b12_mcg": 18
+      },
+      "portions": [
+        {
+          "portion_name": "100g serve",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Calamari / Squid (Raw)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 92,
+      "protein_base": 16,
+      "carbs_base": 3,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 44,
+      "micros": {
+        "potassium_mg": 246,
+        "zinc_mg": 2,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "100g serve",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Whole Egg",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 143,
+      "protein_base": 13,
+      "carbs_base": 1,
+      "fat_base": 10,
+      "fiber_base": 0,
+      "sodium_base": 142,
+      "micros": {
+        "potassium_mg": 138,
+        "calcium_mg": 56,
+        "iron_mg": 2,
+        "zinc_mg": 1,
+        "vitamin_a_mcg": 160,
+        "vitamin_d_iu": 82,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 large egg",
+          "gram_weight": 50
+        },
+        {
+          "portion_name": "1 medium egg",
+          "gram_weight": 44
+        }
+      ]
+    },
+    {
+      "name": "Egg Whites",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 52,
+      "protein_base": 11,
+      "carbs_base": 1,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 166,
+      "micros": {
+        "potassium_mg": 163,
+        "magnesium_mg": 11
+      },
+      "portions": [
+        {
+          "portion_name": "1 egg white",
+          "gram_weight": 33
+        },
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 120
+        }
+      ]
+    },
+    {
+      "name": "Full Cream Milk",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 64,
+      "protein_base": 3,
+      "carbs_base": 5,
+      "fat_base": 3,
+      "fiber_base": 0,
+      "sodium_base": 44,
+      "micros": {
+        "potassium_mg": 150,
+        "calcium_mg": 120,
+        "vitamin_d_iu": 40,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup (250ml)",
+          "gram_weight": 250
+        },
+        {
+          "portion_name": "100ml",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Skim Milk",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 35,
+      "protein_base": 4,
+      "carbs_base": 5,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 46,
+      "micros": {
+        "potassium_mg": 160,
+        "calcium_mg": 125,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup (250ml)",
+          "gram_weight": 250
+        }
+      ]
+    },
+    {
+      "name": "Unsweetened Oat Milk",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 46,
+      "protein_base": 1,
+      "carbs_base": 7,
+      "fat_base": 2,
+      "fiber_base": 1,
+      "sodium_base": 42,
+      "micros": {
+        "calcium_mg": 120
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup (250ml)",
+          "gram_weight": 250
+        }
+      ]
+    },
+    {
+      "name": "Unsweetened Almond Milk",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 15,
+      "protein_base": 1,
+      "carbs_base": 0,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 60,
+      "micros": {
+        "calcium_mg": 120,
+        "vitamin_e_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup (250ml)",
+          "gram_weight": 250
+        }
+      ]
+    },
+    {
+      "name": "Chobani Plain Greek Yogurt",
+      "category": "dairy_and_eggs",
+      "brand": "Chobani",
+      "barcode": "9310653107625",
+      "serving_size_base_grams": 100,
+      "calories_base": 88,
+      "protein_base": 9,
+      "carbs_base": 4,
+      "fat_base": 4,
+      "fiber_base": 0,
+      "sodium_base": 45,
+      "micros": {
+        "potassium_mg": 141,
+        "calcium_mg": 115,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve (150g)",
+          "gram_weight": 150
+        },
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 125
+        }
+      ]
+    },
+    {
+      "name": "YoPRO High Protein Yogurt (Plain)",
+      "category": "dairy_and_eggs",
+      "brand": "Danone YoPRO",
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 64,
+      "protein_base": 10,
+      "carbs_base": 4,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 40,
+      "micros": {
+        "calcium_mg": 130
+      },
+      "portions": [
+        {
+          "portion_name": "1 pouch/tub (160g)",
+          "gram_weight": 160
+        }
+      ]
+    },
+    {
+      "name": "Cottage Cheese (Low Fat)",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 84,
+      "protein_base": 12,
+      "carbs_base": 3,
+      "fat_base": 2,
+      "fiber_base": 0,
+      "sodium_base": 360,
+      "micros": {
+        "potassium_mg": 104,
+        "calcium_mg": 83,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 115
+        },
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 230
+        }
+      ]
+    },
+    {
+      "name": "Cheddar Cheese",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 403,
+      "protein_base": 25,
+      "carbs_base": 1,
+      "fat_base": 33,
+      "fiber_base": 0,
+      "sodium_base": 621,
+      "micros": {
+        "calcium_mg": 721,
+        "zinc_mg": 3,
+        "vitamin_a_mcg": 265,
+        "vitamin_b12_mcg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 slice",
+          "gram_weight": 25
+        },
+        {
+          "portion_name": "30g serve",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Mozzarella Cheese (Part-Skim)",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 254,
+      "protein_base": 24,
+      "carbs_base": 3,
+      "fat_base": 16,
+      "fiber_base": 0,
+      "sodium_base": 520,
+      "micros": {
+        "calcium_mg": 650,
+        "zinc_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "30g serve",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Parmesan Cheese",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 431,
+      "protein_base": 38,
+      "carbs_base": 4,
+      "fat_base": 29,
+      "fiber_base": 0,
+      "sodium_base": 1529,
+      "micros": {
+        "calcium_mg": 1184,
+        "zinc_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp grated",
+          "gram_weight": 10
+        }
+      ]
+    },
+    {
+      "name": "Ricotta Cheese (Part-Skim)",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 138,
+      "protein_base": 11,
+      "carbs_base": 5,
+      "fat_base": 8,
+      "fiber_base": 0,
+      "sodium_base": 105,
+      "micros": {
+        "calcium_mg": 272
+      },
+      "portions": [
+        {
+          "portion_name": "1/4 cup",
+          "gram_weight": 62
+        }
+      ]
+    },
+    {
+      "name": "Feta Cheese",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 264,
+      "protein_base": 14,
+      "carbs_base": 4,
+      "fat_base": 21,
+      "fiber_base": 0,
+      "sodium_base": 917,
+      "micros": {
+        "calcium_mg": 493,
+        "vitamin_b12_mcg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "30g crumbled",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Butter (Unsalted)",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 717,
+      "protein_base": 1,
+      "carbs_base": 0,
+      "fat_base": 81,
+      "fiber_base": 0,
+      "sodium_base": 11,
+      "micros": {
+        "vitamin_a_mcg": 684
+      },
+      "portions": [
+        {
+          "portion_name": "1 tsp",
+          "gram_weight": 5
+        },
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 14
+        }
+      ]
+    },
+    {
+      "name": "Rolled Oats",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 389,
+      "protein_base": 17,
+      "carbs_base": 66,
+      "fat_base": 7,
+      "fiber_base": 11,
+      "sodium_base": 2,
+      "micros": {
+        "potassium_mg": 429,
+        "magnesium_mg": 177,
+        "calcium_mg": 54,
+        "iron_mg": 5,
+        "zinc_mg": 4
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 45
+        },
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 90
+        }
+      ]
+    },
+    {
+      "name": "Sanitarium Weet-Bix (Original)",
+      "category": "grains_and_cereals",
+      "brand": "Sanitarium",
+      "barcode": "9300652012224",
+      "serving_size_base_grams": 100,
+      "calories_base": 354,
+      "protein_base": 12,
+      "carbs_base": 66,
+      "fat_base": 1,
+      "fiber_base": 11,
+      "sodium_base": 270,
+      "micros": {
+        "iron_mg": 12,
+        "zinc_mg": 2,
+        "magnesium_mg": 110
+      },
+      "portions": [
+        {
+          "portion_name": "2 biscuits",
+          "gram_weight": 30
+        },
+        {
+          "portion_name": "3 biscuits",
+          "gram_weight": 45
+        }
+      ]
+    },
+    {
+      "name": "White Rice (Cooked)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 130,
+      "protein_base": 3,
+      "carbs_base": 28,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 35,
+        "magnesium_mg": 12
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup cooked",
+          "gram_weight": 158
+        },
+        {
+          "portion_name": "1/2 cup cooked",
+          "gram_weight": 79
+        }
+      ]
+    },
+    {
+      "name": "Basmati Rice (Cooked)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 121,
+      "protein_base": 3,
+      "carbs_base": 25,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 1,
+      "micros": {
+        "magnesium_mg": 12
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup cooked",
+          "gram_weight": 160
+        },
+        {
+          "portion_name": "150g serve",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Brown Rice (Cooked)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 111,
+      "protein_base": 3,
+      "carbs_base": 23,
+      "fat_base": 1,
+      "fiber_base": 2,
+      "sodium_base": 5,
+      "micros": {
+        "potassium_mg": 43,
+        "magnesium_mg": 43,
+        "zinc_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup cooked",
+          "gram_weight": 195
+        }
+      ]
+    },
+    {
+      "name": "White Rice (Dry)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 365,
+      "protein_base": 7,
+      "carbs_base": 80,
+      "fat_base": 1,
+      "fiber_base": 1,
+      "sodium_base": 5,
+      "micros": {
+        "magnesium_mg": 25,
+        "iron_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup dry",
+          "gram_weight": 92
+        }
+      ]
+    },
+    {
+      "name": "Quinoa (Cooked)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 120,
+      "protein_base": 4,
+      "carbs_base": 21,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 7,
+      "micros": {
+        "potassium_mg": 172,
+        "magnesium_mg": 64,
+        "iron_mg": 2,
+        "zinc_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup cooked",
+          "gram_weight": 185
+        }
+      ]
+    },
+    {
+      "name": "Wholemeal Bread",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 247,
+      "protein_base": 10,
+      "carbs_base": 41,
+      "fat_base": 3,
+      "fiber_base": 7,
+      "sodium_base": 400,
+      "micros": {
+        "potassium_mg": 250,
+        "magnesium_mg": 80,
+        "iron_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "1 slice",
+          "gram_weight": 35
+        },
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 70
+        }
+      ]
+    },
+    {
+      "name": "Sourdough Bread",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 258,
+      "protein_base": 9,
+      "carbs_base": 50,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 460,
+      "micros": {
+        "iron_mg": 2,
+        "magnesium_mg": 28
+      },
+      "portions": [
+        {
+          "portion_name": "1 slice",
+          "gram_weight": 45
+        },
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 90
+        }
+      ]
+    },
+    {
+      "name": "Multigrain Wrap",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 295,
+      "protein_base": 9,
+      "carbs_base": 49,
+      "fat_base": 6,
+      "fiber_base": 6,
+      "sodium_base": 540,
+      "micros": {
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 wrap",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Pasta (Dry)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 371,
+      "protein_base": 13,
+      "carbs_base": 75,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 6,
+      "micros": {
+        "potassium_mg": 223,
+        "magnesium_mg": 53,
+        "iron_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve dry (85g)",
+          "gram_weight": 85
+        }
+      ]
+    },
+    {
+      "name": "Pasta (Cooked)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 158,
+      "protein_base": 6,
+      "carbs_base": 31,
+      "fat_base": 1,
+      "fiber_base": 2,
+      "sodium_base": 1,
+      "micros": {
+        "magnesium_mg": 18,
+        "iron_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup cooked",
+          "gram_weight": 140
+        }
+      ]
+    },
+    {
+      "name": "Couscous (Cooked)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 112,
+      "protein_base": 4,
+      "carbs_base": 23,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 5,
+      "micros": {
+        "potassium_mg": 58
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup cooked",
+          "gram_weight": 157
+        }
+      ]
+    },
+    {
+      "name": "Plain Rice Cakes",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 387,
+      "protein_base": 8,
+      "carbs_base": 82,
+      "fat_base": 3,
+      "fiber_base": 4,
+      "sodium_base": 250,
+      "micros": {
+        "magnesium_mg": 115
+      },
+      "portions": [
+        {
+          "portion_name": "1 rice cake",
+          "gram_weight": 9
+        },
+        {
+          "portion_name": "2 rice cakes",
+          "gram_weight": 18
+        }
+      ]
+    },
+    {
+      "name": "English Muffin",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 235,
+      "protein_base": 8,
+      "carbs_base": 46,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 450,
+      "micros": {
+        "calcium_mg": 100,
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 muffin",
+          "gram_weight": 67
+        }
+      ]
+    },
+    {
+      "name": "Plain Bagel",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 257,
+      "protein_base": 10,
+      "carbs_base": 51,
+      "fat_base": 2,
+      "fiber_base": 2,
+      "sodium_base": 440,
+      "micros": {
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 bagel",
+          "gram_weight": 95
+        }
+      ]
+    },
+    {
+      "name": "Banana",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 89,
+      "protein_base": 1,
+      "carbs_base": 23,
+      "fat_base": 0,
+      "fiber_base": 3,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 358,
+        "magnesium_mg": 27,
+        "vitamin_c_mg": 9,
+        "vitamin_b6_mg": 0
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium banana",
+          "gram_weight": 118
+        },
+        {
+          "portion_name": "1 large banana",
+          "gram_weight": 136
+        }
+      ]
+    },
+    {
+      "name": "Apple",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 52,
+      "protein_base": 0,
+      "carbs_base": 14,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 107,
+        "vitamin_c_mg": 5
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium apple",
+          "gram_weight": 182
+        }
+      ]
+    },
+    {
+      "name": "Orange",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 47,
+      "protein_base": 1,
+      "carbs_base": 12,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 0,
+      "micros": {
+        "potassium_mg": 181,
+        "calcium_mg": 40,
+        "vitamin_c_mg": 53
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium orange",
+          "gram_weight": 131
+        }
+      ]
+    },
+    {
+      "name": "Blueberries",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 57,
+      "protein_base": 1,
+      "carbs_base": 14,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 77,
+        "vitamin_c_mg": 10,
+        "vitamin_k_mcg": 19
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 75
+        },
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 148
+        }
+      ]
+    },
+    {
+      "name": "Strawberries",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 32,
+      "protein_base": 1,
+      "carbs_base": 8,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 153,
+        "vitamin_c_mg": 59
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup halved",
+          "gram_weight": 152
+        }
+      ]
+    },
+    {
+      "name": "Raspberries",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 52,
+      "protein_base": 1,
+      "carbs_base": 12,
+      "fat_base": 1,
+      "fiber_base": 7,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 151,
+        "magnesium_mg": 22,
+        "vitamin_c_mg": 26
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 123
+        }
+      ]
+    },
+    {
+      "name": "Kiwi Fruit",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 61,
+      "protein_base": 1,
+      "carbs_base": 15,
+      "fat_base": 1,
+      "fiber_base": 3,
+      "sodium_base": 3,
+      "micros": {
+        "potassium_mg": 312,
+        "vitamin_c_mg": 93,
+        "vitamin_k_mcg": 40
+      },
+      "portions": [
+        {
+          "portion_name": "1 kiwi",
+          "gram_weight": 76
+        }
+      ]
+    },
+    {
+      "name": "Mango",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 60,
+      "protein_base": 1,
+      "carbs_base": 15,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 168,
+        "vitamin_a_mcg": 54,
+        "vitamin_c_mg": 36
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup sliced",
+          "gram_weight": 165
+        }
+      ]
+    },
+    {
+      "name": "Avocado",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 160,
+      "protein_base": 2,
+      "carbs_base": 9,
+      "fat_base": 15,
+      "fiber_base": 7,
+      "sodium_base": 7,
+      "micros": {
+        "potassium_mg": 485,
+        "magnesium_mg": 29,
+        "vitamin_c_mg": 10,
+        "vitamin_e_mg": 2,
+        "vitamin_k_mcg": 21
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 avocado",
+          "gram_weight": 75
+        },
+        {
+          "portion_name": "1 medium avocado",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Grapes",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 69,
+      "protein_base": 1,
+      "carbs_base": 18,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 2,
+      "micros": {
+        "potassium_mg": 191,
+        "vitamin_k_mcg": 15
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 151
+        }
+      ]
+    },
+    {
+      "name": "Watermelon",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 30,
+      "protein_base": 1,
+      "carbs_base": 8,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 112,
+        "vitamin_a_mcg": 28,
+        "vitamin_c_mg": 8
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup diced",
+          "gram_weight": 152
+        }
+      ]
+    },
+    {
+      "name": "Pear",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 57,
+      "protein_base": 0,
+      "carbs_base": 15,
+      "fat_base": 0,
+      "fiber_base": 3,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 116,
+        "vitamin_c_mg": 4
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium pear",
+          "gram_weight": 178
+        }
+      ]
+    },
+    {
+      "name": "Pineapple",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 50,
+      "protein_base": 1,
+      "carbs_base": 13,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 109,
+        "vitamin_c_mg": 48
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup chunks",
+          "gram_weight": 165
+        }
+      ]
+    },
+    {
+      "name": "Peach",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 39,
+      "protein_base": 1,
+      "carbs_base": 10,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 0,
+      "micros": {
+        "potassium_mg": 190,
+        "vitamin_c_mg": 7
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium peach",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Medjool Dates",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 277,
+      "protein_base": 2,
+      "carbs_base": 75,
+      "fat_base": 0,
+      "fiber_base": 7,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 696,
+        "magnesium_mg": 54,
+        "iron_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1 date",
+          "gram_weight": 24
+        },
+        {
+          "portion_name": "2 dates",
+          "gram_weight": 48
+        }
+      ]
+    },
+    {
+      "name": "Sultanas / Raisins",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 299,
+      "protein_base": 3,
+      "carbs_base": 79,
+      "fat_base": 0,
+      "fiber_base": 4,
+      "sodium_base": 11,
+      "micros": {
+        "potassium_mg": 749,
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 small box",
+          "gram_weight": 40
+        }
+      ]
+    },
+    {
+      "name": "Broccoli",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 34,
+      "protein_base": 3,
+      "carbs_base": 7,
+      "fat_base": 0,
+      "fiber_base": 3,
+      "sodium_base": 33,
+      "micros": {
+        "potassium_mg": 316,
+        "calcium_mg": 47,
+        "iron_mg": 1,
+        "vitamin_c_mg": 89,
+        "vitamin_k_mcg": 102
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup florets",
+          "gram_weight": 91
+        }
+      ]
+    },
+    {
+      "name": "Baby Spinach",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 23,
+      "protein_base": 3,
+      "carbs_base": 4,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 79,
+      "micros": {
+        "potassium_mg": 558,
+        "magnesium_mg": 79,
+        "calcium_mg": 99,
+        "iron_mg": 3,
+        "vitamin_a_mcg": 469,
+        "vitamin_c_mg": 28,
+        "vitamin_k_mcg": 483
+      },
+      "portions": [
+        {
+          "portion_name": "1 handful",
+          "gram_weight": 30
+        },
+        {
+          "portion_name": "2 cups",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Sweet Potato (Raw)",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 86,
+      "protein_base": 2,
+      "carbs_base": 20,
+      "fat_base": 0,
+      "fiber_base": 3,
+      "sodium_base": 55,
+      "micros": {
+        "potassium_mg": 337,
+        "magnesium_mg": 25,
+        "vitamin_a_mcg": 709,
+        "vitamin_c_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium potato",
+          "gram_weight": 150
+        },
+        {
+          "portion_name": "200g serve",
+          "gram_weight": 200
+        }
+      ]
+    },
+    {
+      "name": "White Potato (Raw)",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 77,
+      "protein_base": 2,
+      "carbs_base": 17,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 6,
+      "micros": {
+        "potassium_mg": 421,
+        "magnesium_mg": 23,
+        "vitamin_c_mg": 20
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium potato",
+          "gram_weight": 173
+        }
+      ]
+    },
+    {
+      "name": "Carrots",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 41,
+      "protein_base": 1,
+      "carbs_base": 10,
+      "fat_base": 0,
+      "fiber_base": 3,
+      "sodium_base": 69,
+      "micros": {
+        "potassium_mg": 320,
+        "vitamin_a_mcg": 835,
+        "vitamin_c_mg": 6,
+        "vitamin_k_mcg": 13
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium carrot",
+          "gram_weight": 61
+        }
+      ]
+    },
+    {
+      "name": "Cherry Tomatoes",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 18,
+      "protein_base": 1,
+      "carbs_base": 4,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 5,
+      "micros": {
+        "potassium_mg": 237,
+        "vitamin_a_mcg": 42,
+        "vitamin_c_mg": 14
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 149
+        }
+      ]
+    },
+    {
+      "name": "Cucumber",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 15,
+      "protein_base": 1,
+      "carbs_base": 4,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 2,
+      "micros": {
+        "potassium_mg": 147,
+        "vitamin_k_mcg": 16
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup sliced",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Capsicum / Red Bell Pepper",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 31,
+      "protein_base": 1,
+      "carbs_base": 6,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 4,
+      "micros": {
+        "potassium_mg": 211,
+        "vitamin_a_mcg": 157,
+        "vitamin_c_mg": 128
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium capsicum",
+          "gram_weight": 120
+        }
+      ]
+    },
+    {
+      "name": "Zucchini / Courgette",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 17,
+      "protein_base": 1,
+      "carbs_base": 3,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 8,
+      "micros": {
+        "potassium_mg": 261,
+        "vitamin_c_mg": 18
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium zucchini",
+          "gram_weight": 196
+        }
+      ]
+    },
+    {
+      "name": "Mushrooms (Button)",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 22,
+      "protein_base": 3,
+      "carbs_base": 3,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 5,
+      "micros": {
+        "potassium_mg": 318,
+        "vitamin_d_iu": 7
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup sliced",
+          "gram_weight": 70
+        }
+      ]
+    },
+    {
+      "name": "Brown Onion",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 40,
+      "protein_base": 1,
+      "carbs_base": 9,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 4,
+      "micros": {
+        "potassium_mg": 146,
+        "vitamin_c_mg": 7
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium onion",
+          "gram_weight": 110
+        }
+      ]
+    },
+    {
+      "name": "Garlic",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 149,
+      "protein_base": 6,
+      "carbs_base": 33,
+      "fat_base": 1,
+      "fiber_base": 2,
+      "sodium_base": 17,
+      "micros": {
+        "potassium_mg": 401,
+        "calcium_mg": 181,
+        "vitamin_c_mg": 31
+      },
+      "portions": [
+        {
+          "portion_name": "1 clove",
+          "gram_weight": 5
+        }
+      ]
+    },
+    {
+      "name": "Cauliflower",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 25,
+      "protein_base": 2,
+      "carbs_base": 5,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 30,
+      "micros": {
+        "potassium_mg": 299,
+        "vitamin_c_mg": 48,
+        "vitamin_k_mcg": 16
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup florets",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Green Beans",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 31,
+      "protein_base": 2,
+      "carbs_base": 7,
+      "fat_base": 0,
+      "fiber_base": 3,
+      "sodium_base": 6,
+      "micros": {
+        "potassium_mg": 211,
+        "vitamin_c_mg": 12,
+        "vitamin_k_mcg": 43
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Asparagus",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 20,
+      "protein_base": 2,
+      "carbs_base": 4,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 2,
+      "micros": {
+        "potassium_mg": 202,
+        "iron_mg": 2,
+        "vitamin_k_mcg": 42
+      },
+      "portions": [
+        {
+          "portion_name": "6 spears",
+          "gram_weight": 96
+        }
+      ]
+    },
+    {
+      "name": "Cos / Romaine Lettuce",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 17,
+      "protein_base": 1,
+      "carbs_base": 3,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 8,
+      "micros": {
+        "potassium_mg": 247,
+        "vitamin_a_mcg": 436,
+        "vitamin_k_mcg": 103
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup shredded",
+          "gram_weight": 47
+        }
+      ]
+    },
+    {
+      "name": "Frozen Peas",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 81,
+      "protein_base": 5,
+      "carbs_base": 14,
+      "fat_base": 0,
+      "fiber_base": 5,
+      "sodium_base": 5,
+      "micros": {
+        "potassium_mg": 244,
+        "iron_mg": 2,
+        "vitamin_c_mg": 40,
+        "vitamin_k_mcg": 25
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 80
+        }
+      ]
+    },
+    {
+      "name": "Corn Kernels",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 86,
+      "protein_base": 3,
+      "carbs_base": 19,
+      "fat_base": 1,
+      "fiber_base": 2,
+      "sodium_base": 15,
+      "micros": {
+        "potassium_mg": 270,
+        "magnesium_mg": 37
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 82
+        }
+      ]
+    },
+    {
+      "name": "Chickpeas (Canned, Drained)",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 164,
+      "protein_base": 9,
+      "carbs_base": 27,
+      "fat_base": 3,
+      "fiber_base": 8,
+      "sodium_base": 240,
+      "micros": {
+        "potassium_mg": 291,
+        "magnesium_mg": 48,
+        "iron_mg": 3,
+        "zinc_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 82
+        },
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 164
+        }
+      ]
+    },
+    {
+      "name": "Black Beans (Canned, Drained)",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 132,
+      "protein_base": 9,
+      "carbs_base": 24,
+      "fat_base": 1,
+      "fiber_base": 9,
+      "sodium_base": 230,
+      "micros": {
+        "potassium_mg": 355,
+        "magnesium_mg": 70,
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 86
+        }
+      ]
+    },
+    {
+      "name": "Red Kidney Beans (Canned, Drained)",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 127,
+      "protein_base": 9,
+      "carbs_base": 23,
+      "fat_base": 1,
+      "fiber_base": 7,
+      "sodium_base": 220,
+      "micros": {
+        "potassium_mg": 405,
+        "magnesium_mg": 42,
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 88
+        }
+      ]
+    },
+    {
+      "name": "Brown Lentils (Cooked)",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 116,
+      "protein_base": 9,
+      "carbs_base": 20,
+      "fat_base": 0,
+      "fiber_base": 8,
+      "sodium_base": 2,
+      "micros": {
+        "potassium_mg": 369,
+        "magnesium_mg": 36,
+        "iron_mg": 3,
+        "zinc_mg": 1
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 99
+        },
+        {
+          "portion_name": "1 cup",
+          "gram_weight": 198
+        }
+      ]
+    },
+    {
+      "name": "Edamame (Shelled, Cooked)",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 121,
+      "protein_base": 12,
+      "carbs_base": 9,
+      "fat_base": 5,
+      "fiber_base": 5,
+      "sodium_base": 6,
+      "micros": {
+        "potassium_mg": 436,
+        "magnesium_mg": 64,
+        "calcium_mg": 63,
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 78
+        }
+      ]
+    },
+    {
+      "name": "Firm Tofu",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 144,
+      "protein_base": 17,
+      "carbs_base": 3,
+      "fat_base": 9,
+      "fiber_base": 2,
+      "sodium_base": 14,
+      "micros": {
+        "calcium_mg": 350,
+        "magnesium_mg": 58,
+        "iron_mg": 3,
+        "zinc_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "150g serve",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Tempeh",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 193,
+      "protein_base": 20,
+      "carbs_base": 8,
+      "fat_base": 11,
+      "fiber_base": 5,
+      "sodium_base": 9,
+      "micros": {
+        "potassium_mg": 412,
+        "magnesium_mg": 81,
+        "calcium_mg": 111,
+        "iron_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "100g serve",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Hummus",
+      "category": "legumes",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 166,
+      "protein_base": 8,
+      "carbs_base": 14,
+      "fat_base": 10,
+      "fiber_base": 6,
+      "sodium_base": 379,
+      "micros": {
+        "potassium_mg": 228,
+        "magnesium_mg": 71,
+        "iron_mg": 2
+      },
+      "portions": [
+        {
+          "portion_name": "2 tbsp",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Almonds",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 579,
+      "protein_base": 21,
+      "carbs_base": 22,
+      "fat_base": 50,
+      "fiber_base": 13,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 733,
+        "magnesium_mg": 270,
+        "calcium_mg": 269,
+        "iron_mg": 4,
+        "zinc_mg": 3,
+        "vitamin_e_mg": 26
+      },
+      "portions": [
+        {
+          "portion_name": "1 handful (30g)",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Walnuts",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 654,
+      "protein_base": 15,
+      "carbs_base": 14,
+      "fat_base": 65,
+      "fiber_base": 7,
+      "sodium_base": 2,
+      "micros": {
+        "potassium_mg": 441,
+        "magnesium_mg": 158,
+        "iron_mg": 3,
+        "zinc_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "1 handful (30g)",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Cashews",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 553,
+      "protein_base": 18,
+      "carbs_base": 30,
+      "fat_base": 44,
+      "fiber_base": 3,
+      "sodium_base": 12,
+      "micros": {
+        "potassium_mg": 660,
+        "magnesium_mg": 292,
+        "iron_mg": 7,
+        "zinc_mg": 6
+      },
+      "portions": [
+        {
+          "portion_name": "1 handful (30g)",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Peanuts (Roasted, Unsalted)",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 587,
+      "protein_base": 24,
+      "carbs_base": 21,
+      "fat_base": 50,
+      "fiber_base": 8,
+      "sodium_base": 6,
+      "micros": {
+        "potassium_mg": 658,
+        "magnesium_mg": 176,
+        "zinc_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "1 handful (30g)",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Natural Peanut Butter",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 598,
+      "protein_base": 25,
+      "carbs_base": 16,
+      "fat_base": 51,
+      "fiber_base": 8,
+      "sodium_base": 15,
+      "micros": {
+        "potassium_mg": 649,
+        "magnesium_mg": 168,
+        "iron_mg": 2,
+        "zinc_mg": 3,
+        "vitamin_e_mg": 9
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 16
+        },
+        {
+          "portion_name": "2 tbsp",
+          "gram_weight": 32
+        }
+      ]
+    },
+    {
+      "name": "Almond Butter",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 614,
+      "protein_base": 21,
+      "carbs_base": 19,
+      "fat_base": 56,
+      "fiber_base": 10,
+      "sodium_base": 7,
+      "micros": {
+        "magnesium_mg": 279,
+        "calcium_mg": 347,
+        "vitamin_e_mg": 24
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 16
+        }
+      ]
+    },
+    {
+      "name": "Chia Seeds",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 486,
+      "protein_base": 17,
+      "carbs_base": 42,
+      "fat_base": 31,
+      "fiber_base": 34,
+      "sodium_base": 16,
+      "micros": {
+        "potassium_mg": 407,
+        "magnesium_mg": 335,
+        "calcium_mg": 631,
+        "iron_mg": 8,
+        "zinc_mg": 5
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 12
+        }
+      ]
+    },
+    {
+      "name": "Flaxseeds / Linseeds",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 534,
+      "protein_base": 18,
+      "carbs_base": 29,
+      "fat_base": 42,
+      "fiber_base": 27,
+      "sodium_base": 30,
+      "micros": {
+        "potassium_mg": 813,
+        "magnesium_mg": 392,
+        "calcium_mg": 255,
+        "iron_mg": 6
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 10
+        }
+      ]
+    },
+    {
+      "name": "Pumpkin Seeds / Pepitas",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 559,
+      "protein_base": 30,
+      "carbs_base": 11,
+      "fat_base": 49,
+      "fiber_base": 6,
+      "sodium_base": 7,
+      "micros": {
+        "potassium_mg": 809,
+        "magnesium_mg": 592,
+        "iron_mg": 9,
+        "zinc_mg": 8
+      },
+      "portions": [
+        {
+          "portion_name": "2 tbsp",
+          "gram_weight": 28
+        }
+      ]
+    },
+    {
+      "name": "Sunflower Seeds",
+      "category": "nuts_and_seeds",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 584,
+      "protein_base": 21,
+      "carbs_base": 20,
+      "fat_base": 51,
+      "fiber_base": 9,
+      "sodium_base": 9,
+      "micros": {
+        "potassium_mg": 645,
+        "magnesium_mg": 325,
+        "vitamin_e_mg": 35
+      },
+      "portions": [
+        {
+          "portion_name": "2 tbsp",
+          "gram_weight": 28
+        }
+      ]
+    },
+    {
+      "name": "Extra Virgin Olive Oil",
+      "category": "fats_and_oils",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 884,
+      "protein_base": 0,
+      "carbs_base": 0,
+      "fat_base": 100,
+      "fiber_base": 0,
+      "sodium_base": 2,
+      "micros": {
+        "vitamin_e_mg": 14,
+        "vitamin_k_mcg": 60
+      },
+      "portions": [
+        {
+          "portion_name": "1 tsp",
+          "gram_weight": 5
+        },
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 14
+        }
+      ]
+    },
+    {
+      "name": "Coconut Oil",
+      "category": "fats_and_oils",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 862,
+      "protein_base": 0,
+      "carbs_base": 0,
+      "fat_base": 100,
+      "fiber_base": 0,
+      "sodium_base": 0,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 14
+        }
+      ]
+    },
+    {
+      "name": "Avocado Oil",
+      "category": "fats_and_oils",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 884,
+      "protein_base": 0,
+      "carbs_base": 0,
+      "fat_base": 100,
+      "fiber_base": 0,
+      "sodium_base": 0,
+      "micros": {
+        "vitamin_e_mg": 14
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 14
+        }
+      ]
+    },
+    {
+      "name": "Canola Oil",
+      "category": "fats_and_oils",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 884,
+      "protein_base": 0,
+      "carbs_base": 0,
+      "fat_base": 100,
+      "fiber_base": 0,
+      "sodium_base": 0,
+      "micros": {
+        "vitamin_e_mg": 17,
+        "vitamin_k_mcg": 71
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 14
+        }
+      ]
+    },
+    {
+      "name": "Tahini",
+      "category": "fats_and_oils",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 595,
+      "protein_base": 17,
+      "carbs_base": 21,
+      "fat_base": 54,
+      "fiber_base": 9,
+      "sodium_base": 115,
+      "micros": {
+        "calcium_mg": 426,
+        "iron_mg": 9,
+        "magnesium_mg": 95
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 15
+        }
+      ]
+    },
+    {
+      "name": "Whey Protein Isolate",
+      "category": "supplements",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 370,
+      "protein_base": 88,
+      "carbs_base": 2,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 220,
+      "micros": {
+        "calcium_mg": 400
+      },
+      "portions": [
+        {
+          "portion_name": "1 scoop",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Whey Protein Concentrate",
+      "category": "supplements",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 395,
+      "protein_base": 78,
+      "carbs_base": 8,
+      "fat_base": 6,
+      "fiber_base": 0,
+      "sodium_base": 240,
+      "micros": {
+        "calcium_mg": 450
+      },
+      "portions": [
+        {
+          "portion_name": "1 scoop",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Casein Protein",
+      "category": "supplements",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 360,
+      "protein_base": 80,
+      "carbs_base": 6,
+      "fat_base": 2,
+      "fiber_base": 0,
+      "sodium_base": 200,
+      "micros": {
+        "calcium_mg": 1400
+      },
+      "portions": [
+        {
+          "portion_name": "1 scoop",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Plant Protein Powder",
+      "category": "supplements",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 375,
+      "protein_base": 75,
+      "carbs_base": 8,
+      "fat_base": 5,
+      "fiber_base": 6,
+      "sodium_base": 600,
+      "micros": {
+        "iron_mg": 14
+      },
+      "portions": [
+        {
+          "portion_name": "1 scoop",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Creatine Monohydrate",
+      "category": "supplements",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 0,
+      "protein_base": 0,
+      "carbs_base": 0,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 0,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 scoop (5g)",
+          "gram_weight": 5
+        }
+      ]
+    },
+    {
+      "name": "Electrolyte Drink Mix",
+      "category": "supplements",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 240,
+      "protein_base": 0,
+      "carbs_base": 60,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 4500,
+      "micros": {
+        "potassium_mg": 1500,
+        "magnesium_mg": 400
+      },
+      "portions": [
+        {
+          "portion_name": "1 sachet (10g)",
+          "gram_weight": 10
+        }
+      ]
+    },
+    {
+      "name": "Black Coffee",
+      "category": "beverages",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 2,
+      "protein_base": 0,
+      "carbs_base": 0,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 2,
+      "micros": {
+        "potassium_mg": 49
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup (240ml)",
+          "gram_weight": 240
+        }
+      ]
+    },
+    {
+      "name": "Flat White (Full Cream)",
+      "category": "beverages",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 52,
+      "protein_base": 3,
+      "carbs_base": 4,
+      "fat_base": 3,
+      "fiber_base": 0,
+      "sodium_base": 36,
+      "micros": {
+        "calcium_mg": 98
+      },
+      "portions": [
+        {
+          "portion_name": "1 regular cup (220ml)",
+          "gram_weight": 220
+        }
+      ]
+    },
+    {
+      "name": "Flat White (Oat Milk)",
+      "category": "beverages",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 40,
+      "protein_base": 1,
+      "carbs_base": 6,
+      "fat_base": 2,
+      "fiber_base": 1,
+      "sodium_base": 35,
+      "micros": {
+        "calcium_mg": 95
+      },
+      "portions": [
+        {
+          "portion_name": "1 regular cup (220ml)",
+          "gram_weight": 220
+        }
+      ]
+    },
+    {
+      "name": "Green Tea",
+      "category": "beverages",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 1,
+      "protein_base": 0,
+      "carbs_base": 0,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 1,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 cup (250ml)",
+          "gram_weight": 250
+        }
+      ]
+    },
+    {
+      "name": "Sanitarium UP&GO (Vanilla Ice)",
+      "category": "beverages",
+      "brand": "Sanitarium",
+      "barcode": "9300652801231",
+      "serving_size_base_grams": 100,
+      "calories_base": 78,
+      "protein_base": 3,
+      "carbs_base": 11,
+      "fat_base": 2,
+      "fiber_base": 2,
+      "sodium_base": 63,
+      "micros": {
+        "calcium_mg": 114
+      },
+      "portions": [
+        {
+          "portion_name": "1 popper (250ml)",
+          "gram_weight": 250
+        },
+        {
+          "portion_name": "1 bottle (500ml)",
+          "gram_weight": 500
+        }
+      ]
+    },
+    {
+      "name": "Nestlé Milo (Powder)",
+      "category": "beverages",
+      "brand": "Nestlé",
+      "barcode": "9300605012014",
+      "serving_size_base_grams": 100,
+      "calories_base": 382,
+      "protein_base": 13,
+      "carbs_base": 60,
+      "fat_base": 10,
+      "fiber_base": 4,
+      "sodium_base": 140,
+      "micros": {
+        "calcium_mg": 400,
+        "iron_mg": 12
+      },
+      "portions": [
+        {
+          "portion_name": "3 heaped tsp (20g)",
+          "gram_weight": 20
+        }
+      ]
+    },
+    {
+      "name": "Orange Juice (100%)",
+      "category": "beverages",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 45,
+      "protein_base": 1,
+      "carbs_base": 10,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 1,
+      "micros": {
+        "potassium_mg": 200,
+        "vitamin_c_mg": 50
+      },
+      "portions": [
+        {
+          "portion_name": "1 glass (250ml)",
+          "gram_weight": 250
+        }
+      ]
+    },
+    {
+      "name": "Coconut Water",
+      "category": "beverages",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 19,
+      "protein_base": 1,
+      "carbs_base": 4,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 105,
+      "micros": {
+        "potassium_mg": 250,
+        "magnesium_mg": 25
+      },
+      "portions": [
+        {
+          "portion_name": "1 bottle (330ml)",
+          "gram_weight": 330
+        }
+      ]
+    },
+    {
+      "name": "Vegemite",
+      "category": "other",
+      "brand": "Bega",
+      "barcode": "9300650658479",
+      "serving_size_base_grams": 100,
+      "calories_base": 176,
+      "protein_base": 25,
+      "carbs_base": 11,
+      "fat_base": 1,
+      "fiber_base": 9,
+      "sodium_base": 3300,
+      "micros": {
+        "potassium_mg": 2400
+      },
+      "portions": [
+        {
+          "portion_name": "1 tsp (5g)",
+          "gram_weight": 5
+        }
+      ]
+    },
+    {
+      "name": "Marmite (NZ)",
+      "category": "other",
+      "brand": "Sanitarium",
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 185,
+      "protein_base": 26,
+      "carbs_base": 16,
+      "fat_base": 1,
+      "fiber_base": 3,
+      "sodium_base": 3350,
+      "micros": {
+        "iron_mg": 20
+      },
+      "portions": [
+        {
+          "portion_name": "1 tsp (5g)",
+          "gram_weight": 5
+        }
+      ]
+    },
+    {
+      "name": "Dark Chocolate (70%)",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 598,
+      "protein_base": 8,
+      "carbs_base": 46,
+      "fat_base": 43,
+      "fiber_base": 11,
+      "sodium_base": 20,
+      "micros": {
+        "potassium_mg": 715,
+        "magnesium_mg": 228,
+        "iron_mg": 12
+      },
+      "portions": [
+        {
+          "portion_name": "2 squares",
+          "gram_weight": 20
+        }
+      ]
+    },
+    {
+      "name": "Milk Chocolate",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 535,
+      "protein_base": 8,
+      "carbs_base": 59,
+      "fat_base": 30,
+      "fiber_base": 3,
+      "sodium_base": 79,
+      "micros": {
+        "calcium_mg": 189
+      },
+      "portions": [
+        {
+          "portion_name": "4 squares",
+          "gram_weight": 25
+        }
+      ]
+    },
+    {
+      "name": "Honey",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 304,
+      "protein_base": 0,
+      "carbs_base": 82,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 4,
+      "micros": {
+        "potassium_mg": 52
+      },
+      "portions": [
+        {
+          "portion_name": "1 tsp",
+          "gram_weight": 7
+        },
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 21
+        }
+      ]
+    },
+    {
+      "name": "Maple Syrup",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 260,
+      "protein_base": 0,
+      "carbs_base": 67,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 12,
+      "micros": {
+        "potassium_mg": 212,
+        "calcium_mg": 102
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 20
+        }
+      ]
+    },
+    {
+      "name": "Protein Bar",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 355,
+      "protein_base": 33,
+      "carbs_base": 32,
+      "fat_base": 11,
+      "fiber_base": 12,
+      "sodium_base": 310,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 bar (60g)",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Muesli Bar (Oat)",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 415,
+      "protein_base": 8,
+      "carbs_base": 64,
+      "fat_base": 14,
+      "fiber_base": 7,
+      "sodium_base": 190,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 bar (32g)",
+          "gram_weight": 32
+        }
+      ]
+    },
+    {
+      "name": "Popcorn (Air-Popped)",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 387,
+      "protein_base": 13,
+      "carbs_base": 78,
+      "fat_base": 5,
+      "fiber_base": 15,
+      "sodium_base": 8,
+      "micros": {
+        "magnesium_mg": 144,
+        "iron_mg": 3
+      },
+      "portions": [
+        {
+          "portion_name": "3 cups popped",
+          "gram_weight": 24
+        }
+      ]
+    },
+    {
+      "name": "Wholegrain Wheat Crackers",
+      "category": "snacks_and_sweets",
+      "brand": "Arnott's Vita-Weat Style",
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 390,
+      "protein_base": 11,
+      "carbs_base": 68,
+      "fat_base": 6,
+      "fiber_base": 10,
+      "sodium_base": 350,
+      "micros": {
+        "magnesium_mg": 85
+      },
+      "portions": [
+        {
+          "portion_name": "4 crackers",
+          "gram_weight": 24
+        }
+      ]
+    },
+    {
+      "name": "Sushi Roll (Salmon Avocado)",
+      "category": "prepared_meals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 165,
+      "protein_base": 6,
+      "carbs_base": 24,
+      "fat_base": 5,
+      "fiber_base": 2,
+      "sodium_base": 380,
+      "micros": {
+        "potassium_mg": 150
+      },
+      "portions": [
+        {
+          "portion_name": "1 hand roll",
+          "gram_weight": 110
+        }
+      ]
+    },
+    {
+      "name": "Chicken Burrito Bowl",
+      "category": "prepared_meals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 152,
+      "protein_base": 11,
+      "carbs_base": 16,
+      "fat_base": 5,
+      "fiber_base": 3,
+      "sodium_base": 410,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 regular bowl",
+          "gram_weight": 400
+        }
+      ]
+    },
+    {
+      "name": "Margherita Pizza Slice",
+      "category": "prepared_meals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 266,
+      "protein_base": 11,
+      "carbs_base": 33,
+      "fat_base": 10,
+      "fiber_base": 2,
+      "sodium_base": 598,
+      "micros": {
+        "calcium_mg": 180
+      },
+      "portions": [
+        {
+          "portion_name": "1 slice",
+          "gram_weight": 110
+        }
+      ]
+    },
+    {
+      "name": "Falafel Wrap",
+      "category": "prepared_meals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 215,
+      "protein_base": 8,
+      "carbs_base": 27,
+      "fat_base": 8,
+      "fiber_base": 5,
+      "sodium_base": 450,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 wrap",
+          "gram_weight": 260
+        }
+      ]
+    },
+    {
+      "name": "Soy Sauce (Regular)",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 53,
+      "protein_base": 8,
+      "carbs_base": 5,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 5493,
+      "micros": {
+        "potassium_mg": 435
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 15
+        }
+      ]
+    },
+    {
+      "name": "Tomato Passata",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 32,
+      "protein_base": 1,
+      "carbs_base": 5,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 210,
+      "micros": {
+        "potassium_mg": 290,
+        "vitamin_c_mg": 13
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup",
+          "gram_weight": 125
+        }
+      ]
+    },
+    {
+      "name": "Balsamic Vinegar",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 88,
+      "protein_base": 0,
+      "carbs_base": 17,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 23,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 15
+        }
+      ]
+    },
+    {
+      "name": "Tomato Salsa",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 36,
+      "protein_base": 2,
+      "carbs_base": 7,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 460,
+      "micros": {
+        "potassium_mg": 250,
+        "vitamin_c_mg": 10
+      },
+      "portions": [
+        {
+          "portion_name": "2 tbsp",
+          "gram_weight": 32
+        }
+      ]
+    },
+    {
+      "name": "Dijon Mustard",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 66,
+      "protein_base": 4,
+      "carbs_base": 6,
+      "fat_base": 3,
+      "fiber_base": 3,
+      "sodium_base": 1200,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 tsp",
+          "gram_weight": 5
+        }
+      ]
+    },
+    {
+      "name": "Pork Sausages (Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 297,
+      "protein_base": 12,
+      "carbs_base": 8,
+      "fat_base": 24,
+      "fiber_base": 1,
+      "sodium_base": 640,
+      "micros": {
+        "vitamin_b12_mcg": 1.1,
+        "iron_mg": 1.1
+      },
+      "portions": [
+        {
+          "portion_name": "1 sausage",
+          "gram_weight": 60
+        },
+        {
+          "portion_name": "2 sausages",
+          "gram_weight": 120
+        }
+      ]
+    },
+    {
+      "name": "Beef Sausages (Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 268,
+      "protein_base": 13,
+      "carbs_base": 7,
+      "fat_base": 21,
+      "fiber_base": 1,
+      "sodium_base": 680,
+      "micros": {
+        "iron_mg": 1.6,
+        "zinc_mg": 2.4
+      },
+      "portions": [
+        {
+          "portion_name": "1 sausage",
+          "gram_weight": 65
+        }
+      ]
+    },
+    {
+      "name": "Back Bacon / Rashers",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 197,
+      "protein_base": 17,
+      "carbs_base": 1,
+      "fat_base": 14,
+      "fiber_base": 0,
+      "sodium_base": 1150,
+      "micros": {
+        "vitamin_b6_mg": 0.3,
+        "vitamin_b12_mcg": 0.6
+      },
+      "portions": [
+        {
+          "portion_name": "1 rasher",
+          "gram_weight": 35
+        },
+        {
+          "portion_name": "2 rashers",
+          "gram_weight": 70
+        }
+      ]
+    },
+    {
+      "name": "Lamb Mince (Regular, Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 282,
+      "protein_base": 17,
+      "carbs_base": 0,
+      "fat_base": 23,
+      "fiber_base": 0,
+      "sodium_base": 62,
+      "micros": {
+        "iron_mg": 1.6,
+        "zinc_mg": 3.4,
+        "vitamin_b12_mcg": 2.4
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve (150g)",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Beef Chuck / Stewing Steak (Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 198,
+      "protein_base": 20,
+      "carbs_base": 0,
+      "fat_base": 13,
+      "fiber_base": 0,
+      "sodium_base": 65,
+      "micros": {
+        "iron_mg": 2.2,
+        "zinc_mg": 5.0,
+        "vitamin_b12_mcg": 2.3
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve (150g)",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Chicken Schnitzel (Crumbed)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 232,
+      "protein_base": 19,
+      "carbs_base": 15,
+      "fat_base": 11,
+      "fiber_base": 1,
+      "sodium_base": 520,
+      "micros": {
+        "vitamin_b6_mg": 0.4
+      },
+      "portions": [
+        {
+          "portion_name": "1 fillet",
+          "gram_weight": 180
+        }
+      ]
+    },
+    {
+      "name": "Cod Fillet (Raw)",
+      "category": "fish_and_seafood",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 82,
+      "protein_base": 18,
+      "carbs_base": 0,
+      "fat_base": 1,
+      "fiber_base": 0,
+      "sodium_base": 54,
+      "micros": {
+        "vitamin_b12_mcg": 0.9,
+        "potassium_mg": 413
+      },
+      "portions": [
+        {
+          "portion_name": "1 fillet",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Black Pudding",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 295,
+      "protein_base": 12,
+      "carbs_base": 15,
+      "fat_base": 21,
+      "fiber_base": 1,
+      "sodium_base": 780,
+      "micros": {
+        "iron_mg": 12.0,
+        "zinc_mg": 1.5
+      },
+      "portions": [
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Turkey Mince (Lean, Raw)",
+      "category": "meat_and_poultry",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 149,
+      "protein_base": 20,
+      "carbs_base": 0,
+      "fat_base": 8,
+      "fiber_base": 0,
+      "sodium_base": 75,
+      "micros": {
+        "vitamin_b6_mg": 0.5,
+        "zinc_mg": 2.1
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve (150g)",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "White Sandwich Bread",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 265,
+      "protein_base": 9,
+      "carbs_base": 49,
+      "fat_base": 3,
+      "fiber_base": 3,
+      "sodium_base": 490,
+      "micros": {
+        "iron_mg": 2.5
+      },
+      "portions": [
+        {
+          "portion_name": "1 slice",
+          "gram_weight": 35
+        },
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 70
+        }
+      ]
+    },
+    {
+      "name": "Flour Tortilla",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 298,
+      "protein_base": 8,
+      "carbs_base": 50,
+      "fat_base": 7,
+      "fiber_base": 3,
+      "sodium_base": 480,
+      "micros": {
+        "calcium_mg": 90
+      },
+      "portions": [
+        {
+          "portion_name": "1 large tortilla",
+          "gram_weight": 60
+        },
+        {
+          "portion_name": "1 medium tortilla",
+          "gram_weight": 45
+        }
+      ]
+    },
+    {
+      "name": "Corn Taco Shell",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 460,
+      "protein_base": 7,
+      "carbs_base": 64,
+      "fat_base": 20,
+      "fiber_base": 7,
+      "sodium_base": 260,
+      "micros": {
+        "calcium_mg": 110
+      },
+      "portions": [
+        {
+          "portion_name": "1 shell",
+          "gram_weight": 13
+        },
+        {
+          "portion_name": "2 shells",
+          "gram_weight": 26
+        }
+      ]
+    },
+    {
+      "name": "Burger Bun",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 285,
+      "protein_base": 9,
+      "carbs_base": 49,
+      "fat_base": 6,
+      "fiber_base": 3,
+      "sodium_base": 450,
+      "micros": {
+        "calcium_mg": 120
+      },
+      "portions": [
+        {
+          "portion_name": "1 bun",
+          "gram_weight": 75
+        }
+      ]
+    },
+    {
+      "name": "Irish Soda Bread",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 248,
+      "protein_base": 8,
+      "carbs_base": 50,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 460,
+      "micros": {
+        "calcium_mg": 85
+      },
+      "portions": [
+        {
+          "portion_name": "1 slice",
+          "gram_weight": 50
+        },
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Macaroni / Elbow Pasta (Dry)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 360,
+      "protein_base": 12,
+      "carbs_base": 72,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 6,
+      "micros": {
+        "iron_mg": 1.3
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve dry (80g)",
+          "gram_weight": 80
+        }
+      ]
+    },
+    {
+      "name": "Lasagne Sheets (Dry)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 358,
+      "protein_base": 12,
+      "carbs_base": 71,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 10,
+      "micros": {
+        "iron_mg": 1.3
+      },
+      "portions": [
+        {
+          "portion_name": "3 sheets (60g)",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Baked Beans in Tomato Sauce",
+      "category": "legumes",
+      "brand": "Heinz",
+      "barcode": "5000157078391",
+      "serving_size_base_grams": 100,
+      "calories_base": 81,
+      "protein_base": 5,
+      "carbs_base": 13,
+      "fat_base": 0,
+      "fiber_base": 4,
+      "sodium_base": 240,
+      "micros": {
+        "potassium_mg": 230,
+        "iron_mg": 1.1
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 tin (200g)",
+          "gram_weight": 200
+        },
+        {
+          "portion_name": "1 small tin (220g)",
+          "gram_weight": 220
+        }
+      ]
+    },
+    {
+      "name": "Oven Potato Fries / Chips",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 162,
+      "protein_base": 3,
+      "carbs_base": 25,
+      "fat_base": 5,
+      "fiber_base": 3,
+      "sodium_base": 160,
+      "micros": {
+        "potassium_mg": 420
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve (150g)",
+          "gram_weight": 150
+        }
+      ]
+    },
+    {
+      "name": "Granola (Oat & Honey)",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 448,
+      "protein_base": 9,
+      "carbs_base": 64,
+      "fat_base": 16,
+      "fiber_base": 7,
+      "sodium_base": 110,
+      "micros": {
+        "magnesium_mg": 95,
+        "iron_mg": 3.0
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup (45g)",
+          "gram_weight": 45
+        }
+      ]
+    },
+    {
+      "name": "Cornflakes",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 378,
+      "protein_base": 7,
+      "carbs_base": 84,
+      "fat_base": 1,
+      "fiber_base": 3,
+      "sodium_base": 500,
+      "micros": {
+        "iron_mg": 8.0
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup (30g)",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Plain Wheat Flour",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 364,
+      "protein_base": 10,
+      "carbs_base": 76,
+      "fat_base": 1,
+      "fiber_base": 3,
+      "sodium_base": 2,
+      "micros": {
+        "iron_mg": 1.2
+      },
+      "portions": [
+        {
+          "portion_name": "1/2 cup (60g)",
+          "gram_weight": 60
+        },
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 8
+        }
+      ]
+    },
+    {
+      "name": "Panko Breadcrumbs",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 380,
+      "protein_base": 12,
+      "carbs_base": 76,
+      "fat_base": 3,
+      "fiber_base": 3,
+      "sodium_base": 420,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1/2 cup (30g)",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Baguette / Bread Roll",
+      "category": "grains_and_cereals",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 274,
+      "protein_base": 9,
+      "carbs_base": 53,
+      "fat_base": 2,
+      "fiber_base": 3,
+      "sodium_base": 550,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 roll",
+          "gram_weight": 80
+        }
+      ]
+    },
+    {
+      "name": "Cream Cheese",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 342,
+      "protein_base": 6,
+      "carbs_base": 4,
+      "fat_base": 34,
+      "fiber_base": 0,
+      "sodium_base": 321,
+      "micros": {
+        "calcium_mg": 98,
+        "vitamin_a_mcg": 366
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 15
+        },
+        {
+          "portion_name": "2 tbsp",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Sour Cream",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 198,
+      "protein_base": 2,
+      "carbs_base": 5,
+      "fat_base": 19,
+      "fiber_base": 0,
+      "sodium_base": 80,
+      "micros": {
+        "calcium_mg": 110
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 15
+        }
+      ]
+    },
+    {
+      "name": "Heavy / Thickened Cream",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 340,
+      "protein_base": 2,
+      "carbs_base": 3,
+      "fat_base": 36,
+      "fiber_base": 0,
+      "sodium_base": 38,
+      "micros": {
+        "calcium_mg": 65,
+        "vitamin_a_mcg": 411
+      },
+      "portions": [
+        {
+          "portion_name": "2 tbsp (30ml)",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Cheese Curds",
+      "category": "dairy_and_eggs",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 370,
+      "protein_base": 23,
+      "carbs_base": 2,
+      "fat_base": 30,
+      "fiber_base": 0,
+      "sodium_base": 620,
+      "micros": {
+        "calcium_mg": 680
+      },
+      "portions": [
+        {
+          "portion_name": "1 serve (60g)",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Mayonnaise",
+      "category": "fats_and_oils",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 680,
+      "protein_base": 1,
+      "carbs_base": 1,
+      "fat_base": 75,
+      "fiber_base": 0,
+      "sodium_base": 635,
+      "micros": {
+        "vitamin_e_mg": 3.3
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 14
+        }
+      ]
+    },
+    {
+      "name": "Tomato Ketchup / Sauce",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 112,
+      "protein_base": 1,
+      "carbs_base": 26,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 907,
+      "micros": {
+        "potassium_mg": 281
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 17
+        }
+      ]
+    },
+    {
+      "name": "BBQ Sauce",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 172,
+      "protein_base": 1,
+      "carbs_base": 41,
+      "fat_base": 1,
+      "fiber_base": 1,
+      "sodium_base": 1020,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 17
+        }
+      ]
+    },
+    {
+      "name": "Beef Gravy (Prepared)",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 42,
+      "protein_base": 1,
+      "carbs_base": 5,
+      "fat_base": 2,
+      "fiber_base": 0,
+      "sodium_base": 480,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1/4 cup (60ml)",
+          "gram_weight": 60
+        }
+      ]
+    },
+    {
+      "name": "Tikka Masala Curry Sauce",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 118,
+      "protein_base": 2,
+      "carbs_base": 10,
+      "fat_base": 7,
+      "fiber_base": 2,
+      "sodium_base": 380,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 serve (120g)",
+          "gram_weight": 120
+        }
+      ]
+    },
+    {
+      "name": "Tomato Soup (Canned)",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 62,
+      "protein_base": 1,
+      "carbs_base": 10,
+      "fat_base": 2,
+      "fiber_base": 1,
+      "sodium_base": 350,
+      "micros": {
+        "vitamin_c_mg": 8
+      },
+      "portions": [
+        {
+          "portion_name": "1 bowl (300ml)",
+          "gram_weight": 300
+        }
+      ]
+    },
+    {
+      "name": "Chicken Stock",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 15,
+      "protein_base": 2,
+      "carbs_base": 1,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 320,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 cup (250ml)",
+          "gram_weight": 250
+        }
+      ]
+    },
+    {
+      "name": "Beef Stock",
+      "category": "other",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 14,
+      "protein_base": 2,
+      "carbs_base": 1,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 340,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 cup (250ml)",
+          "gram_weight": 250
+        }
+      ]
+    },
+    {
+      "name": "Strawberry Jam",
+      "category": "snacks_and_sweets",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 250,
+      "protein_base": 0,
+      "carbs_base": 62,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 32,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 20
+        }
+      ]
+    },
+    {
+      "name": "Celery",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 16,
+      "protein_base": 1,
+      "carbs_base": 3,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 80,
+      "micros": {
+        "potassium_mg": 260,
+        "vitamin_k_mcg": 29
+      },
+      "portions": [
+        {
+          "portion_name": "1 stalk",
+          "gram_weight": 40
+        }
+      ]
+    },
+    {
+      "name": "Pumpkin / Butternut Squash",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 45,
+      "protein_base": 1,
+      "carbs_base": 12,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 4,
+      "micros": {
+        "vitamin_a_mcg": 532,
+        "potassium_mg": 352
+      },
+      "portions": [
+        {
+          "portion_name": "1 cup diced",
+          "gram_weight": 140
+        }
+      ]
+    },
+    {
+      "name": "Leek",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 61,
+      "protein_base": 2,
+      "carbs_base": 14,
+      "fat_base": 0,
+      "fiber_base": 2,
+      "sodium_base": 20,
+      "micros": {
+        "vitamin_k_mcg": 47
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium leek",
+          "gram_weight": 90
+        }
+      ]
+    },
+    {
+      "name": "Parsnip",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 75,
+      "protein_base": 1,
+      "carbs_base": 18,
+      "fat_base": 0,
+      "fiber_base": 5,
+      "sodium_base": 10,
+      "micros": {
+        "potassium_mg": 375,
+        "vitamin_c_mg": 17
+      },
+      "portions": [
+        {
+          "portion_name": "1 medium parsnip",
+          "gram_weight": 100
+        }
+      ]
+    },
+    {
+      "name": "Dill Pickles",
+      "category": "vegetables",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 12,
+      "protein_base": 0,
+      "carbs_base": 2,
+      "fat_base": 0,
+      "fiber_base": 1,
+      "sodium_base": 808,
+      "micros": {},
+      "portions": [
+        {
+          "portion_name": "2 slices",
+          "gram_weight": 30
+        }
+      ]
+    },
+    {
+      "name": "Lemon Juice",
+      "category": "fruits",
+      "brand": null,
+      "barcode": null,
+      "serving_size_base_grams": 100,
+      "calories_base": 22,
+      "protein_base": 0,
+      "carbs_base": 7,
+      "fat_base": 0,
+      "fiber_base": 0,
+      "sodium_base": 1,
+      "micros": {
+        "vitamin_c_mg": 39
+      },
+      "portions": [
+        {
+          "portion_name": "1 tbsp",
+          "gram_weight": 15
+        }
+      ]
+    }
   ]
 }
