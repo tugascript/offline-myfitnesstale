@@ -45,6 +45,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final bool busy;
   final ValueListenable<int> dataVersion;
   final List<Map<String, Object?>> Function() buildItems;
+  final List<Map<String, Object?>> Function()? buildBaselineItems;
   final ValueChanged<List<Map<String, dynamic>>> onRestore;
   final Widget sliver;
   final ScrollController? scrollController;
@@ -71,6 +72,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     required this.busy,
     required this.dataVersion,
     required this.buildItems,
+    this.buildBaselineItems,
     required this.onRestore,
     required this.sliver,
     this.scrollController,
@@ -106,6 +108,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
             },
       dataVersion: dataVersion,
       buildItems: buildItems,
+      buildBaselineItems: buildBaselineItems,
       restore: onRestore,
       add: onAdd,
       addLabel: addLabel,
