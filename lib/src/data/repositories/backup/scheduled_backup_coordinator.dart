@@ -47,10 +47,8 @@ import 'backup_binary_codec.dart';
 import 'backup_config_store.dart';
 import 'backup_json_codec.dart';
 import 'backup_repository.dart';
-import 'dtos/backup_config_dto.dart';
 import 'dtos/backup_record_dto.dart';
 import 'dtos/staged_import_dto.dart';
-import 'inputs/backup_config_input.dart';
 
 /// Coordinates scheduled backup execution, retention pruning, and cloud restore
 /// staging. Delegates config persistence and schedule sync to [BackupConfigStore].
@@ -81,7 +79,7 @@ final class ScheduledBackupCoordinator {
     Transaction? trx,
   })
   _selectLatestAppliedMigration;
-  late final BackupConfigStore _configStore;
+  final BackupConfigStore _configStore;
 
   final Logger _logger = Logger('Scheduled Backup Coordinator');
 
@@ -89,36 +87,18 @@ final class ScheduledBackupCoordinator {
     required this._fileStorageService,
     required this._backupCrypto,
     required this._backupPasskeysDao,
-    required Dao<BackupConfig> backupConfigDao,
     required this._backupDao,
     required this._profileDao,
     required this._secureStorageService,
     required this._schedulerService,
     required this._connectivityService,
     required this._destinations,
+    required this._configStore,
     required this._nowProvider,
     required this._isIos,
     required this._captureRawExportSnapshot,
     required this._selectLatestAppliedMigration,
-    required Result<void, ServiceError<OperationErrorTypes>> Function(
-      String password, {
-      required String label,
-    })
-    validateNewPasskey,
-  }) {
-    _configStore = BackupConfigStore(
-      backupCrypto: _backupCrypto,
-      backupPasskeysDao: _backupPasskeysDao,
-      backupConfigDao: backupConfigDao,
-      backupDao: _backupDao,
-      secureStorageService: _secureStorageService,
-      schedulerService: _schedulerService,
-      requireDestination: _requireDestination,
-      nowProvider: _nowProvider,
-      isIos: _isIos,
-      validateNewPasskey: validateNewPasskey,
-    );
-  }
+  });
 
   void dispose() {
     for (final destination in _destinations.values) {
@@ -126,25 +106,8 @@ final class ScheduledBackupCoordinator {
     }
   }
 
-  Future<Result<BackupConfigDto, ServiceError<OperationErrorTypes>>>
-  getBackupConfig() => _configStore.getBackupConfig();
-
-  Future<Result<BackupConfigDto, ServiceError<BackupErrorCode>>>
-  saveBackupConfig(BackupConfigInput input) =>
-      _configStore.saveBackupConfig(input);
-
-  Future<Result<BackupConfigDto, ServiceError<OperationErrorTypes>>>
-  updateScheduledBackupPasskey(String newPasskey) =>
-      _configStore.updateScheduledBackupPasskey(newPasskey);
-
-  Future<Result<void, ServiceError<OperationErrorTypes>>>
-  reconcileBackupSchedule() => _configStore.reconcileBackupSchedule();
-
-  Future<void> cleanupScheduledBackupStateAfterRestore({
-    String? previousLocalFolderUri,
-  }) => _configStore.cleanupScheduledBackupStateAfterRestore(
-    previousLocalFolderUri: previousLocalFolderUri,
-  );
+  BackupDestination requireDestination(BackupProvider provider) =>
+      _requireDestination(provider);
 
   Future<Result<T, ServiceError<BackupErrorCode>>> _guardDestination<T>(
     String failureDescription,
@@ -261,30 +224,12 @@ final class ScheduledBackupCoordinator {
       resolvedConfig = config;
       resolvedNow = now;
 
-      String? passkey;
-      if (config.encrypted) {
-        final passkeyRead = await _configStore.readStoredPasskeySafe();
-        if (passkeyRead.readFailed) {
-          return await _failWithConfigError(
-            config: config,
-            now: now,
-            code: BackupErrorCode.unknown,
-            message:
-                'Failed to read scheduled backup passkey from secure storage.',
-            warningMessage: 'Failed to record passkey read error',
-          );
-        }
-        passkey = passkeyRead.passkey;
-        if (passkey == null || passkey.isEmpty) {
-          return await _failWithConfigError(
-            config: config,
-            now: now,
-            code: BackupErrorCode.passkeyMissing,
-            message: 'Scheduled backup passkey is missing. Re-enable encryption in Backup Settings.',
-            warningMessage: 'Failed to record missing passkey error',
-          );
-        }
-      }
+      final passkeyResult = await _resolvePasskeyForBackup(
+        config: config,
+        now: now,
+      );
+      if (passkeyResult.isErr()) return err(passkeyResult.error);
+      final passkey = passkeyResult.value;
 
       final snapshotResult = await _captureRawExportSnapshot(
         failureDescription: 'Failed to capture database snapshot for backup',
@@ -312,13 +257,9 @@ final class ScheduledBackupCoordinator {
           now: now,
         );
       } finally {
-        await _configStore.bestEffort(
-          'Failed to clean up staged scheduled backup file',
-          () async {
-            if (await staged.file.exists()) {
-              await staged.file.delete();
-            }
-          },
+        await _fileStorageService.deleteFileQuietly(
+          staged.file,
+          'staged scheduled backup file',
         );
       }
     } on BackupImportValidationException catch (e, st) {
@@ -355,6 +296,37 @@ final class ScheduledBackupCoordinator {
         await _schedulerService.releaseExecutionLock();
       }
     }
+  }
+
+  Future<Result<String?, ServiceError<BackupErrorCode>>>
+  _resolvePasskeyForBackup({
+    required BackupConfig config,
+    required int now,
+  }) async {
+    if (!config.encrypted) return ok(null);
+    final passkeyRead = await _configStore.readStoredPasskeySafe();
+    if (passkeyRead.readFailed) {
+      final failure = await _failWithConfigError(
+        config: config,
+        now: now,
+        code: BackupErrorCode.unknown,
+        message: 'Failed to read scheduled backup passkey from secure storage.',
+        warningMessage: 'Failed to record passkey read error',
+      );
+      return err(failure.error);
+    }
+    final passkey = passkeyRead.passkey;
+    if (passkey == null || passkey.isEmpty) {
+      final failure = await _failWithConfigError(
+        config: config,
+        now: now,
+        code: BackupErrorCode.passkeyMissing,
+        message: 'Scheduled backup passkey is missing. Re-enable encryption in Backup Settings.',
+        warningMessage: 'Failed to record missing passkey error',
+      );
+      return err(failure.error);
+    }
+    return ok(passkey);
   }
 
   Future<Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>>>
@@ -687,19 +659,18 @@ final class ScheduledBackupCoordinator {
       );
       final scheduledBackups = backups
           .where((b) => isScheduledBackupFileName(b.fileName))
-          .toList(growable: false);
+          .toList();
       if (scheduledBackups.length <= maxRetainedBackups) return;
 
-      final sorted = List<RemoteBackupFileDto>.of(scheduledBackups)
-        ..sort((a, b) {
-          final tsCmp = parseManagedBackupTimestampOrEpoch(b.fileName)
-              .compareTo(parseManagedBackupTimestampOrEpoch(a.fileName));
-          if (tsCmp != 0) return tsCmp;
-          final modCmp = b.modifiedAt.compareTo(a.modifiedAt);
-          return modCmp != 0 ? modCmp : b.fileName.compareTo(a.fileName);
-        });
+      scheduledBackups.sort((a, b) {
+        final tsCmp = parseManagedBackupTimestampOrEpoch(b.fileName)
+            .compareTo(parseManagedBackupTimestampOrEpoch(a.fileName));
+        if (tsCmp != 0) return tsCmp;
+        final modCmp = b.modifiedAt.compareTo(a.modifiedAt);
+        return modCmp != 0 ? modCmp : b.fileName.compareTo(a.fileName);
+      });
       final staleIds = [
-        for (final stale in sorted.skip(maxRetainedBackups))
+        for (final stale in scheduledBackups.skip(maxRetainedBackups))
           if (newlyUploadedFileId == null || stale.id != newlyUploadedFileId)
             stale.id,
       ];
@@ -800,17 +771,10 @@ final class ScheduledBackupCoordinator {
       );
     } finally {
       if (!keepStagedFile && stagedFile != null) {
-        try {
-          if (await stagedFile.exists()) {
-            await stagedFile.delete();
-          }
-        } catch (e, st) {
-          _logger.warning(
-            'Failed to clean up failed download staging file',
-            e,
-            st,
-          );
-        }
+        await _fileStorageService.deleteFileQuietly(
+          stagedFile,
+          'failed download staging file',
+        );
       }
     }
   }

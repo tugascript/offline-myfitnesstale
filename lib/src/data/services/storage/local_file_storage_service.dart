@@ -199,7 +199,7 @@ final class LocalFileStorageService {
   String _legacyJsonFileName(File stagedFile) =>
       p.setExtension(p.basename(stagedFile.path), '.json');
 
-  Future<void> _deleteFileQuietly(File file, String description) async {
+  Future<void> deleteFileQuietly(File file, String description) async {
     if (!await file.exists()) {
       return;
     }
@@ -232,7 +232,7 @@ final class LocalFileStorageService {
       await writeFile(file, fileName);
       await _excludeEntityFromBackup(file);
     } catch (_) {
-      await _deleteFileQuietly(file, '$cleanupLabel $fileName');
+      await deleteFileQuietly(file, '$cleanupLabel $fileName');
       rethrow;
     }
     return file;
@@ -317,7 +317,7 @@ final class LocalFileStorageService {
         originalFileName: originalFileName,
       );
     } on PlatformException catch (e) {
-      await _deleteFileQuietly(stagedFile, 'staged import file $fileName');
+      await deleteFileQuietly(stagedFile, 'staged import file $fileName');
       if (e.code == 'IMPORT_FILE_TOO_LARGE' ||
           (e.message?.toLowerCase().contains('maximum supported size') ??
               false)) {
@@ -328,7 +328,7 @@ final class LocalFileStorageService {
       }
       rethrow;
     } catch (_) {
-      await _deleteFileQuietly(stagedFile, 'staged import file $fileName');
+      await deleteFileQuietly(stagedFile, 'staged import file $fileName');
       rethrow;
     }
   }

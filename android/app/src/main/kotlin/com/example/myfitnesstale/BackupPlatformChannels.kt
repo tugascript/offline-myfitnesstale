@@ -395,41 +395,26 @@ class BackupPlatformChannels(
         }
         if (renamed != null) {
           targetUri = renamed
-          val finalName = queryDisplayName(targetUri)
-          if (finalName == "$fileName.bin") {
-            val fixed = runCatching {
-              DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
-            }.getOrNull()
-            if (fixed != null) {
-              targetUri = fixed
-              resolvedName = queryDisplayName(targetUri) ?: fileName
-            } else {
-              resolvedName = finalName
-            }
-          } else if (finalName != null) {
-            resolvedName = finalName
-          }
         } else {
           // Provider does not support rename: fall back to direct final filename write.
-          val directUri = createSafDocument(parentDocUri, fileName)
           val previousTemp = targetUri
-          targetUri = directUri
+          targetUri = createSafDocument(parentDocUri, fileName)
           runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, previousTemp) }
           copySourceToDocument(sourceFile, targetUri)
-          val fallbackName = queryDisplayName(targetUri)
-          if (fallbackName == "$fileName.bin") {
-            val fixed = runCatching {
-              DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
-            }.getOrNull()
-            if (fixed != null) {
-              targetUri = fixed
-              resolvedName = queryDisplayName(targetUri) ?: fileName
-            } else {
-              resolvedName = fallbackName
-            }
+        }
+        val finalName = queryDisplayName(targetUri)
+        if (finalName == "$fileName.bin") {
+          val fixed = runCatching {
+            DocumentsContract.renameDocument(appContext.contentResolver, targetUri, fileName)
+          }.getOrNull()
+          if (fixed != null) {
+            targetUri = fixed
+            resolvedName = queryDisplayName(targetUri) ?: fileName
           } else {
-            resolvedName = fallbackName ?: fileName
+            resolvedName = finalName
           }
+        } else if (finalName != null) {
+          resolvedName = finalName
         }
       } catch (e: SecurityException) {
         runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, targetUri) }
@@ -597,21 +582,21 @@ class BackupPlatformChannels(
         val requiresUnmetered = call.argument<Boolean>("requiresUnmetered") ?: true
         val lastCompletedAt = call.argument<Number>("lastCompletedAt")?.toLong()
         runSchedulerIo(result, "Failed to sync backup schedule.") {
+          if (!enabled) {
+            clearScheduleAndCancelWork(intervalSeconds = intervalSeconds)
+            return@runSchedulerIo
+          }
           val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
           prefs.edit().apply {
-            putBoolean(PREF_ENABLED, enabled)
+            putBoolean(PREF_ENABLED, true)
             putLong(PREF_INTERVAL_SECONDS, intervalSeconds)
-            if (enabled && lastCompletedAt != null && lastCompletedAt > 0L) {
+            if (lastCompletedAt != null && lastCompletedAt > 0L) {
               putLong(PREF_LAST_COMPLETED_AT, lastCompletedAt)
             } else {
               remove(PREF_LAST_COMPLETED_AT)
             }
           }.apply()
           val workManager = WorkManager.getInstance(appContext)
-          if (!enabled) {
-            workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
-            return@runSchedulerIo
-          }
           val networkType = when {
             !requiresNetwork -> NetworkType.NOT_REQUIRED
             requiresUnmetered -> NetworkType.UNMETERED
@@ -650,16 +635,23 @@ class BackupPlatformChannels(
       }
       "cancelSchedule" -> {
         runSchedulerIo(result, "Failed to cancel backup schedule.") {
-          val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
-          prefs.edit()
-            .putBoolean(PREF_ENABLED, false)
-            .remove(PREF_LAST_COMPLETED_AT)
-            .apply()
-          WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+          clearScheduleAndCancelWork()
         }
       }
       else -> result.notImplemented()
     }
+  }
+
+  private fun clearScheduleAndCancelWork(intervalSeconds: Long? = null) {
+    val prefs = appContext.getSharedPreferences(SCHEDULE_PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().apply {
+      putBoolean(PREF_ENABLED, false)
+      if (intervalSeconds != null) {
+        putLong(PREF_INTERVAL_SECONDS, intervalSeconds)
+      }
+      remove(PREF_LAST_COMPLETED_AT)
+    }.apply()
+    WorkManager.getInstance(appContext).cancelUniqueWork(UNIQUE_WORK_NAME)
   }
 
   private fun Cursor.str(column: String): String? {

@@ -435,6 +435,46 @@ sealed class BackupJsonCodec {
     );
   }
 
+  static Uint8List readFileWithLimitSync(String filePath, int maxFileBytes) {
+    final file = File(filePath);
+    if (!file.existsSync()) {
+      throw const BackupImportValidationException(
+        'Selected backup file does not exist',
+      );
+    }
+    final length = file.lengthSync();
+    if (length <= 0) {
+      throw const BackupImportValidationException(
+        'Selected backup file is empty',
+      );
+    }
+    if (length > maxFileBytes) {
+      throw const BackupImportValidationException(
+        'Backup file exceeds maximum supported size',
+      );
+    }
+    return file.readAsBytesSync();
+  }
+
+  static T writeFileWithCleanupSync<T>(
+    String outputFilePath,
+    T Function(RandomAccessFile raf) write,
+  ) {
+    final file = File(outputFilePath);
+    final raf = file.openSync(mode: FileMode.write);
+    var success = false;
+    try {
+      final result = write(raf);
+      success = true;
+      return result;
+    } finally {
+      raf.closeSync();
+      if (!success && file.existsSync()) {
+        file.deleteSync();
+      }
+    }
+  }
+
   static Future<
     ({int migrationVersion, int totalRows, Map<String, int> tableCounts})
   >
@@ -444,31 +484,22 @@ sealed class BackupJsonCodec {
     int maxUtf8Bytes = 50 * 1024 * 1024,
   }) {
     return Isolate.run(() {
-      final raf = File(outputFilePath).openSync(mode: FileMode.write);
-      var success = false;
-      try {
-        final sink = _RafByteSink(raf);
-        final meta = writeRawSnapshotToSink(
-          snapshot,
-          sink,
-          maxUtf8Bytes: maxUtf8Bytes,
-        );
-        success = true;
-        return meta;
-      } on FormatException catch (e) {
-        if (e.message.contains('maximum')) {
-          throw const BackupImportValidationException(
-            'Exported JSON exceeds maximum supported file size',
+      return writeFileWithCleanupSync(outputFilePath, (raf) {
+        try {
+          return writeRawSnapshotToSink(
+            snapshot,
+            _RafByteSink(raf),
+            maxUtf8Bytes: maxUtf8Bytes,
           );
+        } on FormatException catch (e) {
+          if (e.message.contains('maximum')) {
+            throw const BackupImportValidationException(
+              'Exported JSON exceeds maximum supported file size',
+            );
+          }
+          rethrow;
         }
-        rethrow;
-      } finally {
-        raf.closeSync();
-        if (!success) {
-          final file = File(outputFilePath);
-          if (file.existsSync()) file.deleteSync();
-        }
-      }
+      });
     });
   }
 
@@ -484,24 +515,7 @@ sealed class BackupJsonCodec {
     int maxFileBytes = 50 * 1024 * 1024,
   }) {
     return Isolate.run(() {
-      final file = File(filePath);
-      if (!file.existsSync()) {
-        throw const BackupImportValidationException(
-          'Selected backup file does not exist',
-        );
-      }
-      final length = file.lengthSync();
-      if (length <= 0) {
-        throw const BackupImportValidationException(
-          'Selected backup file is empty',
-        );
-      }
-      if (length > maxFileBytes) {
-        throw const BackupImportValidationException(
-          'Backup file exceeds maximum supported size',
-        );
-      }
-      final bytes = file.readAsBytesSync();
+      final bytes = readFileWithLimitSync(filePath, maxFileBytes);
       return decodeImportUtf8Bytes(
         bytes,
         expectedMigrationVersion,

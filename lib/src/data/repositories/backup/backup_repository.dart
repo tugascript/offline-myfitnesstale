@@ -46,6 +46,7 @@ import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/repository.dart';
 import 'backup_binary_codec.dart';
+import 'backup_config_store.dart';
 import 'backup_json_codec.dart';
 import 'backup_snapshot_store.dart';
 import 'dtos/backup_config_dto.dart';
@@ -100,6 +101,7 @@ final class BackupRepository implements Repository {
   final Dao<Migration> _migrationDao;
   final BackupSnapshotStore _snapshotStore;
   final BackupSchedulerService _schedulerService;
+  late final BackupConfigStore _configStore;
   late final ScheduledBackupCoordinator _scheduledCoordinator;
 
   final Logger _logger = Logger('Backup Repository');
@@ -121,8 +123,22 @@ final class BackupRepository implements Repository {
     DateTime Function()? nowProvider,
     bool? isIos,
   }) : _schedulerService = schedulerService ?? BackupSchedulerService.create() {
-    _scheduledCoordinator = ScheduledBackupCoordinator(
-      fileStorageService: _fileStorageService,
+    final resolvedBackupDao =
+        backupDao ??
+        Dao<Backup>(
+          databaseHelper: _databaseHelper,
+          tableName: Backup.table,
+          fromMap: Backup.fromMap,
+        );
+    final resolvedSecureStorage =
+        secureStorageService ?? SecureStorageService.create();
+    final resolvedNowProvider = nowProvider ?? (() => DateTime.now().toUtc());
+    final resolvedIsIos = isIos ?? Platform.isIOS;
+    final resolvedDestinations = Map<BackupProvider, BackupDestination>.of(
+      destinations ?? const {},
+    );
+
+    _configStore = BackupConfigStore(
       backupCrypto: _backupCrypto,
       backupPasskeysDao: _backupPasskeysDao,
       backupConfigDao:
@@ -132,13 +148,21 @@ final class BackupRepository implements Repository {
             tableName: BackupConfig.table,
             fromMap: BackupConfig.fromMap,
           ),
-      backupDao:
-          backupDao ??
-          Dao<Backup>(
-            databaseHelper: _databaseHelper,
-            tableName: Backup.table,
-            fromMap: Backup.fromMap,
-          ),
+      backupDao: resolvedBackupDao,
+      secureStorageService: resolvedSecureStorage,
+      schedulerService: _schedulerService,
+      requireDestination: (provider) =>
+          _scheduledCoordinator.requireDestination(provider),
+      nowProvider: resolvedNowProvider,
+      isIos: resolvedIsIos,
+      validateNewPasskey: _validateNewPasskey,
+    );
+
+    _scheduledCoordinator = ScheduledBackupCoordinator(
+      fileStorageService: _fileStorageService,
+      backupCrypto: _backupCrypto,
+      backupPasskeysDao: _backupPasskeysDao,
+      backupDao: resolvedBackupDao,
       profileDao:
           profileDao ??
           Dao<Profile>(
@@ -146,19 +170,16 @@ final class BackupRepository implements Repository {
             tableName: Profile.table,
             fromMap: Profile.fromMap,
           ),
-      secureStorageService:
-          secureStorageService ?? SecureStorageService.create(),
+      secureStorageService: resolvedSecureStorage,
       schedulerService: _schedulerService,
       connectivityService:
           connectivityService ?? NetworkConnectivityService.create(),
-      destinations: Map<BackupProvider, BackupDestination>.of(
-        destinations ?? const {},
-      ),
-      nowProvider: nowProvider ?? (() => DateTime.now().toUtc()),
-      isIos: isIos ?? Platform.isIOS,
+      destinations: resolvedDestinations,
+      configStore: _configStore,
+      nowProvider: resolvedNowProvider,
+      isIos: resolvedIsIos,
       captureRawExportSnapshot: _captureRawExportSnapshot,
       selectLatestAppliedMigration: _selectLatestAppliedMigration,
-      validateNewPasskey: _validateNewPasskey,
     );
   }
 
@@ -202,7 +223,7 @@ final class BackupRepository implements Repository {
   void dispose() => _scheduledCoordinator.dispose();
 
   Future<Result<BackupConfigDto, ServiceError<OperationErrorTypes>>>
-  getBackupConfig() => _scheduledCoordinator.getBackupConfig();
+  getBackupConfig() => _configStore.getBackupConfig();
 
   Future<Result<BackupDestinationSetupResult, ServiceError<BackupErrorCode>>>
   connectBackupProvider(BackupProvider provider) =>
@@ -210,14 +231,14 @@ final class BackupRepository implements Repository {
 
   Future<Result<BackupConfigDto, ServiceError<BackupErrorCode>>>
   saveBackupConfig(BackupConfigInput input) =>
-      _scheduledCoordinator.saveBackupConfig(input);
+      _configStore.saveBackupConfig(input);
 
   Future<Result<BackupConfigDto, ServiceError<OperationErrorTypes>>>
   updateScheduledBackupPasskey(String newPasskey) =>
-      _scheduledCoordinator.updateScheduledBackupPasskey(newPasskey);
+      _configStore.updateScheduledBackupPasskey(newPasskey);
 
   Future<Result<void, ServiceError<OperationErrorTypes>>>
-  reconcileBackupSchedule() => _scheduledCoordinator.reconcileBackupSchedule();
+  reconcileBackupSchedule() => _configStore.reconcileBackupSchedule();
 
   Future<Result<BackupRecordDto?, ServiceError<BackupErrorCode>>>
   runBackupNow() async {
@@ -663,7 +684,7 @@ final class BackupRepository implements Repository {
           );
         }
       });
-      await _scheduledCoordinator.cleanupScheduledBackupStateAfterRestore(
+      await _configStore.cleanupScheduledBackupStateAfterRestore(
         previousLocalFolderUri: previousLocalFolderUri,
       );
       return ok(null);
@@ -749,13 +770,10 @@ final class BackupRepository implements Repository {
       );
     } finally {
       if (!keepStagedFile && stagedFile != null) {
-        try {
-          if (await stagedFile.exists()) {
-            await stagedFile.delete();
-          }
-        } catch (e, st) {
-          _logger.warning('Failed to remove invalid staged import file', e, st);
-        }
+        await _fileStorageService.deleteFileQuietly(
+          stagedFile,
+          'invalid staged import file',
+        );
       }
     }
   }
@@ -782,14 +800,10 @@ final class BackupRepository implements Repository {
             staged.format == BackupFileFormat.encryptedBackup &&
             !cleanupOnDecryptionError;
         if (!keepForPasswordRetry) {
-          try {
-            final stagedFile = File(staged.filePath);
-            if (await stagedFile.exists()) {
-              await stagedFile.delete();
-            }
-          } catch (e, st) {
-            _logger.warning('Failed to delete staged import file', e, st);
-          }
+          await _fileStorageService.deleteFileQuietly(
+            File(staged.filePath),
+            'staged import file',
+          );
         }
         return err(
           const ServiceError(

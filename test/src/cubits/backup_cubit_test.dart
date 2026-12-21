@@ -37,6 +37,7 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/backup_state.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
+import 'package:sqflite/sqflite.dart';
 
 import '../../support/backup_test_fakes.dart';
 import '../../support/test_database.dart';
@@ -988,12 +989,19 @@ void main() {
       ),
     );
 
-    test('loads config, enables scheduled encrypted backup, runs backup now, and restores from cloud', () async {
-      final db = await DatabaseHelper().db;
-      final now = DateTime.utc(2026, 12, 16).millisecondsSinceEpoch ~/ 1000;
+    Future<void> seedProfile(
+      Database db, {
+      required String name,
+      bool includeReminders = false,
+      DateTime? timestamp,
+    }) async {
+      final now =
+          (timestamp ?? DateTime.utc(2026, 12, 20, 12, 0))
+              .millisecondsSinceEpoch ~/
+          1000;
       await db.insert(Profile.table, {
         ProfileColumns.id.value: 1,
-        ProfileColumns.name.value: 'Cubit Cloud User',
+        ProfileColumns.name.value: name,
         ProfileColumns.height.value: 175,
         ProfileColumns.gender.value: Gender.female.value,
         ProfileColumns.birthdate.value: 19950101,
@@ -1010,37 +1018,59 @@ void main() {
         SystemColumns.createdAt.value: now,
         SystemColumns.updatedAt.value: now,
       });
-      await db.insert(RemindersConfig.table, {
-        RemindersConfigColumns.id.value: 1,
-        RemindersConfigColumns.profileId.value: 1,
-        RemindersConfigColumns.workoutsOn.value: 0,
-        RemindersConfigColumns.workoutsReminderTime.value: 480,
-        RemindersConfigColumns.weightRecordsOn.value: 0,
-        RemindersConfigColumns.weightRecordsReminderTime.value: 1920,
-        RemindersConfigColumns.macroTrackingOn.value: 0,
-        RemindersConfigColumns.macroTrackingReminderTime.value: 480,
-        RemindersConfigColumns.createdAt.value: now,
-        RemindersConfigColumns.updatedAt.value: now,
-      });
+      if (includeReminders) {
+        await db.insert(RemindersConfig.table, {
+          RemindersConfigColumns.id.value: 1,
+          RemindersConfigColumns.profileId.value: 1,
+          RemindersConfigColumns.workoutsOn.value: 0,
+          RemindersConfigColumns.workoutsReminderTime.value: 480,
+          RemindersConfigColumns.weightRecordsOn.value: 0,
+          RemindersConfigColumns.weightRecordsReminderTime.value: 1920,
+          RemindersConfigColumns.macroTrackingOn.value: 0,
+          RemindersConfigColumns.macroTrackingReminderTime.value: 480,
+          RemindersConfigColumns.createdAt.value: now,
+          RemindersConfigColumns.updatedAt.value: now,
+        });
+      }
+    }
 
-      final secureStorage = SecureStorageService(
-        storage: InMemoryFlutterSecureStorage(),
-      );
-      final dest = FakeBackupDestination(BackupProvider.googleDrive);
-      final repo = BackupRepository.create(
+    BackupRepository createScheduledRepo({
+      FakeBackupDestination? destination,
+      FakeBackupSchedulerClient? schedulerClient,
+      DateTime Function()? nowProvider,
+      bool useFastCrypto = true,
+    }) {
+      final dest =
+          destination ?? FakeBackupDestination(BackupProvider.googleDrive);
+      return BackupRepository.create(
         databaseHelper: DatabaseHelper(),
         fileStorageService: storage,
-        backupCrypto: fastCrypto,
-        secureStorageService: secureStorage,
+        backupCrypto: useFastCrypto ? fastCrypto : null,
+        secureStorageService: SecureStorageService(
+          storage: InMemoryFlutterSecureStorage(),
+        ),
         schedulerService: BackupSchedulerService(
-          client: FakeBackupSchedulerClient(),
+          client: schedulerClient ?? FakeBackupSchedulerClient(),
         ),
         connectivityService: NetworkConnectivityService(
           client: FakeNetworkConnectivityClient(),
         ),
         destinations: {BackupProvider.googleDrive: dest},
+        nowProvider: nowProvider,
         isIos: false,
       );
+    }
+
+    test('loads config, enables scheduled encrypted backup, runs backup now, and restores from cloud', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(
+        db,
+        name: 'Cubit Cloud User',
+        includeReminders: true,
+        timestamp: DateTime.utc(2026, 12, 16),
+      );
+      final dest = FakeBackupDestination(BackupProvider.googleDrive);
+      final repo = createScheduledRepo(destination: dest);
 
       final cubit = BackupCubit(backupRepository: repo);
       addTearDown(cubit.close);
@@ -1086,20 +1116,10 @@ void main() {
     test('checkDueBackupIfNeeded short-circuits in memory when disabled or not due', () async {
       final scheduler = FakeBackupSchedulerClient();
       final dest = FakeBackupDestination(BackupProvider.googleDrive);
-      final repo = BackupRepository.create(
-        databaseHelper: DatabaseHelper(),
-        fileStorageService: LocalFileStorageService.create(
-          directoryProvider: () async => tempDir,
-        ),
-        secureStorageService: SecureStorageService(
-          storage: InMemoryFlutterSecureStorage(),
-        ),
-        schedulerService: BackupSchedulerService(client: scheduler),
-        connectivityService: NetworkConnectivityService(
-          client: FakeNetworkConnectivityClient(),
-        ),
-        destinations: {BackupProvider.googleDrive: dest},
-        isIos: false,
+      final repo = createScheduledRepo(
+        destination: dest,
+        schedulerClient: scheduler,
+        useFastCrypto: false,
       );
       final cubit = BackupCubit(backupRepository: repo);
       addTearDown(cubit.close);
@@ -1117,23 +1137,9 @@ void main() {
       'runBackupNow surfaces error when backup is already running',
       () async {
         final scheduler = FakeBackupSchedulerClient()..lockAcquired = false;
-        final repo = BackupRepository.create(
-          databaseHelper: DatabaseHelper(),
-          fileStorageService: LocalFileStorageService.create(
-            directoryProvider: () async => tempDir,
-          ),
-          secureStorageService: SecureStorageService(
-            storage: InMemoryFlutterSecureStorage(),
-          ),
-          schedulerService: BackupSchedulerService(client: scheduler),
-          connectivityService: NetworkConnectivityService(
-            client: FakeNetworkConnectivityClient(),
-          ),
-          destinations: {
-            BackupProvider.googleDrive: FakeBackupDestination(
-              BackupProvider.googleDrive,
-            ),
-          },
+        final repo = createScheduledRepo(
+          schedulerClient: scheduler,
+          useFastCrypto: false,
         );
         final cubit = BackupCubit(backupRepository: repo);
         addTearDown(cubit.close);
@@ -1148,45 +1154,11 @@ void main() {
 
     test('checkDueBackupIfNeeded refreshes cached config when background run makes check notDue', () async {
       final db = await DatabaseHelper().db;
-      final now =
-          DateTime.utc(2026, 12, 20, 12, 0).millisecondsSinceEpoch ~/ 1000;
-      await db.insert(Profile.table, {
-        ProfileColumns.id.value: 1,
-        ProfileColumns.name.value: 'Bg Refresh User',
-        ProfileColumns.height.value: 175,
-        ProfileColumns.gender.value: Gender.female.value,
-        ProfileColumns.birthdate.value: 19950101,
-        ProfileColumns.createdAt.value: now,
-        ProfileColumns.updatedAt.value: now,
-      });
-      await db.insert(System.table, {
-        SystemColumns.id.value: 1,
-        SystemColumns.profileId.value: 1,
-        SystemColumns.units.value: Units.metric.value,
-        SystemColumns.theme.value: ThemeType.system.value,
-        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
-        SystemColumns.notificationsOn.value: 0,
-        SystemColumns.createdAt.value: now,
-        SystemColumns.updatedAt.value: now,
-      });
-
+      await seedProfile(db, name: 'Bg Refresh User');
       final dest = FakeBackupDestination(BackupProvider.googleDrive);
-      final repo = BackupRepository.create(
-        databaseHelper: DatabaseHelper(),
-        fileStorageService: storage,
-        backupCrypto: fastCrypto,
-        secureStorageService: SecureStorageService(
-          storage: InMemoryFlutterSecureStorage(),
-        ),
-        schedulerService: BackupSchedulerService(
-          client: FakeBackupSchedulerClient(),
-        ),
-        connectivityService: NetworkConnectivityService(
-          client: FakeNetworkConnectivityClient(),
-        ),
-        destinations: {BackupProvider.googleDrive: dest},
+      final repo = createScheduledRepo(
+        destination: dest,
         nowProvider: () => DateTime.utc(2026, 12, 20, 12, 0),
-        isIos: false,
       );
 
       final cubit = BackupCubit(backupRepository: repo);
@@ -1214,44 +1186,11 @@ void main() {
 
     test('submitImportPassword retains pendingEncryptedImport on backupInProgress and succeeds on retry', () async {
       final db = await DatabaseHelper().db;
-      final now =
-          DateTime.utc(2026, 12, 20, 12, 0).millisecondsSinceEpoch ~/ 1000;
-      await db.insert(Profile.table, {
-        ProfileColumns.id.value: 1,
-        ProfileColumns.name.value: 'Retry Lock User',
-        ProfileColumns.height.value: 175,
-        ProfileColumns.gender.value: Gender.female.value,
-        ProfileColumns.birthdate.value: 19950101,
-        ProfileColumns.createdAt.value: now,
-        ProfileColumns.updatedAt.value: now,
-      });
-      await db.insert(System.table, {
-        SystemColumns.id.value: 1,
-        SystemColumns.profileId.value: 1,
-        SystemColumns.units.value: Units.metric.value,
-        SystemColumns.theme.value: ThemeType.system.value,
-        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
-        SystemColumns.notificationsOn.value: 0,
-        SystemColumns.createdAt.value: now,
-        SystemColumns.updatedAt.value: now,
-      });
-
+      await seedProfile(db, name: 'Retry Lock User');
       final schedulerClient = FakeBackupSchedulerClient();
-      final dest = FakeBackupDestination(BackupProvider.googleDrive);
-      final repo = BackupRepository.create(
-        databaseHelper: DatabaseHelper(),
-        fileStorageService: storage,
-        backupCrypto: fastCrypto,
-        secureStorageService: SecureStorageService(
-          storage: InMemoryFlutterSecureStorage(),
-        ),
-        schedulerService: BackupSchedulerService(client: schedulerClient),
-        connectivityService: NetworkConnectivityService(
-          client: FakeNetworkConnectivityClient(),
-        ),
-        destinations: {BackupProvider.googleDrive: dest},
+      final repo = createScheduledRepo(
+        schedulerClient: schedulerClient,
         nowProvider: () => DateTime.utc(2026, 12, 20, 12, 0),
-        isIos: false,
       );
 
       final cubit = BackupCubit(backupRepository: repo);
@@ -1288,48 +1227,9 @@ void main() {
 
     test('refreshBackupConfigIfIdle updates stale config without toggling isLoadingConfig', () async {
       final db = await DatabaseHelper().db;
-      final now =
-          DateTime.utc(2026, 12, 20, 12, 0).millisecondsSinceEpoch ~/ 1000;
-      await db.insert(Profile.table, {
-        ProfileColumns.id.value: 1,
-        ProfileColumns.name.value: 'Idle Refresh User',
-        ProfileColumns.height.value: 175,
-        ProfileColumns.gender.value: Gender.female.value,
-        ProfileColumns.birthdate.value: 19950101,
-        ProfileColumns.createdAt.value: now,
-        ProfileColumns.updatedAt.value: now,
-      });
-      await db.insert(System.table, {
-        SystemColumns.id.value: 1,
-        SystemColumns.profileId.value: 1,
-        SystemColumns.units.value: Units.metric.value,
-        SystemColumns.theme.value: ThemeType.system.value,
-        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
-        SystemColumns.notificationsOn.value: 0,
-        SystemColumns.createdAt.value: now,
-        SystemColumns.updatedAt.value: now,
-      });
-
-      final repo = BackupRepository.create(
-        databaseHelper: DatabaseHelper(),
-        fileStorageService: storage,
-        backupCrypto: fastCrypto,
-        secureStorageService: SecureStorageService(
-          storage: InMemoryFlutterSecureStorage(),
-        ),
-        schedulerService: BackupSchedulerService(
-          client: FakeBackupSchedulerClient(),
-        ),
-        connectivityService: NetworkConnectivityService(
-          client: FakeNetworkConnectivityClient(),
-        ),
-        destinations: {
-          BackupProvider.googleDrive: FakeBackupDestination(
-            BackupProvider.googleDrive,
-          ),
-        },
+      await seedProfile(db, name: 'Idle Refresh User');
+      final repo = createScheduledRepo(
         nowProvider: () => DateTime.utc(2026, 12, 20, 12, 0),
-        isIos: false,
       );
 
       final cubit = BackupCubit(backupRepository: repo);
@@ -1353,47 +1253,11 @@ void main() {
 
     test('handleAppResumed refreshes completed background backup without acquiring lock', () async {
       final db = await DatabaseHelper().db;
-      final now =
-          DateTime.utc(2026, 12, 20, 12, 0).millisecondsSinceEpoch ~/ 1000;
-      await db.insert(Profile.table, {
-        ProfileColumns.id.value: 1,
-        ProfileColumns.name.value: 'Resume Perf User',
-        ProfileColumns.height.value: 175,
-        ProfileColumns.gender.value: Gender.female.value,
-        ProfileColumns.birthdate.value: 19950101,
-        ProfileColumns.createdAt.value: now,
-        ProfileColumns.updatedAt.value: now,
-      });
-      await db.insert(System.table, {
-        SystemColumns.id.value: 1,
-        SystemColumns.profileId.value: 1,
-        SystemColumns.units.value: Units.metric.value,
-        SystemColumns.theme.value: ThemeType.system.value,
-        SystemColumns.initialSetup.value: SetUpStatus.completed.value,
-        SystemColumns.notificationsOn.value: 0,
-        SystemColumns.createdAt.value: now,
-        SystemColumns.updatedAt.value: now,
-      });
-
+      await seedProfile(db, name: 'Resume Perf User');
       final schedulerClient = FakeBackupSchedulerClient();
-      final repo = BackupRepository.create(
-        databaseHelper: DatabaseHelper(),
-        fileStorageService: storage,
-        backupCrypto: fastCrypto,
-        secureStorageService: SecureStorageService(
-          storage: InMemoryFlutterSecureStorage(),
-        ),
-        schedulerService: BackupSchedulerService(client: schedulerClient),
-        connectivityService: NetworkConnectivityService(
-          client: FakeNetworkConnectivityClient(),
-        ),
-        destinations: {
-          BackupProvider.googleDrive: FakeBackupDestination(
-            BackupProvider.googleDrive,
-          ),
-        },
+      final repo = createScheduledRepo(
+        schedulerClient: schedulerClient,
         nowProvider: () => DateTime.utc(2026, 12, 20, 12, 0),
-        isIos: false,
       );
 
       final cubit = BackupCubit(backupRepository: repo);
