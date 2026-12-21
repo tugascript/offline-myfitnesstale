@@ -142,7 +142,12 @@ class ActivePlanAppBarMenu extends StatelessWidget {
     if (!ok) return;
 
     final afterRecord = cubit.state.currentPlanRecord.currentPlanRecord;
-    if (afterRecord == null || afterRecord.id != record.id) return;
+    if (beforeRecord == null ||
+        beforeRecord.id != record.id ||
+        afterRecord == null ||
+        afterRecord.id != record.id) {
+      return;
+    }
     final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
       before: beforeRecord,
       after: afterRecord,

@@ -70,23 +70,6 @@ captureUndoSkipSnackBar(
   };
 }
 
-/// Displays the 6-second Undo snackbar after skipping plan workouts/days/weeks.
-void showUndoSkipSnackBar(
-  BuildContext context, {
-  required WorkoutPlanRecordCubit cubit,
-  required String message,
-  required int planRecordId,
-  required int week,
-  required List<UndoSkipPlanSlotInput> slots,
-}) {
-  captureUndoSkipSnackBar(context, cubit: cubit)(
-    message: message,
-    planRecordId: planRecordId,
-    week: week,
-    slots: slots,
-  );
-}
-
 /// Shows the standard destructive confirmation dialog before deleting a workout
 /// plan record.
 void confirmDeletePlanRecord(
