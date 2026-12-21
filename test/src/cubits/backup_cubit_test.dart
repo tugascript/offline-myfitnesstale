@@ -20,6 +20,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/migration_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
@@ -27,6 +28,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/reminders_config_model.dart
 import 'package:myfitnesstale/src/data/models/sqlite/system_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_binary_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/inputs/backup_config_input.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_crypto.dart';
 import 'package:myfitnesstale/src/data/services/backup/backup_scheduler_service.dart';
 import 'package:myfitnesstale/src/data/services/network/network_connectivity_service.dart';
@@ -1339,5 +1341,96 @@ void main() {
 
       await expectLater(cubit.cancelPendingImport(), completes);
     });
+
+    test('loadBackupConfig clears isLoadingConfig when state becomes busy mid-read', () async {
+      final db = await DatabaseHelper().db;
+      await seedProfile(db, name: 'Busy Mid Read User');
+      final readStarted = Completer<void>();
+      final readRelease = Completer<void>();
+      final gatedStorage = _GatedSecureStorage(
+        onRead: () async {
+          if (!readStarted.isCompleted) readStarted.complete();
+          await readRelease.future;
+        },
+      );
+      final repo = BackupRepository.create(
+        databaseHelper: DatabaseHelper(),
+        fileStorageService: storage,
+        backupCrypto: fastCrypto,
+        secureStorageService: SecureStorageService(storage: gatedStorage),
+        schedulerService: BackupSchedulerService(
+          client: FakeBackupSchedulerClient(),
+        ),
+        connectivityService: NetworkConnectivityService(
+          client: FakeNetworkConnectivityClient(),
+        ),
+        destinations: {
+          BackupProvider.googleDrive: FakeBackupDestination(
+            BackupProvider.googleDrive,
+          ),
+        },
+        isIos: false,
+      );
+      await repo.saveBackupConfig(
+        const BackupConfigInput(
+          provider: BackupProvider.googleDrive,
+          schedule: BackupSchedule.daily,
+          backupsOn: true,
+          encrypted: true,
+          passkey: 'gated-pass-123',
+        ),
+      );
+      gatedStorage.gateEnabled = true;
+
+      final cubit = BackupCubit(backupRepository: repo);
+      addTearDown(cubit.close);
+
+      final loadFuture = cubit.loadBackupConfig();
+      await readStarted.future;
+      expect(cubit.state.isLoadingConfig, isTrue);
+
+      final exportFuture = cubit.exportCompressedBackup();
+      expect(cubit.state.isBusy, isTrue);
+
+      readRelease.complete();
+      await loadFuture;
+      expect(cubit.state.isLoadingConfig, isFalse);
+      expect(cubit.state.config, isNull);
+
+      await exportFuture;
+      expect(cubit.state.isLoadingConfig, isFalse);
+      expect(cubit.state.isBusy, isFalse);
+    });
   });
+}
+
+final class _GatedSecureStorage extends InMemoryFlutterSecureStorage {
+  final Future<void> Function() onRead;
+  bool gateEnabled = false;
+
+  _GatedSecureStorage({required this.onRead});
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (gateEnabled) {
+      await onRead();
+    }
+    return super.read(
+      key: key,
+      iOptions: iOptions,
+      aOptions: aOptions,
+      lOptions: lOptions,
+      webOptions: webOptions,
+      mOptions: mOptions,
+      wOptions: wOptions,
+    );
+  }
 }

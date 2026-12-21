@@ -476,7 +476,11 @@ class BackupCubit extends Cubit<BackupState> {
     emit(state.copyWith(isLoadingConfig: true));
     try {
       final result = await _backupRepository.getBackupConfig();
-      if (isClosed || state.isBusy) return;
+      if (isClosed) return;
+      if (state.isBusy) {
+        emit(state.copyWith(isLoadingConfig: false));
+        return;
+      }
 
       if (result.isErr()) {
         emit(
