@@ -596,7 +596,6 @@ class _ActiveWorkoutPlanScheduleCardState
       onSkipWorkout: planRecordId == 0
           ? null
           : (planWorkout) => _skipWorkout(
-              context,
               weekNum: weekNum,
               day: selectedDay.day,
               planWorkout: planWorkout,
@@ -605,7 +604,6 @@ class _ActiveWorkoutPlanScheduleCardState
       onSkipDay: planRecordId == 0
           ? null
           : () => _skipDay(
-              context,
               weekNum: weekNum,
               day: selectedDay,
               existingRecords: workoutRecords,
@@ -616,8 +614,7 @@ class _ActiveWorkoutPlanScheduleCardState
   List<WorkoutPlanWorkoutRecordDto> _recordsForDay(int weekNum, int dayNum) =>
       _cachedRecordsByWeekDay[(weekNum, dayNum)] ?? const [];
 
-  Future<void> _skipWorkout(
-    BuildContext context, {
+  Future<void> _skipWorkout({
     required int weekNum,
     required int day,
     required WorkoutPlanWorkoutDto planWorkout,
@@ -626,6 +623,7 @@ class _ActiveWorkoutPlanScheduleCardState
     final planRecordId = widget.workoutPlanRecord?.id;
     if (planRecordId == null) return;
     final cubit = context.read<WorkoutPlanRecordCubit>();
+    final showUndo = captureUndoSkipSnackBar(context, cubit: cubit);
     final beforeRecord = cubit.state.currentPlanRecord.currentPlanRecord;
     final existing = existingRecords
         .where((record) => record.position == planWorkout.position)
@@ -638,7 +636,7 @@ class _ActiveWorkoutPlanScheduleCardState
       workoutId: planWorkout.workoutId,
       existingWorkoutRecordId: existing?.workoutRecordId,
     );
-    if (!ok || !context.mounted) return;
+    if (!ok) return;
     final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
       before: beforeRecord,
       after: cubit.state.currentPlanRecord.currentPlanRecord,
@@ -646,9 +644,7 @@ class _ActiveWorkoutPlanScheduleCardState
       day: day,
       workoutPosition: planWorkout.position,
     );
-    showUndoSkipSnackBar(
-      context,
-      cubit: cubit,
+    showUndo(
       message: 'Skipped ${planWorkout.workout?.name ?? 'workout'}',
       planRecordId: planRecordId,
       week: weekNum,
@@ -656,8 +652,7 @@ class _ActiveWorkoutPlanScheduleCardState
     );
   }
 
-  Future<void> _skipDay(
-    BuildContext context, {
+  Future<void> _skipDay({
     required int weekNum,
     required WorkoutPlanDayDto day,
     required List<WorkoutPlanWorkoutRecordDto> existingRecords,
@@ -670,6 +665,7 @@ class _ActiveWorkoutPlanScheduleCardState
       return;
     }
     final cubit = context.read<WorkoutPlanRecordCubit>();
+    final showUndo = captureUndoSkipSnackBar(context, cubit: cubit);
     final beforeRecord = cubit.state.currentPlanRecord.currentPlanRecord;
     final ok = await cubit.skipPlanDay(
       workoutPlanRecordId: planRecordId,
@@ -678,16 +674,14 @@ class _ActiveWorkoutPlanScheduleCardState
       planWorkouts: requiredWorkouts,
       existingRecords: existingRecords,
     );
-    if (!ok || !context.mounted) return;
+    if (!ok) return;
     final undoSlots = UndoSkipPlanSlotInput.diffSkippedSlots(
       before: beforeRecord,
       after: cubit.state.currentPlanRecord.currentPlanRecord,
       week: weekNum,
       day: day.day,
     );
-    showUndoSkipSnackBar(
-      context,
-      cubit: cubit,
+    showUndo(
       message: 'Skipped Day ${day.day}',
       planRecordId: planRecordId,
       week: weekNum,

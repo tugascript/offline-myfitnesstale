@@ -97,7 +97,13 @@ class EditorWorkspace extends StatefulWidget {
 class _EditorWorkspaceState extends State<EditorWorkspace>
     with WidgetsBindingObserver {
   static final Logger _logger = Logger('EditorWorkspace');
-  late final _draft = EditorDraftSession(scope: widget.scope, context: context);
+  late final _draft = EditorDraftSession(
+    scope: widget.scope,
+    context: context,
+    onStatusChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
   late String _baseSnapshot;
   late String _baseHash;
   late String _initialItems;
@@ -111,6 +117,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   _Phase _phase = _Phase.loading;
   bool _suppressNextAutosave = false;
   bool _dirty = false;
+  bool _disposing = false;
   bool _itemsStale = false;
   bool _metadataStale = false;
 
@@ -157,7 +164,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final isDirty = _baseSnapshot != _current;
     if (_dirty != isDirty) {
       _dirty = isDirty;
-      if (notifyUi && mounted) {
+      if (notifyUi && !_disposing && mounted) {
         setState(() {});
       }
     }
@@ -470,13 +477,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         final choice = await _promptLeaveChoice();
         if (!mounted) return;
         if (choice == null || choice == _LeaveEditorChoice.continueEditing) {
-          if (hadPending) {
+          if (hadPending || _draft.hasPending) {
             _draft.scheduleLazy(_materializePayload);
           }
           return;
         }
+        final isDiscard = choice == _LeaveEditorChoice.discard;
         final flushed = await _draft.flush(
-          choice == _LeaveEditorChoice.discard ? null : _materializePayload(),
+          isDiscard ? null : _materializePayload(),
+          retryOnFailure: !isDiscard,
         );
         if (!flushed) {
           if (mounted) {
@@ -485,7 +494,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           return;
         }
       } else if (hadPending) {
-        await _draft.flush(null);
+        final cleared = await _draft.flush(null);
+        if (!cleared) {
+          if (mounted) {
+            AppSnackBar.showError(context, 'Could not update draft.');
+          }
+          return;
+        }
       }
       if (mounted) {
         _exitEditor();
@@ -570,6 +585,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   @override
   void dispose() {
+    _disposing = true;
     widget.dataVersion.removeListener(_onDataVersionChanged);
     WidgetsBinding.instance.removeObserver(this);
     _draft.dispose();
@@ -577,20 +593,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   Widget _buildDirtyCue(AppSizes sizes, AppColorsExtension colors) {
+    final failed = _draft.hasWriteFailure;
+    final color = failed ? colors.danger : colors.primaryEmphasis;
+    final icon = failed ? Icons.sync_problem_outlined : Icons.save_as_outlined;
+    final label = !_dirty && failed
+        ? 'Local draft could not be removed'
+        : failed
+        ? 'Unsaved changes · Local draft failed to save'
+        : 'Unsaved changes · Draft saved locally';
     return Row(
       children: [
-        Icon(
-          Icons.save_as_outlined,
-          size: sizes.iconXs,
-          color: colors.primaryEmphasis,
-        ),
+        Icon(icon, size: sizes.iconXs, color: color),
         SizedBox(width: sizes.quarterSpacing),
         Expanded(
           child: Text(
-            'Unsaved changes · Draft saved locally',
+            label,
             style: TextStyle(
               fontSize: sizes.smallFontSize,
-              color: colors.primaryEmphasis,
+              color: color,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -683,7 +703,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
               ),
               SliverToBoxAdapter(child: SizedBox(height: sizes.spacing)),
               if (_ready) ...[
-                if (_dirty) ...[
+                if (_dirty || _draft.hasWriteFailure) ...[
                   SliverToBoxAdapter(
                     key: const ValueKey('editor_dirty_cue'),
                     child: _buildDirtyCue(sizes, colors),
@@ -760,7 +780,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
     return PopScope(
       canPop:
-          (!_dirty && !widget.busy && _interactive) ||
+          (!_dirty && !_draft.hasPending && !widget.busy && _interactive) ||
           _phase == _Phase.loadFailed,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _leave();

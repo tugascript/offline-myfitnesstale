@@ -60,6 +60,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
   int? _inFlightActivePlanRequestId;
   int _activeDeleteCount = 0;
   Future<void>? _activeDeleteTail;
+  Future<void>? _undoTail;
   Completer<void>? _deletesDoneCompleter;
   int _activeCreateCount = 0;
   Completer<void>? _createsDoneCompleter;
@@ -554,7 +555,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
 
     emit(
       state.copyWith(
-        isLoading: false,
+        isLoading: _activeDeleteCount > 0 || _hasActivePlanLoadInFlight,
         error: const Nullable(null),
         currentPlanRecord: state.currentPlanRecord.copyWith(
           currentPlanRecord: Nullable(updatedRecord),
@@ -629,30 +630,87 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     return _applySkipResult(result, expectedRecordId: workoutPlanRecordId);
   }
 
+  Future<void> _waitUntilIdleForUndo() async {
+    while (!isClosed) {
+      if (_deletesDoneCompleter != null) {
+        await _deletesDoneCompleter!.future;
+        continue;
+      }
+      if (_createsDoneCompleter != null) {
+        await _createsDoneCompleter!.future;
+        continue;
+      }
+      if (state.isLoading) {
+        await stream.firstWhere((s) => !s.isLoading, orElse: () => state);
+        continue;
+      }
+      break;
+    }
+  }
+
   Future<bool> undoSkipPlanSlots({
     required int workoutPlanRecordId,
     required int week,
     required List<UndoSkipPlanSlotInput> slots,
   }) async {
     if (slots.isEmpty) return true;
-    if (state.isLoading || isClosed) return false;
-    final activeRecordId = state.currentPlanRecord.currentPlanRecord?.id;
-    if (activeRecordId != null && activeRecordId != workoutPlanRecordId) {
-      _logger.warning(
-        'Ignoring undo skip for plan record $workoutPlanRecordId because active record is $activeRecordId',
+    if (isClosed) return false;
+
+    final previousUndo = _undoTail;
+    final currentUndoDone = Completer<void>();
+    _undoTail = currentUndoDone.future;
+
+    try {
+      if (previousUndo != null) {
+        await previousUndo;
+      }
+      if (isClosed) return false;
+
+      await _waitUntilIdleForUndo();
+      if (isClosed) return false;
+
+      final activeRecordId = state.currentPlanRecord.currentPlanRecord?.id;
+      final planNoLongerActive =
+          (activeRecordId != null && activeRecordId != workoutPlanRecordId) ||
+          (activeRecordId == null && state.hasLoadedActivePlan);
+      if (planNoLongerActive) {
+        _logger.warning(
+          'Cannot undo skip for plan record $workoutPlanRecordId because active record is $activeRecordId',
+        );
+        emit(
+          state.copyWith(
+            error: Nullable(
+              ErrorState(
+                type: SingleErrorTypes.invalidInput.name,
+                description: 'Could not undo skip because this plan is no longer active.',
+              ),
+            ),
+          ),
+        );
+        return false;
+      }
+
+      _logger.info(
+        'Undoing ${slots.length} skipped plan slots for record $workoutPlanRecordId week=$week',
       );
-      return false;
+      emit(state.copyWith(isLoading: true, error: const Nullable(null)));
+      final result = await _workoutPlanRecordService.undoSkipPlanSlots(
+        workoutPlanRecordId: workoutPlanRecordId,
+        week: week,
+        slots: slots,
+      );
+      return await _applySkipResult(
+        result,
+        expectedRecordId: workoutPlanRecordId,
+      );
+    } finally {
+      if (identical(_undoTail, currentUndoDone.future)) {
+        _undoTail = null;
+      }
+      if (!currentUndoDone.isCompleted) {
+        currentUndoDone.complete();
+      }
     }
-    _logger.info(
-      'Undoing ${slots.length} skipped plan slots for record $workoutPlanRecordId week=$week',
-    );
-    emit(state.copyWith(isLoading: true));
-    final result = await _workoutPlanRecordService.undoSkipPlanSlots(
-      workoutPlanRecordId: workoutPlanRecordId,
-      week: week,
-      slots: slots,
-    );
-    return _applySkipResult(result, expectedRecordId: workoutPlanRecordId);
   }
 
   Future<bool> _applySkipResult(
@@ -663,7 +721,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     if (result.isErr()) {
       emit(
         state.copyWith(
-          isLoading: false,
+          isLoading: _activeDeleteCount > 0 || _hasActivePlanLoadInFlight,
           error: Nullable(
             ErrorState(
               type: result.error.type.name,
@@ -677,14 +735,24 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
 
     final updatedRecord = result.value;
     if (updatedRecord == null) {
-      emit(state.copyWith(isLoading: false, error: const Nullable(null)));
+      emit(
+        state.copyWith(
+          isLoading: _activeDeleteCount > 0 || _hasActivePlanLoadInFlight,
+          error: const Nullable(null),
+        ),
+      );
       return true;
     }
 
     _recordMutationVersion++;
     final currentRecordId = state.currentPlanRecord.currentPlanRecord?.id;
     if (currentRecordId != null && currentRecordId != expectedRecordId) {
-      emit(state.copyWith(isLoading: false, error: const Nullable(null)));
+      emit(
+        state.copyWith(
+          isLoading: _activeDeleteCount > 0 || _hasActivePlanLoadInFlight,
+          error: const Nullable(null),
+        ),
+      );
       return true;
     }
 
@@ -704,7 +772,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     );
     emit(
       state.copyWith(
-        isLoading: false,
+        isLoading: _activeDeleteCount > 0 || _hasActivePlanLoadInFlight,
         error: const Nullable(null),
         currentPlanRecord: state.currentPlanRecord.copyWith(
           currentPlanRecord: Nullable(updatedRecord),

@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../tokens/app_colors.dart';
 import '../../tokens/build_context_tokens.dart';
 
 enum AppSnackBarTone { info, success, error }
@@ -24,19 +25,14 @@ enum AppSnackBarTone { info, success, error }
 /// Centralized toast/snackbar feedback helper replacing raw `ScaffoldMessenger`
 /// + `SnackBar` boilerplate.
 sealed class AppSnackBar {
-  static void show(
-    BuildContext context,
+  static void _showOnMessenger(
+    ScaffoldMessengerState messenger,
+    AppColorsExtension colors,
     String message, {
     AppSnackBarTone tone = AppSnackBarTone.info,
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
   }) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) {
-      return;
-    }
-
-    final colors = context.appColors;
     final backgroundColor = switch (tone) {
       AppSnackBarTone.info => null,
       AppSnackBarTone.success => colors.success,
@@ -63,6 +59,28 @@ sealed class AppSnackBar {
           action: action,
         ),
       );
+  }
+
+  static void show(
+    BuildContext context,
+    String message, {
+    AppSnackBarTone tone = AppSnackBarTone.info,
+    Duration duration = const Duration(seconds: 4),
+    SnackBarAction? action,
+  }) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) {
+      return;
+    }
+
+    _showOnMessenger(
+      messenger,
+      context.appColors,
+      message,
+      tone: tone,
+      duration: duration,
+      action: action,
+    );
   }
 
   static void showInfo(
@@ -108,5 +126,59 @@ sealed class AppSnackBar {
       duration: duration,
       action: action,
     );
+  }
+
+  static void Function(
+    String message, {
+    Duration duration,
+    SnackBarAction? action,
+  })
+  _captureReporter(BuildContext context, {required AppSnackBarTone tone}) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) {
+      return (
+        String message, {
+        Duration duration = const Duration(seconds: 4),
+        SnackBarAction? action,
+      }) {};
+    }
+    final colors = context.appColors;
+    return (
+      String message, {
+      Duration duration = const Duration(seconds: 4),
+      SnackBarAction? action,
+    }) {
+      if (!messenger.mounted) return;
+      _showOnMessenger(
+        messenger,
+        colors,
+        message,
+        tone: tone,
+        duration: duration,
+        action: action,
+      );
+    };
+  }
+
+  /// Captures the enclosing [ScaffoldMessengerState] so async callbacks
+  /// (such as snackbar actions) can still surface errors even if the
+  /// originating widget context has been unmounted.
+  static void Function(String message) captureErrorReporter(
+    BuildContext context,
+  ) {
+    final report = _captureReporter(context, tone: AppSnackBarTone.error);
+    return (String message) => report(message);
+  }
+
+  /// Captures the enclosing [ScaffoldMessengerState] so async flows can
+  /// still display an info snackbar even if the initiating subtree unmounts
+  /// during a loading transition (such as [AppSkeleton] toggling).
+  static void Function(
+    String message, {
+    Duration duration,
+    SnackBarAction? action,
+  })
+  captureInfoReporter(BuildContext context) {
+    return _captureReporter(context, tone: AppSnackBarTone.info);
   }
 }

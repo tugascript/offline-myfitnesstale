@@ -21,6 +21,55 @@ import '../../../../data/repositories/workout_plans/inputs/undo_skip_plan_slot_i
 import '../../../core/design_system/design_system.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
 
+/// Captures the enclosing snackbar reporters before an async skip mutation so
+/// the Undo snackbar still displays even if the initiating widget unmounts
+/// while [AppSkeleton] toggles.
+void Function({
+  required String message,
+  required int planRecordId,
+  required int week,
+  required List<UndoSkipPlanSlotInput> slots,
+})
+captureUndoSkipSnackBar(
+  BuildContext context, {
+  required WorkoutPlanRecordCubit cubit,
+}) {
+  final reportInfo = AppSnackBar.captureInfoReporter(context);
+  final reportError = AppSnackBar.captureErrorReporter(context);
+  return ({
+    required String message,
+    required int planRecordId,
+    required int week,
+    required List<UndoSkipPlanSlotInput> slots,
+  }) {
+    if (slots.isEmpty) return;
+    reportInfo(
+      message,
+      duration: const Duration(seconds: 6),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () async {
+          final restored = await cubit.undoSkipPlanSlots(
+            workoutPlanRecordId: planRecordId,
+            week: week,
+            slots: slots,
+          );
+          if (!restored) {
+            final description = cubit.isClosed
+                ? null
+                : cubit.state.error?.description;
+            reportError(
+              description != null && description.isNotEmpty
+                  ? description
+                  : 'Could not undo skip.',
+            );
+          }
+        },
+      ),
+    );
+  };
+}
+
 /// Displays the 6-second Undo snackbar after skipping plan workouts/days/weeks.
 void showUndoSkipSnackBar(
   BuildContext context, {
@@ -30,21 +79,11 @@ void showUndoSkipSnackBar(
   required int week,
   required List<UndoSkipPlanSlotInput> slots,
 }) {
-  if (slots.isEmpty) return;
-  AppSnackBar.showInfo(
-    context,
-    message,
-    duration: const Duration(seconds: 6),
-    action: SnackBarAction(
-      label: 'Undo',
-      onPressed: () {
-        cubit.undoSkipPlanSlots(
-          workoutPlanRecordId: planRecordId,
-          week: week,
-          slots: slots,
-        );
-      },
-    ),
+  captureUndoSkipSnackBar(context, cubit: cubit)(
+    message: message,
+    planRecordId: planRecordId,
+    week: week,
+    slots: slots,
   );
 }
 

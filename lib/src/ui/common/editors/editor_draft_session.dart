@@ -23,17 +23,33 @@ import '../../core/view_models/editor_draft_cubit.dart';
 
 /// Per-scope debounced draft controller backed by [EditorDraftCubit].
 final class EditorDraftSession {
-  EditorDraftSession({required this.scope, required BuildContext context})
-    : _sharedCubit = EditorDraftCubit.maybeOf(context);
+  EditorDraftSession({
+    required this.scope,
+    required BuildContext context,
+    this._onStatusChanged,
+  }) : _sharedCubit = EditorDraftCubit.maybeOf(context);
 
   final String scope;
   final EditorDraftCubit? _sharedCubit;
+  final VoidCallback? _onStatusChanged;
   EditorDraftCubit? _ownedCubit;
 
   Timer? _timer;
   String? Function()? _pending;
+  String? Function()? _retryBuilder;
+  bool _hasUnsavedFailure = false;
+  int _inFlightWriteCount = 0;
+  int _writeEpoch = 0;
 
-  bool get hasPending => _pending != null;
+  bool get hasWriteFailure => _hasUnsavedFailure;
+  bool get isWriting => _inFlightWriteCount > 0;
+  bool get hasPending => _pending != null || _hasUnsavedFailure || isWriting;
+
+  void _notifyIfChanged({required bool wasPending, required bool wasFailure}) {
+    if (hasPending != wasPending || hasWriteFailure != wasFailure) {
+      _onStatusChanged?.call();
+    }
+  }
 
   EditorDraftCubit get _cubit =>
       _sharedCubit ?? (_ownedCubit ??= EditorDraftCubit());
@@ -45,16 +61,17 @@ final class EditorDraftSession {
   void scheduleLazy(String? Function() buildPayload) {
     _timer?.cancel();
     _pending = buildPayload;
+    _retryBuilder = buildPayload;
     _timer = Timer(
       const Duration(milliseconds: 350),
-      () => flush(buildPayload()),
+      () => unawaited(_flushWithBuilder(buildPayload)),
     );
   }
 
   Future<bool> flushPending() {
-    final buildPayload = _pending;
+    final buildPayload = _pending ?? _retryBuilder;
     if (buildPayload == null) return Future.value(true);
-    return flush(buildPayload());
+    return _flushWithBuilder(buildPayload);
   }
 
   void cancelPending() {
@@ -62,17 +79,74 @@ final class EditorDraftSession {
     _pending = null;
   }
 
-  Future<bool> flush(String? value) {
+  Future<bool> flush(String? value, {bool retryOnFailure = true}) {
     _timer?.cancel();
     _pending = null;
-    return _cubit.writeScope(scope, value);
+    final epoch = ++_writeEpoch;
+    return _writeAndTrack(
+      epoch: epoch,
+      payload: value,
+      retryBuilder: () => value,
+      retryOnFailure: retryOnFailure,
+    );
+  }
+
+  Future<bool> _flushWithBuilder(String? Function() buildPayload) {
+    _timer?.cancel();
+    _pending = null;
+    final epoch = ++_writeEpoch;
+    final payload = buildPayload();
+    return _writeAndTrack(
+      epoch: epoch,
+      payload: payload,
+      retryBuilder: buildPayload,
+      retryOnFailure: true,
+    );
+  }
+
+  Future<bool> _writeAndTrack({
+    required int epoch,
+    required String? payload,
+    required String? Function() retryBuilder,
+    required bool retryOnFailure,
+  }) async {
+    final beforeStartPending = hasPending;
+    final beforeStartFailure = hasWriteFailure;
+    _inFlightWriteCount++;
+    _notifyIfChanged(
+      wasPending: beforeStartPending,
+      wasFailure: beforeStartFailure,
+    );
+    var endFailure = hasWriteFailure;
+    try {
+      final ok = await _cubit.writeScope(scope, payload);
+      if (epoch == _writeEpoch) {
+        if (ok) {
+          _retryBuilder = null;
+          _hasUnsavedFailure = false;
+        } else if (retryOnFailure) {
+          _retryBuilder = retryBuilder;
+          _hasUnsavedFailure = true;
+        }
+      }
+      return ok;
+    } finally {
+      final beforeEndPending = hasPending;
+      _inFlightWriteCount--;
+      _notifyIfChanged(wasPending: beforeEndPending, wasFailure: endFailure);
+    }
   }
 
   Future<void> dispose() async {
-    final buildPayload = _pending;
-    final shouldFlush = buildPayload != null && (_timer?.isActive ?? false);
+    final buildPayload = _pending ?? _retryBuilder;
+    final shouldFlush =
+        buildPayload != null &&
+        ((_timer?.isActive ?? false) || _hasUnsavedFailure);
     _timer?.cancel();
     _pending = null;
+    _retryBuilder = null;
+    _hasUnsavedFailure = false;
+    ++_writeEpoch;
     try {
       if (shouldFlush) {
         await _cubit.writeScope(scope, buildPayload());
