@@ -613,12 +613,15 @@ final class GoogleDriveBackupDestination implements BackupDestination {
             rethrow;
           }
           retriedCurrentChunk = true;
-          final committed = await _queryResumableOffset(
+          final status = await _queryResumableOffset(
             sessionUri: sessionUri,
             token: token,
+            folderId: folderId,
+            fileName: fileName,
             totalLength: fileLength,
           );
-          if (committed != null) offset = committed;
+          if (status.completed != null) return status.completed!;
+          if (status.nextOffset != null) offset = status.nextOffset!;
           continue;
         }
 
@@ -646,12 +649,15 @@ final class GoogleDriveBackupDestination implements BackupDestination {
         }
         if (resp.statusCode >= 500 && !retriedCurrentChunk) {
           retriedCurrentChunk = true;
-          final committed = await _queryResumableOffset(
+          final status = await _queryResumableOffset(
             sessionUri: sessionUri,
             token: token,
+            folderId: folderId,
+            fileName: fileName,
             totalLength: fileLength,
           );
-          if (committed != null) offset = committed;
+          if (status.completed != null) return status.completed!;
+          if (status.nextOffset != null) offset = status.nextOffset!;
           continue;
         }
         _throwHttpStatusError(resp.statusCode, resp.body);
@@ -665,9 +671,12 @@ final class GoogleDriveBackupDestination implements BackupDestination {
     }
   }
 
-  Future<int?> _queryResumableOffset({
+  Future<({int? nextOffset, UploadedBackupFile? completed})>
+  _queryResumableOffset({
     required Uri sessionUri,
     required String token,
+    required String folderId,
+    required String fileName,
     required int totalLength,
   }) async {
     final statusResp = await _send(
@@ -680,10 +689,24 @@ final class GoogleDriveBackupDestination implements BackupDestination {
       ),
     );
     if (statusResp.statusCode == 308) {
-      return _parseNextOffset(statusResp.headers['range']) ?? 0;
+      return (
+        nextOffset: _parseNextOffset(statusResp.headers['range']) ?? 0,
+        completed: null,
+      );
+    }
+    if (statusResp.statusCode >= 200 && statusResp.statusCode < 300) {
+      return (
+        nextOffset: null,
+        completed: _parseUploadedFile(
+          statusResp.body,
+          folderId,
+          fileName,
+          totalLength,
+        ),
+      );
     }
     if (statusResp.statusCode == 404) throw const _FolderNotFoundException();
-    return null;
+    return (nextOffset: null, completed: null);
   }
 
   int? _parseNextOffset(String? rangeHeader) {
