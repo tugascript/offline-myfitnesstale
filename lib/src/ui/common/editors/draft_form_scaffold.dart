@@ -625,23 +625,27 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
         actions: _lifecycle == _DraftLifecycle.cleanupPending
             ? const []
             : [
-                Padding(
-                  padding: EdgeInsets.only(right: sizes.halfPadding),
-                  child: (widget.isDirty || widget.isNew)
-                      ? AppElevatedButton(
-                          key: const ValueKey('draft-form-save'),
-                          label: 'Save',
-                          isDense: true,
-                          isLoading: isSavingAction,
-                          onPressed: canSave ? _handleSave : null,
-                        )
-                      : AppTextButton(
-                          key: const ValueKey('draft-form-save'),
-                          label: 'Save',
-                          isDense: true,
-                          isLoading: isSavingAction,
-                          onPressed: canSave ? _handleSave : null,
-                        ),
+                Builder(
+                  builder: (context) {
+                    final emphasizeSave = widget.isDirty || widget.isNew;
+                    final colors = context.appColors;
+                    return Padding(
+                      padding: EdgeInsets.only(right: sizes.halfPadding),
+                      child: AppTextButton(
+                        key: const ValueKey('draft-form-save'),
+                        label: 'Save',
+                        isDense: true,
+                        isLoading: isSavingAction,
+                        fontWeight: emphasizeSave
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: emphasizeSave
+                            ? colors.primaryEmphasis
+                            : colors.textSubtle,
+                        onPressed: canSave ? _handleSave : null,
+                      ),
+                    );
+                  },
                 ),
               ],
         body: Padding(
