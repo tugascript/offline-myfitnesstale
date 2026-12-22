@@ -123,9 +123,15 @@ void main() {
         tester,
         find.textContaining('CARDS TEST ROW'),
       );
+      final savedExercises = await db.query(
+        Exercise.table,
+        where: 'name = ?',
+        whereArgs: ['Cards Test Row'],
+      );
+      expect(savedExercises, hasLength(1));
       expect(
-        await _countWhere(db, Exercise.table, 'name = ?', ['Cards Test Row']),
-        1,
+        savedExercises.first['description'],
+        'Verifies no wasted setState',
       );
       expect(tester.takeException(), isNull);
 
@@ -196,10 +202,14 @@ void main() {
         find.byKey(const ValueKey('draft-form-save')),
       );
       await harness.pumpUntilFound(tester, find.byType(FoodDetailsScreen));
-      expect(
-        await _countWhere(db, Food.table, 'name = ?', ['Cards Test Oats']),
-        1,
+      final savedFoods = await db.query(
+        Food.table,
+        where: 'name = ?',
+        whereArgs: ['Cards Test Oats'],
       );
+      expect(savedFoods, hasLength(1));
+      expect(savedFoods.first['calories_base'], 350);
+      expect(savedFoods.first['protein_base'], 12);
       expect(tester.takeException(), isNull);
 
       await _goHome(harness, tester);
@@ -437,12 +447,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
 
       _expectFormSection(tester, 'Session Time', Icons.schedule);
-      expect(
-        find.descendant(
-          of: find.byType(CreateWorkoutRecordScreen),
-          matching: find.byIcon(Icons.fitness_center),
+      final setSectionFinder = find.descendant(
+        of: find.byType(CreateWorkoutRecordScreen),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AppFormSection &&
+              widget.icon == Icons.fitness_center &&
+              widget.title.startsWith('Sets '),
         ),
-        findsWidgets,
+      );
+      expect(setSectionFinder, findsWidgets);
+      _expectFlatBorderlessCard(
+        tester,
+        find
+            .descendant(
+              of: setSectionFinder.first,
+              matching: find.byType(AppCard),
+            )
+            .first,
       );
       _expectNoNestedAppCards(tester);
       expect(tester.takeException(), isNull);
@@ -498,10 +520,13 @@ void _expectFlatBorderlessCard(WidgetTester tester, Finder appCardFinder) {
   final effectiveElevation =
       materialCard.elevation ?? CardTheme.of(cardElement).elevation;
   expect(effectiveElevation, 0);
+  expect(materialCard.shape, isA<BeveledRectangleBorder>());
+  expect((materialCard.shape! as BeveledRectangleBorder).side, BorderSide.none);
 }
 
 void _expectNoNestedAppCards(WidgetTester tester) {
-  final allCards = find.byType(AppCard);
+  final allCards = find.byType(AppCard, skipOffstage: false);
+  expect(allCards, findsWidgets);
   for (final element in allCards.evaluate()) {
     element.visitAncestorElements((ancestor) {
       expect(

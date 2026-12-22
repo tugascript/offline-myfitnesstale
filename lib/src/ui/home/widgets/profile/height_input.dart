@@ -102,58 +102,53 @@ class _HeightInputState extends State<HeightInput> {
               return null;
             },
           )
-        : Row(
+        : AppResponsiveFields(
             children: [
-              Expanded(
-                child: AppTextFormField(
-                  filled: true,
-                  isLoading: widget.isLoading,
-                  controller: _feetController,
-                  labelText: 'Feet',
-                  keyboardType: TextInputType.number,
-                  prefixIcon: Icon(Icons.square_foot, size: sizes.bodyIconSize),
-                  onChanged: (value) {
-                    _updateHeightImperial(widget.onChanged);
-                  },
-                  onSaved: (value) {
-                    _updateHeightImperial(widget.onSaved);
-                  },
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter feet';
-                    }
-                    if (int.tryParse(value) == null) {
-                      return 'Please enter a valid number';
-                    }
-                    return null;
-                  },
-                ),
+              AppTextFormField(
+                filled: true,
+                isLoading: widget.isLoading,
+                controller: _feetController,
+                labelText: 'Feet',
+                keyboardType: TextInputType.number,
+                prefixIcon: Icon(Icons.square_foot, size: sizes.bodyIconSize),
+                onChanged: (value) {
+                  _updateHeightImperial(widget.onChanged);
+                },
+                onSaved: (value) {
+                  _updateHeightImperial(widget.onSaved);
+                },
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Please enter feet';
+                  }
+                  if (int.tryParse(value) == null) {
+                    return 'Please enter a valid number';
+                  }
+                  return null;
+                },
               ),
-              SizedBox(width: sizes.halfSpacing),
-              Expanded(
-                child: AppTextFormField(
-                  filled: true,
-                  isLoading: widget.isLoading,
-                  controller: _inchesController,
-                  labelText: 'Inches',
-                  keyboardType: TextInputType.number,
-                  prefixIcon: Icon(Icons.straighten, size: sizes.bodyIconSize),
-                  onChanged: (value) {
-                    _updateHeightImperial(widget.onChanged);
-                  },
-                  onSaved: (value) {
-                    _updateHeightImperial(widget.onSaved);
-                  },
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Please enter inches';
-                    }
-                    if (int.tryParse(value) == null) {
-                      return 'Please enter a valid number';
-                    }
-                    return null;
-                  },
-                ),
+              AppTextFormField(
+                filled: true,
+                isLoading: widget.isLoading,
+                controller: _inchesController,
+                labelText: 'Inches',
+                keyboardType: TextInputType.number,
+                prefixIcon: Icon(Icons.straighten, size: sizes.bodyIconSize),
+                onChanged: (value) {
+                  _updateHeightImperial(widget.onChanged);
+                },
+                onSaved: (value) {
+                  _updateHeightImperial(widget.onSaved);
+                },
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Please enter inches';
+                  }
+                  if (int.tryParse(value) == null) {
+                    return 'Please enter a valid number';
+                  }
+                  return null;
+                },
               ),
             ],
           );

@@ -265,8 +265,12 @@ class _CardioEditorState extends State<CardioEditor>
       style: type == CardioSetType.constant
           ? EditorFormStyle.sheet
           : EditorFormStyle.page,
-      builder: (_, draft, replace) =>
-          CardioSetEditor(setData: draft, isLoading: false, onChanged: replace),
+      builder: (_, draft, replace) => CardioSetEditor(
+        setData: draft,
+        isLoading: false,
+        wrapInCard: type != CardioSetType.constant,
+        onChanged: replace,
+      ),
     );
     if (mounted && result != null) {
       mutateRows(() => _rows.add(result));
@@ -331,6 +335,7 @@ class _CardioEditorState extends State<CardioEditor>
           return CardioSetEditor(
             setData: currentSet,
             isLoading: isBusy,
+            wrapInCard: setData.setType != CardioSetType.constant,
             onChanged: replace,
           );
         }

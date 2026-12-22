@@ -154,6 +154,20 @@ class _AppTextFormFieldState extends State<AppTextFormField> {
       );
     }
 
+    final disabledTextStyle = TextStyle(color: colors.disabled);
+    final resolvedPrefixIcon = widget.prefixIcon == null || isEnabled
+        ? widget.prefixIcon
+        : IconTheme.merge(
+            data: IconThemeData(color: colors.disabled),
+            child: widget.prefixIcon!,
+          );
+    final resolvedSuffixIcon = resolvedSuffix == null || isEnabled
+        ? resolvedSuffix
+        : IconTheme.merge(
+            data: IconThemeData(color: colors.disabled),
+            child: resolvedSuffix,
+          );
+
     return TextFormField(
       initialValue: widget.initialValue,
       controller: widget.controller,
@@ -180,19 +194,24 @@ class _AppTextFormFieldState extends State<AppTextFormField> {
       validator: widget.validator,
       decoration: InputDecoration(
         labelText: widget.labelText,
+        labelStyle: isEnabled ? null : disabledTextStyle,
+        floatingLabelStyle: isEnabled ? null : disabledTextStyle,
         hintText: widget.hintText,
+        hintStyle: isEnabled ? null : disabledTextStyle,
         helperText: widget.helperText,
+        helperStyle: isEnabled ? null : disabledTextStyle,
         suffixText: widget.suffixText,
+        suffixStyle: isEnabled ? null : disabledTextStyle,
         alignLabelWithHint: true,
         prefixIconConstraints:
             widget.prefixIconConstraints ?? appInputIconConstraints(sizes),
-        prefixIcon: widget.prefixIcon,
+        prefixIcon: resolvedPrefixIcon,
         suffixIconConstraints:
             widget.suffixIconConstraints ??
             (widget.showObscureToggle || widget.showClearButton
                 ? null
                 : appInputIconConstraints(sizes)),
-        suffixIcon: resolvedSuffix,
+        suffixIcon: resolvedSuffixIcon,
         border: appSharpInputBorder(theme.colorScheme.secondary),
         enabledBorder: appSharpInputBorder(theme.colorScheme.secondary),
         focusedBorder: appSharpInputBorder(

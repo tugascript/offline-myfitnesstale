@@ -35,12 +35,14 @@ const int _maxIntervalExercises = 10;
 class CardioSetEditor extends StatefulWidget {
   final CardioSetEditorData setData;
   final bool isLoading;
+  final bool wrapInCard;
   final ValueChanged<CardioSetEditorData> onChanged;
 
   const CardioSetEditor({
     super.key,
     required this.setData,
     required this.isLoading,
+    this.wrapInCard = true,
     required this.onChanged,
   });
 
@@ -320,12 +322,12 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
     final setData = widget.setData;
     final isInterval = setData.setType == CardioSetType.interval;
 
-    if (!isInterval) {
+    if (!widget.wrapInCard) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildSettingsFields(setData, false),
+          _buildSettingsFields(setData, isInterval),
           SizedBox(height: sizes.spacing),
           _buildExercisesList(setData),
         ],
@@ -333,12 +335,13 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
     }
 
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppFormSection(
           title: 'Block Settings',
           icon: Icons.tune,
-          child: _buildSettingsFields(setData, true),
+          child: _buildSettingsFields(setData, isInterval),
         ),
         SizedBox(height: sizes.spacing),
         AppFormSection(

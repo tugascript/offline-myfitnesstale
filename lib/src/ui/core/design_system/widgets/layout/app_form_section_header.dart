@@ -37,8 +37,8 @@ class AppFormSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-
-    return Row(
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final titleRow = Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         if (icon != null) ...[
@@ -50,20 +50,49 @@ class AppFormSectionHeader extends StatelessWidget {
           SizedBox(width: sizes.halfSpacing),
         ],
         Expanded(
-          child: Text(
-            title,
-            style: TextStyle(
-              fontSize: sizes.sectionTitleFontSize,
-              fontWeight: FontWeight.bold,
-              color: colors.textPrimary,
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: sizes.sectionTitleFontSize,
+                fontWeight: FontWeight.bold,
+                color: colors.textPrimary,
+              ),
             ),
           ),
         ),
-        if (trailing != null) ...[
-          SizedBox(width: sizes.halfSpacing),
-          trailing!,
-        ],
       ],
+    );
+
+    if (trailing == null) {
+      return titleRow;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final shouldStack =
+            textScale >= 1.5 ||
+            (constraints.hasBoundedWidth && constraints.maxWidth < 360);
+        if (shouldStack) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              titleRow,
+              SizedBox(height: sizes.quarterSpacing),
+              trailing!,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(child: titleRow),
+            SizedBox(width: sizes.halfSpacing),
+            Flexible(child: trailing!),
+          ],
+        );
+      },
     );
   }
 }

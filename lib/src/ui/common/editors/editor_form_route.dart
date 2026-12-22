@@ -44,6 +44,7 @@ Future<T?> openEditorForm<T>(
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(
     builder: (formContext, refresh) {
       final sizes = formContext.appSizes;
+      final colors = formContext.appColors;
       final submitEnabled = canSubmit?.call(value) ?? true;
       final formChild = builder(formContext, value, (next) {
         if (!formContext.mounted) return;
@@ -133,7 +134,8 @@ Future<T?> openEditorForm<T>(
               child: AppTextButton(
                 label: 'Done',
                 isDense: true,
-                fontWeight: FontWeight.w700,
+                fontWeight: dirty ? FontWeight.w700 : FontWeight.w500,
+                color: dirty ? colors.primaryEmphasis : colors.textPrimary,
                 onPressed: submitEnabled
                     ? () => Navigator.of(formContext).pop(value)
                     : null,
