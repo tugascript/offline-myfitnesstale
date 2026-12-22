@@ -17,6 +17,7 @@
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../data/repositories/exercises/dtos/cardio_exercise_record_dto.dart';
 import '../../../../data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/repositories/exercises/dtos/strength_goal_dto.dart';
@@ -102,6 +103,8 @@ typedef CardioGoalPagination = ExerciseGoalPagination;
 final class ExerciseRecordState extends Equatable {
   final int recordsRequestId;
   final int latestRequestId;
+  final int cardioRecordsRequestId;
+  final int latestCardioRequestId;
   final int goalsRequestId;
   final int activeGoalRequestId;
   final int cardioGoalsRequestId;
@@ -111,6 +114,10 @@ final class ExerciseRecordState extends Equatable {
   final ExerciseRecordDto? latestExerciseRecord;
   final int? latestExerciseId;
   final ExerciseRecordPagination recordPagination;
+  final List<CardioExerciseRecordDto> cardioRecords;
+  final CardioExerciseRecordDto? latestCardioRecord;
+  final int? latestCardioExerciseId;
+  final ExerciseRecordPagination cardioRecordPagination;
   final StrengthGoalDto? activeStrengthGoal;
   final List<StrengthGoalDto> strengthGoals;
   final StrengthGoalPagination strengthGoalPagination;
@@ -122,6 +129,8 @@ final class ExerciseRecordState extends Equatable {
   final bool _isLoading;
   final bool isLoadingLatest;
   final bool isLoadingRecords;
+  final bool isLoadingLatestCardio;
+  final bool isLoadingCardioRecords;
   final bool isLoadingActiveGoal;
   final bool hasLoadedActiveGoal;
   final bool isLoadingGoals;
@@ -132,6 +141,8 @@ final class ExerciseRecordState extends Equatable {
   final ExerciseType? errorGoalType;
   final ErrorState? latestError;
   final ErrorState? recordsError;
+  final ErrorState? latestCardioError;
+  final ErrorState? cardioRecordsError;
   final ErrorState? activeGoalError;
   final ErrorState? goalsError;
   final ErrorState? activeCardioGoalError;
@@ -141,6 +152,8 @@ final class ExerciseRecordState extends Equatable {
       _isLoading ||
       isLoadingLatest ||
       isLoadingRecords ||
+      isLoadingLatestCardio ||
+      isLoadingCardioRecords ||
       isLoadingActiveGoal ||
       isLoadingGoals ||
       isLoadingActiveCardioGoal ||
@@ -156,6 +169,8 @@ final class ExerciseRecordState extends Equatable {
   const ExerciseRecordState({
     this.recordsRequestId = 0,
     this.latestRequestId = 0,
+    this.cardioRecordsRequestId = 0,
+    this.latestCardioRequestId = 0,
     this.goalsRequestId = 0,
     this.activeGoalRequestId = 0,
     this.cardioGoalsRequestId = 0,
@@ -165,6 +180,14 @@ final class ExerciseRecordState extends Equatable {
     this.latestExerciseRecord,
     this.latestExerciseId,
     required this.recordPagination,
+    this.cardioRecords = const [],
+    this.latestCardioRecord,
+    this.latestCardioExerciseId,
+    this.cardioRecordPagination = const ExerciseRecordPagination(
+      limit: 10,
+      offset: 0,
+      total: 0,
+    ),
     this.activeStrengthGoal,
     this.strengthGoals = const [],
     this.strengthGoalPagination = const StrengthGoalPagination(),
@@ -176,6 +199,8 @@ final class ExerciseRecordState extends Equatable {
     required this._isLoading,
     this.isLoadingLatest = false,
     this.isLoadingRecords = false,
+    this.isLoadingLatestCardio = false,
+    this.isLoadingCardioRecords = false,
     this.isLoadingActiveGoal = false,
     this.hasLoadedActiveGoal = false,
     this.isLoadingGoals = false,
@@ -186,6 +211,8 @@ final class ExerciseRecordState extends Equatable {
     this.errorGoalType,
     this.latestError,
     this.recordsError,
+    this.latestCardioError,
+    this.cardioRecordsError,
     this.activeGoalError,
     this.goalsError,
     this.activeCardioGoalError,
@@ -207,6 +234,8 @@ final class ExerciseRecordState extends Equatable {
   ExerciseRecordState copyWith({
     int? recordsRequestId,
     int? latestRequestId,
+    int? cardioRecordsRequestId,
+    int? latestCardioRequestId,
     int? goalsRequestId,
     int? activeGoalRequestId,
     int? cardioGoalsRequestId,
@@ -216,6 +245,10 @@ final class ExerciseRecordState extends Equatable {
     Nullable<ExerciseRecordDto>? latestExerciseRecord,
     Nullable<int>? latestExerciseId,
     ExerciseRecordPagination? recordPagination,
+    List<CardioExerciseRecordDto>? cardioRecords,
+    Nullable<CardioExerciseRecordDto>? latestCardioRecord,
+    Nullable<int>? latestCardioExerciseId,
+    ExerciseRecordPagination? cardioRecordPagination,
     Nullable<StrengthGoalDto>? activeStrengthGoal,
     List<StrengthGoalDto>? strengthGoals,
     StrengthGoalPagination? strengthGoalPagination,
@@ -227,6 +260,8 @@ final class ExerciseRecordState extends Equatable {
     bool? isLoading,
     bool? isLoadingLatest,
     bool? isLoadingRecords,
+    bool? isLoadingLatestCardio,
+    bool? isLoadingCardioRecords,
     bool? isLoadingActiveGoal,
     bool? hasLoadedActiveGoal,
     bool? isLoadingGoals,
@@ -237,6 +272,8 @@ final class ExerciseRecordState extends Equatable {
     Nullable<ExerciseType>? errorGoalType,
     Nullable<ErrorState>? latestError,
     Nullable<ErrorState>? recordsError,
+    Nullable<ErrorState>? latestCardioError,
+    Nullable<ErrorState>? cardioRecordsError,
     Nullable<ErrorState>? activeGoalError,
     Nullable<ErrorState>? goalsError,
     Nullable<ErrorState>? activeCardioGoalError,
@@ -245,6 +282,10 @@ final class ExerciseRecordState extends Equatable {
     return ExerciseRecordState(
       recordsRequestId: recordsRequestId ?? this.recordsRequestId,
       latestRequestId: latestRequestId ?? this.latestRequestId,
+      cardioRecordsRequestId:
+          cardioRecordsRequestId ?? this.cardioRecordsRequestId,
+      latestCardioRequestId:
+          latestCardioRequestId ?? this.latestCardioRequestId,
       goalsRequestId: goalsRequestId ?? this.goalsRequestId,
       activeGoalRequestId: activeGoalRequestId ?? this.activeGoalRequestId,
       cardioGoalsRequestId: cardioGoalsRequestId ?? this.cardioGoalsRequestId,
@@ -261,6 +302,15 @@ final class ExerciseRecordState extends Equatable {
           ? latestExerciseId.value
           : this.latestExerciseId,
       recordPagination: recordPagination ?? this.recordPagination,
+      cardioRecords: cardioRecords ?? this.cardioRecords,
+      latestCardioRecord: latestCardioRecord != null
+          ? latestCardioRecord.value
+          : this.latestCardioRecord,
+      latestCardioExerciseId: latestCardioExerciseId != null
+          ? latestCardioExerciseId.value
+          : this.latestCardioExerciseId,
+      cardioRecordPagination:
+          cardioRecordPagination ?? this.cardioRecordPagination,
       activeStrengthGoal: activeStrengthGoal != null
           ? activeStrengthGoal.value
           : this.activeStrengthGoal,
@@ -281,6 +331,10 @@ final class ExerciseRecordState extends Equatable {
       isLoading: isLoading ?? _isLoading,
       isLoadingLatest: isLoadingLatest ?? this.isLoadingLatest,
       isLoadingRecords: isLoadingRecords ?? this.isLoadingRecords,
+      isLoadingLatestCardio:
+          isLoadingLatestCardio ?? this.isLoadingLatestCardio,
+      isLoadingCardioRecords:
+          isLoadingCardioRecords ?? this.isLoadingCardioRecords,
       isLoadingActiveGoal: isLoadingActiveGoal ?? this.isLoadingActiveGoal,
       hasLoadedActiveGoal: hasLoadedActiveGoal ?? this.hasLoadedActiveGoal,
       isLoadingGoals: isLoadingGoals ?? this.isLoadingGoals,
@@ -297,6 +351,12 @@ final class ExerciseRecordState extends Equatable {
       recordsError: recordsError != null
           ? recordsError.value
           : this.recordsError,
+      latestCardioError: latestCardioError != null
+          ? latestCardioError.value
+          : this.latestCardioError,
+      cardioRecordsError: cardioRecordsError != null
+          ? cardioRecordsError.value
+          : this.cardioRecordsError,
       activeGoalError: activeGoalError != null
           ? activeGoalError.value
           : this.activeGoalError,
@@ -314,6 +374,8 @@ final class ExerciseRecordState extends Equatable {
   List<Object?> get props => [
     recordsRequestId,
     latestRequestId,
+    cardioRecordsRequestId,
+    latestCardioRequestId,
     goalsRequestId,
     activeGoalRequestId,
     cardioGoalsRequestId,
@@ -323,6 +385,10 @@ final class ExerciseRecordState extends Equatable {
     latestExerciseRecord,
     latestExerciseId,
     recordPagination,
+    cardioRecords,
+    latestCardioRecord,
+    latestCardioExerciseId,
+    cardioRecordPagination,
     activeStrengthGoal,
     strengthGoals,
     strengthGoalPagination,
@@ -334,6 +400,8 @@ final class ExerciseRecordState extends Equatable {
     _isLoading,
     isLoadingLatest,
     isLoadingRecords,
+    isLoadingLatestCardio,
+    isLoadingCardioRecords,
     isLoadingActiveGoal,
     hasLoadedActiveGoal,
     isLoadingGoals,
@@ -344,6 +412,8 @@ final class ExerciseRecordState extends Equatable {
     errorGoalType,
     latestError,
     recordsError,
+    latestCardioError,
+    cardioRecordsError,
     activeGoalError,
     goalsError,
     activeCardioGoalError,

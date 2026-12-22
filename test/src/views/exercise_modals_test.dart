@@ -2069,7 +2069,7 @@ void main() {
   );
 
   testWidgets(
-    'ExerciseDetailScreen renders cardio details, shows Create Goal and Duplicate while hiding Log Progress, and ExerciseEditScreen locks type and updates cardio fields',
+    'ExerciseDetailScreen renders cardio details, shows Log Progress, Create Goal, and Duplicate, and ExerciseEditScreen locks type and updates cardio fields',
     (tester) async {
       tester.view.physicalSize = const Size(320, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -2138,7 +2138,7 @@ void main() {
       expect(find.text('Unit Type: Distance'), findsOneWidget);
       expect(find.text('Unit: km'), findsOneWidget);
       expect(find.text('Running Shoes'), findsOneWidget);
-      expect(find.text('LOG PROGRESS'), findsNothing);
+      expect(find.text('LOG PROGRESS'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('exercise-create-goal-button')),
         findsOneWidget,

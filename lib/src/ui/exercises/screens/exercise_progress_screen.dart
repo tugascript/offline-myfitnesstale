@@ -21,16 +21,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/exercise_record_cubit.dart';
 import '../view_models/states/exercise_record_state.dart';
+import '../widgets/cardio_records/cardio_progress_history.dart';
 import '../widgets/progress/exercise_progress_history.dart';
 import '../widgets/progress/latest_exercise_progress_record.dart';
 
 class ExerciseProgressScreen extends StatefulWidget {
-  const ExerciseProgressScreen({super.key});
+  final ExerciseType initialType;
+
+  const ExerciseProgressScreen({
+    super.key,
+    this.initialType = ExerciseType.strength,
+  });
 
   @override
   State<ExerciseProgressScreen> createState() => _ExerciseProgressScreenState();
@@ -38,13 +45,17 @@ class ExerciseProgressScreen extends StatefulWidget {
 
 class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
   late DateTimeRange _dateRange;
+  late ExerciseType _selectedType;
 
   @override
   void initState() {
     super.initState();
 
+    _selectedType = widget.initialType;
     final cubit = context.read<ExerciseRecordCubit>();
-    final dateRange = cubit.state.recordPagination.dateRange;
+    final dateRange = _selectedType == ExerciseType.cardio
+        ? cubit.state.cardioRecordPagination.dateRange
+        : cubit.state.recordPagination.dateRange;
     final now = DateTime.now();
     _dateRange = DateTimeRange(
       start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
@@ -61,6 +72,14 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
     }
 
     final cubit = context.read<ExerciseRecordCubit>();
+    if (_selectedType == ExerciseType.cardio) {
+      await cubit.getCardioExerciseRecords(
+        dateRange: (_dateRange.start, _dateRange.end),
+        limit: CardioProgressHistory.pageSize,
+        offset: 0,
+      );
+      return;
+    }
     await Future.wait([
       cubit.getLatestExerciseRecord(),
       cubit.getExerciseRecords(
@@ -100,19 +119,38 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                 mainAxisSize: MainAxisSize.max,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  LatestExerciseProgressRecord(
-                    units: units,
-                    onOpenExerciseRecords: _openExerciseRecords,
+                  ExerciseTypeToggle(
+                    key: const ValueKey('exercise-progress-type-toggle'),
+                    selectedType: _selectedType,
+                    onChanged: (type) {
+                      setState(() => _selectedType = type);
+                    },
                   ),
                   SizedBox(height: sizes.spacing),
-                  ExerciseProgressHistory(
-                    units: units,
-                    dateRange: _dateRange,
-                    onDateRangeChanged: (range) {
-                      setState(() => _dateRange = range);
-                    },
-                    onOpenExerciseRecords: _openExerciseRecords,
-                  ),
+                  if (_selectedType == ExerciseType.strength) ...[
+                    LatestExerciseProgressRecord(
+                      units: units,
+                      onOpenExerciseRecords: _openExerciseRecords,
+                    ),
+                    SizedBox(height: sizes.spacing),
+                    ExerciseProgressHistory(
+                      units: units,
+                      dateRange: _dateRange,
+                      onDateRangeChanged: (range) {
+                        setState(() => _dateRange = range);
+                      },
+                      onOpenExerciseRecords: _openExerciseRecords,
+                    ),
+                  ] else ...[
+                    CardioProgressHistory(
+                      dateRange: _dateRange,
+                      units: units,
+                      onDateRangeChanged: (range) {
+                        setState(() => _dateRange = range);
+                      },
+                      onOpenExerciseRecords: _openExerciseRecords,
+                    ),
+                  ],
                 ],
               ),
             ),

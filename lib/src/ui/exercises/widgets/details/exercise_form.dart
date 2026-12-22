@@ -608,7 +608,7 @@ class ExerciseFormState extends State<ExerciseForm> {
               alignment: Alignment.centerLeft,
               child: Text(
                 key: const ValueKey('exercise-form-locked-cardio-unit-note'),
-                'Unit type and unit cannot be changed while this exercise is used in workouts, workout history, or cardio goals.',
+                'Unit type and unit cannot be changed while this exercise is used in workouts, workout history, cardio goals, or cardio records.',
                 style: TextStyle(
                   fontSize: sizes.smallFontSize,
                   color: theme.colorScheme.secondary,
