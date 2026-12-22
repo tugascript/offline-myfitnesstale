@@ -200,6 +200,7 @@ class _FakeFoodCubit extends FoodCubit {
   Future<bool> createFood(
     FoodInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     createCalls++;
     if (shouldFail) {
@@ -303,7 +304,11 @@ class _FakeRecipeCubit extends RecipeCubit {
   }
 
   @override
-  Future<bool> updateRecipe(int id, RecipeInput input) async {
+  Future<bool> updateRecipe(
+    int id,
+    RecipeInput input, {
+    String? draftScope,
+  }) async {
     if (shouldFail) return false;
     final updated = _sampleRecipe(id: id, name: input.name);
     emit(
@@ -389,7 +394,10 @@ class _FakeMacroTrackingCubit extends MacroTrackingCubit {
   }
 
   @override
-  Future<MacroGoalSaveStatus> createMacroGoal(WeekMacroGoalInput input) async {
+  Future<MacroGoalSaveStatus> createMacroGoal(
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     if (shouldFailGoalSave) {
       emit(
         state.copyWith(

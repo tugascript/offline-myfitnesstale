@@ -137,6 +137,7 @@ class _FakeExerciseCubit extends ExerciseCubit {
   Future<ExerciseDto?> createExercise(
     ExerciseInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     createdInputs.add(input);
     if (shouldFail) {
@@ -193,7 +194,11 @@ class _FakeExerciseCubit extends ExerciseCubit {
   }
 
   @override
-  Future<bool> updateExercise(int id, ExerciseInput input) async {
+  Future<bool> updateExercise(
+    int id,
+    ExerciseInput input, {
+    String? draftScope,
+  }) async {
     updatedCalls.add((id, input));
     if (shouldFail) {
       emit(
@@ -927,8 +932,13 @@ void main() {
     addTearDown(router.dispose);
 
     await tester.pumpWidget(
-      BlocProvider<ExerciseCubit>.value(
-        value: cubit,
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<ExerciseCubit>.value(value: cubit),
+          BlocProvider<EditorDraftCubit>(
+            create: (_) => createInMemoryEditorDraftCubit(),
+          ),
+        ],
         child: MaterialApp.router(routerConfig: router),
       ),
     );

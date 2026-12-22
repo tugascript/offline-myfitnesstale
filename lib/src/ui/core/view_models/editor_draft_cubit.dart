@@ -69,7 +69,7 @@ final class EditorDraftCubit extends Cubit<String?> {
     }
   }
 
-  Future<DraftReadResult> tryReadScope(String scope) async {
+  Future<void> awaitPendingWrites(String scope) async {
     for (
       var pending = _pendingByScope[scope];
       pending != null;
@@ -77,6 +77,10 @@ final class EditorDraftCubit extends Cubit<String?> {
     ) {
       await pending;
     }
+  }
+
+  Future<DraftReadResult> tryReadScope(String scope) async {
+    await awaitPendingWrites(scope);
     final result = await _repository.read(scope);
     if (result.isErr()) {
       if (!isClosed) emit(result.error.description);

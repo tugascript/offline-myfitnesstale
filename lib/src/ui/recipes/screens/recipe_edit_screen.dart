@@ -23,6 +23,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
+import '../../../data/utils/enums.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/recipe_cubit.dart';
@@ -179,7 +180,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     if (widget.isNew) {
       final bool success;
       try {
-        success = await cubit.createRecipe(input);
+        success = await cubit.createRecipe(input, CreatedBy.user, _scope);
       } catch (_) {
         if (mounted) {
           setState(() {
@@ -221,7 +222,11 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
     final bool success;
     try {
-      success = await cubit.updateRecipe(currentRecipe.id, input);
+      success = await cubit.updateRecipe(
+        currentRecipe.id,
+        input,
+        draftScope: _scope,
+      );
     } catch (_) {
       if (mounted) {
         setState(() {

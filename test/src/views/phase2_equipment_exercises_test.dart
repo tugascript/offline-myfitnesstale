@@ -229,6 +229,7 @@ class _FakeExerciseCubit extends Cubit<ExerciseState> implements ExerciseCubit {
   Future<ExerciseDto?> createExercise(
     ExerciseInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     if (shouldFail) {
       emit(
@@ -265,7 +266,11 @@ class _FakeExerciseCubit extends Cubit<ExerciseState> implements ExerciseCubit {
   }
 
   @override
-  Future<bool> updateExercise(int id, ExerciseInput input) async {
+  Future<bool> updateExercise(
+    int id,
+    ExerciseInput input, {
+    String? draftScope,
+  }) async {
     if (shouldFail) {
       emit(
         state.copyWith(

@@ -209,11 +209,12 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
   Future<bool> createFood(
     FoodInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     _logger.info('Creating food ${input.name}');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
-    final result = await _foodService.createFood(input, createdBy);
+    final result = await _foodService.createFood(input, createdBy, draftScope);
 
     if (result.isErr()) {
       final error = result.error;
@@ -241,11 +242,15 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     return true;
   }
 
-  Future<bool> updateFood(int id, FoodInput input) async {
+  Future<bool> updateFood(int id, FoodInput input, {String? draftScope}) async {
     _logger.info('Updating food $id');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
-    final result = await _foodService.updateFood(id, input);
+    final result = await _foodService.updateFood(
+      id,
+      input,
+      draftScope: draftScope,
+    );
 
     if (result.isErr()) {
       final error = result.error;

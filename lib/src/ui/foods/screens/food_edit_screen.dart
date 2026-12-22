@@ -23,6 +23,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/inputs/food_input.dart';
+import '../../../data/utils/enums.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/food_cubit.dart';
@@ -178,7 +179,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
     if (widget.isNew) {
       final bool success;
       try {
-        success = await cubit.createFood(input);
+        success = await cubit.createFood(input, CreatedBy.user, _scope);
       } catch (_) {
         if (mounted) {
           setState(() {
@@ -219,7 +220,11 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
 
     final bool success;
     try {
-      success = await cubit.updateFood(currentFood.id, input);
+      success = await cubit.updateFood(
+        currentFood.id,
+        input,
+        draftScope: _scope,
+      );
     } catch (_) {
       if (mounted) {
         setState(() {

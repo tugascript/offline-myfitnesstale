@@ -54,7 +54,10 @@ class _Macros extends MacroTrackingCubit {
   Completer<MacroGoalSaveStatus>? submitCompleter;
 
   @override
-  Future<MacroGoalSaveStatus> createMacroGoal(WeekMacroGoalInput input) async {
+  Future<MacroGoalSaveStatus> createMacroGoal(
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     createCalls++;
     submitted = input;
     final status = submitCompleter != null
@@ -75,8 +78,9 @@ class _Macros extends MacroTrackingCubit {
   @override
   Future<MacroGoalSaveStatus> updateMacroGoal(
     int id,
-    WeekMacroGoalInput input,
-  ) async {
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     updateCalls++;
     submitted = input;
     updatedId = id;

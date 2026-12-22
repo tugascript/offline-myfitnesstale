@@ -28,6 +28,7 @@ import '../../models/sqlite/food_portion_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
+import '../../services/sqlite/editor_draft_dao.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
@@ -41,10 +42,15 @@ import 'inputs/food_portion_input.dart';
 final class FoodRepository implements Repository {
   final Dao<Food> _foodDao;
   final Dao<FoodPortion> _portionDao;
+  final EditorDraftDao _editorDraftDao;
 
   final Logger _logger = Logger('Food Repository');
 
-  FoodRepository({required this._foodDao, required this._portionDao});
+  FoodRepository({
+    required this._foodDao,
+    required this._portionDao,
+    EditorDraftDao? editorDraftDao,
+  }) : _editorDraftDao = editorDraftDao ?? EditorDraftDao();
 
   factory FoodRepository.create([DatabaseHelper? databaseHelper]) {
     final helper = databaseHelper ?? DatabaseHelper();
@@ -59,6 +65,7 @@ final class FoodRepository implements Repository {
         tableName: FoodPortion.table,
         fromMap: FoodPortion.fromMap,
       ),
+      editorDraftDao: EditorDraftDao(helper),
     );
   }
 
@@ -82,12 +89,14 @@ final class FoodRepository implements Repository {
   Future<Result<FoodDto, ServiceError<SingleErrorTypes>>> createFood(
     FoodInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     _logger.info('Creating food ${input.name}');
     try {
       final food = _toFoodModel(input, createdBy);
+      final hasDraftScope = draftScope != null && draftScope.isNotEmpty;
 
-      if (input.portions.isEmpty) {
+      if (input.portions.isEmpty && !hasDraftScope) {
         _logger.info("No portions provided, creating food without portions");
         final int foodId = await _foodDao.insert(food);
         return ok(FoodDto.fromModel(food.copyWith(id: Nullable(foodId))));
@@ -95,24 +104,30 @@ final class FoodRepository implements Repository {
 
       final FoodDto createdDto = await _foodDao.startTransaction((txn) async {
         final int foodId = await _foodDao.insert(food, txn);
-        final portions = [
-          for (final portionInput in input.portions)
-            FoodPortion.create(
-              foodId: foodId,
-              portionName: portionInput.portionName,
-              gramWeight: portionInput.gramWeight,
-            ),
-        ];
-        final portionIds = await _portionDao.insertManyReturningIds(
-          portions,
-          txn,
-        );
-        final portionDtos = [
-          for (int i = 0; i < portions.length; i++)
-            FoodPortionDto.fromModel(
-              portions[i].copyWith(id: Nullable(portionIds[i])),
-            ),
-        ];
+        List<FoodPortionDto> portionDtos = const [];
+        if (input.portions.isNotEmpty) {
+          final portions = [
+            for (final portionInput in input.portions)
+              FoodPortion.create(
+                foodId: foodId,
+                portionName: portionInput.portionName,
+                gramWeight: portionInput.gramWeight,
+              ),
+          ];
+          final portionIds = await _portionDao.insertManyReturningIds(
+            portions,
+            txn,
+          );
+          portionDtos = [
+            for (int i = 0; i < portions.length; i++)
+              FoodPortionDto.fromModel(
+                portions[i].copyWith(id: Nullable(portionIds[i])),
+              ),
+          ];
+        }
+        if (hasDraftScope) {
+          await _editorDraftDao.delete(draftScope, txn);
+        }
 
         return FoodDto.fromModel(
           food.copyWith(id: Nullable(foodId)),
@@ -440,8 +455,9 @@ final class FoodRepository implements Repository {
 
   Future<Result<FoodDto, ServiceError<SingleErrorTypes>>> updateFood(
     int id,
-    FoodInput input,
-  ) async {
+    FoodInput input, {
+    String? draftScope,
+  }) async {
     _logger.info('Updating food with id $id');
     try {
       final Food? existing = await _foodDao.selectOne(id);
@@ -487,9 +503,17 @@ final class FoodRepository implements Repository {
         updatedAt: DateUtilities.getNowUtcUnix(),
       );
 
+      final hasDraftScope = draftScope != null && draftScope.isNotEmpty;
       if (_arePortionsEqual(currentPortions, input.portions)) {
         _logger.info('Portions are the same, only updating food');
-        await _foodDao.update(updated);
+        if (!hasDraftScope) {
+          await _foodDao.update(updated);
+        } else {
+          await _foodDao.startTransaction((txn) async {
+            await _foodDao.update(updated, txn);
+            await _editorDraftDao.delete(draftScope, txn);
+          });
+        }
         return ok(
           FoodDto.fromModel(
             updated,
@@ -528,6 +552,10 @@ final class FoodRepository implements Repository {
                 portions[i].copyWith(id: Nullable(portionIds[i])),
               ),
           ];
+        }
+
+        if (hasDraftScope) {
+          await _editorDraftDao.delete(draftScope, txn);
         }
 
         return FoodDto.fromModel(updated, portions: portionDtos);

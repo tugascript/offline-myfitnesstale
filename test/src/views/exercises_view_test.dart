@@ -28,6 +28,7 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_edit_screen.dart';
@@ -38,6 +39,8 @@ import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_exercise_search_fo
 import 'package:myfitnesstale/src/ui/exercises/widgets/exercise_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/exercises_list.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/in_memory_editor_draft_cubit.dart';
 
 class _GetExercisesCall {
   final String? name;
@@ -273,8 +276,13 @@ void main() {
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: MaterialApp.router(routerConfig: router),
         ),
       );
@@ -584,8 +592,13 @@ void main() {
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: MaterialApp.router(routerConfig: router),
         ),
       );

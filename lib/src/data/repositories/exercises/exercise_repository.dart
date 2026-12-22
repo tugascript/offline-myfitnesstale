@@ -32,6 +32,7 @@ import '../../models/sqlite/workout_cardio_set_exercise_record_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
+import '../../services/sqlite/editor_draft_dao.dart';
 import '../../services/sqlite/join_dao.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
@@ -56,6 +57,7 @@ final class ExerciseRepository implements Repository {
   final Dao<WorkoutCardioSetExercise> _workoutCardioSetExerciseDao;
   final Dao<WorkoutCardioSetExerciseRecord> _workoutCardioSetExerciseRecordDao;
   final Dao<CardioGoal> _cardioGoalDao;
+  final EditorDraftDao _editorDraftDao;
 
   final Logger _logger = Logger('ExerciseRepository');
 
@@ -68,7 +70,8 @@ final class ExerciseRepository implements Repository {
     required this._workoutCardioSetExerciseDao,
     required this._workoutCardioSetExerciseRecordDao,
     required this._cardioGoalDao,
-  });
+    EditorDraftDao? editorDraftDao,
+  }) : _editorDraftDao = editorDraftDao ?? EditorDraftDao();
 
   factory ExerciseRepository.create([DatabaseHelper? databaseHelper]) {
     final helper = databaseHelper ?? DatabaseHelper();
@@ -118,6 +121,7 @@ final class ExerciseRepository implements Repository {
         tableName: CardioGoal.table,
         fromMap: CardioGoal.fromMap,
       ),
+      editorDraftDao: EditorDraftDao(helper),
     );
   }
 
@@ -533,6 +537,7 @@ final class ExerciseRepository implements Repository {
   Future<Result<ExerciseDto, ServiceError<SingleErrorTypes>>> createExercise(
     ExerciseInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     _logger.info("Creating exercise with name: ${input.name}");
     final normalizedDetailsResult = _normalizeDetails(
@@ -614,6 +619,9 @@ final class ExerciseRepository implements Repository {
               )
               .toList();
           await _exerciseEquipmentJoinDao.insertMany(exerciseEquipments, txn);
+        }
+        if (draftScope != null && draftScope.isNotEmpty) {
+          await _editorDraftDao.delete(draftScope, txn);
         }
 
         _logger.info("Created exercise with id: $exerciseId");
@@ -927,8 +935,9 @@ final class ExerciseRepository implements Repository {
 
   Future<Result<ExerciseDto, ServiceError<SingleErrorTypes>>> updateExercise(
     int id,
-    ExerciseInput input,
-  ) async {
+    ExerciseInput input, {
+    String? draftScope,
+  }) async {
     _logger.info("Updating exercise with id: $id");
     final normalizedDetailsResult = _normalizeDetails(
       input.details,
@@ -1107,6 +1116,9 @@ final class ExerciseRepository implements Repository {
                 .toList(),
             txn,
           );
+        }
+        if (draftScope != null && draftScope.isNotEmpty) {
+          await _editorDraftDao.delete(draftScope, txn);
         }
 
         _logger.info("Updated exercise with id: $id");

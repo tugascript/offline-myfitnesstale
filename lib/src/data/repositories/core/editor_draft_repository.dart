@@ -65,6 +65,7 @@ final class EditorDraftRepository {
       try {
         final data = jsonDecode(row.payload);
         if (data is! Map<String, dynamic>) continue;
+        if (data['published'] == true) continue;
         final items = data['items'];
         if (items is! Map<String, dynamic>) continue;
         final details = items['details'];

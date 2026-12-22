@@ -98,6 +98,7 @@ class _FakeRecipeCubit extends RecipeCubit {
   Future<bool> createRecipe(
     RecipeInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     createdInputs.add(input);
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
@@ -159,7 +160,11 @@ class _FakeRecipeCubit extends RecipeCubit {
   }
 
   @override
-  Future<bool> updateRecipe(int id, RecipeInput input) async {
+  Future<bool> updateRecipe(
+    int id,
+    RecipeInput input, {
+    String? draftScope,
+  }) async {
     updatedCalls.add((id, input));
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     final succeeded = submitCompleter != null
