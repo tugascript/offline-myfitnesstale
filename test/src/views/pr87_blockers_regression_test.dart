@@ -116,6 +116,9 @@ final class _StubExerciseCubit extends ExerciseCubit {
   Future<void> getEquipment(int id) async {}
 
   @override
+  Future<void> getSelectionEquipments() async {}
+
+  @override
   Future<bool> createEquipment(
     EquipmentInput input, [
     CreatedBy createdBy = CreatedBy.user,
@@ -175,6 +178,9 @@ final class _StubMacroCubit extends MacroTrackingCubit {
     );
     return MacroGoalSaveStatus.savedRefreshFailed;
   }
+
+  @override
+  Future<MacroGoalDto?> getMacroGoal(int id) async => null;
 }
 
 Future<void> _pumpUntilFound(
@@ -451,13 +457,14 @@ void main() {
 
   group('Blocker #4: Deleted equipmentId in Exercise draft', () {
     testWidgets(
-      'ExerciseForm renders safely when restored equipmentId is missing from selection',
+      'ExerciseForm renders safely and prunes deleted equipmentIds on submit',
       (tester) async {
         final cubit = _StubExerciseCubit(
           equipmentSelection: const {2: 'Dumbbell'},
         );
         addTearDown(cubit.close);
         final formKey = GlobalKey<ExerciseFormState>();
+        Set<int>? submittedEquipmentIds;
 
         await tester.pumpWidget(
           BlocProvider<ExerciseCubit>.value(
@@ -469,20 +476,25 @@ void main() {
                     key: formKey,
                     isLoading: false,
                     submitLabel: 'SAVE',
-                    initialName: '',
+                    initialName: 'Bench Press',
+                    initialMuscleGroup: MuscleGroup.push,
+                    initialPrimaryMuscles: const {Muscle.chest},
                     initialDescription: null,
                     initialEquipmentIds: const {},
                     initialDifficulty: null,
                     initialIsFavorite: false,
-                    onSubmit: ({
-                      required name,
-                      required description,
-                      required videoUrl,
-                      required details,
-                      required equipmentIds,
-                      required difficulty,
-                      required isFavorite,
-                    }) {},
+                    onSubmit:
+                        ({
+                          required name,
+                          required description,
+                          required videoUrl,
+                          required details,
+                          required equipmentIds,
+                          required difficulty,
+                          required isFavorite,
+                        }) {
+                          submittedEquipmentIds = equipmentIds;
+                        },
                   ),
                 ),
               ),
@@ -492,11 +504,75 @@ void main() {
         await tester.pumpAndSettle();
 
         formKey.currentState!.applySnapshot(
-          ExerciseDraftSnapshot.empty().copyWithEquipmentIds(const {999}),
+          ExerciseDraftSnapshot.empty()
+              .copyWithName('Bench Press')
+              .copyWithMuscleGroup(MuscleGroup.push, const {Muscle.chest})
+              .copyWithEquipmentIds(const {2, 999}),
         );
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
+        expect(formKey.currentState!.submit(), isTrue);
+        expect(submittedEquipmentIds, equals({2}));
+      },
+    );
+
+    testWidgets(
+      'ExerciseForm prunes deleted equipmentIds when equipmentSelection is empty',
+      (tester) async {
+        final cubit = _StubExerciseCubit(equipmentSelection: const {});
+        addTearDown(cubit.close);
+        final formKey = GlobalKey<ExerciseFormState>();
+        Set<int>? submittedEquipmentIds;
+
+        await tester.pumpWidget(
+          BlocProvider<ExerciseCubit>.value(
+            value: cubit,
+            child: _wrapApp(
+              Scaffold(
+                body: SingleChildScrollView(
+                  child: ExerciseForm(
+                    key: formKey,
+                    isLoading: false,
+                    submitLabel: 'SAVE',
+                    initialName: 'Push Up',
+                    initialMuscleGroup: MuscleGroup.push,
+                    initialPrimaryMuscles: const {Muscle.chest},
+                    initialDescription: null,
+                    initialEquipmentIds: const {},
+                    initialDifficulty: null,
+                    initialIsFavorite: false,
+                    onSubmit:
+                        ({
+                          required name,
+                          required description,
+                          required videoUrl,
+                          required details,
+                          required equipmentIds,
+                          required difficulty,
+                          required isFavorite,
+                        }) {
+                          submittedEquipmentIds = equipmentIds;
+                        },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        formKey.currentState!.applySnapshot(
+          ExerciseDraftSnapshot.empty()
+              .copyWithName('Push Up')
+              .copyWithMuscleGroup(MuscleGroup.push, const {Muscle.chest})
+              .copyWithEquipmentIds(const {999}),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(formKey.currentState!.submit(), isTrue);
+        expect(submittedEquipmentIds, isEmpty);
       },
     );
   });
@@ -688,6 +764,34 @@ void main() {
         );
         final remaining = await tester.runAsync(() => draftRepo.read(scope));
         expect(remaining?.value, isNull);
+      },
+    );
+    testWidgets(
+      'MacroGoalEditScreen.edit shows Macro goal not found instead of unrelated stale state.error',
+      (tester) async {
+        final macroCubit = _StubMacroCubit();
+        addTearDown(macroCubit.close);
+        macroCubit.emit(
+          macroCubit.state.copyWith(
+            error: const Nullable(
+              ErrorState(
+                type: 'operationFailure',
+                description: 'Unrelated water error',
+              ),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          BlocProvider<MacroTrackingCubit>.value(
+            value: macroCubit,
+            child: _wrapApp(const MacroGoalEditScreen.edit(goalId: 999)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Macro goal not found'), findsOneWidget);
+        expect(find.text('Unrelated water error'), findsNothing);
       },
     );
   });
@@ -920,6 +1024,43 @@ void main() {
 }
 
 extension on ExerciseDraftSnapshot {
+  ExerciseDraftSnapshot copyWithName(String value) => ExerciseDraftSnapshot(
+    type: type,
+    name: value,
+    description: description,
+    videoUrl: videoUrl,
+    muscleGroup: muscleGroup,
+    primaryMuscles: primaryMuscles,
+    secondaryMuscles: secondaryMuscles,
+    weightProgress: weightProgress,
+    cardioBaseMode: cardioBaseMode,
+    cardioUnitType: cardioUnitType,
+    cardioUnit: cardioUnit,
+    equipmentIds: equipmentIds,
+    difficulty: difficulty,
+    isFavorite: isFavorite,
+  );
+
+  ExerciseDraftSnapshot copyWithMuscleGroup(
+    MuscleGroup group,
+    Set<Muscle> primary,
+  ) => ExerciseDraftSnapshot(
+    type: type,
+    name: name,
+    description: description,
+    videoUrl: videoUrl,
+    muscleGroup: group,
+    primaryMuscles: primary,
+    secondaryMuscles: secondaryMuscles,
+    weightProgress: weightProgress,
+    cardioBaseMode: cardioBaseMode,
+    cardioUnitType: cardioUnitType,
+    cardioUnit: cardioUnit,
+    equipmentIds: equipmentIds,
+    difficulty: difficulty,
+    isFavorite: isFavorite,
+  );
+
   ExerciseDraftSnapshot copyWithEquipmentIds(Set<int> ids) =>
       ExerciseDraftSnapshot(
         type: type,

@@ -204,6 +204,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 ### Feedback & Overlays (`widgets/feedback/`)
 - `AppModal` + `showAppModal<T>` — scrollable or fixed-height (`scrollable: false`, `compact: true`) sharp dialog with accessible close button.
+- `AppGuardedModal` — `AppModal` wrapper that guards accidental close/back-navigation while `isBusy` or `isDirty` (prompting to discard unsaved changes) and renders an optional top-level `errorMessage` callout.
 - `AppConfirmationDialog` + `showAppConfirmationDialog` — unified confirmation modal (standard or `isDestructive: true`).
 - `AppBottomSheet` + `showAppBottomSheet<T>` — sharp safe-area bottom sheet constrained to 85% viewport height.
 - `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next).
