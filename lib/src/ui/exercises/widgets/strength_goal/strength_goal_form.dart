@@ -34,6 +34,7 @@ class StrengthGoalForm extends StatefulWidget {
   final String submitLabel;
   final IconData? submitIcon;
   final Units units;
+  final ValueChanged<bool>? onDirtyChanged;
   final void Function({
     String? name,
     required double targetWeight,
@@ -55,6 +56,7 @@ class StrengthGoalForm extends StatefulWidget {
     required this.submitLabel,
     this.submitIcon,
     required this.units,
+    this.onDirtyChanged,
     required this.onSubmit,
   });
 
@@ -70,6 +72,19 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
   late final TextEditingController _maxStrengthController;
   int? _selectedExerciseId;
   int _calculatedMaxStrengthGrams = 0;
+  bool _isDirty = false;
+
+  void _notifyDirtyIfChanged() {
+    final isDirty =
+        _nameController.text.trim() != (widget.initialName ?? '').trim() ||
+        _weightController.text != widget.initialWeight ||
+        _repsController.text != widget.initialReps ||
+        _selectedExerciseId != widget.initialExerciseId;
+    if (isDirty != _isDirty) {
+      _isDirty = isDirty;
+      widget.onDirtyChanged?.call(isDirty);
+    }
+  }
 
   @override
   void initState() {
@@ -80,8 +95,11 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
     _repsController = TextEditingController(text: widget.initialReps);
     _maxStrengthController = TextEditingController();
 
+    _nameController.addListener(_notifyDirtyIfChanged);
     _weightController.addListener(_updateCalculatedMaxStrength);
+    _weightController.addListener(_notifyDirtyIfChanged);
     _repsController.addListener(_updateCalculatedMaxStrength);
+    _repsController.addListener(_notifyDirtyIfChanged);
     _updateCalculatedMaxStrength();
   }
 
@@ -191,6 +209,7 @@ class _StrengthGoalFormState extends State<StrengthGoalForm> {
                 setState(() {
                   _selectedExerciseId = value;
                 });
+                _notifyDirtyIfChanged();
               },
               onSaved: (value) {
                 _selectedExerciseId = value;

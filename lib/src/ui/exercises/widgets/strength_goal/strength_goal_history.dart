@@ -99,27 +99,26 @@ class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
             if (!state.isGoalsLoading &&
                 history.isEmpty &&
                 state.goalsError != null) {
-              return AppEmptyState(
-                emoji: '⚠️',
-                title: 'Could not load strength goals history',
-                actions: [
-                  AppTextButton(
-                    key: const ValueKey('strength-goal-history-retry'),
-                    isLoading: false,
-                    isDense: true,
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    onPressed: () {
-                      final pagination = state.strengthGoalPagination;
-                      context.read<ExerciseRecordCubit>().getStrengthGoals(
-                        exerciseId: pagination.exerciseId,
-                        skipInProgress: pagination.skipInProgress,
-                        limit: pagination.limit,
-                        offset: 0,
-                      );
-                    },
+              return AppCard(
+                fullWidth: true,
+                padding: EdgeInsets.all(sizes.doublePadding),
+                child: AppErrorState(
+                  title: 'Could not load strength goals history',
+                  actionLabel: 'Retry',
+                  actionIcon: Icons.refresh,
+                  actionButtonKey: const ValueKey(
+                    'strength-goal-history-retry',
                   ),
-                ],
+                  onAction: () {
+                    final pagination = state.strengthGoalPagination;
+                    context.read<ExerciseRecordCubit>().getStrengthGoals(
+                      exerciseId: pagination.exerciseId,
+                      skipInProgress: pagination.skipInProgress,
+                      limit: pagination.limit,
+                      offset: 0,
+                    );
+                  },
+                ),
               );
             }
 

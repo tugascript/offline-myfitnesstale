@@ -90,6 +90,7 @@ class ExerciseRecordCard extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 AppEditIconButton(
+                  key: ValueKey('exercise-record-edit-${record.id}'),
                   size: AppIconButtonSize.small,
                   isLoading: isLoading,
                   onEdit: () {
@@ -104,7 +105,9 @@ class ExerciseRecordCard extends StatelessWidget {
                     );
                   },
                 ),
+                SizedBox(width: sizes.quarterSpacing),
                 AppDeleteIconButton(
+                  key: ValueKey('exercise-record-delete-${record.id}'),
                   size: AppIconButtonSize.small,
                   isLoading: isLoading,
                   onDelete: () {

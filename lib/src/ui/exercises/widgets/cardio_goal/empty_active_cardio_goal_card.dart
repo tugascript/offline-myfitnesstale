@@ -28,7 +28,7 @@ class EmptyActiveCardioGoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '🏆',
+      icon: Icons.directions_run,
       title: 'No active cardio goal',
       actions: [
         SizedBox(
