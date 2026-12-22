@@ -57,6 +57,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   final _formKey = GlobalKey<RecipeFormWidgetState>();
   late final String _scope;
   late RecipeDraftSnapshot _baseSnapshot;
+  late String _baseFingerprint;
   late RecipeDraftSnapshot _currentSnapshot;
   int _formVersion = 0;
   bool _isDirty = false;
@@ -82,6 +83,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           'recipe:new:${DateTime.now().microsecondsSinceEpoch}';
       _baseSnapshot = RecipeDraftSnapshot.empty();
       _currentSnapshot = _baseSnapshot;
+      _baseFingerprint = _baseSnapshot.baseFingerprint();
     } else {
       _scope = 'recipe:edit:${widget.recipeId}';
       final existing = context.read<RecipeCubit>().state.selectedRecipe;
@@ -93,6 +95,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         _baseSnapshot = RecipeDraftSnapshot.empty();
       }
       _currentSnapshot = _baseSnapshot;
+      _baseFingerprint = _baseSnapshot.baseFingerprint();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         context.read<RecipeCubit>().getRecipe(widget.recipeId!).whenComplete(
@@ -111,6 +114,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
     _loadedRecipe = recipe;
     _isLoadingEntity = false;
     _baseSnapshot = RecipeDraftSnapshot.fromRecipe(recipe);
+    _baseFingerprint = _baseSnapshot.baseFingerprint();
     if (!_isDirty) {
       _currentSnapshot = _baseSnapshot;
     }
@@ -250,6 +254,12 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<RecipeCubit, RecipeState>(
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.error?.description != current.error?.description ||
+          (!widget.isNew &&
+              _loadedRecipe == null &&
+              previous.selectedRecipe?.id != current.selectedRecipe?.id),
       listener: (context, state) {
         if (!widget.isNew &&
             _loadedRecipe == null &&
@@ -285,14 +295,13 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           title: widget.isNew ? 'Create Recipe' : 'Edit Recipe',
           scope: _scope,
           isNew: widget.isNew,
-          baseFingerprint: _baseSnapshot.baseFingerprint(),
+          baseFingerprint: _baseFingerprint,
           formVersion: _formVersion,
           isBusy: isBusy,
           isDirty: _isDirty,
           errorMessage: _errorMessage,
-          encodeDraft: () => _currentSnapshot.encodeDraftEnvelope(
-            base: _baseSnapshot.baseFingerprint(),
-          ),
+          encodeDraft: () =>
+              _currentSnapshot.encodeDraftEnvelope(base: _baseFingerprint),
           onRestoreDraft: _onRestoreDraft,
           onSave: _triggerSave,
           onDraftCleared: _onDraftCleared,

@@ -44,6 +44,25 @@ class NutritionTimelineWidget extends StatefulWidget {
 
 class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
   bool _showAllHours = false;
+  late List<List<MealLogDto>> _hours = _bucketMeals(widget.meals);
+
+  static List<List<MealLogDto>> _bucketMeals(List<MealLogDto> meals) {
+    final hours = List.generate(24, (_) => <MealLogDto>[]);
+    for (final meal in meals) {
+      if (meal.items.isNotEmpty) {
+        hours[meal.logTime.toLocal().hour].add(meal);
+      }
+    }
+    for (final hour in hours) {
+      if (hour.length > 1) {
+        hour.sort((a, b) {
+          final timeOrder = a.logTime.compareTo(b.logTime);
+          return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
+        });
+      }
+    }
+    return hours;
+  }
 
   @override
   void didUpdateWidget(covariant NutritionTimelineWidget oldWidget) {
@@ -51,23 +70,15 @@ class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
     if (!DateUtils.isSameDay(oldWidget.selectedDate, widget.selectedDate)) {
       _showAllHours = false;
     }
+    if (!identical(oldWidget.meals, widget.meals)) {
+      _hours = _bucketMeals(widget.meals);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final hours = List.generate(24, (_) => <MealLogDto>[]);
-    for (final meal in widget.meals) {
-      if (meal.items.isNotEmpty) {
-        hours[meal.logTime.toLocal().hour].add(meal);
-      }
-    }
-    for (final hour in hours) {
-      hour.sort((a, b) {
-        final timeOrder = a.logTime.compareTo(b.logTime);
-        return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
-      });
-    }
+    final hours = _hours;
     final currentNow = widget.now?.call() ?? DateTime.now();
     final isToday = DateUtils.isSameDay(widget.selectedDate, currentNow);
     final visibleHours = _showAllHours

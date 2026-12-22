@@ -35,9 +35,17 @@ final class EditorDraftCubit extends Cubit<String?> {
 
   final EditorDraftRepository _repository;
   final Map<String, Future<bool>> _pendingByScope = {};
-  final ValueNotifier<int> _revision = ValueNotifier<int>(0);
+  final ValueNotifier<({int seq, String? kind})> _revision = ValueNotifier((
+    seq: 0,
+    kind: null,
+  ));
 
-  ValueListenable<int> get revision => _revision;
+  ValueListenable<({int seq, String? kind})> get revision => _revision;
+
+  static String? _unpublishedKindForScope(String scope) {
+    final sep = scope.indexOf(':new:');
+    return sep > 0 ? scope.substring(0, sep) : null;
+  }
 
   static EditorDraftCubit? maybeOf(BuildContext context) {
     try {
@@ -83,15 +91,15 @@ final class EditorDraftCubit extends Cubit<String?> {
 
   Future<bool> writeScope(String scope, String? value) {
     final previous = _pendingByScope[scope] ?? Future<bool>.value(true);
+    final unpublishedKind = _unpublishedKindForScope(scope);
     late final Future<bool> next;
     next = previous.then((_) async {
+      var wroteUnpublished = false;
       try {
         final result = await _repository.write(scope, value);
         if (!isClosed) {
           emit(result.isErr() ? result.error.description : null);
-          if (result.isOk()) {
-            _revision.value++;
-          }
+          wroteUnpublished = result.isOk() && unpublishedKind != null;
         }
         return result.isOk();
       } catch (error, stackTrace) {
@@ -105,6 +113,12 @@ final class EditorDraftCubit extends Cubit<String?> {
       } finally {
         if (identical(_pendingByScope[scope], next)) {
           _pendingByScope.remove(scope);
+        }
+        if (wroteUnpublished && !isClosed) {
+          _revision.value = (
+            seq: _revision.value.seq + 1,
+            kind: unpublishedKind,
+          );
         }
       }
     });
