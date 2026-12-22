@@ -667,7 +667,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           label: 'Save',
           isDense: true,
           fontWeight: emphasizeSave ? FontWeight.w700 : FontWeight.w500,
-          color: emphasizeSave ? colors.primaryEmphasis : colors.textSubtle,
+          color: emphasizeSave ? colors.primaryEmphasis : colors.textPrimary,
           onPressed: onPressed,
         ),
       ),
