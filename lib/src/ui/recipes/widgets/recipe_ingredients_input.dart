@@ -21,6 +21,7 @@ import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_item_input.dart';
 import '../../core/design_system/design_system.dart';
+import './recipe_draft_codec.dart';
 
 class RecipeIngredientsInput extends StatefulWidget {
   final List<FoodDto> foods;
@@ -28,6 +29,7 @@ class RecipeIngredientsInput extends StatefulWidget {
   final bool isLoading;
   final String? errorText;
   final void Function(List<RecipeItemInput> items, bool hasRows) onChanged;
+  final ValueChanged<List<RecipeItemDraftSnapshot>>? onDraftRowsChanged;
 
   const RecipeIngredientsInput({
     super.key,
@@ -36,10 +38,11 @@ class RecipeIngredientsInput extends StatefulWidget {
     this.isLoading = false,
     this.errorText,
     required this.onChanged,
+    this.onDraftRowsChanged,
   });
 
   @override
-  State<RecipeIngredientsInput> createState() => _RecipeIngredientsInputState();
+  State<RecipeIngredientsInput> createState() => RecipeIngredientsInputState();
 }
 
 class _RecipeItemRow {
@@ -55,8 +58,9 @@ class _RecipeItemRow {
   }
 }
 
-class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
+class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
   final List<_RecipeItemRow> _itemRows = [];
+  bool _suppressEmit = false;
 
   @override
   void initState() {
@@ -71,6 +75,39 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
       );
     }
   }
+
+  void applyItems(List<RecipeItemDraftSnapshot> items) {
+    _suppressEmit = true;
+    try {
+      setState(() {
+        for (final row in _itemRows) {
+          row.dispose();
+        }
+        _itemRows.clear();
+        for (final item in items) {
+          _itemRows.add(
+            _RecipeItemRow(
+              foodId: item.foodId,
+              portionId: item.portionId,
+              amount: item.amount,
+            ),
+          );
+        }
+      });
+      widget.onChanged(_buildItems(), _itemRows.isNotEmpty);
+    } finally {
+      _suppressEmit = false;
+    }
+  }
+
+  List<RecipeItemDraftSnapshot> buildDraftRows() => [
+    for (final row in _itemRows)
+      RecipeItemDraftSnapshot(
+        foodId: row.foodId,
+        portionId: row.portionId,
+        amount: row.amountController.text,
+      ),
+  ];
 
   @override
   void didUpdateWidget(covariant RecipeIngredientsInput oldWidget) {
@@ -120,6 +157,9 @@ class _RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
 
   void _emitChanged() {
     widget.onChanged(_buildItems(), _itemRows.isNotEmpty);
+    if (!_suppressEmit) {
+      widget.onDraftRowsChanged?.call(buildDraftRows());
+    }
   }
 
   void _addItem() {

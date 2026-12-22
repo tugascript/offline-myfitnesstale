@@ -299,6 +299,30 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     });
   }
 
+  Future<DuplicateEntityOutcome<FoodDto>> duplicateFood(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating food $id');
+    final result = await _foodService.duplicateFood(id, name: name);
+    if (result.isErr()) {
+      _logger.warning('Failed to duplicate food $id', result.error);
+      return (value: null, errorMessage: result.error.description);
+    }
+
+    final duplicated = result.value;
+    if (!isClosed) {
+      await _refreshFoods(
+        state.copyWith(
+          selectedFood: Nullable(duplicated),
+          isLoading: false,
+          error: const Nullable(null),
+        ),
+      );
+    }
+    return (value: duplicated, errorMessage: null);
+  }
+
   Future<bool> deleteFood(int id) async {
     _logger.info('Deleting food $id');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));

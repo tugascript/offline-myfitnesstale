@@ -42,6 +42,33 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     : _macroService = macroTrackingRepository,
       super(MacroTrackingState.initial());
 
+  Future<MacroGoalDto?> getMacroGoal(int id) async {
+    if (state.activeGoal?.id == id) {
+      return state.activeGoal;
+    }
+    for (final goal in state.goalHistory) {
+      if (goal.id == id) {
+        return goal;
+      }
+    }
+    _logger.info('Getting macro goal $id');
+    final result = await _macroService.getMacroGoal(id);
+    if (isClosed) return null;
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('Failed to get macro goal $id', error);
+      emit(
+        state.copyWith(
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return null;
+    }
+    return result.value;
+  }
+
   Future<void> getActiveMacroGoal() {
     final inFlight = _activeGoalLoad;
     if (inFlight != null) return inFlight;

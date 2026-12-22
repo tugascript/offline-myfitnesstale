@@ -144,23 +144,43 @@ class RecipeDetailsWidget extends StatelessWidget {
             final portionLabel = item.portionName != null
                 ? '${item.amount} × ${item.portionName}'
                 : '${item.amount}g';
-            return AppCard(
-              padding: EdgeInsets.zero,
-              margin: EdgeInsets.only(bottom: sizes.halfPadding),
-              child: ListTile(
-                leading: Icon(
-                  Icons.restaurant,
-                  color: colors.primary,
-                  size: sizes.iconMd,
-                ),
-                title: Text(
-                  item.foodName ?? 'Food #${item.foodId}',
-                  style: TextStyle(fontSize: sizes.fontSize),
-                ),
-                subtitle: Text(
-                  portionLabel,
-                  style: TextStyle(fontSize: sizes.fontSize),
-                ),
+            return Padding(
+              padding: EdgeInsets.only(bottom: sizes.halfPadding),
+              child: AppCard.listItem(
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.restaurant,
+                        color: colors.primary,
+                        size: sizes.iconMd,
+                      ),
+                      SizedBox(width: sizes.spacing),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.foodName ?? 'Food #${item.foodId}',
+                              style: TextStyle(
+                                fontSize: sizes.fontSize,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            SizedBox(height: sizes.quarterSpacing),
+                            Text(
+                              portionLabel,
+                              style: TextStyle(
+                                fontSize: sizes.smallFontSize,
+                                color: colors.textSubtle,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             );
           }),

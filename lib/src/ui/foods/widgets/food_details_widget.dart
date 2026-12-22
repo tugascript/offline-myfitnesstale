@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
+import '../../../data/utils/display_names.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../utils/micronutrient_fields.dart';
@@ -54,10 +55,9 @@ class FoodDetailsWidget extends StatelessWidget {
           spacing: sizes.spacing,
           runSpacing: sizes.spacing,
           children: [
-            AppChip(
-              label:
-                  food.category.value[0].toUpperCase() +
-                  food.category.value.substring(1),
+            AppBadge(
+              label: EnumDisplayNames.getFoodCategoryDisplayName(food.category),
+              color: colors.primary,
             ),
             FavoriteIconButton(
               isFavorite: food.isFavorite,
@@ -208,18 +208,26 @@ class FoodDetailsWidget extends StatelessWidget {
           )
         else
           ...food.portions.map((p) {
-            return AppCard(
-              padding: EdgeInsets.zero,
-              margin: EdgeInsets.only(bottom: sizes.halfPadding),
-              child: ListTile(
-                title: Text(
-                  p.portionName,
-                  style: TextStyle(fontSize: sizes.fontSize),
-                ),
-                subtitle: Text(
-                  '${p.gramWeight}g',
-                  style: TextStyle(fontSize: sizes.fontSize),
-                ),
+            return Padding(
+              padding: EdgeInsets.only(bottom: sizes.halfPadding),
+              child: AppCard.listItem(
+                children: [
+                  Text(
+                    p.portionName,
+                    style: TextStyle(
+                      fontSize: sizes.fontSize,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: sizes.quarterSpacing),
+                  Text(
+                    '${p.gramWeight}g',
+                    style: TextStyle(
+                      fontSize: sizes.smallFontSize,
+                      color: colors.textSubtle,
+                    ),
+                  ),
+                ],
               ),
             );
           }),

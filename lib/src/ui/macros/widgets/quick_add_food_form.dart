@@ -23,8 +23,13 @@ import '../../core/utils/converters.dart';
 
 class QuickAddFoodForm extends StatefulWidget {
   final Future<bool> Function(QuickFoodLogInput) onSubmit;
+  final ValueChanged<bool>? onDirtyChanged;
 
-  const QuickAddFoodForm({super.key, required this.onSubmit});
+  const QuickAddFoodForm({
+    super.key,
+    required this.onSubmit,
+    this.onDirtyChanged,
+  });
 
   @override
   State<QuickAddFoodForm> createState() => _QuickAddFoodFormState();
@@ -39,13 +44,31 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
   final _fat = TextEditingController(text: '0');
   bool _calculateCalories = true;
   bool _saving = false;
+  bool _isDirty = false;
   String? _error;
+
+  void _notifyDirtyIfChanged() {
+    final isDirty =
+        _name.text.trim().isNotEmpty ||
+        _protein.text != '0' ||
+        _carbs.text != '0' ||
+        _fat.text != '0' ||
+        !_calculateCalories ||
+        _calories.text != '0';
+    if (isDirty != _isDirty) {
+      _isDirty = isDirty;
+      widget.onDirtyChanged?.call(isDirty);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     for (final controller in [_protein, _carbs, _fat]) {
       controller.addListener(_updateCalories);
+    }
+    for (final controller in [_name, _calories, _protein, _carbs, _fat]) {
+      controller.addListener(_notifyDirtyIfChanged);
     }
   }
 
@@ -165,20 +188,20 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
             title: 'Calculate calories from macros',
             value: _calculateCalories,
             enabled: !_saving,
-            onChanged: (value) => setState(() {
-              _calculateCalories = value ?? false;
-              _updateCalories();
-            }),
+            onChanged: (value) {
+              setState(() {
+                _calculateCalories = value ?? false;
+                _updateCalories();
+              });
+              _notifyDirtyIfChanged();
+            },
           ),
           if (_error != null) ...[
             SizedBox(height: sizes.halfSpacing),
-            Text(
-              _error!,
-              style: TextStyle(
-                fontSize: sizes.smallFontSize,
-                color: colors.danger,
-                fontWeight: FontWeight.w600,
-              ),
+            AppCallout(
+              tone: AppCalloutTone.danger,
+              icon: Icons.error_outline,
+              message: _error!,
             ),
           ],
           SizedBox(height: sizes.inputSpacing),

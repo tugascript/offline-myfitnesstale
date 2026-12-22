@@ -16,15 +16,17 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../routing/routes.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../screens/macro_goal_edit_screen.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import './macro_goal_chip.dart';
-import './macro_goal_form_modal.dart';
 import './macro_goal_type_badge.dart';
 
 const _skeletonMacroGoal = MacroGoalDto(
@@ -139,10 +141,22 @@ class CurrentMacroGoal extends StatelessWidget {
                   onEditGoal!(activeGoal);
                   return;
                 }
-                showAppModal<void>(
-                  context: context,
-                  builder: (_) => MacroGoalFormModal(existingGoal: activeGoal),
-                );
+                final router = GoRouter.maybeOf(context);
+                if (router != null) {
+                  router.push(
+                    Routes.macroGoalEdit.name.replaceFirst(
+                      ':id',
+                      activeGoal.id.toString(),
+                    ),
+                  );
+                } else {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          MacroGoalEditScreen.edit(goalId: activeGoal.id),
+                    ),
+                  );
+                }
               },
       ),
       child: Column(

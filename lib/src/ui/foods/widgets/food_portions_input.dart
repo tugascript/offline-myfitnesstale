@@ -20,12 +20,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/inputs/food_portion_input.dart';
 import '../../core/design_system/design_system.dart';
+import './food_draft_codec.dart';
 
 class FoodPortionsInput extends StatefulWidget {
   final List<FoodPortionDto> initialPortions;
   final String defaultServingGrams;
   final bool isLoading;
   final ValueChanged<List<FoodPortionInput>> onChanged;
+  final ValueChanged<List<FoodPortionDraftSnapshot>>? onDraftRowsChanged;
 
   const FoodPortionsInput({
     super.key,
@@ -33,10 +35,11 @@ class FoodPortionsInput extends StatefulWidget {
     required this.defaultServingGrams,
     this.isLoading = false,
     required this.onChanged,
+    this.onDraftRowsChanged,
   });
 
   @override
-  State<FoodPortionsInput> createState() => _FoodPortionsInputState();
+  State<FoodPortionsInput> createState() => FoodPortionsInputState();
 }
 
 class _FoodPortionRow {
@@ -53,7 +56,7 @@ class _FoodPortionRow {
   }
 }
 
-class _FoodPortionsInputState extends State<FoodPortionsInput> {
+class FoodPortionsInputState extends State<FoodPortionsInput> {
   final List<_FoodPortionRow> _portionRows = [];
 
   @override
@@ -68,6 +71,29 @@ class _FoodPortionsInputState extends State<FoodPortionsInput> {
       );
     }
   }
+
+  void applyPortions(List<FoodPortionDraftSnapshot> portions) {
+    setState(() {
+      for (final row in _portionRows) {
+        row.dispose();
+      }
+      _portionRows.clear();
+      for (final portion in portions) {
+        _portionRows.add(
+          _FoodPortionRow(name: portion.name, grams: portion.grams),
+        );
+      }
+    });
+    widget.onChanged(_buildPortions());
+  }
+
+  List<FoodPortionDraftSnapshot> buildDraftRows() => [
+    for (final row in _portionRows)
+      FoodPortionDraftSnapshot(
+        name: row.nameController.text,
+        grams: row.gramsController.text,
+      ),
+  ];
 
   @override
   void dispose() {
@@ -91,6 +117,7 @@ class _FoodPortionsInputState extends State<FoodPortionsInput> {
 
   void _emitChanged() {
     widget.onChanged(_buildPortions());
+    widget.onDraftRowsChanged?.call(buildDraftRows());
   }
 
   void _addPortion() {

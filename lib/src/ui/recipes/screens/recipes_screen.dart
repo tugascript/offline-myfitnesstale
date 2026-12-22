@@ -19,14 +19,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/core/editor_draft_repository.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../routing/routes.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
-import '../widgets/create_recipe_modal.dart';
 import '../widgets/recipe_list_item_widget.dart';
+import 'recipe_edit_screen.dart';
 
 class RecipesScreen extends StatefulWidget {
   static const name = 'recipes';
@@ -38,6 +39,8 @@ class RecipesScreen extends StatefulWidget {
 }
 
 class _RecipesScreenState extends State<RecipesScreen> {
+  int _draftListKey = 0;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +58,32 @@ class _RecipesScreenState extends State<RecipesScreen> {
     );
   }
 
+  Future<void> _openCreateRecipe({String? draftScope}) async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final location = draftScope == null
+          ? Routes.recipeCreate.name
+          : Uri(
+              path: Routes.recipeCreate.name,
+              queryParameters: {'draftScope': draftScope},
+            ).toString();
+      await router.push(location);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RecipeEditScreen.create(draftScope: draftScope),
+        ),
+      );
+    }
+    if (mounted) {
+      setState(() => _draftListKey++);
+    }
+  }
+
+  Future<void> _openDraft(UnpublishedDraftEntry entry) async {
+    await _openCreateRecipe(draftScope: entry.scope);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -65,7 +94,9 @@ class _RecipesScreenState extends State<RecipesScreen> {
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<RecipeCubit, RecipeState>(
           listenWhen: (previous, current) =>
-              previous.error != current.error && current.error != null,
+              (ModalRoute.of(context)?.isCurrent ?? true) &&
+              previous.error != current.error &&
+              current.error != null,
           listener: (context, state) {
             if (state.error != null) {
               AppSnackBar.showError(context, state.error!.description);
@@ -74,6 +105,11 @@ class _RecipesScreenState extends State<RecipesScreen> {
           builder: (context, state) {
             return Column(
               children: [
+                UnpublishedEditors(
+                  key: ValueKey(_draftListKey),
+                  kinds: const ['recipe'],
+                  onSelect: _openDraft,
+                ),
                 SearchFavoriteForm(
                   nameLabel: 'recipes',
                   isLoading: state.isLoading,
@@ -114,9 +150,6 @@ class _RecipesScreenState extends State<RecipesScreen> {
                             ),
                           );
                         },
-                        onToggleFavorite: () {
-                          context.read<RecipeCubit>().toggleFavorite(recipe.id);
-                        },
                       );
                     },
                   ),
@@ -129,12 +162,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
       floatingActionButton: AppFab(
         key: const ValueKey('recipes-add-fab'),
         tooltip: 'Add recipe',
-        onPressed: () {
-          showAppModal<void>(
-            context: context,
-            builder: (context) => const CreateRecipeModal(),
-          );
-        },
+        onPressed: _openCreateRecipe,
       ),
     );
   }

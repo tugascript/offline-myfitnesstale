@@ -26,26 +26,32 @@ import '../../../data/utils/json_data.dart';
 import '../../../utils/nullable.dart';
 import '../../core/design_system/design_system.dart';
 import '../utils/micronutrient_fields.dart';
+import './food_draft_codec.dart';
 import './food_portions_input.dart';
 
 class FoodFormWidget extends StatefulWidget {
   final FoodDto? initialFood;
   final bool isLoading;
+  final bool showSubmitButton;
+  final ValueChanged<FoodDraftSnapshot>? onSnapshotChanged;
   final ValueChanged<FoodInput> onSubmit;
 
   const FoodFormWidget({
     super.key,
     this.initialFood,
     this.isLoading = false,
+    this.showSubmitButton = true,
+    this.onSnapshotChanged,
     required this.onSubmit,
   });
 
   @override
-  State<FoodFormWidget> createState() => _FoodFormWidgetState();
+  State<FoodFormWidget> createState() => FoodFormWidgetState();
 }
 
-class _FoodFormWidgetState extends State<FoodFormWidget> {
+class FoodFormWidgetState extends State<FoodFormWidget> {
   final _formKey = GlobalKey<FormState>();
+  final _portionsKey = GlobalKey<FoodPortionsInputState>();
   final _nameController = TextEditingController();
   final _brandController = TextEditingController();
   final _servingSizeController = TextEditingController();
@@ -58,9 +64,11 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
 
   late final _FormData _data;
   late List<FoodPortionInput> _portions;
+  late List<FoodPortionDraftSnapshot> _portionDraftRows;
   final Map<String, TextEditingController> _microControllers = {};
   final _microsController = ExpansibleController();
   String? _microsError;
+  bool _suppressSnapshot = false;
 
   @override
   void initState() {
@@ -105,6 +113,84 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
             gramWeight: p.gramWeight,
           ),
     ];
+    _portionDraftRows = [
+      if (f != null)
+        for (final p in f.portions)
+          FoodPortionDraftSnapshot(
+            name: p.portionName,
+            grams: p.gramWeight.toString(),
+          ),
+    ];
+  }
+
+  FoodDraftSnapshot buildSnapshot() => FoodDraftSnapshot(
+    name: _nameController.text,
+    brand: _brandController.text,
+    category: _data.category,
+    servingSizeBaseGrams: _servingSizeController.text,
+    caloriesBase: _caloriesController.text,
+    proteinBase: _proteinController.text,
+    carbsBase: _carbsController.text,
+    fatBase: _fatController.text,
+    fiberBase: _fiberController.text,
+    sodiumBase: _sodiumController.text,
+    micros: {
+      for (final spec in micronutrientFieldSpecs)
+        spec.key: _microControllers[spec.key]?.text ?? '',
+    },
+    portions: List<FoodPortionDraftSnapshot>.from(_portionDraftRows),
+    isFavorite: _data.isFavorite,
+  );
+
+  void _emitSnapshot() {
+    if (_suppressSnapshot) return;
+    widget.onSnapshotChanged?.call(buildSnapshot());
+  }
+
+  void applySnapshot(FoodDraftSnapshot snapshot) {
+    _suppressSnapshot = true;
+    try {
+      setState(() {
+        _data.name = snapshot.name;
+        _data.brand = snapshot.brand;
+        _data.category = snapshot.category;
+        _data.servingSizeBaseGrams = snapshot.servingSizeBaseGrams;
+        _data.caloriesBase = snapshot.caloriesBase;
+        _data.proteinBase = snapshot.proteinBase;
+        _data.carbsBase = snapshot.carbsBase;
+        _data.fatBase = snapshot.fatBase;
+        _data.fiberBase = snapshot.fiberBase;
+        _data.sodiumBase = snapshot.sodiumBase;
+        _data.isFavorite = snapshot.isFavorite;
+        _nameController.text = snapshot.name;
+        _brandController.text = snapshot.brand;
+        _servingSizeController.text = snapshot.servingSizeBaseGrams;
+        _caloriesController.text = snapshot.caloriesBase;
+        _proteinController.text = snapshot.proteinBase;
+        _carbsController.text = snapshot.carbsBase;
+        _fatController.text = snapshot.fatBase;
+        _fiberController.text = snapshot.fiberBase;
+        _sodiumController.text = snapshot.sodiumBase;
+        for (final spec in micronutrientFieldSpecs) {
+          _microControllers[spec.key]?.text = snapshot.micros[spec.key] ?? '';
+        }
+        _portionDraftRows = List<FoodPortionDraftSnapshot>.from(
+          snapshot.portions,
+        );
+        _portions = [
+          for (final p in snapshot.portions)
+            if (p.name.trim().isNotEmpty &&
+                (int.tryParse(p.grams.trim()) ?? 0) > 0)
+              FoodPortionInput(
+                portionName: p.name.trim(),
+                gramWeight: int.parse(p.grams.trim()),
+              ),
+        ];
+      });
+      _portionsKey.currentState?.applyPortions(snapshot.portions);
+    } finally {
+      _suppressSnapshot = false;
+    }
   }
 
   @override
@@ -164,7 +250,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
     return Micronutrients.fromMap(map);
   }
 
-  void _submit() {
+  bool submit() {
     if (!_formKey.currentState!.validate()) {
       if (_hasInvalidMicros()) {
         if (!_microsController.isExpanded) {
@@ -178,7 +264,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
           _microsError = null;
         });
       }
-      return;
+      return false;
     }
 
     if (_microsError != null) {
@@ -205,6 +291,11 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
         isFavorite: _data.isFavorite,
       ),
     );
+    return true;
+  }
+
+  void _submit() {
+    submit();
   }
 
   @override
@@ -229,6 +320,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               setState(() {
                 _data.name = value;
               });
+              _emitSnapshot();
             },
             onSaved: (value) {
               if (value != null) {
@@ -254,6 +346,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               setState(() {
                 _data.brand = value;
               });
+              _emitSnapshot();
             },
             onSaved: (value) {
               if (value != null) {
@@ -278,6 +371,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                 setState(() {
                   _data.category = value;
                 });
+                _emitSnapshot();
               }
             },
             onSaved: (value) {
@@ -302,6 +396,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
               setState(() {
                 _data.servingSizeBaseGrams = value;
               });
+              _emitSnapshot();
             },
             onSaved: (value) {
               if (value != null) {
@@ -340,6 +435,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                   setState(() {
                     _data.caloriesBase = value;
                   });
+                  _emitSnapshot();
                 },
                 onSaved: (value) {
                   if (value != null) {
@@ -362,6 +458,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                   setState(() {
                     _data.proteinBase = value;
                   });
+                  _emitSnapshot();
                 },
                 onSaved: (value) {
                   if (value != null) {
@@ -389,6 +486,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                   setState(() {
                     _data.carbsBase = value;
                   });
+                  _emitSnapshot();
                 },
                 onSaved: (value) {
                   if (value != null) {
@@ -411,6 +509,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                   setState(() {
                     _data.fatBase = value;
                   });
+                  _emitSnapshot();
                 },
                 onSaved: (value) {
                   if (value != null) {
@@ -438,6 +537,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                   setState(() {
                     _data.fiberBase = value;
                   });
+                  _emitSnapshot();
                 },
                 onSaved: (value) {
                   if (value != null) {
@@ -459,6 +559,7 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                   setState(() {
                     _data.sodiumBase = value;
                   });
+                  _emitSnapshot();
                 },
                 onSaved: (value) {
                   if (value != null) {
@@ -500,11 +601,15 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
                           controller: _microControllers[spec.key],
                           keyboardType: TextInputType.number,
                           labelText: spec.inputLabel,
-                          onChanged: (_) => setState(() {
-                            if (_microsError != null && !_hasInvalidMicros()) {
-                              _microsError = null;
-                            }
-                          }),
+                          onChanged: (_) {
+                            setState(() {
+                              if (_microsError != null &&
+                                  !_hasInvalidMicros()) {
+                                _microsError = null;
+                              }
+                            });
+                            _emitSnapshot();
+                          },
                           validator: (val) {
                             if (val == null || val.trim().isEmpty) {
                               return null;
@@ -536,21 +641,28 @@ class _FoodFormWidgetState extends State<FoodFormWidget> {
             ),
           SizedBox(height: sizes.spacing),
           FoodPortionsInput(
+            key: _portionsKey,
             initialPortions: widget.initialFood?.portions ?? const [],
             defaultServingGrams: _data.servingSizeBaseGrams,
             isLoading: widget.isLoading,
             onChanged: (portions) {
               _portions = portions;
             },
+            onDraftRowsChanged: (rows) {
+              _portionDraftRows = rows;
+              _emitSnapshot();
+            },
           ),
-          SizedBox(height: sizes.spacing),
-          AppElevatedButton(
-            key: const ValueKey('food-form-save-btn'),
-            isLoading: widget.isLoading,
-            onPressed: _submit,
-            label: widget.initialFood != null ? 'Update Food' : 'Create Food',
-            icon: Icons.save,
-          ),
+          if (widget.showSubmitButton) ...[
+            SizedBox(height: sizes.spacing),
+            AppElevatedButton(
+              key: const ValueKey('food-form-save-btn'),
+              isLoading: widget.isLoading,
+              onPressed: _submit,
+              label: widget.initialFood != null ? 'Update Food' : 'Create Food',
+              icon: Icons.save,
+            ),
+          ],
         ],
       ),
     );

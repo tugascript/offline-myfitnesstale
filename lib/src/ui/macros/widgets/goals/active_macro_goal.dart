@@ -44,20 +44,18 @@ class ActiveMacroGoal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     if (!isLoading && hasError) {
-      return AppEmptyState(
-        emoji: '⚠️',
-        title: 'Could not load active macro goal',
-        actions: [
-          if (onRetry != null)
-            AppTextButton(
-              key: const ValueKey('macro-goal-retry-button'),
-              isDense: true,
-              label: 'Retry',
-              icon: Icons.refresh,
-              onPressed: onRetry,
-            ),
-        ],
+      return AppCard(
+        fullWidth: true,
+        padding: EdgeInsets.all(sizes.doublePadding),
+        child: AppErrorState(
+          title: 'Could not load active macro goal',
+          actionLabel: onRetry != null ? 'Retry' : null,
+          actionIcon: Icons.refresh,
+          actionButtonKey: const ValueKey('macro-goal-retry-button'),
+          onAction: onRetry,
+        ),
       );
     }
 

@@ -89,6 +89,18 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
     super.dispose();
   }
 
+  int get _activeFilterCount =>
+      (_data.isFavorite ? 1 : 0) + (_data.category != null ? 1 : 0);
+
+  void _clearSecondaryFilters() {
+    if (widget.isLoading) return;
+    setState(() {
+      _data.category = null;
+      _data.isFavorite = false;
+    });
+    _submit();
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -97,67 +109,35 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
       key: _formKey,
       child: Column(
         children: [
-          AppTextFormField(
-            key: const ValueKey('foods-search-input'),
-            isLoading: widget.isLoading,
-            controller: _nameController,
-            hintText: 'Search ${widget.nameLabel}...',
-            showClearButton: _data.name.isNotEmpty,
-            onClear: () {
-              setState(() {
-                _data.name = '';
-              });
-              _nameController.clear();
-            },
-            onChanged: (value) {
-              setState(() {
-                _data.name = value;
-              });
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.name = value;
-                });
-              }
-            },
-            onFieldSubmitted: (_) => _submit(),
-            prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
-          ),
-          SizedBox(height: sizes.inputSpacing),
           Row(
             children: [
-              FavoriteCheckbox(
-                key: const ValueKey('foods-filter-favorites'),
-                value: _data.isFavorite,
-                tooltip: _data.isFavorite
-                    ? 'Show all ${widget.nameLabel}'
-                    : 'Filter favorite ${widget.nameLabel}',
-                onChanged: (value) {
-                  setState(() {
-                    _data.isFavorite = value;
-                  });
-                },
-              ),
-              SizedBox(width: sizes.halfSpacing),
               Expanded(
-                child: AppDropdown<FoodCategory>(
-                  key: const ValueKey('foods-filter-category'),
+                child: AppTextFormField(
+                  key: const ValueKey('foods-search-input'),
                   isLoading: widget.isLoading,
-                  value: _data.category,
-                  emptyLabel: 'All Categories',
-                  items: FoodCategory.values,
-                  labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
+                  controller: _nameController,
+                  hintText: 'Search ${widget.nameLabel}...',
+                  showClearButton: _data.name.isNotEmpty,
+                  onClear: () {
+                    setState(() {
+                      _data.name = '';
+                    });
+                    _nameController.clear();
+                  },
                   onChanged: (value) {
                     setState(() {
-                      _data.category = value;
+                      _data.name = value;
                     });
                   },
                   onSaved: (value) {
-                    setState(() {
-                      _data.category = value;
-                    });
+                    if (value != null) {
+                      setState(() {
+                        _data.name = value;
+                      });
+                    }
                   },
+                  onFieldSubmitted: (_) => _submit(),
+                  prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
                 ),
               ),
               SizedBox(width: sizes.halfSpacing),
@@ -167,6 +147,50 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
                 onPressed: _submit,
               ),
             ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppCollapsibleFilters(
+            toggleKey: const ValueKey('foods-filters-toggle'),
+            initiallyExpanded: _activeFilterCount > 0,
+            activeFilterCount: _activeFilterCount,
+            onClearAll: _clearSecondaryFilters,
+            child: Row(
+              children: [
+                FavoriteCheckbox(
+                  key: const ValueKey('foods-filter-favorites'),
+                  value: _data.isFavorite,
+                  tooltip: _data.isFavorite
+                      ? 'Show all ${widget.nameLabel}'
+                      : 'Filter favorite ${widget.nameLabel}',
+                  onChanged: (value) {
+                    setState(() {
+                      _data.isFavorite = value;
+                    });
+                  },
+                ),
+                SizedBox(width: sizes.halfSpacing),
+                Expanded(
+                  child: AppDropdown<FoodCategory>(
+                    key: const ValueKey('foods-filter-category'),
+                    isLoading: widget.isLoading,
+                    value: _data.category,
+                    emptyLabel: 'All Categories',
+                    items: FoodCategory.values,
+                    labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
+                    onChanged: (value) {
+                      setState(() {
+                        _data.category = value;
+                      });
+                    },
+                    onSaved: (value) {
+                      setState(() {
+                        _data.category = value;
+                      });
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),

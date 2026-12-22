@@ -555,6 +555,117 @@ final class RecipeRepository implements Repository {
     }
   }
 
+  Future<Result<RecipeDto, ServiceError<SingleErrorTypes>>> duplicateRecipe(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating recipe with id $id');
+    try {
+      return await _recipeDao
+          .startTransaction<Result<RecipeDto, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
+            final Recipe? source = await _recipeDao.selectOne(id, txn);
+            if (source == null) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Recipe not found',
+                ),
+              );
+            }
+
+            final resolvedNameResult = await resolveDuplicateName(
+              dao: _recipeDao,
+              nameColumn: RecipeColumns.name,
+              sourceName: source.name,
+              entityLabel: 'recipe',
+              requestedName: name,
+              trx: txn,
+            );
+            if (resolvedNameResult.isErr()) {
+              return err(resolvedNameResult.error);
+            }
+            final resolvedName = resolvedNameResult.value;
+
+            final sourceItems = await _itemDao.selectMany(
+              where: RecipeItemColumns.recipeId.equal,
+              whereArgs: [id],
+              orderBy: [RecipeItemColumns.id.orderAsc],
+              trx: txn,
+            );
+            final sourceDtosResult = await _loadRecipeItemDtos(id, trx: txn);
+            if (sourceDtosResult.isErr()) {
+              return err(sourceDtosResult.error);
+            }
+            final foodNameById = <int, String>{};
+            final portionNameById = <int, String>{};
+            for (final dto in sourceDtosResult.value) {
+              if (dto.foodName != null) {
+                foodNameById[dto.foodId] = dto.foodName!;
+              }
+              if (dto.portionId != null && dto.portionName != null) {
+                portionNameById[dto.portionId!] = dto.portionName!;
+              }
+            }
+
+            final cloned = Recipe.create(
+              name: resolvedName,
+              description: source.description,
+              servingsYield: source.servingsYield,
+              servingCalories: source.servingCalories,
+              servingProtein: source.servingProtein,
+              servingCarbs: source.servingCarbs,
+              servingFat: source.servingFat,
+              servingMicros: source.servingMicros?.nonEmptyOrNull,
+              isFavorite: false,
+              createdBy: CreatedBy.user,
+            );
+            final int newId = await _recipeDao.insert(cloned, txn);
+
+            final savedChildren = await _insertRecipeItems(
+              recipeId: newId,
+              items: [
+                for (final item in sourceItems)
+                  RecipeItem.create(
+                    recipeId: newId,
+                    foodId: item.foodId,
+                    portionId: item.portionId,
+                    amount: item.amount,
+                    totalCalories: item.totalCalories,
+                    totalProtein: item.totalProtein,
+                    totalCarbs: item.totalCarbs,
+                    totalFat: item.totalFat,
+                    totalFiber: item.totalFiber,
+                    totalMicros: item.totalMicros?.nonEmptyOrNull,
+                  ),
+              ],
+              foodNames: foodNameById,
+              portionNames: portionNameById,
+              txn: txn,
+            );
+            if (savedChildren.isErr()) throw savedChildren.error;
+
+            return ok(
+              RecipeDto.fromModel(
+                cloned.copyWith(id: Nullable(newId)),
+                items: savedChildren.value,
+              ),
+            );
+          });
+    } on ServiceError<SingleErrorTypes> catch (error) {
+      return err(error);
+    } catch (e, st) {
+      _logger.severe('Failed to duplicate recipe with id $id', e, st);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to duplicate recipe',
+        ),
+      );
+    }
+  }
+
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteRecipe(
     int id,
   ) async {
