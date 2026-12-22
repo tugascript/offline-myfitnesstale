@@ -704,7 +704,7 @@ class MacroGoalFormState extends State<MacroGoalForm> {
     submit();
   }
 
-  Widget _buildFlatFormFields(AppSizes sizes) {
+  Widget _buildFlatFormFields(AppSizes sizes, AppColorsExtension colors) {
     return AppFormSection(
       title: 'Daily Targets',
       icon: Icons.track_changes,
@@ -716,7 +716,14 @@ class MacroGoalFormState extends State<MacroGoalForm> {
             isLoading: widget.isLoading,
             key: const ValueKey('macro-goal-calories-input'),
             controller: _caloriesController,
-            readOnly: _data.calculateCaloriesFromMacros,
+            enabled: !_data.calculateCaloriesFromMacros,
+            suffixIcon: _data.calculateCaloriesFromMacros
+                ? Icon(
+                    Icons.calculate_outlined,
+                    size: sizes.iconSm,
+                    color: colors.disabled,
+                  )
+                : null,
             keyboardType: TextInputType.number,
             labelText: 'Daily Calories (kcal) *',
             validator: _validateMacro,
@@ -1022,7 +1029,7 @@ class MacroGoalFormState extends State<MacroGoalForm> {
           ),
           SizedBox(height: sizes.spacing),
           if (_data.goalType == MacroGoalType.flat)
-            _buildFlatFormFields(sizes)
+            _buildFlatFormFields(sizes, colors)
           else
             _buildCyclingFormFields(sizes, colors),
           if (widget.showSubmitButton) ...[

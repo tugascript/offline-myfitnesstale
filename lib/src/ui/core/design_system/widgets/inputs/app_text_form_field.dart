@@ -167,7 +167,10 @@ class _AppTextFormFieldState extends State<AppTextFormField> {
       obscureText: _obscured,
       enabled: isEnabled,
       autovalidateMode: widget.autovalidateMode,
-      style: TextStyle(fontSize: sizes.fontSize),
+      style: TextStyle(
+        fontSize: sizes.fontSize,
+        color: isEnabled ? null : colors.disabled,
+      ),
       maxLines: _obscured ? 1 : widget.maxLines,
       minLines: _obscured ? 1 : widget.minLines,
       maxLength: widget.maxLength,

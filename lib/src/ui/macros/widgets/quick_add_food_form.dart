@@ -125,13 +125,15 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
     String name,
     String label,
     TextEditingController controller, {
-    bool readOnly = false,
+    bool enabled = true,
+    Widget? suffixIcon,
   }) => AppTextFormField(
     key: ValueKey('quick-add-$name-input'),
     filled: true,
     isLoading: _saving,
     controller: controller,
-    readOnly: readOnly,
+    enabled: enabled,
+    suffixIcon: suffixIcon,
     keyboardType: TextInputType.number,
     labelText: label,
     validator: (value) {
@@ -181,7 +183,14 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
             'calories',
             'Calories (kcal) *',
             _calories,
-            readOnly: _calculateCalories,
+            enabled: !_calculateCalories,
+            suffixIcon: _calculateCalories
+                ? Icon(
+                    Icons.calculate_outlined,
+                    size: sizes.iconSm,
+                    color: colors.disabled,
+                  )
+                : null,
           ),
           AppCheckboxTile(
             key: const ValueKey('quick-add-calculate-calories'),
