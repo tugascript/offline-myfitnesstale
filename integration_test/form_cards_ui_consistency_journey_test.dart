@@ -50,7 +50,7 @@ void main() {
   final harness = DeviceTestHarness();
 
   testWidgets(
-    'verifies form card sections, flat borderless styling, no card-in-card nesting, and saves across all editors',
+    'verifies form card sections, flat borderless styling, no card-in-card nesting, saves exercise/food/recipe/macro goal, and inspects workout/plan/record editor UI',
     (tester) async {
       addTearDown(() => harness.dispose(tester));
       await harness.launchFresh(tester);
@@ -275,16 +275,16 @@ void main() {
         Icons.calendar_view_week,
         wrapInCard: false,
       );
-      final dayGroupCards = tester.widgetList<AppCard>(
-        find.descendant(
-          of: find.byType(MacroGoalDayGroupCard),
-          matching: find.byType(AppCard),
-        ),
+      final dayGroupCards = find.descendant(
+        of: find.byType(MacroGoalDayGroupCard),
+        matching: find.byType(AppCard),
       );
-      expect(dayGroupCards, isNotEmpty);
-      for (final card in dayGroupCards) {
-        expect(card.elevation ?? 0, 0);
-        expect(card.borderColor, isNull);
+      expect(dayGroupCards, findsWidgets);
+      for (final cardFinder in [
+        for (var i = 0; i < dayGroupCards.evaluate().length; i++)
+          dayGroupCards.at(i),
+      ]) {
+        _expectFlatBorderlessCard(tester, cardFinder);
       }
       _expectNoNestedAppCards(tester);
 
@@ -341,14 +341,13 @@ void main() {
       expect(headerEditButton, findsOneWidget);
       await tester.tap(headerEditButton);
       await harness.pumpUntilFound(tester, find.byType(EntityHeaderEditCard));
-      final headerCard = tester.widget<AppCard>(
+      _expectFlatBorderlessCard(
+        tester,
         find.descendant(
           of: find.byType(EntityHeaderEditCard),
           matching: find.byType(AppCard),
         ),
       );
-      expect(headerCard.elevation ?? 0, 0);
-      expect(headerCard.borderColor, isNull);
       expect(
         find.descendant(
           of: find.byType(EntityHeaderEditCard),
@@ -480,12 +479,25 @@ void _expectFormSection(
   expect(headerFinder, findsOneWidget);
 
   if (wrapInCard) {
-    final card = tester.widget<AppCard>(
+    _expectFlatBorderlessCard(
+      tester,
       find.descendant(of: sectionFinder, matching: find.byType(AppCard)).first,
     );
-    expect(card.elevation ?? 0, 0);
-    expect(card.borderColor, isNull);
   }
+}
+
+void _expectFlatBorderlessCard(WidgetTester tester, Finder appCardFinder) {
+  final card = tester.widget<AppCard>(appCardFinder);
+  expect(card.borderColor, isNull);
+  final materialCardFinder = find.descendant(
+    of: appCardFinder,
+    matching: find.byType(Card),
+  );
+  final materialCard = tester.widget<Card>(materialCardFinder);
+  final cardElement = tester.element(materialCardFinder);
+  final effectiveElevation =
+      materialCard.elevation ?? CardTheme.of(cardElement).elevation;
+  expect(effectiveElevation, 0);
 }
 
 void _expectNoNestedAppCards(WidgetTester tester) {
