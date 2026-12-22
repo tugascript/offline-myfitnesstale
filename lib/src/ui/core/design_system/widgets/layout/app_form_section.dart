@@ -45,7 +45,10 @@ class AppFormSection extends StatelessWidget {
     this.wrapInCard = true,
     this.cardPadding,
     this.borderColor,
-  });
+  }) : assert(
+         wrapInCard || borderColor == null,
+         'borderColor is only supported when wrapInCard is true',
+       );
 
   @override
   Widget build(BuildContext context) {

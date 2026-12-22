@@ -205,6 +205,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       title: initial.label,
       initialValue: initial,
       style: EditorFormStyle.ownedPage,
+      isNew: true,
       builder: (_, draft, replace) => PlanBlockOverview(
         week: draft,
         advanced: effectiveAdvanced,

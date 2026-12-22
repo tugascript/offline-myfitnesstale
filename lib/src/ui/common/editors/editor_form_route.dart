@@ -26,6 +26,7 @@ Future<T?> openEditorForm<T>(
   required String title,
   required T initialValue,
   required EditorFormStyle style,
+  bool isNew = false,
   bool Function(T value)? canSubmit,
   required Widget Function(
     BuildContext formContext,
@@ -134,8 +135,10 @@ Future<T?> openEditorForm<T>(
               child: AppTextButton(
                 label: 'Done',
                 isDense: true,
-                fontWeight: dirty ? FontWeight.w700 : FontWeight.w500,
-                color: dirty ? colors.primaryEmphasis : colors.textPrimary,
+                fontWeight: dirty || isNew ? FontWeight.w700 : FontWeight.w500,
+                color: dirty || isNew
+                    ? colors.primaryEmphasis
+                    : colors.textPrimary,
                 onPressed: submitEnabled
                     ? () => Navigator.of(formContext).pop(value)
                     : null,
