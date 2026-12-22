@@ -21,6 +21,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
 void main() {
   final testTheme = ThemeData.light().copyWith(
+    cardTheme: const CardThemeData(elevation: 0),
     extensions: [AppColorsExtension.fromBrightness(Brightness.light)],
   );
 
@@ -59,6 +60,16 @@ void main() {
         expect(card.fullWidth, isTrue);
         expect(card.elevation, isNull);
         expect(card.borderColor, isNull);
+
+        final materialCardFinder = find.descendant(
+          of: find.byType(AppCard),
+          matching: find.byType(Card),
+        );
+        final materialCard = tester.widget<Card>(materialCardFinder);
+        final cardElement = tester.element(materialCardFinder);
+        final effectiveElevation =
+            materialCard.elevation ?? CardTheme.of(cardElement).elevation;
+        expect(effectiveElevation, 0);
       },
     );
 
