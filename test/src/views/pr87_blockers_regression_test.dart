@@ -42,6 +42,7 @@ import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -71,6 +72,9 @@ import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_draft_codec.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_form_widget.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
+import 'package:sqflite/sqflite.dart';
+
+import '../../support/in_memory_editor_draft_cubit.dart';
 import '../../support/test_database.dart';
 
 Uint8List _testJpgBytes() {
@@ -188,6 +192,23 @@ final class _StubExerciseCubit extends ExerciseCubit {
   }
 }
 
+final class _CountingInMemoryEditorDraftDao extends InMemoryEditorDraftDao {
+  int writeCalls = 0;
+  int deleteCalls = 0;
+
+  @override
+  Future<void> delete(String scope, [Transaction? trx]) async {
+    deleteCalls++;
+    await super.delete(scope, trx);
+  }
+
+  @override
+  Future<void> write(String scope, String? payload) async {
+    writeCalls++;
+    await super.write(scope, payload);
+  }
+}
+
 final class _StubMacroCubit extends MacroTrackingCubit {
   int createCalls = 0;
 
@@ -200,6 +221,23 @@ final class _StubMacroCubit extends MacroTrackingCubit {
     String? draftScope,
   }) async {
     createCalls++;
+    if (draftScope != null && draftScope.isNotEmpty) {
+      try {
+        await EditorDraftDao().delete(draftScope);
+      } catch (_) {
+        emit(
+          state.copyWith(
+            error: const Nullable(
+              ErrorState(
+                type: 'operationFailure',
+                description: 'Failed to create macro goal',
+              ),
+            ),
+          ),
+        );
+        return MacroGoalSaveStatus.failed;
+      }
+    }
     emit(
       state.copyWith(
         error: const Nullable(
@@ -1723,7 +1761,7 @@ void main() {
     );
 
     testWidgets(
-      'MacroGoalEditScreen savedRefreshFailed waits for draft cleanup retry before showing reload screen',
+      'MacroGoalEditScreen savedRefreshFailed requires atomic draft delete and bumps revision without post-commit delete',
       (tester) async {
         final draftRepo = EditorDraftRepository();
         final draftCubit = EditorDraftCubit(draftRepo);
@@ -1774,30 +1812,80 @@ void main() {
         );
         await tester.pump();
 
+        final initialRevision = draftCubit.revision.value.seq;
         await tester.tap(find.byKey(const ValueKey('draft-form-save')));
-        await _pumpUntilFound(
-          tester,
-          find.byKey(const ValueKey('draft-form-retry-cleanup')),
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
         );
+        await tester.pump();
         expect(macroCubit.createCalls, 1);
         expect(
           find.byKey(const ValueKey('macro-goal-reload-button')),
           findsNothing,
         );
+        expect(find.text('Failed to create macro goal'), findsOneWidget);
+        final stillThere = await tester.runAsync(() => draftRepo.read(scope));
+        expect(stillThere?.value, isNotNull);
 
         await tester.runAsync(
           () => db!.execute('DROP TRIGGER IF EXISTS fail_draft_deletes_macro'),
         );
-        await tester.tap(
-          find.byKey(const ValueKey('draft-form-retry-cleanup')),
-        );
+        await tester.tap(find.byKey(const ValueKey('draft-form-save')));
         await _pumpUntilFound(
           tester,
           find.byKey(const ValueKey('macro-goal-reload-button')),
         );
-        expect(macroCubit.createCalls, 1);
+        expect(macroCubit.createCalls, 2);
+        expect(draftCubit.revision.value.seq, greaterThan(initialRevision));
         final remaining = await tester.runAsync(() => draftRepo.read(scope));
         expect(remaining?.value, isNull);
+      },
+    );
+
+    testWidgets(
+      'DraftFormScaffold with consumesDraftInSave skips post-commit delete and notifies revision',
+      (tester) async {
+        final countingDao = _CountingInMemoryEditorDraftDao();
+        final draftCubit = createInMemoryEditorDraftCubit(countingDao);
+        addTearDown(draftCubit.close);
+        const scope = 'food:new:consumes-in-save';
+        var clearedCalls = 0;
+
+        await tester.pumpWidget(
+          BlocProvider<EditorDraftCubit>.value(
+            value: draftCubit,
+            child: _wrapApp(
+              DraftFormScaffold(
+                title: 'Create Food',
+                scope: scope,
+                isNew: true,
+                baseFingerprint: 'b',
+                isDirty: false,
+                isBusy: false,
+                formVersion: 0,
+                consumesDraftInSave: true,
+                encodeDraft: () => null,
+                onRestoreDraft: (_) => true,
+                onSave: () async => true,
+                onDraftCleared: () => clearedCalls++,
+                child: const Text('Editable Form'),
+              ),
+            ),
+          ),
+        );
+        await _pumpUntilFound(tester, find.text('Editable Form'));
+        final initialRevision = draftCubit.revision.value.seq;
+        countingDao.writeCalls = 0;
+        countingDao.deleteCalls = 0;
+
+        await tester.tap(find.byKey(const ValueKey('draft-form-save')));
+        await tester.pump();
+
+        expect(countingDao.writeCalls, 0);
+        expect(countingDao.deleteCalls, 0);
+        expect(clearedCalls, 1);
+        expect(draftCubit.revision.value.seq, initialRevision + 1);
+        expect(draftCubit.revision.value.kind, 'food');
       },
     );
 

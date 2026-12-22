@@ -132,6 +132,15 @@ final class EditorDraftCubit extends Cubit<String?> {
 
   Future<bool> deleteScope(String targetScope) => writeScope(targetScope, null);
 
+  void notifyScopeCommitted(String scope) {
+    if (isClosed) return;
+    if (state != null) emit(null);
+    final unpublishedKind = _unpublishedKindForScope(scope);
+    if (unpublishedKind != null) {
+      _revision.value = (seq: _revision.value.seq + 1, kind: unpublishedKind);
+    }
+  }
+
   Future<List<UnpublishedDraftEntry>> unpublishedEntries(
     List<String> kinds,
   ) async {

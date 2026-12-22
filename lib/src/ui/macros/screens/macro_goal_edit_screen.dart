@@ -387,6 +387,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
       onRestoreDraft: _onRestoreDraft,
       onSave: _triggerSave,
       onDraftCleared: _onDraftCleared,
+      consumesDraftInSave: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

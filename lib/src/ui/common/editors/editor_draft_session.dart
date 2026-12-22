@@ -61,6 +61,8 @@ final class EditorDraftSession {
 
   Future<void> awaitPendingWrites() => _cubit.awaitPendingWrites(scope);
 
+  void notifyScopeCommitted() => _cubit.notifyScopeCommitted(scope);
+
   void scheduleLazy(String? Function() buildPayload) {
     final wasPending = hasPending;
     final wasFailure = hasWriteFailure;

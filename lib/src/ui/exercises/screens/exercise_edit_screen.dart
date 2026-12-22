@@ -439,6 +439,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           onRestoreDraft: _onRestoreDraft,
           onSave: _triggerSave,
           onDraftCleared: _onDraftCleared,
+          consumesDraftInSave: true,
           child: ExerciseForm(
             key: _formKey,
             isLoading: isBusy,
