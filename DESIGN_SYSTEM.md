@@ -163,7 +163,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 ### Buttons (`widgets/buttons/`)
 - `AppElevatedButton` — primary/secondary/destructive filled CTA; `icon` optional, `uppercase: true` default, `fullWidth: false`.
 - `AppOutlinedButton` — outlined secondary/destructive CTA; `label` required, `icon` optional, `filled` switches card vs scaffold background.
-- `AppTextButton` — compact or standard text action (`icon` optional, `isDestructive`, `isSecondary`, `uppercase`).
+- `AppTextButton` — compact or standard text action (`icon` optional, `isDestructive`, `isSecondary`, `uppercase`). Use `AppTextButton(isDense: true)` (or `AppIconButton` / menu actions) for `AppBar` / `AppScaffold(actions: ...)` — never `AppElevatedButton`.
 - `AppIconButton` — requires `tooltip`, supports `AppIconButtonSize.small | medium | large`, grays out on `isLoading || onPressed == null`.
 - `AppEditIconButton` & `AppDeleteIconButton` — semantic icon button presets.
 - `AppFab` — sharp `BeveledRectangleBorder` FAB (standard or extended via `label`).

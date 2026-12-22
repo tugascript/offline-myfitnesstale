@@ -133,6 +133,7 @@ Future<T?> openEditorForm<T>(
               child: AppTextButton(
                 label: 'Done',
                 isDense: true,
+                fontWeight: FontWeight.w700,
                 onPressed: submitEnabled
                     ? () => Navigator.of(formContext).pop(value)
                     : null,

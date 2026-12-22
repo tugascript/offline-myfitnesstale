@@ -2286,7 +2286,7 @@ void main() {
         expect(foodCubit.requestedIds.expand((e) => e), contains(1));
 
         // AppBar Save button must be blocked while hydration is pending.
-        final saveWhileLoading = tester.widget<AppElevatedButton>(
+        final saveWhileLoading = tester.widget<AppTextButton>(
           find.byKey(const ValueKey('draft-form-save')),
         );
         expect(saveWhileLoading.isLoading, isTrue);

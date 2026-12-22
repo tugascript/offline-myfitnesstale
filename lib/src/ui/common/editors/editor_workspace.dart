@@ -653,18 +653,23 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
-  Widget _buildSaveAction(AppSizes sizes, bool emphasizeSave, bool disabled) {
+  Widget _buildSaveAction(
+    AppSizes sizes,
+    AppColorsExtension colors,
+    bool emphasizeSave,
+    bool disabled,
+  ) {
     final onPressed = disabled || widget.editingHeader ? null : _save;
     return Center(
       child: Padding(
         padding: EdgeInsets.only(right: sizes.halfPadding),
-        child: emphasizeSave
-            ? AppElevatedButton(
-                label: 'Save',
-                isDense: true,
-                onPressed: onPressed,
-              )
-            : AppTextButton(label: 'Save', isDense: true, onPressed: onPressed),
+        child: AppTextButton(
+          label: 'Save',
+          isDense: true,
+          fontWeight: emphasizeSave ? FontWeight.w700 : FontWeight.w500,
+          color: emphasizeSave ? colors.primaryEmphasis : colors.textSubtle,
+          onPressed: onPressed,
+        ),
       ),
     );
   }
@@ -804,7 +809,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         showBackButton: true,
         scrollable: false,
         isEntity: true,
-        actions: [_buildSaveAction(sizes, emphasizeSave, disabled)],
+        actions: [_buildSaveAction(sizes, colors, emphasizeSave, disabled)],
         bottomNavigationBar: _buildBottomAddBar(sizes, colors, disabled),
         body: _buildSliverBody(sizes, colors, disabled),
       ),
