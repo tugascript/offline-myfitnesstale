@@ -31,7 +31,7 @@ void main() {
         tester,
         category: 'exercises',
         destination: 'equipments',
-        page: find.textContaining('Equipments'),
+        page: find.textContaining('Equipment'),
       );
       await tester.tap(find.byKey(const ValueKey('equipment-add')));
       await harness.pumpUntilFound(
@@ -47,7 +47,9 @@ void main() {
         tester,
         find.textContaining('JOURNEY MACHINE'),
       );
-      await tester.tap(find.text('EDIT'));
+      final editEquipment = find.text('EDIT');
+      await tester.ensureVisible(editEquipment);
+      await tester.tap(editEquipment);
       await harness.pumpUntilFound(tester, find.text('UPDATE'));
       await _enterField(tester, 'Name', 'Journey Cable Machine');
       await tester.tap(find.text('UPDATE'));
@@ -80,7 +82,7 @@ void main() {
       );
       await _enterField(tester, 'Name', 'Journey Press');
       await _chooseDropdown<MuscleGroup>(tester, 'Full Body');
-      final createExercise = find.text('CREATE');
+      final createExercise = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(createExercise);
       await tester.tap(createExercise);
       await harness.pumpUntilFound(
@@ -90,9 +92,12 @@ void main() {
 
       await tester.ensureVisible(find.text('EDIT'));
       await tester.tap(find.text('EDIT'));
-      await harness.pumpUntilFound(tester, find.text('UPDATE'));
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('draft-form-save')),
+      );
       await _enterField(tester, 'Name', 'Journey Chest Press');
-      final updateExercise = find.text('UPDATE');
+      final updateExercise = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(updateExercise);
       await tester.tap(updateExercise);
       await harness.pumpUntilAbsent(tester, updateExercise);
@@ -177,7 +182,9 @@ void main() {
         location: '/equipments/$equipmentId',
         destination: find.textContaining('JOURNEY CABLE MACHINE'),
       );
-      await tester.tap(find.text('DELETE'));
+      final deleteEquipment = find.text('DELETE');
+      await tester.ensureVisible(deleteEquipment);
+      await tester.tap(deleteEquipment);
       await harness.pumpUntilFound(
         tester,
         find.text('DELETE JOURNEY CABLE MACHINE'),

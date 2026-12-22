@@ -51,8 +51,7 @@ import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/cardio_goal_h
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/create_cardio_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/edit_cardio_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/details/cardio_exercise_details_section.dart';
-import 'package:myfitnesstale/src/ui/exercises/widgets/details/create_exercise_modal.dart';
-import 'package:myfitnesstale/src/ui/exercises/widgets/details/edit_exercise_modal.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/active_strength_goal_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/create_strength_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/edit_strength_goal_modal.dart';
@@ -133,7 +132,7 @@ class _FakeExerciseCubit extends ExerciseCubit {
   Future<void> getExercise(int id) async {}
 
   @override
-  Future<void> createExercise(
+  Future<ExerciseDto?> createExercise(
     ExerciseInput input, [
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
@@ -150,7 +149,7 @@ class _FakeExerciseCubit extends ExerciseCubit {
           isLoading: false,
         ),
       );
-      return;
+      return null;
     }
 
     final created = ExerciseDto(
@@ -188,10 +187,11 @@ class _FakeExerciseCubit extends ExerciseCubit {
         error: const Nullable(null),
       ),
     );
+    return created;
   }
 
   @override
-  Future<void> updateExercise(int id, ExerciseInput input) async {
+  Future<bool> updateExercise(int id, ExerciseInput input) async {
     updatedCalls.add((id, input));
     if (shouldFail) {
       emit(
@@ -205,7 +205,7 @@ class _FakeExerciseCubit extends ExerciseCubit {
           isLoading: false,
         ),
       );
-      return;
+      return false;
     }
 
     final updated = ExerciseDto(
@@ -251,6 +251,7 @@ class _FakeExerciseCubit extends ExerciseCubit {
         error: const Nullable(null),
       ),
     );
+    return true;
   }
 }
 
@@ -525,7 +526,7 @@ void main() {
   setUpAll(setUpFakeYoutubePlayerPlatform);
 
   testWidgets(
-    'ExercisesListScreen FAB opens CreateExerciseModal, creates exercise, and closes modal',
+    'ExercisesListScreen FAB opens ExerciseEditScreen, creates exercise, and closes screen',
     (tester) async {
       final cubit = _FakeExerciseCubit(initialExercise: _sampleExercise());
       addTearDown(cubit.close);
@@ -541,12 +542,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('exercise-add')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CreateExerciseModal), findsOneWidget);
-      expect(find.text('CREATE EXERCISE'), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('draft-form-save')), findsOneWidget);
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
@@ -555,7 +556,7 @@ void main() {
       );
       await tester.tap(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byType(DropdownButtonFormField<MuscleGroup?>),
         ),
       );
@@ -563,9 +564,9 @@ void main() {
       await tester.tap(find.text('Push').last);
       await tester.pumpAndSettle();
 
-      final createButton = find.text('CREATE EXERCISE');
-      await tester.ensureVisible(createButton);
-      await tester.tap(createButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(cubit.createdInputs, hasLength(1));
@@ -573,13 +574,13 @@ void main() {
       final createdDetails =
           cubit.createdInputs.first.details as StrengthExerciseDetails;
       expect(createdDetails.muscleGroup, MuscleGroup.push);
-      expect(find.byType(CreateExerciseModal), findsNothing);
+      expect(find.byType(ExerciseEditScreen), findsNothing);
       expect(find.text('Incline Dumbbell Press'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Failed exercise creation keeps CreateExerciseModal open and displays error',
+    'Failed exercise creation keeps ExerciseEditScreen open and displays error',
     (tester) async {
       final cubit = _FakeExerciseCubit(
         shouldFail: true,
@@ -600,7 +601,7 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
@@ -609,7 +610,7 @@ void main() {
       );
       await tester.tap(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byType(DropdownButtonFormField<MuscleGroup?>),
         ),
       );
@@ -617,18 +618,18 @@ void main() {
       await tester.tap(find.text('Push').last);
       await tester.pumpAndSettle();
 
-      final createButton = find.text('CREATE EXERCISE');
-      await tester.ensureVisible(createButton);
-      await tester.tap(createButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
-      expect(find.byType(CreateExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
       expect(find.text('Failed to create exercise'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'ExerciseDetailScreen edit button opens EditExerciseModal, updates exercise preserving media, and closes modal',
+    'ExerciseDetailScreen edit button opens ExerciseEditScreen, updates exercise preserving media, and closes screen',
     (tester) async {
       final existing = _sampleExercise(
         id: 12,
@@ -649,6 +650,12 @@ void main() {
       final router = GoRouter(
         initialLocation: '/exercises/12',
         routes: [
+          GoRoute(
+            path: '/exercises/:id/edit',
+            builder: (_, state) => ExerciseEditScreen.edit(
+              exerciseId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
           GoRoute(
             path: '/exercises/:id',
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 12),
@@ -674,11 +681,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.byType(EditExerciseModal), findsOneWidget);
-      expect(find.text('UPDATE EXERCISE'), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
+      expect(find.byKey(const ValueKey('draft-form-save')), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(EditExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.text('Larsen Press'),
         ),
         findsOneWidget,
@@ -686,18 +693,17 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(EditExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
         ),
         'Spoto Press',
       );
-      final updateButton = find.text('UPDATE EXERCISE');
-      await tester.ensureVisible(updateButton);
-      await tester.tap(updateButton);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
+      await tester.pumpAndSettle();
 
       expect(cubit.updatedCalls, hasLength(1));
       final (updatedId, updatedInput) = cubit.updatedCalls.first;
@@ -712,13 +718,13 @@ void main() {
       expect(updatedInput.picture.value?.storage, PictureStorage.files);
       expect(updatedInput.video.value?.uri, 'https://youtu.be/dQw4w9WgXcQ');
       expect(updatedInput.video.value?.platform, VideoPlatform.youtube);
-      expect(find.byType(EditExerciseModal), findsNothing);
+      expect(find.byType(ExerciseEditScreen), findsNothing);
       expect(find.textContaining('SPOTO PRESS'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Failed exercise update keeps EditExerciseModal open and displays error',
+    'Failed exercise update keeps ExerciseEditScreen open and displays error',
     (tester) async {
       final existing = _sampleExercise(
         id: 12,
@@ -734,6 +740,12 @@ void main() {
       final router = GoRouter(
         initialLocation: '/exercises/12',
         routes: [
+          GoRoute(
+            path: '/exercises/:id/edit',
+            builder: (_, state) => ExerciseEditScreen.edit(
+              exerciseId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
           GoRoute(
             path: '/exercises/:id',
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 12),
@@ -757,25 +769,25 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(EditExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
         ),
         'Spoto Press',
       );
-      final updateButton = find.text('UPDATE EXERCISE');
-      await tester.ensureVisible(updateButton);
-      await tester.tap(updateButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
-      expect(find.byType(EditExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
       expect(find.textContaining('Failed to update exercise'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'CreateExerciseModal validates YouTube URL and saves valid VideoData',
+    'ExerciseEditScreen validates YouTube URL and saves valid VideoData',
     (tester) async {
       final cubit = _FakeExerciseCubit(initialExercise: _sampleExercise());
       addTearDown(cubit.close);
@@ -793,7 +805,7 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
@@ -802,7 +814,7 @@ void main() {
       );
       await tester.tap(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byType(DropdownButtonFormField<MuscleGroup?>),
         ),
       );
@@ -811,7 +823,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final videoField = find.descendant(
-        of: find.byType(CreateExerciseModal),
+        of: find.byType(ExerciseEditScreen),
         matching: find.byWidgetPredicate(
           (w) =>
               w is TextField && w.decoration?.labelText == 'YouTube Video URL',
@@ -820,9 +832,9 @@ void main() {
 
       // Invalid URL blocks submission
       await tester.enterText(videoField, 'https://vimeo.com/123456');
-      final createButton = find.text('CREATE EXERCISE');
-      await tester.ensureVisible(createButton);
-      await tester.tap(createButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(cubit.createdInputs, isEmpty);
@@ -830,15 +842,15 @@ void main() {
         find.text('Please enter a valid YouTube video URL'),
         findsOneWidget,
       );
-      expect(find.byType(CreateExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
 
       // Valid YouTube URL succeeds
       await tester.enterText(
         videoField,
         'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       );
-      await tester.ensureVisible(createButton);
-      await tester.tap(createButton);
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(cubit.createdInputs, hasLength(1));
@@ -850,11 +862,11 @@ void main() {
         cubit.createdInputs.first.video.value?.platform,
         VideoPlatform.youtube,
       );
-      expect(find.byType(CreateExerciseModal), findsNothing);
+      expect(find.byType(ExerciseEditScreen), findsNothing);
     },
   );
 
-  testWidgets('EditExerciseModal allows clearing existing YouTube URL', (
+  testWidgets('ExerciseEditScreen allows clearing existing YouTube URL', (
     tester,
   ) async {
     final existing = _sampleExercise(
@@ -872,6 +884,12 @@ void main() {
     final router = GoRouter(
       initialLocation: '/exercises/15',
       routes: [
+        GoRoute(
+          path: '/exercises/:id/edit',
+          builder: (_, state) => ExerciseEditScreen.edit(
+            exerciseId: int.parse(state.pathParameters['id']!),
+          ),
+        ),
         GoRoute(
           path: '/exercises/:id',
           builder: (_, _) => const ExerciseDetailScreen(exerciseId: 15),
@@ -895,14 +913,14 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    final clearButton = find.byTooltip('Clear video URL');
+    final clearButton = find.byIcon(Icons.clear);
     expect(clearButton, findsOneWidget);
     await tester.tap(clearButton);
     await tester.pump();
 
-    final updateButton = find.text('UPDATE EXERCISE');
-    await tester.ensureVisible(updateButton);
-    await tester.tap(updateButton);
+    final saveButton = find.byKey(const ValueKey('draft-form-save'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
     expect(cubit.updatedCalls, hasLength(1));
@@ -911,7 +929,7 @@ void main() {
   });
 
   testWidgets(
-    'CreateExerciseModal adds primary and secondary muscles for Pull group and filters incompatible muscles when switching group',
+    'ExerciseEditScreen adds primary and secondary muscles for Pull group and filters incompatible muscles when switching group',
     (tester) async {
       final cubit = _FakeExerciseCubit(initialExercise: _sampleExercise());
       addTearDown(cubit.close);
@@ -929,7 +947,7 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
@@ -938,7 +956,7 @@ void main() {
       );
 
       final muscleGroupDropdown = find.descendant(
-        of: find.byType(CreateExerciseModal),
+        of: find.byType(ExerciseEditScreen),
         matching: find.byType(DropdownButtonFormField<MuscleGroup?>),
       );
       await tester.tap(muscleGroupDropdown);
@@ -949,7 +967,7 @@ void main() {
       // Tapping Add Muscle for primary and secondary should pick Pull muscles
       // (not Muscle.chest) and render without dropdown assertion errors.
       final addMuscleButtons = find.descendant(
-        of: find.byType(CreateExerciseModal),
+        of: find.byType(ExerciseEditScreen),
         matching: find.text('Add Muscle'),
       );
       expect(addMuscleButtons, findsNWidgets(2));
@@ -978,9 +996,9 @@ void main() {
       await tester.tap(addMuscleButtons.at(0));
       await tester.pumpAndSettle();
 
-      final createButton = find.text('CREATE EXERCISE');
-      await tester.ensureVisible(createButton);
-      await tester.tap(createButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(cubit.createdInputs, hasLength(1));
@@ -993,7 +1011,7 @@ void main() {
   );
 
   testWidgets(
-    'EditExerciseModal renders exercises with secondary muscles outside MuscleGroup',
+    'ExerciseEditScreen renders exercises with secondary muscles outside MuscleGroup',
     (tester) async {
       final existing = ExerciseDto(
         id: 21,
@@ -1019,6 +1037,12 @@ void main() {
         initialLocation: '/exercises/21',
         routes: [
           GoRoute(
+            path: '/exercises/:id/edit',
+            builder: (_, state) => ExerciseEditScreen.edit(
+              exerciseId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
+          GoRoute(
             path: '/exercises/:id',
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 21),
           ),
@@ -1039,7 +1063,7 @@ void main() {
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(find.byType(EditExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
       expect(find.byType(DropdownButtonFormField<Muscle?>), findsNWidgets(4));
     },
   );
@@ -1887,7 +1911,7 @@ void main() {
   );
 
   testWidgets(
-    'CreateExerciseModal switches to Cardio fields, validates empty unit, and submits CardioExerciseDetails',
+    'ExerciseEditScreen switches to Cardio fields, validates empty unit, and submits CardioExerciseDetails',
     (tester) async {
       final cubit = _FakeExerciseCubit(initialExercise: _sampleExercise());
       addTearDown(cubit.close);
@@ -1926,7 +1950,7 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byType(DropdownButtonFormField<MuscleGroup?>),
         ),
         findsNothing,
@@ -1934,7 +1958,7 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(CreateExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
@@ -1943,9 +1967,9 @@ void main() {
       );
 
       // Submit with blank unit triggers validation error.
-      final createButton = find.text('CREATE EXERCISE');
-      await tester.ensureVisible(createButton);
-      await tester.tap(createButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(find.text('Please enter a unit'), findsOneWidget);
@@ -1972,8 +1996,8 @@ void main() {
         'strokes',
       );
 
-      await tester.ensureVisible(createButton);
-      await tester.tap(createButton);
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(cubit.createdInputs, hasLength(1));
@@ -1986,12 +2010,12 @@ void main() {
           unit: 'strokes',
         ),
       );
-      expect(find.byType(CreateExerciseModal), findsNothing);
+      expect(find.byType(ExerciseEditScreen), findsNothing);
     },
   );
 
   testWidgets(
-    'ExerciseDetailScreen renders cardio details, hides strength-only actions, and EditExerciseModal locks type and updates cardio fields',
+    'ExerciseDetailScreen renders cardio details, shows Create Goal and Duplicate while hiding Log Progress, and ExerciseEditScreen locks type and updates cardio fields',
     (tester) async {
       tester.view.physicalSize = const Size(320, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -2020,6 +2044,12 @@ void main() {
       final router = GoRouter(
         initialLocation: '/exercises/44',
         routes: [
+          GoRoute(
+            path: '/exercises/:id/edit',
+            builder: (_, state) => ExerciseEditScreen.edit(
+              exerciseId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
           GoRoute(
             path: '/exercises/:id',
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 44),
@@ -2052,12 +2082,16 @@ void main() {
       expect(find.text('LOG PROGRESS'), findsNothing);
       expect(
         find.byKey(const ValueKey('exercise-create-goal-button')),
-        findsNothing,
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('exercise-duplicate-button')),
+        findsOneWidget,
       );
       expect(find.text('EDIT'), findsOneWidget);
       expect(find.text('DELETE'), findsOneWidget);
 
-      // Open EditExerciseModal at standard scale to interact with fields cleanly.
+      // Open ExerciseEditScreen at standard scale to interact with fields cleanly.
       tester.view.physicalSize = const Size(430, 932);
       await tester.pumpAndSettle();
 
@@ -2066,7 +2100,7 @@ void main() {
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(find.byType(EditExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
       expect(
         find.byKey(const ValueKey('exercise-form-type-toggle')),
         findsNothing,
@@ -2092,9 +2126,9 @@ void main() {
         find.byKey(const ValueKey('exercise-form-cardio-unit')),
         'miles',
       );
-      final updateButton = find.text('UPDATE EXERCISE');
-      await tester.ensureVisible(updateButton);
-      await tester.tap(updateButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(cubit.updatedCalls, hasLength(1));
@@ -2107,13 +2141,13 @@ void main() {
           unit: 'miles',
         ),
       );
-      expect(find.byType(EditExerciseModal), findsNothing);
+      expect(find.byType(ExerciseEditScreen), findsNothing);
       expect(find.text('Unit: miles'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'EditExerciseModal disables cardio unitType and unit when locked while allowing name and defaultMode edits',
+    'ExerciseEditScreen disables cardio unitType and unit when locked while allowing name and defaultMode edits',
     (tester) async {
       tester.view.physicalSize = const Size(320, 740);
       tester.view.devicePixelRatio = 1.0;
@@ -2140,6 +2174,12 @@ void main() {
       final router = GoRouter(
         initialLocation: '/exercises/45',
         routes: [
+          GoRoute(
+            path: '/exercises/:id/edit',
+            builder: (_, state) => ExerciseEditScreen.edit(
+              exerciseId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
           GoRoute(
             path: '/exercises/:id',
             builder: (_, _) => const ExerciseDetailScreen(exerciseId: 45),
@@ -2173,7 +2213,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(EditExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
 
       final unitTypeField = tester
           .widget<DropdownButtonFormField<CardioUnitType?>>(
@@ -2199,7 +2239,7 @@ void main() {
 
       await tester.enterText(
         find.descendant(
-          of: find.byType(EditExerciseModal),
+          of: find.byType(ExerciseEditScreen),
           matching: find.byWidgetPredicate(
             (w) => w is TextField && w.decoration?.labelText == 'Name',
           ),
@@ -2215,9 +2255,9 @@ void main() {
       await tester.tap(find.text('Units').last);
       await tester.pumpAndSettle();
 
-      final updateButton = find.text('UPDATE EXERCISE');
-      await tester.ensureVisible(updateButton);
-      await tester.tap(updateButton);
+      final saveButton = find.byKey(const ValueKey('draft-form-save'));
+      await tester.ensureVisible(saveButton);
+      await tester.tap(saveButton);
       await tester.pumpAndSettle();
 
       expect(cubit.updatedCalls, hasLength(1));
@@ -2231,7 +2271,7 @@ void main() {
           unit: 'km',
         ),
       );
-      expect(find.byType(EditExerciseModal), findsNothing);
+      expect(find.byType(ExerciseEditScreen), findsNothing);
     },
   );
 

@@ -38,7 +38,7 @@ const _groups = {
     'Exercises': '/exercises',
     'Exercise Progress': '/exercises/progress',
     'Strength & Cardio Goals': '/exercise-goals',
-    'Equipments': '/equipments',
+    'Equipment': '/equipments',
   },
   'nutrition': {
     'Macro Goals': '/macro-goals',
@@ -237,7 +237,7 @@ void main() {
       );
       final lastRow = find.descendant(
         of: find.byType(ListTile),
-        matching: find.text('Equipments'),
+        matching: find.text('Equipment'),
       );
       await tester.ensureVisible(lastRow);
       await tester.pumpAndSettle();

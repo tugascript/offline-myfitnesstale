@@ -307,7 +307,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('EDIT'));
+      final editButton = find.text('EDIT');
+      await tester.scrollUntilVisible(
+        editButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(editButton);
       await tester.pumpAndSettle();
 
       expect(find.byType(EditEquipmentModal), findsOneWidget);
@@ -371,7 +378,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('EDIT'));
+      final editButton = find.text('EDIT');
+      await tester.scrollUntilVisible(
+        editButton,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(editButton);
       await tester.pumpAndSettle();
 
       await tester.enterText(
@@ -582,8 +596,7 @@ void main() {
       expect(find.byType(EquipmentHeaderCard), findsOneWidget);
       expect(find.byType(AppPicture), findsOneWidget);
       expect(find.text('Common'), findsOneWidget);
-      expect(find.text('0 '), findsOneWidget);
-      expect(find.byIcon(Icons.sports_gymnastics), findsOneWidget);
+      expect(find.text('Exercises: 0', findRichText: true), findsOneWidget);
       expect(find.text('Related Exercises'), findsOneWidget);
     },
   );
@@ -609,6 +622,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'Bar');
+      await tester.tap(find.byKey(const ValueKey('equipment-filters-toggle')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(FavoriteCheckbox));
       await tester.pump();
       await tester.tap(find.byType(CreatedByCheckbox));
