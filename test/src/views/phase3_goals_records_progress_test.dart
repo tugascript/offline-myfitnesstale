@@ -783,4 +783,38 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'CreateExerciseRecordModal retries latest-record fetch after prior failure',
+    (tester) async {
+      final cubit = _FakeExerciseRecordCubit()..fetchedLatest = _exerciseRecord;
+      cubit.emit(
+        cubit.state.copyWith(
+          latestExerciseId: const Nullable(1),
+          isLoadingLatest: false,
+          latestError: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Transient failure',
+            ),
+          ),
+        ),
+      );
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        wrapProviders(
+          recordCubit: cubit,
+          child: const CreateExerciseRecordModal(
+            units: Units.metric,
+            exerciseId: 1,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(cubit.fetchedLatestExerciseIds, [1]);
+      expect(find.text('80.00'), findsOneWidget);
+    },
+  );
 }

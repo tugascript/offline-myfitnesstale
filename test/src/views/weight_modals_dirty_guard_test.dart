@@ -30,6 +30,7 @@ import 'package:myfitnesstale/src/ui/weight/widgets/goal/editor/create_weight_go
 import 'package:myfitnesstale/src/ui/weight/widgets/goal/editor/edit_weight_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/weight/widgets/records/editor/create_weight_record_modal.dart';
 import 'package:myfitnesstale/src/ui/weight/widgets/records/editor/edit_weight_record_modal.dart';
+import 'package:myfitnesstale/src/ui/weight/widgets/records/editor/weight_record_form.dart';
 
 Widget _wrapModal({
   required WeightRecordCubit weightCubit,
@@ -202,6 +203,51 @@ void main() {
         tester.widget<AppGuardedModal>(find.byType(AppGuardedModal)).isDirty,
         isFalse,
       );
+    },
+  );
+
+  testWidgets(
+    'WeightRecordForm confirming displayed local day preserves UTC timestamp and stays clean',
+    (tester) async {
+      final initialUtc = DateTime.utc(2026, 12, 1, 23, 30, 15);
+      final localDay = initialUtc.toLocal();
+      final dirtyEvents = <bool>[];
+      DateTime? submittedDate;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: WeightRecordForm(
+                units: Units.metric,
+                isLoading: false,
+                submitLabel: 'SAVE WEIGHT',
+                initialDate: initialUtc,
+                initialWeight: 75000,
+                onDirtyChanged: dirtyEvents.add,
+                onSubmit: ({required weight, bodyFat, required date}) {
+                  submittedDate = date;
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final dateField = tester.widget<AppDatePickerField>(
+        find.byType(AppDatePickerField),
+      );
+      dateField.onDateSelected!(
+        DateTime(localDay.year, localDay.month, localDay.day),
+      );
+      await tester.pump();
+
+      expect(dirtyEvents, isEmpty);
+
+      await tester.tap(find.text('SAVE WEIGHT'));
+      await tester.pump();
+
+      expect(submittedDate, equals(initialUtc));
     },
   );
 }
