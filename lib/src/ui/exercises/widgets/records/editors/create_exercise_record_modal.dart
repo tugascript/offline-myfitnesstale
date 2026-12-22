@@ -56,7 +56,9 @@ class _CreateExerciseRecordModalState extends State<CreateExerciseRecordModal> {
     final state = cubit.state;
     final alreadyMatches =
         state.latestExerciseRecord?.exerciseId == widget.exerciseId ||
-        (state.latestExerciseId == widget.exerciseId && !state.isLoadingLatest);
+        (state.latestExerciseId == widget.exerciseId &&
+            !state.isLoadingLatest &&
+            state.latestError == null);
     if (!alreadyMatches) {
       unawaited(_loadLatestRecord(cubit));
     }

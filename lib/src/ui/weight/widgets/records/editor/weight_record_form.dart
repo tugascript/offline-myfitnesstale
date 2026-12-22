@@ -71,8 +71,11 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
   bool _hasUserEditedWeight = false;
   bool _isDirty = false;
 
-  bool _isSameDay(DateTime a, DateTime b) =>
-      a.year == b.year && a.month == b.month && a.day == b.day;
+  bool _isSameDay(DateTime a, DateTime b) {
+    final al = a.toLocal();
+    final bl = b.toLocal();
+    return al.year == bl.year && al.month == bl.month && al.day == bl.day;
+  }
 
   void _notifyDirty() {
     final dirty =
@@ -109,7 +112,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
     _initialDate = widget.initialDate;
     _dateController.text = Formatters.formatDate(
       widget.units,
-      widget.initialDate,
+      widget.initialDate.toLocal(),
     );
   }
 
@@ -236,22 +239,28 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
           AppDatePickerField(
             controller: _dateController,
             labelText: 'Date',
-            displayValue: Formatters.formatDate(widget.units, _data.date),
-            initialDate: _data.date,
+            displayValue: Formatters.formatDate(
+              widget.units,
+              _data.date.toLocal(),
+            ),
+            initialDate: _data.date.toLocal(),
             firstDate: _data.date.isBefore(oneYearAgo)
-                ? _data.date
+                ? _data.date.toLocal()
                 : oneYearAgo,
-            lastDate: _data.date.isAfter(now) ? _data.date : now,
+            lastDate: _data.date.isAfter(now) ? _data.date.toLocal() : now,
             prefixIcon: Icons.calendar_month,
             isLoading: widget.isLoading,
             filled: true,
             onDateSelected: (pickedDate) {
+              final nextDate = _isSameDay(pickedDate, _initialDate)
+                  ? _initialDate
+                  : pickedDate;
               setState(() {
-                _data.date = pickedDate;
+                _data.date = nextDate;
               });
               _dateController.text = Formatters.formatDate(
                 widget.units,
-                pickedDate,
+                nextDate.toLocal(),
               );
               _notifyDirty();
             },
