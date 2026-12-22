@@ -1157,4 +1157,34 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'FoodEditScreen.edit shows AppSkeleton on cold load instead of flashing AppEntityErrorScreen',
+    (tester) async {
+      final draftCubit = EditorDraftCubit(EditorDraftRepository());
+      final foodCubit = _FakeFoodCubit();
+      addTearDown(draftCubit.close);
+      addTearDown(foodCubit.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+            BlocProvider<FoodCubit>.value(value: foodCubit),
+          ],
+          child: const MaterialApp(home: FoodEditScreen.edit(foodId: 999)),
+        ),
+      );
+
+      // Frame 1 before post-frame fetch completes must show loading skeleton.
+      expect(find.byType(AppSkeleton), findsOneWidget);
+      expect(find.byType(AppEntityErrorScreen), findsNothing);
+
+      // After post-frame fetch completes with no match, shows not-found screen.
+      await tester.pump();
+      await tester.pump();
+      await _flushRealAsync(tester);
+      expect(find.byType(AppEntityErrorScreen), findsOneWidget);
+    },
+  );
 }
