@@ -964,6 +964,16 @@ final class ExerciseRepository implements Repository {
           );
         }
 
+        if (exercise.createdBy == CreatedBy.system) {
+          _logger.warning('Attempted to modify machine-authored exercise $id');
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Cannot modify machine-authored exercise',
+            ),
+          );
+        }
+
         if (exercise.type != normalizedDetails.type) {
           _logger.info(
             "Rejected exercise type change for id: $id from ${exercise.type.value} to ${normalizedDetails.type.value}",

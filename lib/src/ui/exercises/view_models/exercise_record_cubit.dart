@@ -118,6 +118,12 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     );
   }
 
+  Future<ExerciseRecordDto?> fetchLatestExerciseRecord(int exerciseId) async {
+    final result = await _exerciseRecordService.getLatestRecord(exerciseId);
+    if (isClosed || result.isErr()) return null;
+    return result.value;
+  }
+
   Future<void> getLatestExerciseRecord([int? exerciseId]) async {
     _logger.info(
       exerciseId != null

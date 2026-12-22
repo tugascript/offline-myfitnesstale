@@ -423,6 +423,15 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         }
 
         final exercise = _loadedExercise;
+        if (!widget.isNew &&
+            exercise != null &&
+            exercise.createdBy == CreatedBy.system) {
+          return const AppEntityErrorScreen(
+            entityName: 'Exercise',
+            title: 'Cannot Edit Exercise',
+            errorDescription: 'Built-in exercises cannot be edited. Duplicate it to create an editable copy.',
+          );
+        }
         final isBusy = _isSubmitting || state.isLoading;
 
         return DraftFormScaffold(
