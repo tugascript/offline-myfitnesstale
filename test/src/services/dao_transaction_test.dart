@@ -15,11 +15,14 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/utils/result.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../../support/test_database.dart';
 
@@ -131,8 +134,20 @@ void main() {
   test(
     'insertManyReturningIds cold start opens DB and uses RETURNING',
     () async {
-      await database.destroy();
+      final originalDatabasesPath = await databaseFactory.getDatabasesPath();
+      final tempDir = await Directory.systemTemp.createTemp(
+        'myfitnesstale_cold_start_db_',
+      );
+      addTearDown(() async {
+        await DatabaseHelper().resetForTesting();
+        await databaseFactory.setDatabasesPath(originalDatabasesPath);
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
       await DatabaseHelper().resetForTesting();
+      await databaseFactory.setDatabasesPath(tempDir.path);
       final ids = await dao.insertManyReturningIds([
         Equipment.create(name: 'Cold 0'),
         Equipment.create(name: 'Cold 1'),
