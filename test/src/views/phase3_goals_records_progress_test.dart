@@ -492,6 +492,89 @@ void main() {
   );
 
   testWidgets(
+    'CreateExerciseRecordModal clears dirty state after undoing weight edit so close skips discard',
+    (tester) async {
+      final cubit = _FakeExerciseRecordCubit(latestRecord: _exerciseRecord);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        wrapProviders(
+          recordCubit: cubit,
+          child: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showAppModal<bool>(
+                  context: context,
+                  builder: (_) => const CreateExerciseRecordModal(
+                    units: Units.metric,
+                    exerciseId: 1,
+                  ),
+                ),
+                child: const Text('Open Modal'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Modal'));
+      await tester.pumpAndSettle();
+
+      final weightField = find.byType(TextFormField).first;
+      await tester.enterText(weightField, '85.00');
+      await tester.pump();
+      await tester.enterText(weightField, '80.00');
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text('DISCARD CHANGES?'), findsNothing);
+      expect(find.byType(CreateExerciseRecordModal), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'CreateExerciseRecordModal prefills late-arriving latestExerciseRecord without overwriting user edits',
+    (tester) async {
+      final cubit = _FakeExerciseRecordCubit();
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        wrapProviders(
+          recordCubit: cubit,
+          child: const Scaffold(
+            body: CreateExerciseRecordModal(units: Units.metric, exerciseId: 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('80.00'), findsNothing);
+
+      // Late latest record arrives before user edits -> prefills weight & reps.
+      cubit.emit(
+        cubit.state.copyWith(latestExerciseRecord: Nullable(_exerciseRecord)),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('80.00'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+
+      // Once user edits, a newer latest record must not overwrite their input.
+      final weightField = find.widgetWithText(TextFormField, 'Weight');
+      await tester.enterText(weightField, '92.50');
+      await tester.pump();
+      cubit.emit(
+        cubit.state.copyWith(
+          latestExerciseRecord: Nullable(
+            _exerciseRecord.copyWith(weight: 100000, reps: 8),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('92.50'), findsOneWidget);
+      expect(find.text('100.00'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'LatestExerciseRecord opens EditExerciseRecordModal and updates record',
     (tester) async {
       final recordCubit = _FakeExerciseRecordCubit(

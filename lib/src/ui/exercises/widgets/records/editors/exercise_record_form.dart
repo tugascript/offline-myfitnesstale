@@ -67,15 +67,18 @@ class ExerciseRecordForm extends StatefulWidget {
 class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
   final _formKey = GlobalKey<FormState>();
   final _weightController = TextEditingController();
-  late final String _initialWeightText;
+  late String _initialWeightText;
+  late int _initialReps;
+  late DateTime _initialDate;
   late final _FormData _data;
   bool _isDirty = false;
+  bool _hasUserEdited = false;
 
   void _notifyDirtyIfChanged() {
     final isDirty =
         _weightController.text != _initialWeightText ||
-        _data.reps != widget.initialReps ||
-        _data.date != widget.initialDate;
+        _data.reps != _initialReps ||
+        _data.date != _initialDate;
     if (isDirty != _isDirty) {
       _isDirty = isDirty;
       widget.onDirtyChanged?.call(isDirty);
@@ -91,14 +94,36 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
               ? Converters.gramsToLbs(widget.initialWeight!)
               : Converters.gramsToKg(widget.initialWeight!));
 
+    _initialDate = widget.initialDate;
+    _initialReps = widget.initialReps;
     _data = _FormData(
-      date: widget.initialDate,
+      date: _initialDate,
       weight: weight ?? 0,
-      reps: widget.initialReps,
+      reps: _initialReps,
     );
     _initialWeightText = weight == null ? '' : weight.toStringAsFixed(2);
     _weightController.text = _initialWeightText;
     _weightController.addListener(_notifyDirtyIfChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseRecordForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_hasUserEdited &&
+        (oldWidget.initialWeight != widget.initialWeight ||
+            oldWidget.initialReps != widget.initialReps ||
+            oldWidget.units != widget.units)) {
+      final double? weight = widget.initialWeight == null
+          ? null
+          : (widget.units == Units.imperial
+                ? Converters.gramsToLbs(widget.initialWeight!)
+                : Converters.gramsToKg(widget.initialWeight!));
+      _initialWeightText = weight == null ? '' : weight.toStringAsFixed(2);
+      _initialReps = widget.initialReps;
+      _data.weight = weight ?? 0;
+      _data.reps = widget.initialReps;
+      _weightController.text = _initialWeightText;
+    }
   }
 
   @override
@@ -134,6 +159,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                     ),
                   ],
                   onSelected: (values) {
+                    _hasUserEdited = true;
                     setState(() {
                       _data.reps = values.first;
                     });
@@ -196,6 +222,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                     return null;
                   },
                   onChanged: (value) {
+                    _hasUserEdited = true;
                     final parsed = double.tryParse(value.trim());
                     _data.weight = parsed ?? 0;
                   },
@@ -223,6 +250,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
             filled: true,
             isLoading: widget.isLoading,
             onDateSelected: (pickedDate) {
+              _hasUserEdited = true;
               setState(() {
                 _data.date = pickedDate;
               });

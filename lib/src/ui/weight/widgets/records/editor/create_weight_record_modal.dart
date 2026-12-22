@@ -36,6 +36,7 @@ class CreateWeightRecordModal extends StatefulWidget {
 }
 
 class _CreateWeightRecordModalState extends State<CreateWeightRecordModal> {
+  late final DateTime _initialDate = DateTime.now();
   String? _errorMessage;
 
   @override
@@ -56,7 +57,7 @@ class _CreateWeightRecordModalState extends State<CreateWeightRecordModal> {
           child: WeightRecordForm(
             isLoading: isMutating,
             submitLabel: 'LOG WEIGHT',
-            initialDate: DateTime.now(),
+            initialDate: _initialDate,
             initialWeight: weightRecordState.latestWeightRecord?.weight,
             units: units,
             onSubmit:
