@@ -46,8 +46,6 @@ class CreateCardioGoalModal extends StatefulWidget {
 
 class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
   bool _isDirty = false;
-  bool _allowPop = false;
-  bool _isConfirmingDiscard = false;
   String? _errorMessage;
 
   @override
@@ -60,26 +58,6 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
           type: ExerciseType.cardio,
         );
       });
-    }
-  }
-
-  Future<void> _confirmDiscardAndPop() async {
-    if (_isConfirmingDiscard || !mounted) return;
-    _isConfirmingDiscard = true;
-    try {
-      final discard = await showAppConfirmationDialog(
-        context: context,
-        title: 'Discard changes?',
-        content: 'You have unsaved changes. Discard them?',
-        confirmLabel: 'Discard',
-        isDestructive: true,
-      );
-      if (discard == true && mounted) {
-        setState(() => _allowPop = true);
-        Navigator.of(context).pop();
-      }
-    } finally {
-      _isConfirmingDiscard = false;
     }
   }
 
@@ -106,7 +84,6 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
 
     if (!mounted) return;
     if (success) {
-      setState(() => _allowPop = true);
       Navigator.of(context).pop(true);
       return;
     }
@@ -119,7 +96,6 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
     final showExerciseSelection = widget.exerciseId == null;
     final exercises = showExerciseSelection
         ? context
@@ -133,48 +109,27 @@ class _CreateCardioGoalModalState extends State<CreateCardioGoalModal> {
     return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
       builder: (context, state) {
         final isBusy = state.isLoading;
-        return PopScope(
-          canPop: _allowPop || (!isBusy && !_isDirty),
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop || isBusy) return;
-            if (_isDirty) {
-              _confirmDiscardAndPop();
-            }
-          },
-          child: AppModal(
-            title: 'Create Cardio Goal',
-            icon: Icons.directions_run,
-            canClose: !isBusy,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_errorMessage case final errorMessage?) ...[
-                  AppCallout(
-                    tone: AppCalloutTone.danger,
-                    icon: Icons.error_outline,
-                    message: errorMessage,
-                  ),
-                  SizedBox(height: sizes.spacing),
-                ],
-                CardioGoalForm(
-                  initialMode: widget.initialMode,
-                  initialExerciseId: widget.exerciseId,
-                  initialUnit: widget.initialUnit,
-                  exercises: exercises,
-                  showExerciseSelection: showExerciseSelection,
-                  isLoading: isBusy,
-                  submitLabel: 'CREATE CARDIO GOAL',
-                  onDirtyChanged: (dirty) {
-                    setState(() {
-                      _isDirty = dirty;
-                      if (_errorMessage != null) _errorMessage = null;
-                    });
-                  },
-                  onSubmit: _onSubmit,
-                ),
-              ],
-            ),
+        return AppGuardedModal(
+          title: 'Create Cardio Goal',
+          icon: Icons.directions_run,
+          isBusy: isBusy,
+          isDirty: _isDirty,
+          errorMessage: _errorMessage,
+          child: CardioGoalForm(
+            initialMode: widget.initialMode,
+            initialExerciseId: widget.exerciseId,
+            initialUnit: widget.initialUnit,
+            exercises: exercises,
+            showExerciseSelection: showExerciseSelection,
+            isLoading: isBusy,
+            submitLabel: 'CREATE CARDIO GOAL',
+            onDirtyChanged: (dirty) {
+              setState(() {
+                _isDirty = dirty;
+                if (_errorMessage != null) _errorMessage = null;
+              });
+            },
+            onSubmit: _onSubmit,
           ),
         );
       },

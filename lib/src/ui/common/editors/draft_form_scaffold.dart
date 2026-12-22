@@ -133,57 +133,24 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     super.dispose();
   }
 
-  Future<void> _checkExistingDraft() async {
-    final result = await _draft.tryRead();
-    if (!mounted || _disposed) return;
-
-    final raw = result.payload;
-    if (!result.ok || raw == null || raw.isEmpty) {
-      setState(() => _isCheckingDraft = false);
-      return;
-    }
-
-    Map<String, dynamic>? envelope;
+  ({Object? base, Map<String, dynamic> formJson})? _parseDraftEnvelope(
+    String raw,
+  ) {
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is Map<String, dynamic> &&
-          decoded['v'] == 1 &&
-          decoded['items'] is Map<String, dynamic>) {
-        envelope = decoded;
-      }
+      if (decoded is! Map<String, dynamic> || decoded['v'] != 1) return null;
+      final items = decoded['items'];
+      if (items is! Map<String, dynamic>) return null;
+      final formJson = items['form'];
+      if (formJson is! Map<String, dynamic>) return null;
+      return (base: decoded['base'], formJson: formJson);
     } catch (_) {
-      envelope = null;
+      return null;
     }
+  }
 
-    if (envelope == null) {
-      await _draft.flush(null, retryOnFailure: false);
-      if (!mounted || _disposed) return;
-      setState(() => _isCheckingDraft = false);
-      return;
-    }
-
-    final items = envelope['items'] as Map<String, dynamic>;
-    final formJson = items['form'];
-    if (formJson is! Map<String, dynamic>) {
-      await _draft.flush(null, retryOnFailure: false);
-      if (!mounted || _disposed) return;
-      setState(() => _isCheckingDraft = false);
-      return;
-    }
-
-    if (widget.isNew) {
-      final restored = widget.onRestoreDraft(formJson);
-      if (!mounted || _disposed) return;
-      setState(() {
-        _isCheckingDraft = false;
-        _draftRecovered = restored;
-      });
-      return;
-    }
-
-    final savedBase = envelope['base'];
-    final matchesBase = savedBase == widget.baseFingerprint;
-    final choice = await showEditorChoiceModal<_DraftReentryChoice>(
+  Future<_DraftReentryChoice?> _promptReentryChoice(bool matchesBase) {
+    return showEditorChoiceModal<_DraftReentryChoice>(
       context,
       title: 'Unsaved draft found',
       message: matchesBase
@@ -216,11 +183,43 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
               ),
             ],
     );
+  }
 
+  Future<void> _checkExistingDraft() async {
+    final result = await _draft.tryRead();
+    if (!mounted || _disposed) return;
+
+    final raw = result.payload;
+    if (!result.ok || raw == null || raw.isEmpty) {
+      setState(() => _isCheckingDraft = false);
+      return;
+    }
+
+    final envelope = _parseDraftEnvelope(raw);
+    if (envelope == null) {
+      await _draft.flush(null, retryOnFailure: false);
+      if (!mounted || _disposed) return;
+      setState(() => _isCheckingDraft = false);
+      return;
+    }
+
+    if (widget.isNew) {
+      final restored = widget.onRestoreDraft(envelope.formJson);
+      if (!mounted || _disposed) return;
+      setState(() {
+        _isCheckingDraft = false;
+        _draftRecovered = restored;
+      });
+      return;
+    }
+
+    final choice = await _promptReentryChoice(
+      envelope.base == widget.baseFingerprint,
+    );
     if (!mounted || _disposed) return;
     switch (choice) {
       case _DraftReentryChoice.resume:
-        final restored = widget.onRestoreDraft(formJson);
+        final restored = widget.onRestoreDraft(envelope.formJson);
         setState(() {
           _isCheckingDraft = false;
           _draftRecovered = restored;

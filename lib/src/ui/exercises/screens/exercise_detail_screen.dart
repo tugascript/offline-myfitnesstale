@@ -132,68 +132,43 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     cubit.updateExerciseFavorite(widget.exerciseId, !isFavorite);
   }
 
-  void _deleteExercise() {
-    showAppConfirmationDialog(
-      context: context,
+  Future<void> _deleteExercise() async {
+    if (_isDeleting) return;
+    final cubit = context.read<ExerciseCubit>();
+    await confirmDeleteEntityAndPop(
+      context,
       title: 'Delete Exercise',
-      icon: Icons.delete,
       content: 'Are you sure you want to delete this exercise? This action cannot be undone.',
-      confirmLabel: 'Delete',
-      isDestructive: true,
-      onConfirm: () async {
-        if (_isDeleting) return;
+      fallbackRoute: Routes.exercises.name,
+      successMessage: 'Exercise deleted successfully',
+      onDelete: () async {
         setState(() => _isDeleting = true);
-        final cubit = context.read<ExerciseCubit>();
         final deleted = await cubit.deleteExercise(widget.exerciseId);
-        if (!mounted) return;
-        setState(() => _isDeleting = false);
-        if (!deleted) return;
-        final router = GoRouter.maybeOf(context);
-        if (router != null) {
-          if (router.canPop()) {
-            router.pop();
-          } else {
-            router.go(Routes.exercises.name);
-          }
-        } else {
-          Navigator.of(context).pop();
-        }
-        AppSnackBar.showSuccess(context, 'Exercise deleted successfully');
+        if (mounted) setState(() => _isDeleting = false);
+        return deleted;
       },
     );
   }
 
-  Future<void> _openEdit(ExerciseDto exercise) async {
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      await router.push(
-        Routes.exerciseEdit.name.replaceFirst(':id', exercise.id.toString()),
-      );
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => ExerciseEditScreen.edit(exerciseId: exercise.id),
-        ),
-      );
-    }
-  }
+  Future<void> _openEdit(ExerciseDto exercise) => openEntityEditRoute(
+    context,
+    routeLocation: Routes.exerciseEdit.name.replaceFirst(
+      ':id',
+      exercise.id.toString(),
+    ),
+    fallbackBuilder: () => ExerciseEditScreen.edit(exerciseId: exercise.id),
+  );
 
-  Future<void> _duplicateExercise(ExerciseDto exercise) async {
+  Future<void> _duplicateExercise(ExerciseDto exercise) {
     final cubit = context.read<ExerciseCubit>();
-    final duplicated = await showDuplicateEntityModal<ExerciseDto>(
-      context: context,
+    return duplicateEntityAndNavigate<ExerciseDto>(
+      context,
       title: 'Duplicate Exercise',
       originalName: exercise.name,
       onDuplicate: (name) => cubit.duplicateExercise(exercise.id, name: name),
+      nameOf: (e) => e.name,
+      locationOf: (e) => ExerciseDetailScreen.location(e.id, type: e.type),
     );
-    if (duplicated == null || !mounted) return;
-    AppSnackBar.showSuccess(context, 'Duplicated as "${duplicated.name}"');
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      router.pushReplacement(
-        ExerciseDetailScreen.location(duplicated.id, type: duplicated.type),
-      );
-    }
   }
 
   @override

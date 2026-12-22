@@ -16,7 +16,6 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
@@ -60,63 +59,41 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
     }
   }
 
-  Future<void> _openEdit(RecipeDto recipe) async {
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      await router.push(
-        Routes.recipeEdit.name.replaceFirst(':id', recipe.id.toString()),
-      );
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => RecipeEditScreen.edit(recipeId: recipe.id),
-        ),
-      );
-    }
-  }
+  Future<void> _openEdit(RecipeDto recipe) => openEntityEditRoute(
+    context,
+    routeLocation: Routes.recipeEdit.name.replaceFirst(
+      ':id',
+      recipe.id.toString(),
+    ),
+    fallbackBuilder: () => RecipeEditScreen.edit(recipeId: recipe.id),
+  );
 
-  Future<void> _duplicateRecipe(RecipeDto recipe) async {
+  Future<void> _duplicateRecipe(RecipeDto recipe) {
     final cubit = context.read<RecipeCubit>();
-    final duplicated = await showDuplicateEntityModal<RecipeDto>(
-      context: context,
+    return duplicateEntityAndNavigate<RecipeDto>(
+      context,
       title: 'Duplicate Recipe',
       originalName: recipe.name,
       onDuplicate: (name) => cubit.duplicateRecipe(recipe.id, name: name),
+      nameOf: (r) => r.name,
+      locationOf: (r) => RecipeDetailsScreen.location(r.id),
     );
-    if (duplicated == null || !mounted) return;
-    AppSnackBar.showSuccess(context, 'Duplicated as "${duplicated.name}"');
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      router.pushReplacement(RecipeDetailsScreen.location(duplicated.id));
-    }
   }
 
-  void _deleteRecipe(RecipeDto recipe) {
-    showAppConfirmationDialog(
-      context: context,
+  Future<void> _deleteRecipe(RecipeDto recipe) async {
+    if (_isDeleting) return;
+    final cubit = context.read<RecipeCubit>();
+    await confirmDeleteEntityAndPop(
+      context,
       title: 'Delete ${recipe.name}',
-      icon: Icons.delete,
-      isDestructive: true,
       content: 'Are you sure you want to delete this recipe? This action cannot be undone.',
-      onConfirm: () async {
-        if (_isDeleting) return;
+      fallbackRoute: Routes.recipes.name,
+      successMessage: 'Recipe deleted successfully',
+      onDelete: () async {
         setState(() => _isDeleting = true);
-        final cubit = context.read<RecipeCubit>();
         final deleted = await cubit.deleteRecipe(recipe.id);
-        if (!mounted) return;
-        setState(() => _isDeleting = false);
-        if (!deleted) return;
-        final router = GoRouter.maybeOf(context);
-        if (router != null) {
-          if (router.canPop()) {
-            router.pop();
-          } else {
-            router.go(Routes.recipes.name);
-          }
-        } else {
-          Navigator.of(context).pop();
-        }
-        AppSnackBar.showSuccess(context, 'Recipe deleted successfully');
+        if (mounted) setState(() => _isDeleting = false);
+        return deleted;
       },
     );
   }

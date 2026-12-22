@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:convert';
+
 /// Zero-allocation enum lookup by [Enum.name]. Returns `null` when [raw] is
 /// not a matching string.
 T? enumByName<T extends Enum>(List<T> values, Object? raw) {
@@ -30,4 +32,45 @@ String? normalizeOptionalText(Object? raw) {
   if (raw is! String) return null;
   final trimmed = raw.trim();
   return trimmed.isEmpty ? null : trimmed;
+}
+
+/// Encodes a canonical v1 editor draft envelope JSON string.
+String encodeDraftEnvelopeJson({
+  required String base,
+  required Map<String, dynamic> details,
+  required Map<String, dynamic> form,
+}) {
+  return jsonEncode({
+    'v': 1,
+    'base': base,
+    'items': {'details': details, 'form': form},
+  });
+}
+
+/// Reads a string from [raw] at [key], returning [fallback] when missing or
+/// wrong type.
+String jsonString(Map raw, String key, [String fallback = '']) {
+  final value = raw[key];
+  return value is String ? value : fallback;
+}
+
+/// Reads a bool from [raw] at [key], returning [fallback] when missing or
+/// wrong type.
+bool jsonBool(Map raw, String key, [bool fallback = false]) {
+  final value = raw[key];
+  return value is bool ? value : fallback;
+}
+
+/// Reads an int from [raw] at [key], returning `null` when missing or wrong
+/// type.
+int? jsonInt(Map raw, String key) {
+  final value = raw[key];
+  return value is int ? value : null;
+}
+
+/// Parses a JSON list of enum names into a typed [Set], ignoring unknown or
+/// non-string entries.
+Set<T> jsonEnumSet<T extends Enum>(List<T> values, Object? raw) {
+  if (raw is! List) return <T>{};
+  return <T>{for (final item in raw) ?enumByName(values, item)};
 }
