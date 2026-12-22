@@ -125,9 +125,9 @@ void main() {
       await tester.tap(
         find.byKey(const ValueKey('latest-exercise-record-edit')),
       );
-      await harness.pumpUntilFound(tester, find.text('UPDATE'));
+      await harness.pumpUntilFound(tester, find.text('UPDATE EXERCISE RECORD'));
       await _enterField(tester, 'Weight', '25.00');
-      final updateRecord = find.text('UPDATE');
+      final updateRecord = find.text('UPDATE EXERCISE RECORD');
       await tester.ensureVisible(updateRecord);
       await tester.tap(updateRecord);
       await harness.pumpUntilFound(tester, find.textContaining('25.00 KG'));
