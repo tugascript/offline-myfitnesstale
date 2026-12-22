@@ -16,13 +16,29 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 
 void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
   final testTheme = ThemeData.light().copyWith(
-    cardTheme: const CardThemeData(elevation: 0),
+    cardTheme: const CardThemeData(
+      elevation: 0,
+      shape: BeveledRectangleBorder(),
+    ),
     extensions: [AppColorsExtension.fromBrightness(Brightness.light)],
+  );
+  final darkTestTheme = ThemeData.dark().copyWith(
+    cardTheme: const CardThemeData(
+      elevation: 0,
+      shape: BeveledRectangleBorder(),
+    ),
+    extensions: [AppColorsExtension.fromBrightness(Brightness.dark)],
   );
 
   group('AppFormSection', () {
@@ -70,8 +86,22 @@ void main() {
         final effectiveElevation =
             materialCard.elevation ?? CardTheme.of(cardElement).elevation;
         expect(effectiveElevation, 0);
+        expect(materialCard.shape, const BeveledRectangleBorder());
       },
     );
+
+    test('ThemeGenerator cardTheme uses zero elevation and sharp shape', () {
+      expect(ThemeGenerator.lightTheme.cardTheme.elevation, 0);
+      expect(ThemeGenerator.darkTheme.cardTheme.elevation, 0);
+      expect(
+        ThemeGenerator.lightTheme.cardTheme.shape,
+        const BeveledRectangleBorder(),
+      );
+      expect(
+        ThemeGenerator.darkTheme.cardTheme.shape,
+        const BeveledRectangleBorder(),
+      );
+    });
 
     testWidgets('renders child directly when wrapInCard is false', (
       tester,
@@ -139,11 +169,15 @@ void main() {
                   icon: Icons.pie_chart_outline,
                   subtitle: 'Enter values per default serving size',
                   trailing: AppBadge(
-                    label: '3',
+                    label: '12 added',
                     color: Colors.grey,
                     isCompact: true,
                   ),
-                  child: Text('Form fields content'),
+                  child: AppTextFormField(
+                    filled: true,
+                    labelText: 'Calories (kcal)',
+                    hintText: 'Enter calories',
+                  ),
                 ),
               ),
             ),
@@ -154,6 +188,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
+  });
+
+  group('AppTextFormField disabled & loading styling', () {
+    for (final (mode, theme) in [
+      ('light', testTheme),
+      ('dark', darkTestTheme),
+    ]) {
+      testWidgets('mutes label, hint, text, and icons when disabled ($mode)', (
+        tester,
+      ) async {
+        final disabledColor = theme.extension<AppColorsExtension>()!.disabled;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: AppTextFormField(
+                enabled: false,
+                labelText: 'Calories',
+                hintText: 'Auto-calculated',
+                initialValue: '2000',
+                prefixIcon: const Icon(Icons.calculate_outlined),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final textField = tester.widget<TextField>(find.byType(TextField));
+        expect(textField.enabled, isFalse);
+        expect(textField.style?.color, disabledColor);
+        expect(textField.decoration?.labelStyle?.color, disabledColor);
+        expect(textField.decoration?.floatingLabelStyle?.color, disabledColor);
+        expect(textField.decoration?.hintStyle?.color, disabledColor);
+      });
+    }
   });
 
   group('AppFormSectionHeader', () {
