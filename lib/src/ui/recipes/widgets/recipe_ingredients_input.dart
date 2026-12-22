@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
@@ -74,6 +75,13 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
         ),
       );
     }
+    if (_itemRows.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          widget.onChanged(_buildItems(), _itemRows.isNotEmpty);
+        }
+      });
+    }
   }
 
   void applyItems(List<RecipeItemDraftSnapshot> items) {
@@ -112,7 +120,7 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
   @override
   void didUpdateWidget(covariant RecipeIngredientsInput oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.foods != widget.foods) {
+    if (!listEquals(oldWidget.foods, widget.foods)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           _emitChanged();

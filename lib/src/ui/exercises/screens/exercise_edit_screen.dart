@@ -141,7 +141,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   }
 
   void _onSnapshotChanged(ExerciseDraftSnapshot snapshot) {
-    if (!mounted) return;
+    if (!mounted || snapshot == _currentSnapshot) return;
     setState(() {
       _currentSnapshot = snapshot;
       _formVersion++;

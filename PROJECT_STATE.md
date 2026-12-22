@@ -205,13 +205,16 @@ reminder preferences to `LocalNotificationsService`.
   — storing `muscle_group`, JSON `muscles`, and `weight_progress` — and
   `cardio_exercises` — storing `default_mode`, `unit_type`, and `unit`, with
   `ON DELETE CASCADE` from `exercises` and standard SQL filtering without
-  `json_extract`) using modal flows (`CreateEquipmentModal`,
-  `EditEquipmentModal`, `CreateExerciseModal`, `EditExerciseModal`) and shared
+  `json_extract`) using guarded modal flows for equipment (`CreateEquipmentModal`,
+  `EditEquipmentModal` via `AppGuardedModal`), full-screen draft-backed editors
+  for exercises (`ExerciseEditScreen` at `/exercises/create` and
+  `/exercises/:id/edit` via `DraftFormScaffold`, with `duplicateExercise` and
+  collapsible search filters via `AppCollapsibleFilters`), and shared
   `EquipmentInput` / `ExerciseInput` PUT semantics (`Nullable<T>` in `copyWith`
   clears omitted nullable fields and replaces equipment links atomically;
   exercise type is selectable on creation and locked when editing, and cardio
   `unitType` and `unit` are rejected on update and disabled in
-  `EditExerciseModal` once the exercise is referenced by any cardio workout set,
+  `ExerciseEditScreen` once the exercise is referenced by any cardio workout set,
   workout record, or cardio goal).
 - Separates Strength and Cardio exercise search on `ExercisesListScreen` via an
   `ExerciseTypeToggle`: Strength searches filter by muscle group
@@ -239,9 +242,9 @@ reminder preferences to `LocalNotificationsService`.
   create/edit (`CreateStrengthGoalModal`/`EditStrengthGoalModal` and
   `CreateCardioGoalModal`/`EditCardioGoalModal` using shared
   `CardioDurationInput`), manual cardio goal completion, and deletion.
-- Creates, edits, deletes, and filters strength exercise records via
-  modal/inline editors (`CreateExerciseRecordModal`, `EditExerciseRecordModal`,
-  `UpdateExerciseRecordCard`) using shared `ExerciseRecordInput` PUT semantics.
+- Creates, edits, deletes, and filters strength exercise records via guarded
+  modals (`CreateExerciseRecordModal`, `EditExerciseRecordModal` via
+  `AppGuardedModal`) using shared `ExerciseRecordInput` PUT semantics.
   Standalone cardio exercise records and cardio progress tracking remain
   deferred.
 - Shows estimated-max progress and kg/lb summaries.
@@ -258,9 +261,14 @@ records.
 - Local recovery uses the version-1 SQLite table, `editor_drafts`, created by
   `DatabaseHelper` outside the published template tables. Recovery covers changes applied
   to the overview with Done. Open sheets and unfinished text input inside them are not
-  checkpoints. New drafts are keyed by scope (`workout:new:<ts>`, `plan:new:<ts>`).
-  Existing drafts compare their original content and version before resuming. Drafts are
-  local and excluded from JSON export.
+  checkpoints. New drafts are keyed by scope (`workout:new:<ts>`, `plan:new:<ts>`,
+  `exercise:new:<ts>`, `food:new:<ts>`, `recipe:new:<ts>`,
+  `macro_goal:new:<ts>`). Existing drafts compare their original content and
+  version before resuming (`<kind>:edit:<id>`). `DraftFormScaffold` clears
+  persisted drafts when saved or returned to pristine and refuses to pop on
+  "Keep draft and leave" if persistence fails. `UnpublishedEditors` refreshes
+  automatically via scoped `EditorDraftCubit.revision` notifications filtered
+  by kind. Drafts are local and excluded from JSON export.
 - The overview supports reordering, accessible move actions and duplication. Basic
   strength and constant cardio use sheets (`EditorFormStyle.sheet`). Advanced strength
   and intervals use full-page screens (`EditorFormStyle.page`). Strength targets use
@@ -464,12 +472,15 @@ layers. Historical plan summaries do not expose child-workout detail.
 
 ### Foods and recipes
 
-- Foods & portions: Full CRUD for user-authored foods and portions in a single transaction (via `CreateFoodModal` and
-  `EditFoodModal` dialogs on `FoodsScreen` and `FoodDetailsScreen`), including optional `Micronutrients` fields and
-  expandable nutrient details; filters by name, category, and favorite; prevents mutation/deletion of machine-authored
-  foods (`CreatedBy.system`).
-- Recipes & items: Aggregates recipe items (pointing to foods and portions) via `CreateRecipeModal`, `EditRecipeModal`,
-  and `RecipeIngredientsInput` on `RecipesScreen` and `RecipeDetailsScreen`, persisting scaled per-item `total_micros`
+- Foods & portions: Full CRUD for user-authored foods and portions in a single transaction (via full-screen
+  draft-backed `FoodEditScreen` at `/foods/create` and `/foods/:id/edit`), including duplication (`duplicateFood`),
+  collapsible filters (`AppCollapsibleFilters`), detail-only favorites (no inline heart buttons on list cards),
+  optional `Micronutrients` fields and expandable nutrient details; filters by name, category, and favorite; prevents
+  mutation/deletion of machine-authored foods (`CreatedBy.system`).
+- Recipes & items: Aggregates recipe items (pointing to foods and portions) via full-screen draft-backed
+  `RecipeEditScreen` (`/recipes/create`, `/recipes/:id/edit`) and `RecipeIngredientsInput`, including duplication
+  (`duplicateRecipe`), collapsible filters (`AppCollapsibleFilters`), detail-only favorites (no inline heart buttons on
+  list cards), persisting scaled per-item `total_micros`
   (`RecipeItem.totalMicros`) alongside calories/macros/fiber and computing serving totals (`Recipe.servingMicros`,
   calories, protein, carbs, fat) via `Micronutrients` calculation helpers (`scale`, `sum`, `sumAll`, `subtract`,
   `divide`) inside the transaction; prevents mutation/deletion of system-authored recipes.
@@ -531,10 +542,12 @@ above a keyboard inset.
 - Daily nutrition logs: Get-or-create per numeric local date (`YYYYMMDD`); each food or recipe submission retains its
   own timestamp and immutable nutrition snapshot, including submissions at identical times; recalculates meal and daily
   totals.
-- Daily diary: A square-edged 24-hour timeline groups all entries by local hour, orders entries by time, and offers an
-  add action per hour. Logging prefills the selected date/hour, allows time adjustment, and requires no meal-category
-  selection. Calories/macros and water controls remain above the timeline. Week/month views and date navigation remain
-  available.
+- Daily diary: A square-edged timeline (`NutritionTimelineWidget`) defaults to a compact view showing logged hours
+  plus the current hour on Today (with an empty state on empty past days and a `"Show all 24h"` / `"Hide empty"`
+  toggle that resets on day change), ordering entries by time and offering an add action per hour. Logging uses the
+  dirty-guarded `LogFoodModal` (`AppGuardedModal`), prefills the selected date/hour, allows time adjustment, and
+  requires no meal-category selection. Calories/macros and water controls remain above the timeline. Week/month views
+  and date navigation remain available.
 - Existing diary entries retain their stored timestamps; older entries previously merged by category share the original
   meal timestamp because individual item times were never stored. No schema change or data reset is required.
 - Quick Add: The logging modal includes a third tab for a one-time name and total protein/carbs/fat, with calories
@@ -566,11 +579,12 @@ above a keyboard inset.
 - `MacroTrackerScreen` requires an active macro goal before displaying the diary or food-logging FAB: when no active
   goal exists, it skips daily/range log fetches and renders `MacroTrackerPlaceholder` (`No Active Macro Goal` with a
   `Set Macro Goal` action, or a retry state if the initial lookup failed). Accessing the **Macros** tab from
-  `MainNavigationScreen` without an active goal automatically opens `MacroGoalFormModal` with passed
+  `MainNavigationScreen` without an active goal automatically opens `MacroGoalEditScreen` (`/macro-goals/create`,
+  draft-backed via `DraftFormScaffold`; edit route `/macro-goals/:id/edit` hydrated via `getMacroGoal`) with passed
   `MacroGoalFormDefaults.recommended2000Kcal` (`150g` protein, `215g` carbs, `60g` fat = `2000 kcal`, `2500 ml` water,
-  plus a recommended-target helper note and close button). Passing defaults is scoped to this entry point so
-  `MacroGoalForm` retains its existing built-in defaults everywhere else; offscreen tab warm-up never pops up the
-  modal, dismissing it leaves the placeholder available (and re-tapping the Macros tab or `Set Macro Goal` reopens it),
+  plus a recommended-target helper note and back button). Passing defaults is scoped to this entry point so
+  `MacroGoalForm` retains its existing built-in defaults everywhere else; offscreen tab warm-up never opens the
+  editor, dismissing it leaves the placeholder available (and re-tapping the Macros tab or `Set Macro Goal` reopens it),
   and saving a goal transitions directly into the tracker and loads today's diary.
 - `MacroTrackerScreen` reuses already-loaded active macro goal state when available, serializes
   daily and range log queries behind a goal-specific completion signal (`MacroTrackingState.isLoadingActiveGoal`) so
