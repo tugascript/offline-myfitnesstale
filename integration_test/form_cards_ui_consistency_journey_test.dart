@@ -283,7 +283,7 @@ void main() {
       );
       expect(dayGroupCards, isNotEmpty);
       for (final card in dayGroupCards) {
-        expect(card.elevation, 0);
+        expect(card.elevation ?? 0, 0);
         expect(card.borderColor, isNull);
       }
       _expectNoNestedAppCards(tester);
@@ -347,7 +347,7 @@ void main() {
             matching: find.byType(AppCard),
           ),
         );
-        expect(headerCard.elevation, 0);
+        expect(headerCard.elevation ?? 0, 0);
         expect(headerCard.borderColor, isNull);
         expect(
           find.descendant(
@@ -487,7 +487,7 @@ void _expectFormSection(
     final card = tester.widget<AppCard>(
       find.descendant(of: sectionFinder, matching: find.byType(AppCard)).first,
     );
-    expect(card.elevation, 0);
+    expect(card.elevation ?? 0, 0);
     expect(card.borderColor, isNull);
   }
 }

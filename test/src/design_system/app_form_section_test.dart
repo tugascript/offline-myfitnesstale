@@ -57,7 +57,7 @@ void main() {
 
         final card = tester.widget<AppCard>(find.byType(AppCard));
         expect(card.fullWidth, isTrue);
-        expect(card.elevation, 0);
+        expect(card.elevation, isNull);
         expect(card.borderColor, isNull);
       },
     );

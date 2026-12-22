@@ -62,7 +62,8 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
   final _fiberController = TextEditingController();
   final _sodiumController = TextEditingController();
 
-  late final _FormData _data;
+  late FoodCategory _category;
+  late bool _isFavorite;
   late List<FoodPortionInput> _portions;
   late List<FoodPortionDraftSnapshot> _portionDraftRows;
   final Map<String, TextEditingController> _microControllers = {};
@@ -75,28 +76,17 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
   void initState() {
     super.initState();
     final f = widget.initialFood;
-    _data = _FormData(
-      name: f?.name ?? '',
-      brand: f?.brand ?? '',
-      category: f?.category ?? FoodCategory.other,
-      servingSizeBaseGrams: f?.servingSizeBaseGrams.toString() ?? '100',
-      caloriesBase: f?.caloriesBase.toString() ?? '0',
-      proteinBase: f?.proteinBase.toString() ?? '0',
-      carbsBase: f?.carbsBase.toString() ?? '0',
-      fatBase: f?.fatBase.toString() ?? '0',
-      fiberBase: f?.fiberBase?.toString() ?? '',
-      sodiumBase: f?.sodiumBase?.toString() ?? '',
-      isFavorite: f?.isFavorite ?? false,
-    );
-    _nameController.text = _data.name;
-    _brandController.text = _data.brand;
-    _servingSizeController.text = _data.servingSizeBaseGrams;
-    _caloriesController.text = _data.caloriesBase;
-    _proteinController.text = _data.proteinBase;
-    _carbsController.text = _data.carbsBase;
-    _fatController.text = _data.fatBase;
-    _fiberController.text = _data.fiberBase;
-    _sodiumController.text = _data.sodiumBase;
+    _category = f?.category ?? FoodCategory.other;
+    _isFavorite = f?.isFavorite ?? false;
+    _nameController.text = f?.name ?? '';
+    _brandController.text = f?.brand ?? '';
+    _servingSizeController.text = f?.servingSizeBaseGrams.toString() ?? '100';
+    _caloriesController.text = f?.caloriesBase.toString() ?? '0';
+    _proteinController.text = f?.proteinBase.toString() ?? '0';
+    _carbsController.text = f?.carbsBase.toString() ?? '0';
+    _fatController.text = f?.fatBase.toString() ?? '0';
+    _fiberController.text = f?.fiberBase?.toString() ?? '';
+    _sodiumController.text = f?.sodiumBase?.toString() ?? '';
 
     final micros = f?.micros;
     for (final spec in micronutrientFieldSpecs) {
@@ -129,7 +119,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
   FoodDraftSnapshot buildSnapshot() => FoodDraftSnapshot(
     name: _nameController.text,
     brand: _brandController.text,
-    category: _data.category,
+    category: _category,
     servingSizeBaseGrams: _servingSizeController.text,
     caloriesBase: _caloriesController.text,
     proteinBase: _proteinController.text,
@@ -142,7 +132,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
         spec.key: _microControllers[spec.key]?.text ?? '',
     },
     portions: List<FoodPortionDraftSnapshot>.from(_portionDraftRows),
-    isFavorite: _data.isFavorite,
+    isFavorite: _isFavorite,
   );
 
   void _emitSnapshot() {
@@ -154,17 +144,8 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
     _suppressSnapshot = true;
     try {
       setState(() {
-        _data.name = snapshot.name;
-        _data.brand = snapshot.brand;
-        _data.category = snapshot.category;
-        _data.servingSizeBaseGrams = snapshot.servingSizeBaseGrams;
-        _data.caloriesBase = snapshot.caloriesBase;
-        _data.proteinBase = snapshot.proteinBase;
-        _data.carbsBase = snapshot.carbsBase;
-        _data.fatBase = snapshot.fatBase;
-        _data.fiberBase = snapshot.fiberBase;
-        _data.sodiumBase = snapshot.sodiumBase;
-        _data.isFavorite = snapshot.isFavorite;
+        _category = snapshot.category;
+        _isFavorite = snapshot.isFavorite;
         _nameController.text = snapshot.name;
         _brandController.text = snapshot.brand;
         _servingSizeController.text = snapshot.servingSizeBaseGrams;
@@ -279,20 +260,24 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
 
     widget.onSubmit(
       FoodInput(
-        name: _data.name.trim(),
-        brand: Nullable(_data.brand.trim().isEmpty ? null : _data.brand.trim()),
-        category: _data.category,
-        servingSizeBaseGrams: int.tryParse(_data.servingSizeBaseGrams) ?? 100,
-        caloriesBase: int.tryParse(_data.caloriesBase) ?? 0,
-        proteinBase: int.tryParse(_data.proteinBase) ?? 0,
-        carbsBase: int.tryParse(_data.carbsBase) ?? 0,
-        fatBase: int.tryParse(_data.fatBase) ?? 0,
-        fiberBase: Nullable(int.tryParse(_data.fiberBase)),
+        name: _nameController.text.trim(),
+        brand: Nullable(
+          _brandController.text.trim().isEmpty
+              ? null
+              : _brandController.text.trim(),
+        ),
+        category: _category,
+        servingSizeBaseGrams: int.tryParse(_servingSizeController.text) ?? 100,
+        caloriesBase: int.tryParse(_caloriesController.text) ?? 0,
+        proteinBase: int.tryParse(_proteinController.text) ?? 0,
+        carbsBase: int.tryParse(_carbsController.text) ?? 0,
+        fatBase: int.tryParse(_fatController.text) ?? 0,
+        fiberBase: Nullable(int.tryParse(_fiberController.text)),
         portions: _portions,
-        sodiumBase: Nullable(int.tryParse(_data.sodiumBase)),
+        sodiumBase: Nullable(int.tryParse(_sodiumController.text)),
         barcode: Nullable(widget.initialFood?.barcode),
         micros: Nullable(_buildMicronutrients()),
-        isFavorite: _data.isFavorite,
+        isFavorite: _isFavorite,
       ),
     );
     return true;
@@ -306,8 +291,6 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
     required Key key,
     required TextEditingController controller,
     required String labelText,
-    required ValueChanged<String> onChanged,
-    required FormFieldSetter<String> onSaved,
     FormFieldValidator<String>? validator,
   }) {
     return AppTextFormField(
@@ -318,11 +301,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
       controller: controller,
       keyboardType: TextInputType.number,
       labelText: labelText,
-      onChanged: (value) {
-        onChanged(value);
-        _emitSnapshot();
-      },
-      onSaved: onSaved,
+      onChanged: (_) => _emitSnapshot(),
       validator: validator,
     );
   }
@@ -356,15 +335,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                   controller: _nameController,
                   labelText: 'Name',
                   hintText: 'Enter food name',
-                  onChanged: (value) {
-                    _data.name = value;
-                    _emitSnapshot();
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      _data.name = value;
-                    }
-                  },
+                  onChanged: (_) => _emitSnapshot(),
                   validator: (val) => val == null || val.trim().isEmpty
                       ? 'Please enter a name'
                       : null,
@@ -378,21 +349,13 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                   controller: _brandController,
                   labelText: 'Brand',
                   hintText: 'Enter brand (optional)',
-                  onChanged: (value) {
-                    _data.brand = value;
-                    _emitSnapshot();
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      _data.brand = value;
-                    }
-                  },
+                  onChanged: (_) => _emitSnapshot(),
                 ),
                 SizedBox(height: sizes.spacing),
                 AppDropdown<FoodCategory>(
                   key: const ValueKey('food-form-category-dropdown'),
                   isLoading: widget.isLoading,
-                  value: _data.category,
+                  value: _category,
                   filled: true,
                   emptyLabel: 'Category',
                   showEmptyValue: false,
@@ -401,16 +364,9 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                   onChanged: (value) {
                     if (value != null) {
                       setState(() {
-                        _data.category = value;
+                        _category = value;
                       });
                       _emitSnapshot();
-                    }
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      setState(() {
-                        _data.category = value;
-                      });
                     }
                   },
                 ),
@@ -424,14 +380,9 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                   keyboardType: TextInputType.number,
                   labelText: 'Serving Size (grams)',
                   hintText: 'Enter serving size',
-                  onChanged: (value) {
-                    _data.servingSizeBaseGrams = value;
+                  onChanged: (_) {
+                    setState(() {});
                     _emitSnapshot();
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      _data.servingSizeBaseGrams = value;
-                    }
                   },
                   validator: (val) {
                     if (val == null || val.isEmpty) return 'Required';
@@ -456,20 +407,12 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                       key: const ValueKey('food-form-calories-input'),
                       controller: _caloriesController,
                       labelText: 'Calories (kcal)',
-                      onChanged: (value) => _data.caloriesBase = value,
-                      onSaved: (value) {
-                        if (value != null) _data.caloriesBase = value;
-                      },
                       validator: _validateRequired,
                     ),
                     _buildNutritionField(
                       key: const ValueKey('food-form-protein-input'),
                       controller: _proteinController,
                       labelText: 'Protein (g)',
-                      onChanged: (value) => _data.proteinBase = value,
-                      onSaved: (value) {
-                        if (value != null) _data.proteinBase = value;
-                      },
                       validator: _validateRequired,
                     ),
                   ],
@@ -481,20 +424,12 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                       key: const ValueKey('food-form-carbs-input'),
                       controller: _carbsController,
                       labelText: 'Carbs (g)',
-                      onChanged: (value) => _data.carbsBase = value,
-                      onSaved: (value) {
-                        if (value != null) _data.carbsBase = value;
-                      },
                       validator: _validateRequired,
                     ),
                     _buildNutritionField(
                       key: const ValueKey('food-form-fat-input'),
                       controller: _fatController,
                       labelText: 'Fat (g)',
-                      onChanged: (value) => _data.fatBase = value,
-                      onSaved: (value) {
-                        if (value != null) _data.fatBase = value;
-                      },
                       validator: _validateRequired,
                     ),
                   ],
@@ -506,19 +441,11 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                       key: const ValueKey('food-form-fiber-input'),
                       controller: _fiberController,
                       labelText: 'Fiber (g)',
-                      onChanged: (value) => _data.fiberBase = value,
-                      onSaved: (value) {
-                        if (value != null) _data.fiberBase = value;
-                      },
                     ),
                     _buildNutritionField(
                       key: const ValueKey('food-form-sodium-input'),
                       controller: _sodiumController,
                       labelText: 'Sodium (mg)',
-                      onChanged: (value) => _data.sodiumBase = value,
-                      onSaved: (value) {
-                        if (value != null) _data.sodiumBase = value;
-                      },
                     ),
                   ],
                 ),
@@ -541,7 +468,6 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AppCard(
-                  elevation: 0,
                   padding: EdgeInsets.zero,
                   child: AppExpandingSection(
                     key: const ValueKey('food-form-micros-section'),
@@ -629,7 +555,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
             child: FoodPortionsInput(
               key: _portionsKey,
               initialPortions: widget.initialFood?.portions ?? const [],
-              defaultServingGrams: _data.servingSizeBaseGrams,
+              defaultServingGrams: _servingSizeController.text,
               isLoading: widget.isLoading,
               onChanged: (portions) {
                 _portions = portions;
@@ -654,32 +580,4 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
       ),
     );
   }
-}
-
-final class _FormData {
-  String name;
-  String brand;
-  FoodCategory category;
-  String servingSizeBaseGrams;
-  String caloriesBase;
-  String proteinBase;
-  String carbsBase;
-  String fatBase;
-  String fiberBase;
-  String sodiumBase;
-  bool isFavorite;
-
-  _FormData({
-    required this.name,
-    required this.brand,
-    required this.category,
-    required this.servingSizeBaseGrams,
-    required this.caloriesBase,
-    required this.proteinBase,
-    required this.carbsBase,
-    required this.fatBase,
-    required this.fiberBase,
-    required this.sodiumBase,
-    required this.isFavorite,
-  });
 }

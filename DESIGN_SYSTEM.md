@@ -177,7 +177,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppScaffold` — standard branded scaffold (`scrollable: true` replaces legacy `ResponsiveScaffold` without duplicate `SafeArea`s).
 - `AppSection` — titled section with optional `icon`, `trailing`, and `wrapInCard`.
 - `AppFormSectionHeader` — bold Title Case section header (`sectionTitleFontSize`, `colors.textPrimary`) with optional bare monochrome leading `icon` (`sectionTitleIconSize`) and optional `trailing` widget.
-- `AppFormSection` — semi-brutalist form section built on `AppFormSectionHeader` with optional `subtitle` and optional flat borderless square `AppCard` wrapper (`elevation: 0`; pass `borderColor` only for semantic states such as errors).
+- `AppFormSection` — semi-brutalist form section built on `AppFormSectionHeader` with optional `subtitle` and optional flat borderless square `AppCard` wrapper (inherits theme card elevation; pass `borderColor` only for semantic states such as errors).
 - `AppExpandingSection` & `AppExpandingInputSection` — square accordions (`titleFontSize`, `initiallyExpanded`).
 - `AppResponsiveFields` — auto-wrapping responsive form grid that reacts to width and `MediaQuery.textScalerOf(context)`.
 - `AppDivider`, `AppIcon` — theme-aware divider and SVG brand logo (no rounded placeholders).

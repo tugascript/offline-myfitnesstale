@@ -460,7 +460,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                       )
                     : AppCard(
                         fullWidth: true,
-                        elevation: 0,
                         child: _buildExerciseEditor(
                           setData,
                           0,
