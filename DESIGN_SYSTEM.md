@@ -106,8 +106,8 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 |---|---|
 | **Padding** | `eighthPadding` (2), `quarterPadding` (4), `thirdPadding` (5.3), `halfPadding` (8), `padding` (16), `doublePadding` (32), `viewPadding` (10), `margins` (10) |
 | **Spacing** | `quarterSpacing` (3.5), `halfSpacing` (7), `spacing` (14), `betweenSpacing` (17.5), `doubleSpacing` (28), `inputSpacing` (15) |
-| **Typography** | `smallFontSize` (13), `mediumSmallFontSize` (15.6), `fontSize` (16), `subtitleFontSize` (18), `titleFontSize` (26), `mainTitleFontSize` (32.5), `doubleTitleFontSize` (52) |
-| **Icons** | `iconXs` (15), `iconSm` (19.2), `iconMd` (25), `iconLg` (30), `iconXl` (62.5), `iconHero` (100); text-paired: `bodyIconSize`, `subtitleIconSize`, `titleIconSize`, `compactIconSize` |
+| **Typography** | `smallFontSize` (13), `mediumSmallFontSize` (15.6), `fontSize` (16), `subtitleFontSize` (18), `sectionTitleFontSize` (21), `titleFontSize` (26), `mainTitleFontSize` (32.5), `doubleTitleFontSize` (52) |
+| **Icons** | `iconXs` (15), `iconSm` (19.2), `iconMd` (25), `iconLg` (30), `iconXl` (62.5), `iconHero` (100); text-paired: `bodyIconSize`, `subtitleIconSize`, `sectionTitleIconSize`, `titleIconSize`, `compactIconSize` |
 | **Constraints** | `minTapTarget` (≥48), `formFieldMinWidth` (192), `modalMaxWidth` (520), `mediaMaxHeight` (325), `progressBarHeight`, `switchThumbSize`, `settingsLabelWidth` (171), `chartAxisNameSize` (28), `chartBottomReservedSize` (32), `chartLeftReservedSize` (40), `elevation` (2) |
 
 ---
@@ -126,7 +126,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Segmented toggle (`SegmentedButton`) | `AppSegmentedButton<T>` (or `ExerciseTypeToggle` for Strength/Cardio) | `design_system.dart` / `common.dart` |
 | Card surface (`Card`) | `AppCard` / `AppCard.listItem` | `design_system.dart` |
 | Tinted-bordered notice/error/highlight box | `AppCallout(tone:, message:, icon?, action?)` | `design_system.dart` |
-| Titled page section / Accordion | `AppSection` / `AppExpandingSection` / `AppExpandingInputSection` | `design_system.dart` |
+| Titled page section / Form section / Form header / Accordion | `AppSection` / `AppFormSection` / `AppFormSectionHeader` / `AppExpandingSection` / `AppExpandingInputSection` | `design_system.dart` |
 | Text input (`TextFormField`) | `AppTextFormField(showClearButton?, showObscureToggle?)` | `design_system.dart` |
 | Select dropdown (`DropdownButton*`) | `AppDropdown<T>` | `design_system.dart` |
 | Toggle switch (`Switch` / `SwitchListTile`) | `AppSwitch` / `AppSwitchTile` / `AppIconsSwitch` | `design_system.dart` |
@@ -176,6 +176,8 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppCallout` — tinted-bordered container (`tone: info | warning | danger | success | accent | neutral`, optional `icon`, `action`, or custom `child`).
 - `AppScaffold` — standard branded scaffold (`scrollable: true` replaces legacy `ResponsiveScaffold` without duplicate `SafeArea`s).
 - `AppSection` — titled section with optional `icon`, `trailing`, and `wrapInCard`.
+- `AppFormSectionHeader` — bold Title Case section header (`sectionTitleFontSize`, `colors.textPrimary`) with optional bare monochrome leading `icon` (`sectionTitleIconSize`) and optional `trailing` widget.
+- `AppFormSection` — semi-brutalist form section built on `AppFormSectionHeader` with optional `subtitle` and optional flat borderless square `AppCard` wrapper (`elevation: 0`; pass `borderColor` only for semantic states such as errors).
 - `AppExpandingSection` & `AppExpandingInputSection` — square accordions (`titleFontSize`, `initiallyExpanded`).
 - `AppResponsiveFields` — auto-wrapping responsive form grid that reacts to width and `MediaQuery.textScalerOf(context)`.
 - `AppDivider`, `AppIcon` — theme-aware divider and SVG brand logo (no rounded placeholders).
