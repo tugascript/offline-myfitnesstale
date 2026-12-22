@@ -74,7 +74,7 @@ final class BackupPlatformChannels {
   private static var cachedBackupsDir: URL?
 
   static var scheduledBackupTaskId: String {
-    let bundleId = Bundle.main.bundleIdentifier ?? "com.example.myfitnesstale"
+    let bundleId = Bundle.main.bundleIdentifier ?? "com.kiwiscript.myfitnesstale"
     return "\(bundleId).scheduled_backup"
   }
 
