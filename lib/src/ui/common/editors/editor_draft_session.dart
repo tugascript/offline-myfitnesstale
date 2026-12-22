@@ -43,6 +43,7 @@ final class EditorDraftSession {
 
   bool get hasWriteFailure => _hasUnsavedFailure;
   bool get isWriting => _inFlightWriteCount > 0;
+  bool get isPending => _pending != null || isWriting;
   bool get hasPending => _pending != null || _hasUnsavedFailure || isWriting;
 
   void _notifyIfChanged({required bool wasPending, required bool wasFailure}) {
@@ -61,6 +62,8 @@ final class EditorDraftSession {
   Future<void> awaitPendingWrites() => _cubit.awaitPendingWrites(scope);
 
   void scheduleLazy(String? Function() buildPayload) {
+    final wasPending = hasPending;
+    final wasFailure = hasWriteFailure;
     _timer?.cancel();
     _pending = buildPayload;
     _retryBuilder = buildPayload;
@@ -68,6 +71,7 @@ final class EditorDraftSession {
       const Duration(milliseconds: 350),
       () => unawaited(_flushWithBuilder(buildPayload)),
     );
+    _notifyIfChanged(wasPending: wasPending, wasFailure: wasFailure);
   }
 
   Future<bool> flushPending() {

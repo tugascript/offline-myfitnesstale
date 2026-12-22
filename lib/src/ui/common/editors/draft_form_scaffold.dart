@@ -95,6 +95,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
   bool _allowPop = false;
   bool _isHandlingPop = false;
   bool _draftRecovered = false;
+  bool _needsInitialDirtySync = false;
   String? _draftErrorMessage;
   bool _disposed = false;
 
@@ -140,8 +141,10 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     if (widget.formVersion != oldWidget.formVersion ||
         widget.isDirty != oldWidget.isDirty) {
       if (widget.isDirty) {
+        _needsInitialDirtySync = false;
         _draft.scheduleLazy(widget.encodeDraft);
       } else {
+        _needsInitialDirtySync = false;
         _draft.cancelPending();
         if (_draftRecovered) _draftRecovered = false;
         unawaited(_draft.flush(null, retryOnFailure: false));
@@ -323,6 +326,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     if (raw == null || raw.isEmpty) {
       setState(() {
         _lifecycle = _DraftLifecycle.editing;
+        _needsInitialDirtySync = widget.isDirty;
         _draftErrorMessage = null;
       });
       return;
@@ -350,6 +354,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       }
       setState(() {
         _lifecycle = _DraftLifecycle.editing;
+        _needsInitialDirtySync = widget.isDirty;
         _draftErrorMessage = null;
       });
       return;
@@ -428,23 +433,66 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     }
   }
 
+  void _restoreEditingAfterFailedSave({
+    required int versionBeforeSave,
+    required bool dirtyBeforeSave,
+  }) {
+    setState(() => _lifecycle = _DraftLifecycle.editing);
+    if (widget.isDirty) {
+      if (widget.formVersion != versionBeforeSave ||
+          widget.isDirty != dirtyBeforeSave ||
+          _draft.hasWriteFailure ||
+          _needsInitialDirtySync) {
+        _needsInitialDirtySync = false;
+        _draft.scheduleLazy(widget.encodeDraft);
+      }
+    } else if (dirtyBeforeSave) {
+      _needsInitialDirtySync = false;
+      _draft.cancelPending();
+      if (_draftRecovered) _draftRecovered = false;
+      unawaited(_draft.flush(null, retryOnFailure: false));
+    }
+  }
+
   Future<void> _handleSave() async {
     if (!_isEditable || _isBusy) return;
+    final versionBeforeSave = widget.formVersion;
+    final dirtyBeforeSave = widget.isDirty;
     setState(() => _lifecycle = _DraftLifecycle.submitting);
     try {
-      _draft.cancelPending();
+      if (widget.isDirty) {
+        if (_draft.hasPending) {
+          await _draft.flushPending();
+        } else if (_needsInitialDirtySync) {
+          final flushed = await _draft.flush(widget.encodeDraft());
+          if (flushed) {
+            _needsInitialDirtySync = false;
+          }
+        }
+      }
       await _draft.awaitPendingWrites();
       if (!mounted || _disposed) return;
+
       final saved = await widget.onSave();
+      if (saved) {
+        _needsInitialDirtySync = false;
+        _draft.cancelPending();
+      }
       if (!mounted || _disposed) return;
       if (saved) {
         await _runPostSaveCleanup();
         return;
       }
-      setState(() => _lifecycle = _DraftLifecycle.editing);
+      _restoreEditingAfterFailedSave(
+        versionBeforeSave: versionBeforeSave,
+        dirtyBeforeSave: dirtyBeforeSave,
+      );
     } catch (_) {
       if (mounted && !_disposed && _lifecycle == _DraftLifecycle.submitting) {
-        setState(() => _lifecycle = _DraftLifecycle.editing);
+        _restoreEditingAfterFailedSave(
+          versionBeforeSave: versionBeforeSave,
+          dirtyBeforeSave: dirtyBeforeSave,
+        );
       }
       rethrow;
     }
@@ -590,7 +638,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
               if (showDirtyCue) ...[
                 _DraftStatusCue(
                   hasWriteFailure: _draft.hasWriteFailure,
-                  isWriting: _draft.isWriting,
+                  isPending: _draft.isPending || _needsInitialDirtySync,
                   isDirty: widget.isDirty,
                 ),
                 SizedBox(height: sizes.spacing),
@@ -654,12 +702,12 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
 
 class _DraftStatusCue extends StatelessWidget {
   final bool hasWriteFailure;
-  final bool isWriting;
+  final bool isPending;
   final bool isDirty;
 
   const _DraftStatusCue({
     required this.hasWriteFailure,
-    required this.isWriting,
+    required this.isPending,
     required this.isDirty,
   });
 
@@ -676,7 +724,7 @@ class _DraftStatusCue extends StatelessWidget {
       label = 'Could not save draft locally';
       icon = Icons.error_outline;
       color = colors.danger;
-    } else if (isWriting) {
+    } else if (isPending) {
       label = 'Unsaved changes · Saving draft...';
       icon = Icons.sync;
       color = colors.primaryEmphasis;
