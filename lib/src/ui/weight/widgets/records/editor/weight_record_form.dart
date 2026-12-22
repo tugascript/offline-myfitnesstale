@@ -62,6 +62,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
   final _bodyFatController = TextEditingController();
   final _dateController = TextEditingController();
   late final _FormData _data;
+  bool _hasUserEditedWeight = false;
 
   @override
   void initState() {
@@ -86,6 +87,23 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
       widget.units,
       widget.initialDate,
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant WeightRecordForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_hasUserEditedWeight &&
+        (oldWidget.initialWeight != widget.initialWeight ||
+            oldWidget.units != widget.units)) {
+      final initialWeight = widget.initialWeight;
+      if (initialWeight != null && initialWeight > 0) {
+        final double weight = widget.units == Units.imperial
+            ? Converters.gramsToLbs(initialWeight)
+            : Converters.gramsToKg(initialWeight);
+        _data.weight = weight;
+        _weightController.text = weight.toStringAsFixed(2);
+      }
+    }
   }
 
   @override
@@ -143,6 +161,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
 
               return null;
             },
+            onChanged: (_) => _hasUserEditedWeight = true,
             onSaved: (value) {
               final trimmed = value?.trim() ?? '';
               _data.weight = trimmed.isEmpty ? null : double.tryParse(trimmed);

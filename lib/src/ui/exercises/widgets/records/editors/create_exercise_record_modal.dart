@@ -41,6 +41,7 @@ class CreateExerciseRecordModal extends StatefulWidget {
 }
 
 class _CreateExerciseRecordModalState extends State<CreateExerciseRecordModal> {
+  late final DateTime _initialDate = DateTime.now();
   bool _isDirty = false;
   String? _errorMessage;
 
@@ -92,7 +93,7 @@ class _CreateExerciseRecordModalState extends State<CreateExerciseRecordModal> {
             exerciseId: widget.exerciseId,
             isLoading: isBusy,
             submitLabel: 'CREATE EXERCISE RECORD',
-            initialDate: DateTime.now(),
+            initialDate: _initialDate,
             initialWeight: latest?.weight,
             initialReps: latest?.reps ?? 1,
             onDirtyChanged: (dirty) {

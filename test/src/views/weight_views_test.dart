@@ -461,6 +461,58 @@ void main() {
       expect(find.text('0.00'), findsNothing);
     });
 
+    testWidgets(
+      'CreateWeightRecordModal prefills late-arriving latestWeightRecord without overwriting user edits',
+      (tester) async {
+        final profileCubit = _FakeProfileCubit();
+        final weightCubit = _FakeWeightRecordCubit(
+          WeightRecordState.initial().copyWith(
+            isLoadingLatest: true,
+            isLoadingRecords: false,
+          ),
+        );
+        addTearDown(profileCubit.close);
+        addTearDown(weightCubit.close);
+
+        await tester.pumpWidget(
+          _wrapScreen(
+            profileCubit: profileCubit,
+            weightCubit: weightCubit,
+            child: const WeightRecordsScreen(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        await tester.tap(find.byKey(const ValueKey('weight-record-add')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('78.50'), findsNothing);
+
+        // Late latest weight arrives before user edits -> prefills field.
+        weightCubit.emit(
+          weightCubit.state.copyWith(
+            isLoadingLatest: false,
+            latestWeightRecord: Nullable(latestRecord),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('78.50'), findsOneWidget);
+
+        // Once user edits, a subsequent update must not overwrite their input.
+        await tester.enterText(find.byType(TextFormField).first, '74.50');
+        await tester.pump();
+        weightCubit.emit(
+          weightCubit.state.copyWith(
+            latestWeightRecord: Nullable(latestRecord.copyWith(weight: 80000)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('74.50'), findsOneWidget);
+        expect(find.text('80.00'), findsNothing);
+      },
+    );
+
     testWidgets('renders cleanly at 320px width and 200% text scale', (
       tester,
     ) async {
