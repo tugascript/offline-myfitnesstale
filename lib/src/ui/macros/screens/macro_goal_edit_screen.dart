@@ -65,6 +65,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
   final _formKey = GlobalKey<MacroGoalFormState>();
   late final String _scope;
   late MacroGoalDraftSnapshot _baseSnapshot;
+  late String _baseFingerprint;
   late MacroGoalDraftSnapshot _currentSnapshot;
   int _formVersion = 0;
   bool _isDirty = false;
@@ -84,6 +85,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
           widget.draftScope ??
           'macro_goal:new:${DateTime.now().microsecondsSinceEpoch}';
       _baseSnapshot = MacroGoalDraftSnapshot.empty(defaults: widget.defaults);
+      _baseFingerprint = _baseSnapshot.baseFingerprint();
       _currentSnapshot = _baseSnapshot;
     } else {
       _scope = 'macro_goal:edit:${widget.goalId}';
@@ -96,9 +98,11 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
       if (cached != null) {
         _loadedGoal = cached;
         _baseSnapshot = MacroGoalDraftSnapshot.fromGoal(cached);
+        _baseFingerprint = _baseSnapshot.baseFingerprint();
         _currentSnapshot = _baseSnapshot;
       } else {
         _baseSnapshot = MacroGoalDraftSnapshot.empty();
+        _baseFingerprint = _baseSnapshot.baseFingerprint();
         _currentSnapshot = _baseSnapshot;
         _isLoadingGoal = true;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -118,6 +122,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
       if (fetched != null) {
         _loadedGoal = fetched;
         _baseSnapshot = MacroGoalDraftSnapshot.fromGoal(fetched);
+        _baseFingerprint = _baseSnapshot.baseFingerprint();
         if (!_isDirty) {
           _currentSnapshot = _baseSnapshot;
         }
@@ -333,14 +338,13 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
       title: widget.isNew ? 'Create Macro Goal' : 'Edit Macro Goal',
       scope: _scope,
       isNew: widget.isNew,
-      baseFingerprint: _baseSnapshot.baseFingerprint(),
+      baseFingerprint: _baseFingerprint,
       formVersion: _formVersion,
       isBusy: _isSubmitting,
       isDirty: _isDirty,
       errorMessage: _errorMessage,
-      encodeDraft: () => _currentSnapshot.encodeDraftEnvelope(
-        base: _baseSnapshot.baseFingerprint(),
-      ),
+      encodeDraft: () =>
+          _currentSnapshot.encodeDraftEnvelope(base: _baseFingerprint),
       onRestoreDraft: _onRestoreDraft,
       onSave: _triggerSave,
       onDraftCleared: _onDraftCleared,

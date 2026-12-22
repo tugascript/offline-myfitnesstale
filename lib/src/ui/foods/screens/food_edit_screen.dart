@@ -57,6 +57,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
   final _formKey = GlobalKey<FoodFormWidgetState>();
   late final String _scope;
   late FoodDraftSnapshot _baseSnapshot;
+  late String _baseFingerprint;
   late FoodDraftSnapshot _currentSnapshot;
   int _formVersion = 0;
   bool _isDirty = false;
@@ -82,6 +83,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
           'food:new:${DateTime.now().microsecondsSinceEpoch}';
       _baseSnapshot = FoodDraftSnapshot.empty();
       _currentSnapshot = _baseSnapshot;
+      _baseFingerprint = _baseSnapshot.baseFingerprint();
     } else {
       _scope = 'food:edit:${widget.foodId}';
       final existing = context.read<FoodCubit>().state.selectedFood;
@@ -93,6 +95,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
         _baseSnapshot = FoodDraftSnapshot.empty();
       }
       _currentSnapshot = _baseSnapshot;
+      _baseFingerprint = _baseSnapshot.baseFingerprint();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         context.read<FoodCubit>().getFood(widget.foodId!).whenComplete(() {
@@ -109,6 +112,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
     _loadedFood = food;
     _isLoadingEntity = false;
     _baseSnapshot = FoodDraftSnapshot.fromFood(food);
+    _baseFingerprint = _baseSnapshot.baseFingerprint();
     if (!_isDirty) {
       _currentSnapshot = _baseSnapshot;
     }
@@ -246,6 +250,12 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<FoodCubit, FoodState>(
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.error?.description != current.error?.description ||
+          (!widget.isNew &&
+              _loadedFood == null &&
+              previous.selectedFood?.id != current.selectedFood?.id),
       listener: (context, state) {
         if (!widget.isNew &&
             _loadedFood == null &&
@@ -281,14 +291,13 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
           title: widget.isNew ? 'Create Food' : 'Edit Food',
           scope: _scope,
           isNew: widget.isNew,
-          baseFingerprint: _baseSnapshot.baseFingerprint(),
+          baseFingerprint: _baseFingerprint,
           formVersion: _formVersion,
           isBusy: isBusy,
           isDirty: _isDirty,
           errorMessage: _errorMessage,
-          encodeDraft: () => _currentSnapshot.encodeDraftEnvelope(
-            base: _baseSnapshot.baseFingerprint(),
-          ),
+          encodeDraft: () =>
+              _currentSnapshot.encodeDraftEnvelope(base: _baseFingerprint),
           onRestoreDraft: _onRestoreDraft,
           onSave: _triggerSave,
           onDraftCleared: _onDraftCleared,

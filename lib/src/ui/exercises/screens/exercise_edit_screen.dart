@@ -76,6 +76,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   final _formKey = GlobalKey<ExerciseFormState>();
   late final String _scope;
   late ExerciseDraftSnapshot _baseSnapshot;
+  late String _baseFingerprint;
   late ExerciseDraftSnapshot _currentSnapshot;
   int _formVersion = 0;
   bool _isDirty = false;
@@ -101,6 +102,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           'exercise:new:${DateTime.now().microsecondsSinceEpoch}';
       _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
       _currentSnapshot = _baseSnapshot;
+      _baseFingerprint = _baseSnapshot.baseFingerprint();
     } else {
       _scope = 'exercise:edit:${widget.exerciseId}';
       final existing = context.read<ExerciseCubit>().state.selectedExercise;
@@ -112,6 +114,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
       }
       _currentSnapshot = _baseSnapshot;
+      _baseFingerprint = _baseSnapshot.baseFingerprint();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         context
@@ -131,6 +134,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
     _loadedExercise = exercise;
     _isLoadingEntity = false;
     _baseSnapshot = ExerciseDraftSnapshot.fromExercise(exercise);
+    _baseFingerprint = _baseSnapshot.baseFingerprint();
     if (!_isDirty) {
       _currentSnapshot = _baseSnapshot;
     }
@@ -347,6 +351,12 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<ExerciseCubit, ExerciseState>(
+      buildWhen: (previous, current) =>
+          previous.isLoading != current.isLoading ||
+          previous.error?.description != current.error?.description ||
+          (!widget.isNew &&
+              _loadedExercise == null &&
+              previous.selectedExercise?.id != current.selectedExercise?.id),
       listener: (context, state) {
         if (!widget.isNew &&
             _loadedExercise == null &&
@@ -383,14 +393,13 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           title: widget.isNew ? 'Create Exercise' : 'Edit Exercise',
           scope: _scope,
           isNew: widget.isNew,
-          baseFingerprint: _baseSnapshot.baseFingerprint(),
+          baseFingerprint: _baseFingerprint,
           formVersion: _formVersion,
           isBusy: isBusy,
           isDirty: _isDirty,
           errorMessage: _errorMessage,
-          encodeDraft: () => _currentSnapshot.encodeDraftEnvelope(
-            base: _baseSnapshot.baseFingerprint(),
-          ),
+          encodeDraft: () =>
+              _currentSnapshot.encodeDraftEnvelope(base: _baseFingerprint),
           onRestoreDraft: _onRestoreDraft,
           onSave: _triggerSave,
           onDraftCleared: _onDraftCleared,

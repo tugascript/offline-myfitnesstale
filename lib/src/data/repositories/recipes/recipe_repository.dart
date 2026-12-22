@@ -594,20 +594,13 @@ final class RecipeRepository implements Repository {
               orderBy: [RecipeItemColumns.id.orderAsc],
               trx: txn,
             );
-            final sourceDtosResult = await _loadRecipeItemDtos(id, trx: txn);
-            if (sourceDtosResult.isErr()) {
-              return err(sourceDtosResult.error);
+            final namesResult = await _loadItemNames(sourceItems, trx: txn);
+            if (namesResult.isErr()) {
+              return err(namesResult.error);
             }
-            final foodNameById = <int, String>{};
-            final portionNameById = <int, String>{};
-            for (final dto in sourceDtosResult.value) {
-              if (dto.foodName != null) {
-                foodNameById[dto.foodId] = dto.foodName!;
-              }
-              if (dto.portionId != null && dto.portionName != null) {
-                portionNameById[dto.portionId!] = dto.portionName!;
-              }
-            }
+            final (:foodNames, :portionNames) = namesResult.value;
+            final foodNameById = foodNames;
+            final portionNameById = portionNames;
 
             final cloned = Recipe.create(
               name: resolvedName,
@@ -920,6 +913,50 @@ final class RecipeRepository implements Repository {
     }
   }
 
+  Future<
+    Result<
+      ({Map<int, String> foodNames, Map<int, String> portionNames}),
+      ServiceError<SingleErrorTypes>
+    >
+  >
+  _loadItemNames(List<RecipeItem> items, {Transaction? trx}) async {
+    if (items.isEmpty) {
+      return ok((foodNames: <int, String>{}, portionNames: <int, String>{}));
+    }
+    final foodIds = items.map((item) => item.foodId).toSet();
+    final portionIds = items
+        .map((item) => item.portionId)
+        .whereType<int>()
+        .toSet();
+    final (foods, portions) = await (
+      selectManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _foodDao,
+        column: FoodColumns.id,
+        values: foodIds,
+        trx: trx,
+      ),
+      selectManyInChunks(
+        failureType: SingleErrorTypes.operationFailure,
+        dao: _portionDao,
+        column: FoodPortionColumns.id,
+        values: portionIds,
+        trx: trx,
+      ),
+    ).wait;
+    if (foods.isErr()) return err(foods.error);
+    if (portions.isErr()) return err(portions.error);
+
+    return ok((
+      foodNames: <int, String>{
+        for (final food in foods.value) food.id!: food.name,
+      },
+      portionNames: <int, String>{
+        for (final portion in portions.value) portion.id!: portion.portionName,
+      },
+    ));
+  }
+
   Future<Result<List<RecipeItemDto>, ServiceError<SingleErrorTypes>>>
   _loadRecipeItemDtos(int recipeId, {Transaction? trx}) async {
     try {
@@ -932,36 +969,9 @@ final class RecipeRepository implements Repository {
         return ok([]);
       }
 
-      final foodIds = items.map((item) => item.foodId).toSet();
-      final portionIds = items
-          .map((item) => item.portionId)
-          .whereType<int>()
-          .toSet();
-      final (foods, portions) = await (
-        selectManyInChunks(
-          failureType: SingleErrorTypes.operationFailure,
-          dao: _foodDao,
-          column: FoodColumns.id,
-          values: foodIds,
-          trx: trx,
-        ),
-        selectManyInChunks(
-          failureType: SingleErrorTypes.operationFailure,
-          dao: _portionDao,
-          column: FoodPortionColumns.id,
-          values: portionIds,
-          trx: trx,
-        ),
-      ).wait;
-      if (foods.isErr()) return err(foods.error);
-      if (portions.isErr()) return err(portions.error);
-
-      final foodNames = <int, String>{
-        for (final food in foods.value) food.id!: food.name,
-      };
-      final portionNames = <int, String>{
-        for (final portion in portions.value) portion.id!: portion.portionName,
-      };
+      final namesResult = await _loadItemNames(items, trx: trx);
+      if (namesResult.isErr()) return err(namesResult.error);
+      final (:foodNames, :portionNames) = namesResult.value;
 
       return ok(
         items

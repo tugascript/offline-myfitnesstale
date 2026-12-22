@@ -63,6 +63,8 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
 
   void _onDraftsChanged() {
     if (!mounted) return;
+    final changedKind = _listenedCubit?.revision.value.kind;
+    if (changedKind != null && !widget.kinds.contains(changedKind)) return;
     setState(() {
       _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
     });
@@ -101,9 +103,6 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
       AppSnackBar.showError(context, 'Could not discard draft.');
       return;
     }
-    setState(() {
-      _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
-    });
   }
 
   List<Widget> _buildDraftBadges(
