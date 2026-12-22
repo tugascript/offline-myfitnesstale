@@ -72,12 +72,16 @@ void main() {
       await tester.pump();
 
       expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('Search Equipments...'), findsOneWidget);
+      expect(find.text('Search Equipment...'), findsOneWidget);
+      expect(find.byType(AppCollapsibleFilters), findsOneWidget);
+      expect(find.byType(AppSearchButton), findsOneWidget);
+      // Expand collapsible filters drawer to inspect controls.
+      await tester.tap(find.byKey(const ValueKey('equipment-filters-toggle')));
+      await tester.pumpAndSettle();
       expect(find.byType(FavoriteCheckbox), findsOneWidget);
       expect(find.byType(CreatedByCheckbox), findsOneWidget);
       expect(find.byType(AppDropdown<EquipmentRarity>), findsOneWidget);
       expect(find.text('All Rarities'), findsOneWidget);
-      expect(find.byType(AppSearchButton), findsOneWidget);
       expect(find.byIcon(Icons.favorite_border), findsOneWidget);
       expect(find.byIcon(Icons.person_outline), findsOneWidget);
     },
@@ -133,6 +137,8 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('equipment-filters-toggle')));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byType(FavoriteCheckbox));
     await tester.pumpAndSettle();
@@ -193,6 +199,8 @@ void main() {
       ),
     );
     await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('equipment-filters-toggle')));
+    await tester.pumpAndSettle();
 
     expect(find.text('Initial'), findsOneWidget);
     expect(find.text('All Rarities'), findsOneWidget);
@@ -262,6 +270,8 @@ void main() {
     );
 
     expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('equipment-filters-toggle')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(FavoriteCheckbox));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CreatedByCheckbox));

@@ -32,7 +32,7 @@ void main() {
       final seeded = (await tester.runAsync(() async {
         await harness.seedOnboardedUser(name: 'Gym E2E');
         return seedExerciseGoals(
-          equipmentName: 'E2E Kettlebell',
+          equipmentName: 'A1 E2E Kettlebell',
           // Prefixed so it sorts onto page 1 (limit: 20) of ExercisesListScreen.
           strengthExerciseName: 'A1 E2E Kettlebell Press',
           cardioExerciseName: 'E2E Assault Bike',
@@ -57,7 +57,7 @@ void main() {
         location: '/equipments',
         destination: find.descendant(
           of: find.byType(EquipmentsListScreen),
-          matching: find.text('E2E Kettlebell'),
+          matching: find.text('A1 E2E Kettlebell'),
         ),
       );
 

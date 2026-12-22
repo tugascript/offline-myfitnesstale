@@ -30,11 +30,11 @@ import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/exercises/screens/exercise_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercises_list_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_exercise_search_form.dart';
-import 'package:myfitnesstale/src/ui/exercises/widgets/details/create_exercise_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/exercise_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/exercises_list.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -216,6 +216,10 @@ void main() {
     await fetchedState;
     await tester.pump();
 
+    await tester.tap(
+      find.byKey(const ValueKey('common-search-filters-toggle')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('All Equipment'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -250,6 +254,18 @@ void main() {
           GoRoute(
             path: Routes.exercises.name,
             builder: (_, _) => const ExercisesListScreen(),
+          ),
+          GoRoute(
+            path: Routes.exerciseCreate.name,
+            builder: (_, state) {
+              final type = state.uri.queryParameters['type'] == 'cardio'
+                  ? ExerciseType.cardio
+                  : ExerciseType.strength;
+              return ExerciseEditScreen.create(
+                initialType: type,
+                draftScope: state.uri.queryParameters['draftScope'],
+              );
+            },
           ),
         ],
       );
@@ -327,11 +343,11 @@ void main() {
       expect(searchCall.cardioBaseMode, CardioBaseMode.units);
       expect(searchCall.cardioUnitType, CardioUnitType.action);
 
-      // Opening FAB while Cardio is active defaults CreateExerciseModal to Cardio.
+      // Opening FAB while Cardio is active defaults ExerciseEditScreen to Cardio.
       await tester.tap(find.byKey(const ValueKey('exercise-add')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CreateExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
       expect(
         find.byKey(const ValueKey('exercise-form-cardio-unit')),
         findsOneWidget,
@@ -532,7 +548,7 @@ void main() {
   );
 
   testWidgets(
-    'FAB opens CreateExerciseModal with Cardio type while Strength to Cardio reload is in flight',
+    'FAB opens ExerciseEditScreen with Cardio type while Strength to Cardio reload is in flight',
     (tester) async {
       final fetchCompleter = Completer<void>();
       final cubit = _ExerciseSearchCubit(blockEquipmentFetch: false);
@@ -549,6 +565,18 @@ void main() {
           GoRoute(
             path: Routes.exercises.name,
             builder: (_, _) => const ExercisesListScreen(),
+          ),
+          GoRoute(
+            path: Routes.exerciseCreate.name,
+            builder: (_, state) {
+              final type = state.uri.queryParameters['type'] == 'cardio'
+                  ? ExerciseType.cardio
+                  : ExerciseType.strength;
+              return ExerciseEditScreen.create(
+                initialType: type,
+                draftScope: state.uri.queryParameters['draftScope'],
+              );
+            },
           ),
         ],
       );
@@ -578,8 +606,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('exercise-add')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
 
-      expect(find.byType(CreateExerciseModal), findsOneWidget);
+      expect(find.byType(ExerciseEditScreen), findsOneWidget);
       expect(
         find.byKey(const ValueKey('exercise-form-cardio-unit')),
         findsOneWidget,
@@ -671,6 +700,10 @@ void main() {
       await tester.enterText(find.byType(TextFormField), 'Sprint');
       await tester.pump();
 
+      await tester.tap(
+        find.byKey(const ValueKey('common-search-filters-toggle')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(FavoriteCheckbox));
       await tester.pump();
 
