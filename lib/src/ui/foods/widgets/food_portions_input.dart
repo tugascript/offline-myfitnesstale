@@ -150,33 +150,9 @@ class FoodPortionsInputState extends State<FoodPortionsInput> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: sizes.halfSpacing,
-          runSpacing: sizes.halfSpacing,
-          children: [
-            Text(
-              'Portions',
-              style: TextStyle(
-                fontSize: sizes.subtitleFontSize,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            AppTextButton(
-              key: const ValueKey('food-form-add-portion-btn'),
-              icon: Icons.add,
-              label: 'Add Portion',
-              isDense: true,
-              uppercase: false,
-              isLoading: widget.isLoading,
-              onPressed: _addPortion,
-            ),
-          ],
-        ),
         if (_portionRows.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: sizes.padding),
+            padding: EdgeInsets.only(bottom: sizes.halfPadding),
             child: Text(
               'No additional portions defined. Default serving size will be used.',
               style: TextStyle(
@@ -226,6 +202,18 @@ class FoodPortionsInputState extends State<FoodPortionsInput> {
             ),
           );
         }),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppTextButton(
+            key: const ValueKey('food-form-add-portion-btn'),
+            icon: Icons.add,
+            label: 'Add Portion',
+            isDense: true,
+            uppercase: false,
+            isLoading: widget.isLoading,
+            onPressed: _addPortion,
+          ),
+        ),
       ],
     );
   }

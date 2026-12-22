@@ -80,6 +80,7 @@ class _HeightInputState extends State<HeightInput> {
 
     return widget.isMetric
         ? AppTextFormField(
+            filled: true,
             isLoading: widget.isLoading,
             controller: _cmController,
             labelText: 'Height (cm)',
@@ -105,6 +106,7 @@ class _HeightInputState extends State<HeightInput> {
             children: [
               Expanded(
                 child: AppTextFormField(
+                  filled: true,
                   isLoading: widget.isLoading,
                   controller: _feetController,
                   labelText: 'Feet',
@@ -130,6 +132,7 @@ class _HeightInputState extends State<HeightInput> {
               SizedBox(width: sizes.halfSpacing),
               Expanded(
                 child: AppTextFormField(
+                  filled: true,
                   isLoading: widget.isLoading,
                   controller: _inchesController,
                   labelText: 'Inches',

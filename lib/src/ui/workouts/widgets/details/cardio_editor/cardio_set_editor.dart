@@ -316,6 +316,7 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final colors = context.appColors;
     final setData = widget.setData;
     final isInterval = setData.setType == CardioSetType.interval;
 
@@ -334,13 +335,21 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppCard(fullWidth: true, child: _buildSettingsFields(setData, true)),
+        AppFormSection(
+          title: 'Block Settings',
+          icon: Icons.tune,
+          child: _buildSettingsFields(setData, true),
+        ),
         SizedBox(height: sizes.spacing),
-        AppSection(
+        AppFormSection(
           wrapInCard: false,
-          title:
-              '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
+          title: 'Exercises',
           icon: Icons.directions_run,
+          trailing: AppBadge(
+            label: '${setData.exercises.length}',
+            color: colors.textSubtle,
+            isCompact: true,
+          ),
           child: _buildExercisesList(setData),
         ),
       ],

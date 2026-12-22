@@ -136,8 +136,9 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
         if (!widget.moving || dayCount <= i * 7 || i == duration) i,
     ];
 
-    return AppCard(
-      fullWidth: true,
+    return AppFormSection(
+      title: 'Block Settings',
+      icon: Icons.tune,
       child: AppResponsiveFields(
         children: [
           AppDropdown<int>(
@@ -244,21 +245,16 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     _emitWeek(_week.copyWith(days: normalized), updateSettings: true);
   }
 
-  Widget _buildSectionTitle(AppSizes sizes, AppColorsExtension colors) {
-    return Text(
-      widget.moving ? 'Cycle Days' : 'Weekly Schedule',
-      style: TextStyle(
-        fontSize: sizes.subtitleFontSize,
-        fontWeight: FontWeight.w600,
-        color: colors.textMuted,
-      ),
+  Widget _buildSectionTitle() {
+    return AppFormSectionHeader(
+      title: widget.moving ? 'Cycle Days' : 'Weekly Schedule',
+      icon: Icons.calendar_month,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final colors = context.appColors;
 
     return CustomScrollView(
       slivers: [
@@ -273,7 +269,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
                 ),
               ),
               SliverToBoxAdapter(child: SizedBox(height: sizes.spacing)),
-              SliverToBoxAdapter(child: _buildSectionTitle(sizes, colors)),
+              SliverToBoxAdapter(child: _buildSectionTitle()),
               SliverToBoxAdapter(child: SizedBox(height: sizes.halfSpacing)),
               if (!widget.moving)
                 SliverToBoxAdapter(

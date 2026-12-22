@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -337,104 +338,32 @@ class ExerciseFormState extends State<ExerciseForm> {
     );
   }
 
-  List<Widget> _buildStrengthFields(AppSizes sizes) {
-    return [
-      AppDropdown<MuscleGroup>(
-        isLoading: widget.isLoading,
-        value: _data.muscleGroup,
-        filled: true,
-        emptyLabel: 'Muscle Group',
-        labelText: 'Muscle Group',
-        items: MuscleGroup.values,
-        labelBuilder: (d) => EnumDisplayNames.getMuscleGroupDisplayName(d),
-        onChanged: (value) {
-          setState(() {
-            _data.muscleGroup = value;
-            if (value == null) {
-              _data.primaryMuscles.clear();
-              _data.secondaryMuscles.clear();
-            } else {
-              final allowedMuscles = Muscle.fromMuscleGroup(value);
-              _data.primaryMuscles.retainAll(allowedMuscles);
-              _data.secondaryMuscles.retainAll(allowedMuscles);
-            }
-          });
-          _notifySnapshotChanged();
-        },
-        onSaved: (value) {
-          if (value != null) {
-            setState(() {
-              _data.muscleGroup = value;
-            });
-          }
-        },
-        validator: (value) =>
-            value == null ? 'Please select a muscle group' : null,
-      ),
-      SizedBox(height: sizes.spacing),
-      AppDropdown<ExerciseWeightProgress>(
-        isLoading: widget.isLoading,
-        value: _data.weightProgress,
-        filled: true,
-        emptyLabel: 'Weight Progress',
-        showEmptyValue: false,
-        items: ExerciseWeightProgress.values,
-        labelText: 'Weight Progress',
-        labelBuilder: (d) =>
-            EnumDisplayNames.getExerciseWeightProgressDisplayName(d),
-        onChanged: (value) {
-          if (value != null) {
-            setState(() {
-              _data.weightProgress = value;
-            });
-            _notifySnapshotChanged();
-          }
-        },
-        onSaved: (value) {
-          if (value != null) {
-            setState(() {
-              _data.weightProgress = value;
-            });
-          }
-        },
-      ),
-      SizedBox(height: sizes.spacing),
-      Row(
+  Widget _buildStrengthSection(AppSizes sizes) {
+    final colors = context.appColors;
+    return AppFormSection(
+      title: 'Targeting & Progression',
+      icon: Icons.track_changes,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Icon(Icons.looks_one, size: sizes.subtitleIconSize),
-          SizedBox(width: sizes.quarterSpacing),
-          Flexible(
-            child: Text(
-              'Primary Muscles',
-              style: TextStyle(
-                fontSize: sizes.subtitleFontSize,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-      SizedBox(height: sizes.spacing),
-      AppDynamicListInput<Muscle>(
-        filled: true,
-        items: _data.primaryMuscles.toList(),
-        addEnabled: _hasAvailableGroupMuscles,
-        itemBuilder: (context, index, item) {
-          return AppDropdown<Muscle>(
+          AppDropdown<MuscleGroup>(
             isLoading: widget.isLoading,
+            value: _data.muscleGroup,
             filled: true,
-            value: item,
-            emptyLabel: 'Primary Muscle',
-            items: _muscleDropdownItems(
-              currentItem: item,
-              excludedMuscles: _data.secondaryMuscles,
-            ),
-            labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
+            emptyLabel: 'Muscle Group',
+            labelText: 'Muscle Group',
+            items: MuscleGroup.values,
+            labelBuilder: (d) => EnumDisplayNames.getMuscleGroupDisplayName(d),
             onChanged: (value) {
               setState(() {
-                _data.primaryMuscles.remove(item);
-                if (value != null) {
-                  _data.primaryMuscles.add(value);
+                _data.muscleGroup = value;
+                if (value == null) {
+                  _data.primaryMuscles.clear();
+                  _data.secondaryMuscles.clear();
+                } else {
+                  final allowedMuscles = Muscle.fromMuscleGroup(value);
+                  _data.primaryMuscles.retainAll(allowedMuscles);
+                  _data.secondaryMuscles.retainAll(allowedMuscles);
                 }
               });
               _notifySnapshotChanged();
@@ -442,195 +371,266 @@ class ExerciseFormState extends State<ExerciseForm> {
             onSaved: (value) {
               if (value != null) {
                 setState(() {
-                  _data.primaryMuscles.add(value);
+                  _data.muscleGroup = value;
                 });
               }
             },
-          );
-        },
-        onChanged: (value) {
-          setState(() {
-            _data.primaryMuscles = value.toSet();
-          });
-          _notifySnapshotChanged();
-        },
-        onAdd: () => _addMuscle(_data.primaryMuscles),
-        keyBuilder: (item) => ValueKey(item),
-        addLabel: 'Add Muscle',
-        isLoading: widget.isLoading,
-      ),
-      SizedBox(height: sizes.spacing),
-      Row(
-        children: [
-          Icon(Icons.looks_two, size: sizes.subtitleIconSize),
-          SizedBox(width: sizes.quarterSpacing),
-          Flexible(
-            child: Text(
-              'Secondary Muscles',
-              style: TextStyle(
-                fontSize: sizes.subtitleFontSize,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            validator: (value) =>
+                value == null ? 'Please select a muscle group' : null,
           ),
-        ],
-      ),
-      SizedBox(height: sizes.spacing),
-      AppDynamicListInput<Muscle>(
-        items: _data.secondaryMuscles.toList(),
-        filled: true,
-        addEnabled: _hasAvailableGroupMuscles,
-        itemBuilder: (context, index, item) {
-          return AppDropdown<Muscle>(
+          SizedBox(height: sizes.spacing),
+          AppDropdown<ExerciseWeightProgress>(
             isLoading: widget.isLoading,
-            value: item,
+            value: _data.weightProgress,
             filled: true,
-            emptyLabel: 'Secondary Muscle',
-            items: _muscleDropdownItems(
-              currentItem: item,
-              excludedMuscles: _data.primaryMuscles,
-            ),
-            labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
+            emptyLabel: 'Weight Progress',
+            showEmptyValue: false,
+            items: ExerciseWeightProgress.values,
+            labelText: 'Weight Progress',
+            labelBuilder: (d) =>
+                EnumDisplayNames.getExerciseWeightProgressDisplayName(d),
             onChanged: (value) {
-              setState(() {
-                _data.secondaryMuscles.remove(item);
-                if (value != null) {
-                  _data.secondaryMuscles.add(value);
-                }
-              });
-              _notifySnapshotChanged();
+              if (value != null) {
+                setState(() {
+                  _data.weightProgress = value;
+                });
+                _notifySnapshotChanged();
+              }
             },
             onSaved: (value) {
               if (value != null) {
                 setState(() {
-                  _data.secondaryMuscles.add(value);
+                  _data.weightProgress = value;
                 });
               }
             },
-          );
-        },
-        onChanged: (value) {
-          setState(() {
-            _data.secondaryMuscles = value.toSet();
-          });
-          _notifySnapshotChanged();
-        },
-        onAdd: () => _addMuscle(_data.secondaryMuscles),
-        keyBuilder: (item) => ValueKey(item),
-        addLabel: 'Add Muscle',
-        isLoading: widget.isLoading,
+          ),
+          SizedBox(height: sizes.spacing),
+          const AppDivider(),
+          SizedBox(height: sizes.spacing),
+          Text(
+            'Primary Muscles',
+            style: TextStyle(
+              fontSize: sizes.fontSize,
+              fontWeight: FontWeight.w600,
+              color: colors.textMuted,
+            ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppDynamicListInput<Muscle>(
+            filled: true,
+            items: _data.primaryMuscles.toList(),
+            addEnabled: _hasAvailableGroupMuscles,
+            itemBuilder: (context, index, item) {
+              return AppDropdown<Muscle>(
+                isLoading: widget.isLoading,
+                filled: true,
+                value: item,
+                emptyLabel: 'Primary Muscle',
+                items: _muscleDropdownItems(
+                  currentItem: item,
+                  excludedMuscles: _data.secondaryMuscles,
+                ),
+                labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
+                onChanged: (value) {
+                  setState(() {
+                    _data.primaryMuscles.remove(item);
+                    if (value != null) {
+                      _data.primaryMuscles.add(value);
+                    }
+                  });
+                  _notifySnapshotChanged();
+                },
+                onSaved: (value) {
+                  if (value != null) {
+                    setState(() {
+                      _data.primaryMuscles.add(value);
+                    });
+                  }
+                },
+              );
+            },
+            onChanged: (value) {
+              setState(() {
+                _data.primaryMuscles = value.toSet();
+              });
+              _notifySnapshotChanged();
+            },
+            onAdd: () => _addMuscle(_data.primaryMuscles),
+            keyBuilder: (item) => ValueKey(item),
+            addLabel: 'Add Muscle',
+            isLoading: widget.isLoading,
+          ),
+          SizedBox(height: sizes.spacing),
+          Text(
+            'Secondary Muscles',
+            style: TextStyle(
+              fontSize: sizes.fontSize,
+              fontWeight: FontWeight.w600,
+              color: colors.textMuted,
+            ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppDynamicListInput<Muscle>(
+            items: _data.secondaryMuscles.toList(),
+            filled: true,
+            addEnabled: _hasAvailableGroupMuscles,
+            itemBuilder: (context, index, item) {
+              return AppDropdown<Muscle>(
+                isLoading: widget.isLoading,
+                value: item,
+                filled: true,
+                emptyLabel: 'Secondary Muscle',
+                items: _muscleDropdownItems(
+                  currentItem: item,
+                  excludedMuscles: _data.primaryMuscles,
+                ),
+                labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
+                onChanged: (value) {
+                  setState(() {
+                    _data.secondaryMuscles.remove(item);
+                    if (value != null) {
+                      _data.secondaryMuscles.add(value);
+                    }
+                  });
+                  _notifySnapshotChanged();
+                },
+                onSaved: (value) {
+                  if (value != null) {
+                    setState(() {
+                      _data.secondaryMuscles.add(value);
+                    });
+                  }
+                },
+              );
+            },
+            onChanged: (value) {
+              setState(() {
+                _data.secondaryMuscles = value.toSet();
+              });
+              _notifySnapshotChanged();
+            },
+            onAdd: () => _addMuscle(_data.secondaryMuscles),
+            keyBuilder: (item) => ValueKey(item),
+            addLabel: 'Add Muscle',
+            isLoading: widget.isLoading,
+          ),
+        ],
       ),
-    ];
+    );
   }
 
-  List<Widget> _buildCardioFields(AppSizes sizes) {
+  Widget _buildCardioSection(AppSizes sizes) {
     final theme = context.appTheme;
-    return [
-      AppDropdown<CardioBaseMode>(
-        key: const ValueKey('exercise-form-cardio-mode'),
-        isLoading: widget.isLoading,
-        value: _data.cardioBaseMode,
-        filled: true,
-        emptyLabel: 'Default Mode',
-        labelText: 'Default Mode',
-        showEmptyValue: false,
-        items: CardioBaseMode.values,
-        labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
-        onChanged: (value) {
-          if (value != null) {
-            setState(() {
-              _data.cardioBaseMode = value;
-            });
-            _notifySnapshotChanged();
-          }
-        },
-        onSaved: (value) {
-          if (value != null) {
-            setState(() {
-              _data.cardioBaseMode = value;
-            });
-          }
-        },
-      ),
-      SizedBox(height: sizes.spacing),
-      AppDropdown<CardioUnitType>(
-        key: const ValueKey('exercise-form-cardio-unit-type'),
-        isLoading: widget.isLoading,
-        enabled: widget.allowCardioUnitEditing,
-        value: _data.cardioUnitType,
-        filled: true,
-        emptyLabel: 'Unit Type',
-        labelText: 'Unit Type',
-        showEmptyValue: false,
-        items: CardioUnitType.values,
-        labelBuilder: EnumDisplayNames.getCardioUnitTypeDisplayName,
-        onChanged: (value) {
-          if (value != null && widget.allowCardioUnitEditing) {
-            setState(() {
-              _data.cardioUnitType = value;
-            });
-            _notifySnapshotChanged();
-          }
-        },
-        onSaved: (value) {
-          if (value != null && widget.allowCardioUnitEditing) {
-            setState(() {
-              _data.cardioUnitType = value;
-            });
-          }
-        },
-      ),
-      SizedBox(height: sizes.spacing),
-      AppTextFormField(
-        key: const ValueKey('exercise-form-cardio-unit'),
-        filled: true,
-        maxLines: 1,
-        isLoading: widget.isLoading,
-        enabled: widget.allowCardioUnitEditing,
-        controller: _cardioUnitController,
-        labelText: 'Unit',
-        hintText: 'e.g., km, m, laps, steps',
-        onChanged: (value) {
-          if (!widget.allowCardioUnitEditing) {
-            return;
-          }
-          setState(() {
-            _data.cardioUnit = value;
-          });
-          _notifySnapshotChanged();
-        },
-        onSaved: (value) {
-          if (value != null && widget.allowCardioUnitEditing) {
-            setState(() {
-              _data.cardioUnit = value;
-            });
-          }
-        },
-        validator: (value) {
-          if (!widget.allowCardioUnitEditing) {
-            return null;
-          }
-          if (value == null || value.trim().isEmpty) {
-            return 'Please enter a unit';
-          }
-          return null;
-        },
-      ),
-      if (!widget.allowCardioUnitEditing) ...[
-        SizedBox(height: sizes.halfSpacing),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            key: const ValueKey('exercise-form-locked-cardio-unit-note'),
-            'Unit type and unit cannot be changed while this exercise is used in workouts, workout history, or cardio goals.',
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: theme.colorScheme.secondary,
-            ),
+    return AppFormSection(
+      title: 'Cardio Tracking',
+      icon: Icons.directions_run,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppDropdown<CardioBaseMode>(
+            key: const ValueKey('exercise-form-cardio-mode'),
+            isLoading: widget.isLoading,
+            value: _data.cardioBaseMode,
+            filled: true,
+            emptyLabel: 'Default Mode',
+            labelText: 'Default Mode',
+            showEmptyValue: false,
+            items: CardioBaseMode.values,
+            labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
+            onChanged: (value) {
+              if (value != null) {
+                setState(() {
+                  _data.cardioBaseMode = value;
+                });
+                _notifySnapshotChanged();
+              }
+            },
+            onSaved: (value) {
+              if (value != null) {
+                setState(() {
+                  _data.cardioBaseMode = value;
+                });
+              }
+            },
           ),
-        ),
-      ],
-    ];
+          SizedBox(height: sizes.spacing),
+          AppDropdown<CardioUnitType>(
+            key: const ValueKey('exercise-form-cardio-unit-type'),
+            isLoading: widget.isLoading,
+            enabled: widget.allowCardioUnitEditing,
+            value: _data.cardioUnitType,
+            filled: true,
+            emptyLabel: 'Unit Type',
+            labelText: 'Unit Type',
+            showEmptyValue: false,
+            items: CardioUnitType.values,
+            labelBuilder: EnumDisplayNames.getCardioUnitTypeDisplayName,
+            onChanged: (value) {
+              if (value != null && widget.allowCardioUnitEditing) {
+                setState(() {
+                  _data.cardioUnitType = value;
+                });
+                _notifySnapshotChanged();
+              }
+            },
+            onSaved: (value) {
+              if (value != null && widget.allowCardioUnitEditing) {
+                setState(() {
+                  _data.cardioUnitType = value;
+                });
+              }
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          AppTextFormField(
+            key: const ValueKey('exercise-form-cardio-unit'),
+            filled: true,
+            maxLines: 1,
+            isLoading: widget.isLoading,
+            enabled: widget.allowCardioUnitEditing,
+            controller: _cardioUnitController,
+            labelText: 'Unit',
+            hintText: 'e.g., km, m, laps, steps',
+            onChanged: (value) {
+              if (!widget.allowCardioUnitEditing) {
+                return;
+              }
+              _data.cardioUnit = value;
+              _notifySnapshotChanged();
+            },
+            onSaved: (value) {
+              if (value != null && widget.allowCardioUnitEditing) {
+                _data.cardioUnit = value;
+              }
+            },
+            validator: (value) {
+              if (!widget.allowCardioUnitEditing) {
+                return null;
+              }
+              if (value == null || value.trim().isEmpty) {
+                return 'Please enter a unit';
+              }
+              return null;
+            },
+          ),
+          if (!widget.allowCardioUnitEditing) ...[
+            SizedBox(height: sizes.halfSpacing),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                key: const ValueKey('exercise-form-locked-cardio-unit-note'),
+                'Unit type and unit cannot be changed while this exercise is used in workouts, workout history, or cardio goals.',
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  color: theme.colorScheme.secondary,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   @override
@@ -644,216 +644,211 @@ class ExerciseFormState extends State<ExerciseForm> {
         children: [
           _buildTypeHeader(),
           SizedBox(height: sizes.spacing),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.start,
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              Expanded(
-                child: AppTextFormField(
+          AppFormSection(
+            title: 'Basics',
+            icon: Icons.tune,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.max,
+                  children: [
+                    Expanded(
+                      child: AppTextFormField(
+                        filled: true,
+                        maxLines: 1,
+                        isLoading: widget.isLoading,
+                        controller: _nameController,
+                        labelText: "Name",
+                        hintText: "Enter exercise name",
+                        onChanged: (value) {
+                          _data.name = value;
+                          _notifySnapshotChanged();
+                        },
+                        onSaved: (value) {
+                          if (value != null) {
+                            _data.name = value;
+                          }
+                        },
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return 'Please enter a name';
+                          }
+                          return null;
+                        },
+                      ),
+                    ),
+                    FavoriteIconButton(
+                      isFavorite: _data.isFavorite,
+                      onFavoriteToggle: () {
+                        setState(() {
+                          _data.isFavorite = !_data.isFavorite;
+                        });
+                        _notifySnapshotChanged();
+                      },
+                    ),
+                  ],
+                ),
+                SizedBox(height: sizes.spacing),
+                AppTextFormField(
                   filled: true,
-                  maxLines: 1,
                   isLoading: widget.isLoading,
-                  controller: _nameController,
-                  labelText: "Name",
-                  hintText: "Enter exercise name",
+                  controller: _descriptionController,
+                  labelText: "Description",
+                  hintText: "Enter exercise description",
+                  maxLines: 4,
+                  onChanged: (value) {
+                    _data.description = value;
+                    _notifySnapshotChanged();
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      _data.description = value;
+                    }
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppTextFormField(
+                  filled: true,
+                  isLoading: widget.isLoading,
+                  controller: _videoUrlController,
+                  labelText: "YouTube Video URL",
+                  hintText: "https://www.youtube.com/watch?v=...",
+                  maxLines: 1,
+                  keyboardType: TextInputType.url,
+                  prefixIcon: Icon(
+                    Icons.ondemand_video,
+                    size: sizes.subtitleIconSize,
+                  ),
+                  showClearButton: _data.videoUrl.isNotEmpty,
+                  onClear: () {
+                    _videoUrlController.clear();
+                    setState(() {
+                      _data.videoUrl = '';
+                    });
+                    _notifySnapshotChanged();
+                  },
+                  onChanged: (value) {
+                    final hadValue = _data.videoUrl.isNotEmpty;
+                    _data.videoUrl = value;
+                    if (value.isNotEmpty != hadValue) {
+                      setState(() {});
+                    }
+                    _notifySnapshotChanged();
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      _data.videoUrl = value;
+                    }
+                  },
+                  validator: YoutubeVideoUtils.validateOptionalUrl,
+                ),
+                SizedBox(height: sizes.spacing),
+                AppDropdown<Difficulty>(
+                  isLoading: widget.isLoading,
+                  value: _data.difficulty,
+                  filled: true,
+                  emptyLabel: 'Difficulty',
+                  labelText: 'Difficulty',
+                  items: Difficulty.values,
+                  labelBuilder: (d) =>
+                      EnumDisplayNames.getDifficultyDisplayName(d),
                   onChanged: (value) {
                     setState(() {
-                      _data.name = value;
+                      _data.difficulty = value;
                     });
                     _notifySnapshotChanged();
                   },
                   onSaved: (value) {
                     if (value != null) {
                       setState(() {
-                        _data.name = value;
+                        _data.difficulty = value;
                       });
                     }
                   },
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter a name';
-                    }
-                    return null;
-                  },
                 ),
-              ),
-              FavoriteIconButton(
-                isFavorite: _data.isFavorite,
-                onFavoriteToggle: () {
-                  setState(() {
-                    _data.isFavorite = !_data.isFavorite;
-                  });
-                  _notifySnapshotChanged();
-                },
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          AppTextFormField(
-            filled: true,
-            isLoading: widget.isLoading,
-            controller: _descriptionController,
-            labelText: "Description",
-            hintText: "Enter exercise description",
-            maxLines: 4,
-            onChanged: (value) {
-              setState(() {
-                _data.description = value;
-              });
-              _notifySnapshotChanged();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.description = value;
-                });
-              }
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          AppTextFormField(
-            filled: true,
-            isLoading: widget.isLoading,
-            controller: _videoUrlController,
-            labelText: "YouTube Video URL",
-            hintText: "https://www.youtube.com/watch?v=...",
-            maxLines: 1,
-            keyboardType: TextInputType.url,
-            prefixIcon: Icon(
-              Icons.ondemand_video,
-              size: sizes.subtitleIconSize,
+              ],
             ),
-            showClearButton: _data.videoUrl.isNotEmpty,
-            onClear: () {
-              _videoUrlController.clear();
-              setState(() {
-                _data.videoUrl = '';
-              });
-              _notifySnapshotChanged();
-            },
-            onChanged: (value) {
-              setState(() {
-                _data.videoUrl = value;
-              });
-              _notifySnapshotChanged();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.videoUrl = value;
-                });
-              }
-            },
-            validator: YoutubeVideoUtils.validateOptionalUrl,
-          ),
-          SizedBox(height: sizes.spacing),
-          AppDropdown<Difficulty>(
-            isLoading: widget.isLoading,
-            value: _data.difficulty,
-            filled: true,
-            emptyLabel: 'Difficulty',
-            labelText: 'Difficulty',
-            items: Difficulty.values,
-            labelBuilder: (d) => EnumDisplayNames.getDifficultyDisplayName(d),
-            onChanged: (value) {
-              setState(() {
-                _data.difficulty = value;
-              });
-              _notifySnapshotChanged();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.difficulty = value;
-                });
-              }
-            },
           ),
           SizedBox(height: sizes.spacing),
           if (_data.type == ExerciseType.cardio)
-            ..._buildCardioFields(sizes)
+            _buildCardioSection(sizes)
           else
-            ..._buildStrengthFields(sizes),
-          SizedBox(height: sizes.spacing),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.start,
-            children: [
-              Icon(Icons.fitness_center, size: sizes.subtitleIconSize),
-              SizedBox(width: sizes.quarterSpacing),
-              Text(
-                'Equipment',
-                style: TextStyle(
-                  fontSize: sizes.subtitleFontSize,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
+            _buildStrengthSection(sizes),
           BlocBuilder<ExerciseCubit, ExerciseState>(
+            buildWhen: (prev, curr) =>
+                prev.isLoading != curr.isLoading ||
+                !mapEquals(prev.equipmentSelection, curr.equipmentSelection),
             builder: (context, state) {
               final equipmentIds = state.equipmentSelection.keys.toList();
               if (equipmentIds.isEmpty) {
                 return const SizedBox.shrink();
               }
 
-              return AppDynamicListInput<int>(
-                items: _data.equipmentIds.toList(),
-                filled: true,
-                itemBuilder: (context, index, item) {
-                  return AppDropdown<int>(
-                    isLoading: widget.isLoading,
-                    value: state.equipmentSelection.containsKey(item)
-                        ? item
-                        : null,
+              return Padding(
+                padding: EdgeInsets.only(top: sizes.spacing),
+                child: AppFormSection(
+                  title: 'Equipment',
+                  icon: Icons.fitness_center,
+                  child: AppDynamicListInput<int>(
+                    items: _data.equipmentIds.toList(),
                     filled: true,
-                    emptyLabel: 'Equipment',
-                    items: equipmentIds,
-                    labelBuilder: (d) => state.equipmentSelection[d]!,
+                    itemBuilder: (context, index, item) {
+                      return AppDropdown<int>(
+                        isLoading: widget.isLoading,
+                        value: state.equipmentSelection.containsKey(item)
+                            ? item
+                            : null,
+                        filled: true,
+                        emptyLabel: 'Equipment',
+                        items: equipmentIds,
+                        labelBuilder: (d) => state.equipmentSelection[d]!,
+                        onChanged: (value) {
+                          setState(() {
+                            _data.equipmentIds.remove(item);
+                            if (value != null) {
+                              _data.equipmentIds.add(value);
+                            }
+                          });
+                          _notifySnapshotChanged();
+                        },
+                        onSaved: (value) {
+                          if (value != null) {
+                            setState(() {
+                              _data.equipmentIds.add(value);
+                            });
+                          }
+                        },
+                      );
+                    },
                     onChanged: (value) {
                       setState(() {
-                        _data.equipmentIds.remove(item);
-                        if (value != null) {
-                          _data.equipmentIds.add(value);
-                        }
+                        _data.equipmentIds = value.toSet();
                       });
                       _notifySnapshotChanged();
                     },
-                    onSaved: (value) {
-                      if (value != null) {
-                        setState(() {
-                          _data.equipmentIds.add(value);
-                        });
+                    onAdd: () {
+                      if (equipmentIds.isEmpty ||
+                          _data.equipmentIds.length >= equipmentIds.length) {
+                        return;
+                      }
+
+                      for (final id in equipmentIds) {
+                        if (!_data.equipmentIds.contains(id)) {
+                          setState(() {
+                            _data.equipmentIds.add(id);
+                          });
+                          _notifySnapshotChanged();
+                          break;
+                        }
                       }
                     },
-                  );
-                },
-                onChanged: (value) {
-                  setState(() {
-                    _data.equipmentIds = value.toSet();
-                  });
-                  _notifySnapshotChanged();
-                },
-                onAdd: () {
-                  if (equipmentIds.isEmpty ||
-                      _data.equipmentIds.length >= equipmentIds.length) {
-                    return;
-                  }
-
-                  for (final id in equipmentIds) {
-                    if (!_data.equipmentIds.contains(id)) {
-                      setState(() {
-                        _data.equipmentIds.add(id);
-                      });
-                      _notifySnapshotChanged();
-                      break;
-                    }
-                  }
-                },
-                keyBuilder: (item) => ValueKey(item),
-                addLabel: 'Add Equipment',
-                isLoading: state.isLoading,
+                    keyBuilder: (item) => ValueKey(item),
+                    addLabel: 'Add Equipment',
+                    isLoading: state.isLoading,
+                  ),
+                ),
               );
             },
           ),

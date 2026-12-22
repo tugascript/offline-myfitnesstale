@@ -220,33 +220,9 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: sizes.halfSpacing,
-          runSpacing: sizes.halfSpacing,
-          children: [
-            Text(
-              'Ingredients',
-              style: TextStyle(
-                fontSize: sizes.subtitleFontSize,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            AppTextButton(
-              key: const ValueKey('recipe-form-add-item-btn'),
-              icon: Icons.add,
-              label: 'Add Ingredient',
-              isDense: true,
-              uppercase: false,
-              isLoading: widget.isLoading,
-              onPressed: _addItem,
-            ),
-          ],
-        ),
         if (_itemRows.isEmpty)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: sizes.padding),
+            padding: EdgeInsets.only(bottom: sizes.halfPadding),
             child: Text(
               'No ingredients added. Tap "Add Ingredient" to include foods in this recipe.',
               style: TextStyle(
@@ -451,6 +427,18 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
             ),
           );
         }),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppTextButton(
+            key: const ValueKey('recipe-form-add-item-btn'),
+            icon: Icons.add,
+            label: 'Add Ingredient',
+            isDense: true,
+            uppercase: false,
+            isLoading: widget.isLoading,
+            onPressed: _addItem,
+          ),
+        ),
       ],
     );
   }

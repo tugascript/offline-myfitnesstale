@@ -40,31 +40,23 @@ class EntityHeaderEditCard extends StatelessWidget {
 
     return AppCard(
       fullWidth: true,
+      elevation: 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Details',
-                  style: TextStyle(
-                    fontSize: sizes.titleFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textMuted,
-                  ),
-                ),
-              ),
-              AppIconButton(
-                icon: Icons.close,
-                tooltip: 'Close editor',
-                isLoading: isLoading,
-                color: colors.textMuted,
-                onPressed: onCancel,
-              ),
-            ],
+          AppFormSectionHeader(
+            title: 'Details',
+            icon: Icons.edit_note,
+            trailing: AppIconButton(
+              icon: Icons.close,
+              tooltip: 'Close editor',
+              isLoading: isLoading,
+              color: colors.textMuted,
+              onPressed: onCancel,
+            ),
           ),
-          SizedBox(height: sizes.halfSpacing),
+          const AppDivider(),
+          SizedBox(height: sizes.spacing),
           child,
         ],
       ),

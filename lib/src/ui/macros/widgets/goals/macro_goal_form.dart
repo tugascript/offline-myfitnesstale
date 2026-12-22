@@ -705,175 +705,184 @@ class MacroGoalFormState extends State<MacroGoalForm> {
   }
 
   Widget _buildFlatFormFields(AppSizes sizes) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppTextFormField(
-          filled: true,
-          isLoading: widget.isLoading,
-          key: const ValueKey('macro-goal-calories-input'),
-          controller: _caloriesController,
-          readOnly: _data.calculateCaloriesFromMacros,
-          keyboardType: TextInputType.number,
-          labelText: 'Daily Calories (kcal) *',
-          validator: _validateMacro,
-          onSaved: (v) {
-            if (v != null) {
-              _data.calories = int.tryParse(v) ?? 0;
-            }
-          },
-        ),
-        SizedBox(height: sizes.spacing),
-        AppCheckboxTile(
-          key: const ValueKey('macro-goal-calculate-calories-checkbox'),
-          value: _data.calculateCaloriesFromMacros,
-          title: 'Calculate calories from macros',
-          onChanged: (value) {
-            setState(() {
-              _data.calculateCaloriesFromMacros = value ?? false;
-              _updateCalculatedCalories();
-            });
-            _emitSnapshot();
-          },
-        ),
-        SizedBox(height: sizes.spacing),
-        AppResponsiveFields(
-          children: [
-            AppTextFormField(
-              filled: true,
-              isLoading: widget.isLoading,
-              key: const ValueKey('macro-goal-protein-input'),
-              controller: _proteinController,
-              keyboardType: TextInputType.number,
-              labelText: 'Protein (g) *',
-              validator: _validateMacro,
-              onSaved: (v) {
-                if (v != null) {
-                  _data.protein = int.tryParse(v) ?? 0;
-                }
-              },
-            ),
-            AppTextFormField(
-              filled: true,
-              isLoading: widget.isLoading,
-              key: const ValueKey('macro-goal-carbs-input'),
-              controller: _carbsController,
-              keyboardType: TextInputType.number,
-              labelText: 'Carbs (g) *',
-              validator: _validateMacro,
-              onSaved: (v) {
-                if (v != null) {
-                  _data.carbs = int.tryParse(v) ?? 0;
-                }
-              },
-            ),
-          ],
-        ),
-        SizedBox(height: sizes.spacing),
-        AppResponsiveFields(
-          children: [
-            AppTextFormField(
-              filled: true,
-              isLoading: widget.isLoading,
-              key: const ValueKey('macro-goal-fat-input'),
-              controller: _fatController,
-              keyboardType: TextInputType.number,
-              labelText: 'Fat (g) *',
-              validator: _validateMacro,
-              onSaved: (v) {
-                if (v != null) {
-                  _data.fat = int.tryParse(v) ?? 0;
-                }
-              },
-            ),
-            AppTextFormField(
-              filled: true,
-              isLoading: widget.isLoading,
-              key: const ValueKey('macro-goal-water-input'),
-              controller: _waterController,
-              keyboardType: TextInputType.number,
-              labelText: 'Water (ml)',
-              validator: _validateOptionalMacro,
-              onSaved: (v) {
-                _data.water = int.tryParse(v?.trim() ?? '');
-              },
-            ),
-          ],
-        ),
-      ],
+    return AppFormSection(
+      title: 'Daily Targets',
+      icon: Icons.track_changes,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTextFormField(
+            filled: true,
+            isLoading: widget.isLoading,
+            key: const ValueKey('macro-goal-calories-input'),
+            controller: _caloriesController,
+            readOnly: _data.calculateCaloriesFromMacros,
+            keyboardType: TextInputType.number,
+            labelText: 'Daily Calories (kcal) *',
+            validator: _validateMacro,
+            onSaved: (v) {
+              if (v != null) {
+                _data.calories = int.tryParse(v) ?? 0;
+              }
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          AppCheckboxTile(
+            key: const ValueKey('macro-goal-calculate-calories-checkbox'),
+            value: _data.calculateCaloriesFromMacros,
+            title: 'Calculate calories from macros',
+            onChanged: (value) {
+              setState(() {
+                _data.calculateCaloriesFromMacros = value ?? false;
+                _updateCalculatedCalories();
+              });
+              _emitSnapshot();
+            },
+          ),
+          SizedBox(height: sizes.spacing),
+          AppResponsiveFields(
+            children: [
+              AppTextFormField(
+                filled: true,
+                isLoading: widget.isLoading,
+                key: const ValueKey('macro-goal-protein-input'),
+                controller: _proteinController,
+                keyboardType: TextInputType.number,
+                labelText: 'Protein (g) *',
+                validator: _validateMacro,
+                onSaved: (v) {
+                  if (v != null) {
+                    _data.protein = int.tryParse(v) ?? 0;
+                  }
+                },
+              ),
+              AppTextFormField(
+                filled: true,
+                isLoading: widget.isLoading,
+                key: const ValueKey('macro-goal-carbs-input'),
+                controller: _carbsController,
+                keyboardType: TextInputType.number,
+                labelText: 'Carbs (g) *',
+                validator: _validateMacro,
+                onSaved: (v) {
+                  if (v != null) {
+                    _data.carbs = int.tryParse(v) ?? 0;
+                  }
+                },
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+          AppResponsiveFields(
+            children: [
+              AppTextFormField(
+                filled: true,
+                isLoading: widget.isLoading,
+                key: const ValueKey('macro-goal-fat-input'),
+                controller: _fatController,
+                keyboardType: TextInputType.number,
+                labelText: 'Fat (g) *',
+                validator: _validateMacro,
+                onSaved: (v) {
+                  if (v != null) {
+                    _data.fat = int.tryParse(v) ?? 0;
+                  }
+                },
+              ),
+              AppTextFormField(
+                filled: true,
+                isLoading: widget.isLoading,
+                key: const ValueKey('macro-goal-water-input'),
+                controller: _waterController,
+                keyboardType: TextInputType.number,
+                labelText: 'Water (ml)',
+                validator: _validateOptionalMacro,
+                onSaved: (v) {
+                  _data.water = int.tryParse(v?.trim() ?? '');
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildCyclingFormFields(AppSizes sizes, AppColorsExtension colors) {
     final summary = _computeCyclingSummary();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppCallout(
-          tone: AppCalloutTone.neutral,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Weekly Total: ${summary.totalCalories} kcal',
-                key: const ValueKey('macro-goal-weekly-total-text'),
-                style: TextStyle(
-                  fontSize: sizes.fontSize,
-                  fontWeight: FontWeight.bold,
+    return AppFormSection(
+      title: 'Weekly Schedule',
+      icon: Icons.calendar_view_week,
+      wrapInCard: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCallout(
+            tone: AppCalloutTone.neutral,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Weekly Total: ${summary.totalCalories} kcal',
+                  key: const ValueKey('macro-goal-weekly-total-text'),
+                  style: TextStyle(
+                    fontSize: sizes.fontSize,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              Text(
-                'Daily Average: ${summary.avgCalories} kcal / day',
-                key: const ValueKey('macro-goal-daily-avg-text'),
-                style: TextStyle(fontSize: sizes.smallFontSize),
-              ),
-            ],
-          ),
-        ),
-        if (_dayValidationError != null) ...[
-          SizedBox(height: sizes.halfSpacing),
-          Text(
-            _dayValidationError!,
-            key: const ValueKey('macro-goal-days-error'),
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.danger,
-              fontWeight: FontWeight.w600,
+                Text(
+                  'Daily Average: ${summary.avgCalories} kcal / day',
+                  key: const ValueKey('macro-goal-daily-avg-text'),
+                  style: TextStyle(fontSize: sizes.smallFontSize),
+                ),
+              ],
             ),
           ),
-        ],
-        SizedBox(height: sizes.spacing),
-        for (int i = 0; i < _data.dayGroups.length; i++) ...[
-          MacroGoalDayGroupCard(
-            index: i,
-            group: _data.dayGroups[i],
-            canRemove: _data.dayGroups.length > 2,
-            dayLabels: _dayLabels,
-            onRemove: () => _removeDayGroup(i),
-            onToggleDay: (day, selected) =>
-                _toggleDayForGroup(i, day, selected),
-            onToggleCalculateCalories: (value) {
-              setState(() {
-                _data.cyclingGroupsCustomized = true;
-                _data.dayGroups[i].setCalculateCalories(value);
-              });
-            },
-            validateMacro: _validateMacro,
-            validateOptionalMacro: _validateOptionalMacro,
-          ),
+          if (_dayValidationError != null) ...[
+            SizedBox(height: sizes.halfSpacing),
+            Text(
+              _dayValidationError!,
+              key: const ValueKey('macro-goal-days-error'),
+              style: TextStyle(
+                fontSize: sizes.smallFontSize,
+                color: colors.danger,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
           SizedBox(height: sizes.spacing),
+          for (int i = 0; i < _data.dayGroups.length; i++) ...[
+            MacroGoalDayGroupCard(
+              index: i,
+              group: _data.dayGroups[i],
+              canRemove: _data.dayGroups.length > 2,
+              dayLabels: _dayLabels,
+              onRemove: () => _removeDayGroup(i),
+              onToggleDay: (day, selected) =>
+                  _toggleDayForGroup(i, day, selected),
+              onToggleCalculateCalories: (value) {
+                setState(() {
+                  _data.cyclingGroupsCustomized = true;
+                  _data.dayGroups[i].setCalculateCalories(value);
+                });
+              },
+              validateMacro: _validateMacro,
+              validateOptionalMacro: _validateOptionalMacro,
+            ),
+            SizedBox(height: sizes.spacing),
+          ],
+          if (_data.dayGroups.length < 7)
+            AppOutlinedButton(
+              key: const ValueKey('macro-goal-add-day-group-btn'),
+              onPressed: _addDayGroup,
+              icon: Icons.add,
+              label: 'Add Day Group',
+              isDense: true,
+              uppercase: false,
+              fullWidth: true,
+            ),
         ],
-        if (_data.dayGroups.length < 7)
-          AppOutlinedButton(
-            key: const ValueKey('macro-goal-add-day-group-btn'),
-            onPressed: _addDayGroup,
-            icon: Icons.add,
-            label: 'Add Day Group',
-            isDense: true,
-            uppercase: false,
-            fullWidth: true,
-          ),
-      ],
+      ),
     );
   }
 
@@ -888,108 +897,128 @@ class MacroGoalFormState extends State<MacroGoalForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppTextFormField(
-            filled: true,
-            isLoading: widget.isLoading,
-            key: const ValueKey('macro-goal-name-input'),
-            controller: _nameController,
-            labelText: 'Goal Name *',
-            validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
-            onSaved: (v) {
-              _data.name = v ?? '';
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          AppDropdown<WeightGoalPhase>(
-            key: const ValueKey('macro-goal-phase-dropdown'),
-            isLoading: widget.isLoading,
-            value: _data.phase,
-            emptyLabel: 'Phase',
-            labelText: 'Phase',
-            showEmptyValue: false,
-            items: WeightGoalPhase.values,
-            prefixIcon: Icon(
-              WeightGoalPhasePresentation.fromPhase(_data.phase).icon,
-              size: sizes.iconSm,
+          AppFormSection(
+            title: 'Goal Settings',
+            icon: Icons.flag_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextFormField(
+                  filled: true,
+                  isLoading: widget.isLoading,
+                  key: const ValueKey('macro-goal-name-input'),
+                  controller: _nameController,
+                  labelText: 'Goal Name *',
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                  onSaved: (v) {
+                    _data.name = v ?? '';
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppDropdown<WeightGoalPhase>(
+                  key: const ValueKey('macro-goal-phase-dropdown'),
+                  isLoading: widget.isLoading,
+                  value: _data.phase,
+                  emptyLabel: 'Phase',
+                  labelText: 'Phase',
+                  showEmptyValue: false,
+                  items: WeightGoalPhase.values,
+                  prefixIcon: Icon(
+                    WeightGoalPhasePresentation.fromPhase(_data.phase).icon,
+                    size: sizes.iconSm,
+                  ),
+                  labelBuilder: EnumDisplayNames.getWeightGoalPhaseDisplayName,
+                  onChanged: (phase) {
+                    if (widget.isLoading || phase == null) {
+                      return;
+                    }
+                    setState(() {
+                      _data.phase = phase;
+                    });
+                    _emitSnapshot();
+                  },
+                  onSaved: (phase) {
+                    if (widget.isLoading || phase == null) {
+                      return;
+                    }
+                    _data.phase = phase;
+                  },
+                  filled: true,
+                ),
+                SizedBox(height: sizes.spacing),
+                const AppDivider(),
+                SizedBox(height: sizes.halfSpacing),
+                Wrap(
+                  key: const ValueKey('macro-goal-type-selector'),
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: sizes.spacing,
+                  runSpacing: sizes.halfSpacing,
+                  children: [
+                    InkWell(
+                      key: const ValueKey('macro-goal-type-flat'),
+                      onTap: () => _setGoalType(MacroGoalType.flat),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: sizes.halfPadding,
+                        ),
+                        child: Text(
+                          'Flat Week',
+                          style: TextStyle(
+                            fontSize: sizes.fontSize,
+                            fontWeight: _data.goalType == MacroGoalType.flat
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            color: _data.goalType == MacroGoalType.flat
+                                ? colors.primary
+                                : colors.textSubtle,
+                          ),
+                        ),
+                      ),
+                    ),
+                    AppIconsSwitch(
+                      key: const ValueKey('macro-goal-type-switch'),
+                      offIcon: Icons.calendar_view_week,
+                      onIcon: Icons.sync,
+                      offTooltip: 'Flat Week',
+                      onTooltip: 'Calorie Cycling',
+                      switchOn: _data.goalType == MacroGoalType.calorieCycling,
+                      onChanged: (bool value) {
+                        _setGoalType(
+                          value
+                              ? MacroGoalType.calorieCycling
+                              : MacroGoalType.flat,
+                        );
+                      },
+                    ),
+                    InkWell(
+                      key: const ValueKey('macro-goal-type-cycling'),
+                      onTap: () => _setGoalType(MacroGoalType.calorieCycling),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: sizes.halfPadding,
+                        ),
+                        child: Text(
+                          'Calorie Cycling',
+                          style: TextStyle(
+                            fontSize: sizes.fontSize,
+                            fontWeight:
+                                _data.goalType == MacroGoalType.calorieCycling
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                            color:
+                                _data.goalType == MacroGoalType.calorieCycling
+                                ? colors.primary
+                                : colors.textSubtle,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            labelBuilder: EnumDisplayNames.getWeightGoalPhaseDisplayName,
-            onChanged: (phase) {
-              if (widget.isLoading || phase == null) {
-                return;
-              }
-              setState(() {
-                _data.phase = phase;
-              });
-              _emitSnapshot();
-            },
-            onSaved: (phase) {
-              if (widget.isLoading || phase == null) {
-                return;
-              }
-              _data.phase = phase;
-            },
-            filled: true,
-          ),
-          SizedBox(height: sizes.spacing),
-          Wrap(
-            key: const ValueKey('macro-goal-type-selector'),
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: sizes.spacing,
-            runSpacing: sizes.halfSpacing,
-            children: [
-              InkWell(
-                key: const ValueKey('macro-goal-type-flat'),
-                onTap: () => _setGoalType(MacroGoalType.flat),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
-                  child: Text(
-                    'Flat Week',
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      fontWeight: _data.goalType == MacroGoalType.flat
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      color: _data.goalType == MacroGoalType.flat
-                          ? colors.primary
-                          : colors.textSubtle,
-                    ),
-                  ),
-                ),
-              ),
-              AppIconsSwitch(
-                key: const ValueKey('macro-goal-type-switch'),
-                offIcon: Icons.calendar_view_week,
-                onIcon: Icons.sync,
-                offTooltip: 'Flat Week',
-                onTooltip: 'Calorie Cycling',
-                switchOn: _data.goalType == MacroGoalType.calorieCycling,
-                onChanged: (bool value) {
-                  _setGoalType(
-                    value ? MacroGoalType.calorieCycling : MacroGoalType.flat,
-                  );
-                },
-              ),
-              InkWell(
-                key: const ValueKey('macro-goal-type-cycling'),
-                onTap: () => _setGoalType(MacroGoalType.calorieCycling),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: sizes.halfPadding),
-                  child: Text(
-                    'Calorie Cycling',
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      fontWeight: _data.goalType == MacroGoalType.calorieCycling
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      color: _data.goalType == MacroGoalType.calorieCycling
-                          ? colors.primary
-                          : colors.textSubtle,
-                    ),
-                  ),
-                ),
-              ),
-            ],
           ),
           SizedBox(height: sizes.spacing),
           if (_data.goalType == MacroGoalType.flat)

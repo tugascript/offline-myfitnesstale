@@ -68,6 +68,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
   final Map<String, TextEditingController> _microControllers = {};
   final _microsController = ExpansibleController();
   String? _microsError;
+  int _lastPopulatedMicrosCount = 0;
   bool _suppressSnapshot = false;
 
   @override
@@ -100,9 +101,11 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
     final micros = f?.micros;
     for (final spec in micronutrientFieldSpecs) {
       final initialValue = micros != null ? spec.getValue(micros) : null;
-      _microControllers[spec.key] = TextEditingController(
-        text: initialValue?.toString() ?? '',
-      );
+      final text = initialValue?.toString() ?? '';
+      if (text.trim().isNotEmpty) {
+        _lastPopulatedMicrosCount++;
+      }
+      _microControllers[spec.key] = TextEditingController(text: text);
     }
 
     _portions = [
@@ -174,6 +177,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
         for (final spec in micronutrientFieldSpecs) {
           _microControllers[spec.key]?.text = snapshot.micros[spec.key] ?? '';
         }
+        _lastPopulatedMicrosCount = _populatedMicrosCount;
         _portionDraftRows = List<FoodPortionDraftSnapshot>.from(
           snapshot.portions,
         );
@@ -298,360 +302,343 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
     submit();
   }
 
+  Widget _buildNutritionField({
+    required Key key,
+    required TextEditingController controller,
+    required String labelText,
+    required ValueChanged<String> onChanged,
+    required FormFieldSetter<String> onSaved,
+    FormFieldValidator<String>? validator,
+  }) {
+    return AppTextFormField(
+      key: key,
+      filled: true,
+      maxLines: 1,
+      isLoading: widget.isLoading,
+      controller: controller,
+      keyboardType: TextInputType.number,
+      labelText: labelText,
+      onChanged: (value) {
+        onChanged(value);
+        _emitSnapshot();
+      },
+      onSaved: onSaved,
+      validator: validator,
+    );
+  }
+
+  static String? _validateRequired(String? value) =>
+      value == null || value.isEmpty ? 'Required' : null;
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final populatedMicrosCount = _populatedMicrosCount;
+    _lastPopulatedMicrosCount = populatedMicrosCount;
 
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppTextFormField(
-            key: const ValueKey('food-form-name-input'),
-            filled: true,
-            maxLines: 1,
-            isLoading: widget.isLoading,
-            controller: _nameController,
-            labelText: 'Name',
-            hintText: 'Enter food name',
-            onChanged: (value) {
-              setState(() {
-                _data.name = value;
-              });
-              _emitSnapshot();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.name = value;
-                });
-              }
-            },
-            validator: (val) => val == null || val.trim().isEmpty
-                ? 'Please enter a name'
-                : null,
-          ),
-          SizedBox(height: sizes.spacing),
-          AppTextFormField(
-            key: const ValueKey('food-form-brand-input'),
-            filled: true,
-            maxLines: 1,
-            isLoading: widget.isLoading,
-            controller: _brandController,
-            labelText: 'Brand',
-            hintText: 'Enter brand (optional)',
-            onChanged: (value) {
-              setState(() {
-                _data.brand = value;
-              });
-              _emitSnapshot();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.brand = value;
-                });
-              }
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          AppDropdown<FoodCategory>(
-            key: const ValueKey('food-form-category-dropdown'),
-            isLoading: widget.isLoading,
-            value: _data.category,
-            filled: true,
-            emptyLabel: 'Category',
-            showEmptyValue: false,
-            items: FoodCategory.values,
-            labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
-            onChanged: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.category = value;
-                });
-                _emitSnapshot();
-              }
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.category = value;
-                });
-              }
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          AppTextFormField(
-            key: const ValueKey('food-form-serving-size-input'),
-            filled: true,
-            maxLines: 1,
-            isLoading: widget.isLoading,
-            controller: _servingSizeController,
-            keyboardType: TextInputType.number,
-            labelText: 'Serving Size (grams)',
-            hintText: 'Enter serving size',
-            onChanged: (value) {
-              setState(() {
-                _data.servingSizeBaseGrams = value;
-              });
-              _emitSnapshot();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.servingSizeBaseGrams = value;
-                });
-              }
-            },
-            validator: (val) {
-              if (val == null || val.isEmpty) return 'Required';
-              final n = int.tryParse(val);
-              if (n == null || n <= 0) return 'Must be positive';
-              return null;
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          Text(
-            'Nutrition per Serving',
-            style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          SizedBox(height: sizes.spacing),
-          AppResponsiveFields(
-            children: [
-              AppTextFormField(
-                key: const ValueKey('food-form-calories-input'),
-                filled: true,
-                maxLines: 1,
-                isLoading: widget.isLoading,
-                controller: _caloriesController,
-                keyboardType: TextInputType.number,
-                labelText: 'Calories (kcal)',
-                onChanged: (value) {
-                  setState(() {
-                    _data.caloriesBase = value;
-                  });
-                  _emitSnapshot();
-                },
-                onSaved: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _data.caloriesBase = value;
-                    });
-                  }
-                },
-                validator: (v) => v == null || v.isEmpty ? 'Required' : null,
-              ),
-              AppTextFormField(
-                key: const ValueKey('food-form-protein-input'),
-                filled: true,
-                maxLines: 1,
-                isLoading: widget.isLoading,
-                controller: _proteinController,
-                keyboardType: TextInputType.number,
-                labelText: 'Protein (g)',
-                onChanged: (value) {
-                  setState(() {
-                    _data.proteinBase = value;
-                  });
-                  _emitSnapshot();
-                },
-                onSaved: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _data.proteinBase = value;
-                    });
-                  }
-                },
-                validator: (v) => v == null || v.isEmpty ? 'Required' : null,
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          AppResponsiveFields(
-            children: [
-              AppTextFormField(
-                key: const ValueKey('food-form-carbs-input'),
-                filled: true,
-                maxLines: 1,
-                isLoading: widget.isLoading,
-                controller: _carbsController,
-                keyboardType: TextInputType.number,
-                labelText: 'Carbs (g)',
-                onChanged: (value) {
-                  setState(() {
-                    _data.carbsBase = value;
-                  });
-                  _emitSnapshot();
-                },
-                onSaved: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _data.carbsBase = value;
-                    });
-                  }
-                },
-                validator: (v) => v == null || v.isEmpty ? 'Required' : null,
-              ),
-              AppTextFormField(
-                key: const ValueKey('food-form-fat-input'),
-                filled: true,
-                maxLines: 1,
-                isLoading: widget.isLoading,
-                controller: _fatController,
-                keyboardType: TextInputType.number,
-                labelText: 'Fat (g)',
-                onChanged: (value) {
-                  setState(() {
-                    _data.fatBase = value;
-                  });
-                  _emitSnapshot();
-                },
-                onSaved: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _data.fatBase = value;
-                    });
-                  }
-                },
-                validator: (v) => v == null || v.isEmpty ? 'Required' : null,
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          AppResponsiveFields(
-            children: [
-              AppTextFormField(
-                key: const ValueKey('food-form-fiber-input'),
-                filled: true,
-                maxLines: 1,
-                isLoading: widget.isLoading,
-                controller: _fiberController,
-                keyboardType: TextInputType.number,
-                labelText: 'Fiber (g)',
-                onChanged: (value) {
-                  setState(() {
-                    _data.fiberBase = value;
-                  });
-                  _emitSnapshot();
-                },
-                onSaved: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _data.fiberBase = value;
-                    });
-                  }
-                },
-              ),
-              AppTextFormField(
-                key: const ValueKey('food-form-sodium-input'),
-                filled: true,
-                maxLines: 1,
-                isLoading: widget.isLoading,
-                controller: _sodiumController,
-                keyboardType: TextInputType.number,
-                labelText: 'Sodium (mg)',
-                onChanged: (value) {
-                  setState(() {
-                    _data.sodiumBase = value;
-                  });
-                  _emitSnapshot();
-                },
-                onSaved: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _data.sodiumBase = value;
-                    });
-                  }
-                },
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: AppExpandingSection(
-              key: const ValueKey('food-form-micros-section'),
-              controller: _microsController,
-              icon: Icons.science_outlined,
-              title: 'Micronutrients',
-              subtitle: _populatedMicrosCount > 0
-                  ? '$_populatedMicrosCount added (optional)'
-                  : 'Optional vitamins & minerals',
-              contentPadding: EdgeInsets.all(sizes.halfPadding),
-              dense: true,
+          AppFormSection(
+            title: 'Basics',
+            icon: Icons.restaurant,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var i = 0; i < micronutrientFieldSpecs.length; i += 2) ...[
-                  if (i > 0) SizedBox(height: sizes.inputSpacing),
-                  AppResponsiveFields(
-                    children: [
-                      for (final spec in micronutrientFieldSpecs.sublist(
-                        i,
-                        (i + 2).clamp(0, micronutrientFieldSpecs.length),
-                      ))
-                        AppTextFormField(
-                          key: ValueKey('food-form-micro-${spec.key}'),
-                          filled: true,
-                          maxLines: 1,
-                          isLoading: widget.isLoading,
-                          controller: _microControllers[spec.key],
-                          keyboardType: TextInputType.number,
-                          labelText: spec.inputLabel,
-                          onChanged: (_) {
-                            setState(() {
-                              if (_microsError != null &&
-                                  !_hasInvalidMicros()) {
-                                _microsError = null;
-                              }
-                            });
-                            _emitSnapshot();
-                          },
-                          validator: (val) {
-                            if (val == null || val.trim().isEmpty) {
-                              return null;
-                            }
-                            final parsed = int.tryParse(val.trim());
-                            if (parsed == null || parsed < 0) {
-                              return 'Must be 0 or more';
-                            }
-                            return null;
-                          },
-                        ),
-                    ],
-                  ),
-                ],
+                AppTextFormField(
+                  key: const ValueKey('food-form-name-input'),
+                  filled: true,
+                  maxLines: 1,
+                  isLoading: widget.isLoading,
+                  controller: _nameController,
+                  labelText: 'Name',
+                  hintText: 'Enter food name',
+                  onChanged: (value) {
+                    _data.name = value;
+                    _emitSnapshot();
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      _data.name = value;
+                    }
+                  },
+                  validator: (val) => val == null || val.trim().isEmpty
+                      ? 'Please enter a name'
+                      : null,
+                ),
+                SizedBox(height: sizes.spacing),
+                AppTextFormField(
+                  key: const ValueKey('food-form-brand-input'),
+                  filled: true,
+                  maxLines: 1,
+                  isLoading: widget.isLoading,
+                  controller: _brandController,
+                  labelText: 'Brand',
+                  hintText: 'Enter brand (optional)',
+                  onChanged: (value) {
+                    _data.brand = value;
+                    _emitSnapshot();
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      _data.brand = value;
+                    }
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppDropdown<FoodCategory>(
+                  key: const ValueKey('food-form-category-dropdown'),
+                  isLoading: widget.isLoading,
+                  value: _data.category,
+                  filled: true,
+                  emptyLabel: 'Category',
+                  showEmptyValue: false,
+                  items: FoodCategory.values,
+                  labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() {
+                        _data.category = value;
+                      });
+                      _emitSnapshot();
+                    }
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      setState(() {
+                        _data.category = value;
+                      });
+                    }
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppTextFormField(
+                  key: const ValueKey('food-form-serving-size-input'),
+                  filled: true,
+                  maxLines: 1,
+                  isLoading: widget.isLoading,
+                  controller: _servingSizeController,
+                  keyboardType: TextInputType.number,
+                  labelText: 'Serving Size (grams)',
+                  hintText: 'Enter serving size',
+                  onChanged: (value) {
+                    _data.servingSizeBaseGrams = value;
+                    _emitSnapshot();
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      _data.servingSizeBaseGrams = value;
+                    }
+                  },
+                  validator: (val) {
+                    if (val == null || val.isEmpty) return 'Required';
+                    final n = int.tryParse(val);
+                    if (n == null || n <= 0) return 'Must be positive';
+                    return null;
+                  },
+                ),
               ],
             ),
           ),
-          if (_microsError != null)
-            Padding(
-              key: const ValueKey('food-form-micros-error'),
-              padding: EdgeInsets.only(top: sizes.thirdPadding),
-              child: Text(
-                _microsError!,
-                style: TextStyle(
-                  fontSize: sizes.smallFontSize,
-                  color: colors.danger,
-                ),
-              ),
-            ),
           SizedBox(height: sizes.spacing),
-          FoodPortionsInput(
-            key: _portionsKey,
-            initialPortions: widget.initialFood?.portions ?? const [],
-            defaultServingGrams: _data.servingSizeBaseGrams,
-            isLoading: widget.isLoading,
-            onChanged: (portions) {
-              _portions = portions;
-            },
-            onDraftRowsChanged: (rows) {
-              _portionDraftRows = rows;
-              _emitSnapshot();
-            },
+          AppFormSection(
+            title: 'Nutrition per Serving',
+            icon: Icons.pie_chart_outline,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppResponsiveFields(
+                  children: [
+                    _buildNutritionField(
+                      key: const ValueKey('food-form-calories-input'),
+                      controller: _caloriesController,
+                      labelText: 'Calories (kcal)',
+                      onChanged: (value) => _data.caloriesBase = value,
+                      onSaved: (value) {
+                        if (value != null) _data.caloriesBase = value;
+                      },
+                      validator: _validateRequired,
+                    ),
+                    _buildNutritionField(
+                      key: const ValueKey('food-form-protein-input'),
+                      controller: _proteinController,
+                      labelText: 'Protein (g)',
+                      onChanged: (value) => _data.proteinBase = value,
+                      onSaved: (value) {
+                        if (value != null) _data.proteinBase = value;
+                      },
+                      validator: _validateRequired,
+                    ),
+                  ],
+                ),
+                SizedBox(height: sizes.spacing),
+                AppResponsiveFields(
+                  children: [
+                    _buildNutritionField(
+                      key: const ValueKey('food-form-carbs-input'),
+                      controller: _carbsController,
+                      labelText: 'Carbs (g)',
+                      onChanged: (value) => _data.carbsBase = value,
+                      onSaved: (value) {
+                        if (value != null) _data.carbsBase = value;
+                      },
+                      validator: _validateRequired,
+                    ),
+                    _buildNutritionField(
+                      key: const ValueKey('food-form-fat-input'),
+                      controller: _fatController,
+                      labelText: 'Fat (g)',
+                      onChanged: (value) => _data.fatBase = value,
+                      onSaved: (value) {
+                        if (value != null) _data.fatBase = value;
+                      },
+                      validator: _validateRequired,
+                    ),
+                  ],
+                ),
+                SizedBox(height: sizes.spacing),
+                AppResponsiveFields(
+                  children: [
+                    _buildNutritionField(
+                      key: const ValueKey('food-form-fiber-input'),
+                      controller: _fiberController,
+                      labelText: 'Fiber (g)',
+                      onChanged: (value) => _data.fiberBase = value,
+                      onSaved: (value) {
+                        if (value != null) _data.fiberBase = value;
+                      },
+                    ),
+                    _buildNutritionField(
+                      key: const ValueKey('food-form-sodium-input'),
+                      controller: _sodiumController,
+                      labelText: 'Sodium (mg)',
+                      onChanged: (value) => _data.sodiumBase = value,
+                      onSaved: (value) {
+                        if (value != null) _data.sodiumBase = value;
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          SizedBox(height: sizes.spacing),
+          AppFormSection(
+            title: 'Micronutrients',
+            icon: Icons.science_outlined,
+            wrapInCard: false,
+            trailing: populatedMicrosCount > 0
+                ? AppBadge(
+                    label: '$populatedMicrosCount added',
+                    color: colors.textSubtle,
+                    isCompact: true,
+                  )
+                : null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppCard(
+                  elevation: 0,
+                  padding: EdgeInsets.zero,
+                  child: AppExpandingSection(
+                    key: const ValueKey('food-form-micros-section'),
+                    controller: _microsController,
+                    icon: Icons.science_outlined,
+                    title: 'Micronutrients',
+                    subtitle: populatedMicrosCount > 0
+                        ? '$populatedMicrosCount added (optional)'
+                        : 'Optional vitamins & minerals',
+                    contentPadding: EdgeInsets.all(sizes.halfPadding),
+                    dense: true,
+                    children: [
+                      for (
+                        var i = 0;
+                        i < micronutrientFieldSpecs.length;
+                        i += 2
+                      ) ...[
+                        if (i > 0) SizedBox(height: sizes.inputSpacing),
+                        AppResponsiveFields(
+                          children: [
+                            for (final spec in micronutrientFieldSpecs.sublist(
+                              i,
+                              (i + 2).clamp(0, micronutrientFieldSpecs.length),
+                            ))
+                              AppTextFormField(
+                                key: ValueKey('food-form-micro-${spec.key}'),
+                                filled: true,
+                                maxLines: 1,
+                                isLoading: widget.isLoading,
+                                controller: _microControllers[spec.key],
+                                keyboardType: TextInputType.number,
+                                labelText: spec.inputLabel,
+                                onChanged: (_) {
+                                  final nextCount = _populatedMicrosCount;
+                                  final clearError =
+                                      _microsError != null &&
+                                      !_hasInvalidMicros();
+                                  if (nextCount != _lastPopulatedMicrosCount ||
+                                      clearError) {
+                                    setState(() {
+                                      _lastPopulatedMicrosCount = nextCount;
+                                      if (clearError) {
+                                        _microsError = null;
+                                      }
+                                    });
+                                  }
+                                  _emitSnapshot();
+                                },
+                                validator: (val) {
+                                  if (val == null || val.trim().isEmpty) {
+                                    return null;
+                                  }
+                                  final parsed = int.tryParse(val.trim());
+                                  if (parsed == null || parsed < 0) {
+                                    return 'Must be 0 or more';
+                                  }
+                                  return null;
+                                },
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (_microsError != null)
+                  Padding(
+                    key: const ValueKey('food-form-micros-error'),
+                    padding: EdgeInsets.only(top: sizes.thirdPadding),
+                    child: Text(
+                      _microsError!,
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        color: colors.danger,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          SizedBox(height: sizes.spacing),
+          AppFormSection(
+            title: 'Portions',
+            icon: Icons.scale_outlined,
+            child: FoodPortionsInput(
+              key: _portionsKey,
+              initialPortions: widget.initialFood?.portions ?? const [],
+              defaultServingGrams: _data.servingSizeBaseGrams,
+              isLoading: widget.isLoading,
+              onChanged: (portions) {
+                _portions = portions;
+              },
+              onDraftRowsChanged: (rows) {
+                _portionDraftRows = rows;
+                _emitSnapshot();
+              },
+            ),
           ),
           if (widget.showSubmitButton) ...[
             SizedBox(height: sizes.spacing),

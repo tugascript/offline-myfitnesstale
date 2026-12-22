@@ -426,18 +426,27 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final colors = context.appColors;
     final setData = widget.setData;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppCard(fullWidth: true, child: _buildSettingsFields(setData)),
+        AppFormSection(
+          title: 'Set Settings',
+          icon: Icons.tune,
+          child: _buildSettingsFields(setData),
+        ),
         SizedBox(height: sizes.spacing),
-        AppSection(
+        AppFormSection(
           wrapInCard: false,
-          title:
-              '${setData.exercises.length} exercise${setData.exercises.length == 1 ? '' : 's'}',
+          title: 'Exercises',
           icon: Icons.fitness_center,
+          trailing: AppBadge(
+            label: '${setData.exercises.length}',
+            color: colors.textSubtle,
+            isCompact: true,
+          ),
           child: setData.setType == WorkoutSetType.standard
               ? (setData.exercises.isEmpty
                     ? AppOutlinedButton(
@@ -451,6 +460,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                       )
                     : AppCard(
                         fullWidth: true,
+                        elevation: 0,
                         child: _buildExerciseEditor(
                           setData,
                           0,
