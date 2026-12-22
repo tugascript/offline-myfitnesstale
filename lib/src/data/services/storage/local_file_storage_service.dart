@@ -54,6 +54,7 @@ final class LocalFileStorageService {
   static const String picturesFolderName = 'pictures';
   static const String exportsFolderName = 'exports';
   static const String importsFolderName = 'imports';
+  static const String crashLogsFolderName = 'crash_logs';
   static const MethodChannel _backupExclusionChannel = MethodChannel(
     'myfitnesstale/storage_backup_exclusion',
   );
@@ -137,6 +138,18 @@ final class LocalFileStorageService {
       await picturesDir.create(recursive: true);
     }
     return picturesDir;
+  }
+
+  /// Returns `<appDocs>/crash_logs/` and marks it excluded from iOS backups
+  /// via `NSURLIsExcludedFromBackupKey` (Android excludes it in XML rules).
+  Future<Directory> getCrashLogsDirectory() async {
+    final baseDir = await _directoryProvider();
+    final logsDir = Directory(p.join(baseDir.path, crashLogsFolderName));
+    if (!await logsDir.exists()) {
+      await logsDir.create(recursive: true);
+    }
+    await _excludeEntityFromBackup(logsDir);
+    return logsDir;
   }
 
   Future<Directory> getExportsDirectory({String? subDirectory}) async {
@@ -248,10 +261,11 @@ final class LocalFileStorageService {
     return staged?.file;
   }
 
-  /// Prompts the user to pick a backup file (`.emftbackup`, `.umftbackup`, or
-  /// `.json`), stages it under `<appDocs>/imports/` with OS backup exclusion,
-  /// and returns both the staged file and the original picked filename so
-  /// callers can strictly validate the original extension alongside headers.
+  /// Prompts the user to pick a backup file (`.emftbackup`, `.umftbackup`,
+  /// `.json`, or `.db`), stages it under `<appDocs>/imports/` with OS backup
+  /// exclusion, and returns both the staged file and the original picked
+  /// filename so callers can strictly validate the original extension alongside
+  /// headers.
   Future<StagedImportFile?> pickImportBackupFile({
     String prefix = 'my_fitness_tale_import',
     String defaultExtension = 'import',
