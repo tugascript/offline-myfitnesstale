@@ -41,18 +41,32 @@ void main() {
       await _enterField(tester, 'Name', 'Journey Machine');
       await tester.tap(find.text('CREATE EQUIPMENT'));
       await harness.pumpUntilAbsent(tester, find.text('CREATE EQUIPMENT'));
-      await harness.pumpUntilFound(tester, find.text('Journey Machine'));
-      await tester.tap(find.text('Journey Machine').first);
+      await harness.pumpUntilFound(tester, find.byType(ListView));
+      final journeyMachine = find.text('Journey Machine');
+      await tester.scrollUntilVisible(
+        journeyMachine,
+        300,
+        scrollable: find.descendant(
+          of: find.byType(ListView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(journeyMachine.first);
       await harness.pumpUntilFound(
         tester,
         find.textContaining('JOURNEY MACHINE'),
       );
       final editEquipment = find.text('EDIT');
-      await tester.ensureVisible(editEquipment);
+      await tester.scrollUntilVisible(
+        editEquipment,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(editEquipment);
-      await harness.pumpUntilFound(tester, find.text('UPDATE'));
+      await harness.pumpUntilFound(tester, find.text('UPDATE EQUIPMENT'));
       await _enterField(tester, 'Name', 'Journey Cable Machine');
-      await tester.tap(find.text('UPDATE'));
+      await tester.tap(find.text('UPDATE EQUIPMENT'));
+      await harness.pumpUntilAbsent(tester, find.text('UPDATE EQUIPMENT'));
       await harness.pumpUntilFound(
         tester,
         find.textContaining('JOURNEY CABLE MACHINE'),
@@ -183,13 +197,17 @@ void main() {
         destination: find.textContaining('JOURNEY CABLE MACHINE'),
       );
       final deleteEquipment = find.text('DELETE');
-      await tester.ensureVisible(deleteEquipment);
+      await tester.scrollUntilVisible(
+        deleteEquipment,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(deleteEquipment);
       await harness.pumpUntilFound(
         tester,
         find.text('DELETE JOURNEY CABLE MACHINE'),
       );
-      await tester.tap(find.text('CONFIRM'));
+      await tester.tap(find.text('DELETE').last);
       await harness.pumpUntilAbsent(
         tester,
         find.textContaining('JOURNEY CABLE MACHINE'),
