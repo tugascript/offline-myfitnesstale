@@ -185,6 +185,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppDropdown<T>` — dense-height-compensated sharp dropdown with optional `emptyLabel`.
 - `AppSwitch`, `AppSwitchTile`, `AppIconsSwitch` — square accessible toggle controls with `Semantics` and ≥48dp touch targets.
 - `AppCheckboxTile` — sharp `CheckboxListTile`.
+- `AppCollapsibleFilters` — square toggleable `"Filters (N)"` container with active-count badge and optional `"Clear"` button for secondary search controls.
 - `AppDynamicListInput<T>` — reorderable add/remove list input. Supply `duplicate` for an item menu with copy, delete and accessible movement. Use `confirmDelete` for destructive actions and `showAdd: false` when the scaffold provides a persistent add action.
 - `AppSearchButton` — search icon button with inline loading state.
 - `AppSelectionButton` — outlined entity-picker trigger field.
