@@ -31,6 +31,7 @@ enum Routes {
   workouts('/workouts'),
   workoutEdit('/workouts/:id/edit'),
   workoutTargets('/workouts/:id/targets'),
+  trainingAnalytics('/workouts/analytics'),
   workoutHistory('/workouts/history'),
   createWorkoutRecord('/workouts/:id/history/:version/records/create'),
   workoutHistoryDetail(

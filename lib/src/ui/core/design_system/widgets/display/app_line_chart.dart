@@ -46,8 +46,7 @@ final class AppLineChartPoint<T> {
   int get hashCode => Object.hash(date, value, payload);
 }
 
-/// Reusable time-series `fl_chart` line chart unifying `ExerciseRecordsChart`
-/// and `WeightRecordsChart`.
+/// Reusable time-series `fl_chart` line chart.
 class AppLineChart<T> extends StatefulWidget {
   static const double _fallbackXAxisPaddingMs = 43200000; // 12 hours
   static const double _fallbackXAxisIntervalMs = 86400000; // 1 day
@@ -57,6 +56,7 @@ class AppLineChart<T> extends StatefulWidget {
   static const double _axisBorderWidth = 1.0;
   static const double _dotStrokeWidth = 2.0;
   static const double _lineBarWidth = 3.0;
+  static const double _overlayBarWidth = 2.5;
   static final DateFormat _defaultDateFormat = DateFormat.MMMd();
 
   final List<AppLineChartPoint<T>> points;
@@ -67,7 +67,14 @@ class AppLineChart<T> extends StatefulWidget {
   final ValueChanged<AppLineChartPoint<T>>? onPointTap;
   final double aspectRatio;
   final int yFractionDigits;
+  final double? minY;
   final String Function(DateTime date)? xDateFormatter;
+  final String Function(double value)? formatYTick;
+  final List<({DateTime date, double value})>? overlayPoints;
+  final Color? overlayColor;
+  final List<int>? overlayDashArray;
+  final String? semanticsLabel;
+  final String? overlaySemanticsLabel;
 
   const AppLineChart({
     super.key,
@@ -79,7 +86,14 @@ class AppLineChart<T> extends StatefulWidget {
     this.onPointTap,
     this.aspectRatio = 1.7,
     this.yFractionDigits = 1,
+    this.minY,
     this.xDateFormatter,
+    this.formatYTick,
+    this.overlayPoints,
+    this.overlayColor,
+    this.overlayDashArray,
+    this.semanticsLabel,
+    this.overlaySemanticsLabel,
   }) : assert(
          xAxisLabel != null || defaultXAxisTitle != null,
          'Provide either xAxisLabel or defaultXAxisTitle.',
@@ -102,8 +116,11 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
   @override
   void didUpdateWidget(covariant AppLineChart<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.points, widget.points) &&
-        !listEquals(oldWidget.points, widget.points)) {
+    if ((!identical(oldWidget.points, widget.points) &&
+            !listEquals(oldWidget.points, widget.points)) ||
+        (!identical(oldWidget.overlayPoints, widget.overlayPoints) &&
+            !listEquals(oldWidget.overlayPoints, widget.overlayPoints)) ||
+        oldWidget.minY != widget.minY) {
       _recomputeData();
     }
   }
@@ -113,6 +130,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
       _sorted = const [];
       _bounds = const (
         spots: [],
+        overlaySpots: [],
         minX: 0,
         maxX: 0,
         minY: 0,
@@ -151,90 +169,121 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     final axisBorderColor = colors.border;
     final dotRadius = sizes.quarterPadding;
 
-    return SizedBox(
-      width: double.infinity,
-      child: AspectRatio(
-        aspectRatio: widget.aspectRatio,
-        child: RepaintBoundary(
-          child: LineChart(
-            LineChartData(
-              minX: _bounds.minX,
-              maxX: _bounds.maxX,
-              minY: _bounds.minY,
-              maxY: _bounds.maxY,
-              gridData: FlGridData(
-                show: true,
-                drawVerticalLine: false,
-                horizontalInterval: _bounds.yInterval,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: horizontalGuideColor,
-                  strokeWidth: AppLineChart._gridStrokeWidth,
-                ),
-              ),
-              titlesData: FlTitlesData(
-                topTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                rightTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                bottomTitles: _buildBottomTitles(context, _bounds),
-                leftTitles: _buildLeftTitles(context, _bounds),
-              ),
-              borderData: FlBorderData(
-                show: true,
-                border: Border(
-                  left: BorderSide(
-                    color: axisBorderColor,
-                    width: AppLineChart._axisBorderWidth,
-                  ),
-                  bottom: BorderSide(
-                    color: axisBorderColor,
-                    width: AppLineChart._axisBorderWidth,
+    final hasOverlay = _bounds.overlaySpots.length >= 2;
+    final defaultLabel =
+        'Line chart with ${_sorted.length} data ${_sorted.length == 1 ? 'point' : 'points'}'
+        '${hasOverlay && widget.overlaySemanticsLabel != null ? ' and ${widget.overlaySemanticsLabel}' : ''}';
+
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: widget.semanticsLabel ?? defaultLabel,
+      child: SizedBox(
+        width: double.infinity,
+        child: AspectRatio(
+          aspectRatio: widget.aspectRatio,
+          child: RepaintBoundary(
+            child: LineChart(
+              LineChartData(
+                clipData: const FlClipData.all(),
+                minX: _bounds.minX,
+                maxX: _bounds.maxX,
+                minY: _bounds.minY,
+                maxY: _bounds.maxY,
+                gridData: FlGridData(
+                  show: true,
+                  drawVerticalLine: false,
+                  horizontalInterval: _bounds.yInterval,
+                  getDrawingHorizontalLine: (_) => FlLine(
+                    color: horizontalGuideColor,
+                    strokeWidth: AppLineChart._gridStrokeWidth,
                   ),
                 ),
-              ),
-              lineBarsData: [
-                LineChartBarData(
-                  spots: _bounds.spots,
-                  isCurved: true,
-                  color: theme.colorScheme.primary,
-                  barWidth: AppLineChart._lineBarWidth,
-                  isStrokeCapRound: true,
-                  dotData: FlDotData(
-                    show: true,
-                    getDotPainter: (spot, percent, barData, index) {
-                      return FlDotCirclePainter(
-                        radius: dotRadius,
-                        color: theme.colorScheme.primary,
-                        strokeWidth: AppLineChart._dotStrokeWidth,
-                        strokeColor: theme.colorScheme.surface,
-                      );
-                    },
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
                   ),
-                  belowBarData: BarAreaData(
-                    show: true,
-                    color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                  rightTitles: const AxisTitles(
+                    sideTitles: SideTitles(showTitles: false),
+                  ),
+                  bottomTitles: _buildBottomTitles(context, _bounds),
+                  leftTitles: _buildLeftTitles(context, _bounds),
+                ),
+                borderData: FlBorderData(
+                  show: true,
+                  border: Border(
+                    left: BorderSide(
+                      color: axisBorderColor,
+                      width: AppLineChart._axisBorderWidth,
+                    ),
+                    bottom: BorderSide(
+                      color: axisBorderColor,
+                      width: AppLineChart._axisBorderWidth,
+                    ),
                   ),
                 ),
-              ],
-              lineTouchData: LineTouchData(
-                enabled: widget.onPointTap != null,
-                handleBuiltInTouches: false,
-                touchCallback: (event, touchResponse) {
-                  if (widget.onPointTap == null || event is! FlTapUpEvent) {
-                    return;
-                  }
-                  final touchedSpots = touchResponse?.lineBarSpots;
-                  if (touchedSpots == null || touchedSpots.isEmpty) {
-                    return;
-                  }
-                  final spotIndex = touchedSpots.first.spotIndex;
-                  if (spotIndex < 0 || spotIndex >= _sorted.length) {
-                    return;
-                  }
-                  widget.onPointTap!(_sorted[spotIndex]);
-                },
+                lineBarsData: [
+                  LineChartBarData(
+                    spots: _bounds.spots,
+                    isCurved: true,
+                    preventCurveOverShooting: true,
+                    color: theme.colorScheme.primary,
+                    barWidth: AppLineChart._lineBarWidth,
+                    isStrokeCapRound: true,
+                    dotData: FlDotData(
+                      show: true,
+                      getDotPainter: (spot, percent, barData, index) {
+                        return FlDotCirclePainter(
+                          radius: dotRadius,
+                          color: theme.colorScheme.primary,
+                          strokeWidth: AppLineChart._dotStrokeWidth,
+                          strokeColor: theme.colorScheme.surface,
+                        );
+                      },
+                    ),
+                    belowBarData: BarAreaData(
+                      show: true,
+                      color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                    ),
+                  ),
+                  if (hasOverlay)
+                    LineChartBarData(
+                      spots: _bounds.overlaySpots,
+                      isCurved: true,
+                      preventCurveOverShooting: true,
+                      color: widget.overlayColor ?? colors.accentPurple,
+                      barWidth: AppLineChart._overlayBarWidth,
+                      dashArray: widget.overlayDashArray ?? const [6, 4],
+                      isStrokeCapRound: true,
+                      dotData: const FlDotData(show: false),
+                      belowBarData: BarAreaData(show: false),
+                    ),
+                ],
+                lineTouchData: LineTouchData(
+                  enabled: widget.onPointTap != null,
+                  handleBuiltInTouches: false,
+                  touchCallback: (event, touchResponse) {
+                    if (widget.onPointTap == null || event is! FlTapUpEvent) {
+                      return;
+                    }
+                    final touchedSpots = touchResponse?.lineBarSpots;
+                    if (touchedSpots == null || touchedSpots.isEmpty) {
+                      return;
+                    }
+                    final primarySpot = touchedSpots.firstWhere(
+                      (spot) => spot.barIndex == 0,
+                      orElse: () => touchedSpots.first,
+                    );
+                    if (primarySpot.barIndex != 0) {
+                      return;
+                    }
+                    final spotIndex = primarySpot.spotIndex;
+                    if (spotIndex < 0 || spotIndex >= _sorted.length) {
+                      return;
+                    }
+                    widget.onPointTap!(_sorted[spotIndex]);
+                  },
+                ),
               ),
             ),
           ),
@@ -247,16 +296,39 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     final spots = <FlSpot>[];
     var minY = sorted.first.value;
     var maxY = sorted.first.value;
+    var minX = sorted.first.date.millisecondsSinceEpoch.toDouble();
+    var maxX = minX;
+
     for (final p in sorted) {
-      spots.add(FlSpot(p.date.millisecondsSinceEpoch.toDouble(), p.value));
+      final x = p.date.millisecondsSinceEpoch.toDouble();
+      spots.add(FlSpot(x, p.value));
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
       if (p.value < minY) minY = p.value;
       if (p.value > maxY) maxY = p.value;
     }
 
-    final minX = spots.first.x;
-    final maxX = spots.last.x;
+    final overlay = widget.overlayPoints;
+    final overlaySpots = <FlSpot>[];
+    if (overlay != null && overlay.length >= 2) {
+      final sortedOverlay = List<({DateTime date, double value})>.from(overlay)
+        ..sort((a, b) => a.date.compareTo(b.date));
+      for (final p in sortedOverlay) {
+        final x = p.date.millisecondsSinceEpoch.toDouble();
+        overlaySpots.add(FlSpot(x, p.value));
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (p.value < minY) minY = p.value;
+        if (p.value > maxY) maxY = p.value;
+      }
+    }
+
     final yRange = maxY - minY;
     final yBuffer = yRange == 0 ? AppLineChart._fallbackYBuffer : yRange * 0.1;
+    final resolvedMinY = widget.minY != null
+        ? (minY - yBuffer < widget.minY! ? widget.minY! : minY - yBuffer)
+        : minY - yBuffer;
+    final resolvedMaxY = maxY + yBuffer;
     final hasSingleXValue = minX == maxX;
     final chartMinX = hasSingleXValue
         ? minX - AppLineChart._fallbackXAxisPaddingMs
@@ -267,16 +339,17 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
 
     return (
       spots: spots,
+      overlaySpots: overlaySpots,
       minX: chartMinX,
       maxX: chartMaxX,
-      minY: minY - yBuffer,
-      maxY: maxY + yBuffer,
+      minY: resolvedMinY,
+      maxY: resolvedMaxY,
       xInterval: _safePositiveInterval(
         (chartMaxX - chartMinX) / 4,
         fallback: AppLineChart._fallbackXAxisIntervalMs,
       ),
       yInterval: _safePositiveInterval(
-        yRange / 4,
+        (resolvedMaxY - resolvedMinY) / 4,
         fallback: AppLineChart._fallbackYAxisInterval,
       ),
     );
@@ -324,11 +397,17 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
               AppLineChart._defaultDateFormat.format(date);
           return Padding(
             padding: EdgeInsets.only(top: sizes.halfPadding),
-            child: Text(
-              formatted,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.textSubtle,
-                fontSize: sizes.smallFontSize,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatted,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.textSubtle,
+                  fontSize: sizes.smallFontSize,
+                ),
               ),
             ),
           );
@@ -357,11 +436,20 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
           if (value == bounds.minY || value == bounds.maxY) {
             return const SizedBox.shrink();
           }
-          return Text(
-            value.toStringAsFixed(widget.yFractionDigits),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.textSubtle,
-              fontSize: sizes.smallFontSize,
+          final label =
+              widget.formatYTick?.call(value) ??
+              value.toStringAsFixed(widget.yFractionDigits);
+          return FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.textSubtle,
+                fontSize: sizes.smallFontSize,
+              ),
             ),
           );
         },
@@ -379,6 +467,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
 
 typedef _ChartBounds = ({
   List<FlSpot> spots,
+  List<FlSpot> overlaySpots,
   double minX,
   double maxX,
   double minY,

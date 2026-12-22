@@ -18,6 +18,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/utils/display_names.dart';
 import '../../../data/utils/json_data.dart';
 import '../../core/design_system/design_system.dart';
 import 'muscles_svg_loader.dart';
@@ -33,6 +34,9 @@ class MusclesDiagram extends StatelessWidget {
   final Color primaryColor;
   final Color secondaryColor;
   final bool pixelated;
+  final String primaryLegendLabel;
+  final String secondaryLegendLabel;
+  final String? semanticsLabel;
 
   const MusclesDiagram({
     super.key,
@@ -40,7 +44,33 @@ class MusclesDiagram extends StatelessWidget {
     this.primaryColor = defaultPrimaryColor,
     this.secondaryColor = defaultSecondaryColor,
     this.pixelated = false,
+    this.primaryLegendLabel = 'Primary',
+    this.secondaryLegendLabel = 'Secondary',
+    this.semanticsLabel,
   });
+
+  String _buildDefaultSemanticsLabel() {
+    final primaryList =
+        muscles.primary.map(EnumDisplayNames.getMuscleDisplayName).toList()
+          ..sort();
+    final effectiveSecondary = muscles.secondary.difference(muscles.primary);
+    final secondaryList =
+        effectiveSecondary.map(EnumDisplayNames.getMuscleDisplayName).toList()
+          ..sort();
+
+    if (primaryList.isEmpty && secondaryList.isEmpty) {
+      return 'Anatomical muscle diagram with no muscles highlighted';
+    }
+    final primaryText =
+        '${primaryList.length} primary'
+        '${primaryList.isNotEmpty ? ' (${primaryList.join(', ')})' : ''}';
+    final secondaryText =
+        '${secondaryList.length} secondary'
+        '${secondaryList.isNotEmpty ? ' (${secondaryList.join(', ')})' : ''}';
+    return 'Anatomical muscle diagram highlighting '
+        '$primaryText and $secondaryText '
+        '${primaryList.length + secondaryList.length == 1 ? 'muscle' : 'muscles'}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,34 +83,40 @@ class MusclesDiagram extends StatelessWidget {
       assetBundle: DefaultAssetBundle.of(context),
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: sizes.mediaMaxHeight),
-          child: AspectRatio(
-            aspectRatio: 200 / 170,
-            child: SvgPicture(
-              loader,
-              key: ValueKey(loader),
-              fit: BoxFit.contain,
-              semanticsLabel: 'Target muscles diagram',
+    return Semantics(
+      container: true,
+      image: true,
+      excludeSemantics: true,
+      label: semanticsLabel ?? _buildDefaultSemanticsLabel(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: sizes.mediaMaxHeight),
+            child: AspectRatio(
+              aspectRatio: 200 / 170,
+              child: SvgPicture(
+                loader,
+                key: ValueKey(loader),
+                fit: BoxFit.contain,
+                semanticsLabel: 'Target muscles diagram',
+              ),
             ),
           ),
-        ),
-        SizedBox(height: sizes.halfSpacing),
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: sizes.spacing,
-          runSpacing: sizes.quarterSpacing,
-          children: [
-            _LegendItem(color: primaryColor, label: 'Primary'),
-            _LegendItem(color: secondaryColor, label: 'Secondary'),
-          ],
-        ),
-      ],
+          SizedBox(height: sizes.halfSpacing),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.spacing,
+            runSpacing: sizes.quarterSpacing,
+            children: [
+              _LegendItem(color: primaryColor, label: primaryLegendLabel),
+              _LegendItem(color: secondaryColor, label: secondaryLegendLabel),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
