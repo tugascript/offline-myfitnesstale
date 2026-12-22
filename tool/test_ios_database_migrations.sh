@@ -8,7 +8,7 @@ fi
 
 cd "$(dirname "$0")/.."
 device_id=$1
-bundle_id=com.example.myfitnesstale
+bundle_id=com.kiwiscript.myfitnesstale
 target=integration_test/database_migration_journey_test.dart
 fixture="ios-migration-$(date +%s)-$$"
 log_directory=$(mktemp -d)

@@ -1,5 +1,5 @@
 name: myfitnesstale
-description: "A new Flutter project."
+description: "Offline-first fitness, workout, weight, and nutrition tracker."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 0.1.0+1
 
 environment:
   sdk: ^3.14.0
@@ -34,34 +34,34 @@ dependencies:
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
-  cupertino_icons: ^2.0.0
-  sqflite: ^2.4.1
-  path: ^1.9.0
-  flutter_bloc: ^9.1.1
-  go_router: ^18.0.2
-  flutter_svg: ^2.3.2
-  equatable: ^3.0.0
-  clock: ^1.1.3
-  intl: ^0.20.1
-  logging: ^1.2.0
-  google_fonts: ^9.0.0
-  permission_handler: ^13.0.2
-  skeletonizer: ^3.0.0
-  fl_chart: ^1.1.1
-  material_ui: ^1.11.0
-  cupertino_ui: ^1.1.6
-  sodium: ^4.1.5+1
-  flutter_secure_storage: ^11.2.0
-  youtube_player_flutter: ^11.0.0
-  path_provider: ^2.1.6
-  image_picker: ^1.2.4
-  crop_your_image: ^2.0.1
-  image: ^4.13.1
-  flutter_local_notifications: ^23.0.4
-  timezone: ^0.11.2
-  flutter_timezone: ^5.1.1
-  http: ^1.7.0
-  connectivity_plus: ^7.3.2
+  cupertino_icons: 2.0.0
+  sqflite: 2.4.6
+  path: 1.9.1
+  flutter_bloc: 9.1.2
+  go_router: 18.1.5
+  flutter_svg: 2.5.1
+  equatable: 3.0.0
+  clock: 1.1.3
+  intl: 0.20.3
+  logging: 1.3.0
+  google_fonts: 9.0.0
+  permission_handler: 13.0.2
+  skeletonizer: 3.0.0
+  fl_chart: 1.3.2
+  material_ui: 1.12.0
+  cupertino_ui: 1.1.7
+  sodium: 4.1.5+1
+  flutter_secure_storage: 11.2.0
+  youtube_player_flutter: 11.0.0
+  path_provider: 2.1.6
+  image_picker: 1.2.4
+  crop_your_image: 2.0.1
+  image: 4.13.1
+  flutter_local_notifications: 23.0.4
+  timezone: 0.11.2
+  flutter_timezone: 5.1.1
+  http: 1.7.0
+  connectivity_plus: 7.3.2
 
 dev_dependencies:
   flutter_test:
@@ -74,8 +74,8 @@ dev_dependencies:
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  flutter_lints: ^6.0.0
-  sqflite_common_ffi: ^2.3.3
+  flutter_lints: 6.0.0
+  sqflite_common_ffi: 2.4.7
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

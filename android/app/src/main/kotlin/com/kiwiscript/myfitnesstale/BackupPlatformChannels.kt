@@ -1,4 +1,4 @@
-package com.example.myfitnesstale
+package com.kiwiscript.myfitnesstale
 
 import android.app.Activity
 import android.content.ActivityNotFoundException

@@ -14,7 +14,7 @@ import UserNotifications
     "myfitnesstale/file_import"
   private static let backupWorkerCallbackChannel =
     "myfitnesstale/backup_worker_callback"
-  private static let maxImportBytes: Int64 = 50 * 1024 * 1024
+  private static let maxImportBytes: Int64 = 100 * 1024 * 1024
 
   private var activeImportDelegate: ImportDocumentPickerDelegate?
   private var backupPlatformChannels: BackupPlatformChannels?
@@ -364,7 +364,7 @@ import UserNotifications
         }
 
         let picker = UIDocumentPickerViewController(
-          forOpeningContentTypes: [UTType.json, UTType.data],
+          forOpeningContentTypes: [UTType.json, UTType.data, UTType.database],
           asCopy: false
         )
         picker.allowsMultipleSelection = false
@@ -499,7 +499,9 @@ private final class ImportDocumentPickerDelegate: NSObject,
     didStartImport = true
 
     let destinationURL = self.destinationURL
-    let maxImportBytes = self.maxImportBytes
+    let maxBytesForFormat: Int64 = sourceURL.lastPathComponent.lowercased().hasSuffix(".db")
+      ? self.maxImportBytes
+      : 50 * 1024 * 1024
     DispatchQueue.global(qos: .userInitiated).async { [self] in
       let accessed = sourceURL.startAccessingSecurityScopedResource()
       defer {
@@ -513,7 +515,7 @@ private final class ImportDocumentPickerDelegate: NSObject,
           try BackupPlatformChannels.copyFileWithLimit(
             from: coordinatedURL,
             to: destinationURL,
-            maxBytes: maxImportBytes
+            maxBytes: maxBytesForFormat
           )
         }
       } catch BackupChannelError.sizeLimitExceeded {

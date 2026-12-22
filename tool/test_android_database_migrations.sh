@@ -9,7 +9,7 @@ fi
 cd "$(dirname "$0")/.."
 device_id=$1
 adb_bin=${ADB:-adb}
-package_id=com.example.myfitnesstale
+package_id=com.kiwiscript.myfitnesstale
 target=integration_test/database_migration_journey_test.dart
 fixture="migration-$(date +%s)-$$"
 log_directory=$(mktemp -d)

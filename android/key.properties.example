@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties (gitignored) for production release signing.
+# Do NOT commit real passwords or keystore files.
+storePassword=CHANGE_ME
+keyPassword=CHANGE_ME
+keyAlias=myfitnesstale
+storeFile=/absolute/path/to/myfitnesstale-release.jks

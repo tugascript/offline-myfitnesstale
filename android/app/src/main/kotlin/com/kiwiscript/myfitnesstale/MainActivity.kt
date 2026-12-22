@@ -1,4 +1,4 @@
-package com.example.myfitnesstale
+package com.kiwiscript.myfitnesstale
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -344,10 +344,11 @@ class MainActivity : FlutterActivity() {
     Thread {
       try {
         var displayName: String? = null
+        var reportedSize: Long? = null
         try {
           contentResolver.query(
             sourceUri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
             null,
             null,
             null,
@@ -357,15 +358,28 @@ class MainActivity : FlutterActivity() {
               if (nameIdx >= 0) {
                 displayName = cursor.getString(nameIdx)
               }
+              val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+              if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                reportedSize = cursor.getLong(sizeIdx)
+              }
             }
           }
         } catch (_: Exception) {
-          // Fall back to URI path segment if provider rejects DISPLAY_NAME projection.
+          // Fall back to URI path segment if provider rejects projection.
         }
         val resolvedName =
           displayName?.trim()?.takeIf { it.isNotEmpty() }
             ?: sourceUri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
             ?: destinationFile.name
+        val maxBytesForFormat =
+          if (resolvedName.lowercase().endsWith(".db")) {
+            MAX_SQLITE_IMPORT_BYTES
+          } else {
+            MAX_IMPORT_BYTES
+          }
+        if (reportedSize != null && reportedSize!! > maxBytesForFormat) {
+          throw ImportSizeLimitException()
+        }
 
         val inputStream = contentResolver.openInputStream(sourceUri)
           ?: throw IllegalStateException("Could not open selected import file.")
@@ -377,7 +391,7 @@ class MainActivity : FlutterActivity() {
               val read = input.read(buffer)
               if (read == -1) break
               totalRead += read
-              if (totalRead > MAX_IMPORT_BYTES) {
+              if (totalRead > maxBytesForFormat) {
                 throw ImportSizeLimitException()
               }
               output.write(buffer, 0, read)
@@ -410,6 +424,7 @@ class MainActivity : FlutterActivity() {
     private const val CREATE_DOCUMENT_REQUEST_CODE = 4201
     private const val OPEN_DOCUMENT_REQUEST_CODE = 4202
     private const val MAX_IMPORT_BYTES = 50L * 1024L * 1024L
+    private const val MAX_SQLITE_IMPORT_BYTES = 100L * 1024L * 1024L
     private const val KEY_PENDING_EXPORT_FILE = "pending_export_file"
     private const val KEY_HAS_PRESERVED_RESULT = "has_preserved_export_result"
     private const val KEY_PENDING_IMPORT_FILE = "pending_import_file"
