@@ -472,11 +472,8 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
                   child: AppExpandingSection(
                     key: const ValueKey('food-form-micros-section'),
                     controller: _microsController,
-                    icon: Icons.science_outlined,
-                    title: 'Micronutrients',
-                    subtitle: populatedMicrosCount > 0
-                        ? '$populatedMicrosCount added (optional)'
-                        : 'Optional vitamins & minerals',
+                    title: 'Vitamins & minerals',
+                    subtitle: 'Optional',
                     contentPadding: EdgeInsets.all(sizes.halfPadding),
                     dense: true,
                     children: [
