@@ -191,8 +191,15 @@ void main() {
                 matching: find.byType(TextField),
               ),
             )
-            .readOnly,
-        isTrue,
+            .enabled,
+        isFalse,
+      );
+      expect(
+        find.descendant(
+          of: field('calories'),
+          matching: find.byIcon(Icons.calculate_outlined),
+        ),
+        findsOneWidget,
       );
       expect(calories(tester), '1985');
       await tester.enterText(field('protein'), '100');
@@ -235,8 +242,15 @@ void main() {
                 matching: find.byType(TextField),
               ),
             )
-            .readOnly,
-        isFalse,
+            .enabled,
+        isTrue,
+      );
+      expect(
+        find.descendant(
+          of: field('calories'),
+          matching: find.byIcon(Icons.calculate_outlined),
+        ),
+        findsNothing,
       );
       await tester.enterText(field('calories'), '1800');
       await tester.enterText(field('protein'), '150');

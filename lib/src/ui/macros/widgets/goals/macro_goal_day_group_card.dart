@@ -138,6 +138,7 @@ class MacroGoalDayGroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final colors = context.appColors;
 
     return AppCard(
       key: ValueKey('macro-goal-day-group-$index'),
@@ -186,7 +187,14 @@ class MacroGoalDayGroupCard extends StatelessWidget {
             isLoading: false,
             key: ValueKey('macro-goal-group-$index-calories-input'),
             controller: group.caloriesController,
-            readOnly: group.calculateCaloriesFromMacros,
+            enabled: !group.calculateCaloriesFromMacros,
+            suffixIcon: group.calculateCaloriesFromMacros
+                ? Icon(
+                    Icons.calculate_outlined,
+                    size: sizes.iconSm,
+                    color: colors.disabled,
+                  )
+                : null,
             keyboardType: TextInputType.number,
             labelText: 'Daily Calories (kcal) *',
             validator: validateMacro,
