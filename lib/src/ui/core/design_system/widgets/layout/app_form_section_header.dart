@@ -73,7 +73,7 @@ class AppFormSectionHeader extends StatelessWidget {
       builder: (context, constraints) {
         final shouldStack =
             textScale >= 1.5 ||
-            (constraints.hasBoundedWidth && constraints.maxWidth < 360);
+            (constraints.hasBoundedWidth && constraints.maxWidth < 280);
         if (shouldStack) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,12 +84,18 @@ class AppFormSectionHeader extends StatelessWidget {
             ],
           );
         }
+        final maxTrailingWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth * 0.45
+            : double.infinity;
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(child: titleRow),
             SizedBox(width: sizes.halfSpacing),
-            Flexible(child: trailing!),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxTrailingWidth),
+              child: trailing!,
+            ),
           ],
         );
       },

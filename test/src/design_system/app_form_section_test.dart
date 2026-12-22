@@ -219,11 +219,72 @@ void main() {
         final textField = tester.widget<TextField>(find.byType(TextField));
         expect(textField.enabled, isFalse);
         expect(textField.style?.color, disabledColor);
-        expect(textField.decoration?.labelStyle?.color, disabledColor);
-        expect(textField.decoration?.floatingLabelStyle?.color, disabledColor);
+        expect(textField.decoration?.labelStyle, isA<WidgetStateTextStyle>());
+        final labelStyle =
+            textField.decoration!.labelStyle! as WidgetStateTextStyle;
+        expect(labelStyle.resolve({WidgetState.disabled}).color, disabledColor);
+        final floatingLabelStyle =
+            textField.decoration!.floatingLabelStyle! as WidgetStateTextStyle;
+        expect(
+          floatingLabelStyle.resolve({WidgetState.disabled}).color,
+          disabledColor,
+        );
         expect(textField.decoration?.hintStyle?.color, disabledColor);
       });
     }
+
+    testWidgets(
+      'mutes Text suffix and preserves danger label color on disabled error',
+      (tester) async {
+        final colors = testTheme.extension<AppColorsExtension>()!;
+        final formKey = GlobalKey<FormState>();
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: testTheme,
+            home: Scaffold(
+              body: Form(
+                key: formKey,
+                child: AppTextFormField(
+                  isLoading: true,
+                  labelText: 'Calories',
+                  initialValue: '2000',
+                  suffixIcon: const Text('KG'),
+                  validator: (_) => 'Invalid total',
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final textField = tester.widget<TextField>(find.byType(TextField));
+        expect(textField.enabled, isFalse);
+        expect(textField.style?.color, colors.disabled);
+        final suffixStyle = DefaultTextStyle.of(tester.element(find.text('KG')))
+            .style;
+        expect(suffixStyle.color, colors.disabled);
+
+        final labelStyle = textField.decoration?.labelStyle;
+        expect(labelStyle, isA<WidgetStateTextStyle>());
+        final stateLabelStyle = labelStyle! as WidgetStateTextStyle;
+        expect(
+          stateLabelStyle.resolve({WidgetState.disabled}).color,
+          colors.disabled,
+        );
+        expect(
+          stateLabelStyle.resolve({
+            WidgetState.disabled,
+            WidgetState.error,
+          }).color,
+          colors.danger,
+        );
+
+        expect(formKey.currentState!.validate(), isFalse);
+        await tester.pumpAndSettle();
+        expect(find.text('Invalid total'), findsOneWidget);
+      },
+    );
   });
 
   group('AppFormSectionHeader', () {
@@ -252,6 +313,99 @@ void main() {
       );
       expect(find.byIcon(Icons.edit_note), findsOneWidget);
       expect(find.text('2'), findsOneWidget);
+      final semantics = tester.getSemantics(find.text('Details'));
+      expect(semantics.flagsCollection.isHeader, isTrue);
+    });
+
+    testWidgets(
+      'keeps trailing inline flush-right and gives title >50% width on 375dp padded phone',
+      (tester) async {
+        tester.view.physicalSize = const Size(375, 667);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: testTheme,
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(375, 667),
+                textScaler: TextScaler.linear(1.0),
+              ),
+              child: Scaffold(
+                body: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: AppFormSectionHeader(
+                    key: ValueKey('header'),
+                    title: 'Block 1 (3 rounds)',
+                    trailing: Text('X'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final headerRect = tester.getRect(find.byKey(const ValueKey('header')));
+        final titleRect = tester.getRect(find.text('Block 1 (3 rounds)'));
+        final trailingRect = tester.getRect(find.text('X'));
+
+        expect(trailingRect.top, lessThan(titleRect.bottom));
+        expect(trailingRect.right, closeTo(headerRect.right, 0.5));
+        expect(titleRect.width, greaterThan(headerRect.width * 0.5));
+      },
+    );
+
+    testWidgets('stacks trailing below title at 1.5x text scale', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: testTheme,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(400, 800),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: Scaffold(
+              body: AppFormSectionHeader(
+                title: 'Nutrition',
+                trailing: Text('12 added'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final titleRect = tester.getRect(find.text('Nutrition'));
+      final trailingRect = tester.getRect(find.text('12 added'));
+      expect(trailingRect.top, greaterThanOrEqualTo(titleRect.bottom));
+    });
+
+    testWidgets('stacks trailing below title when inner width is under 280dp', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: testTheme,
+          home: const Scaffold(
+            body: SizedBox(
+              width: 260,
+              child: AppFormSectionHeader(
+                title: 'Nutrition',
+                trailing: Text('12 added'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final titleRect = tester.getRect(find.text('Nutrition'));
+      final trailingRect = tester.getRect(find.text('12 added'));
+      expect(trailingRect.top, greaterThanOrEqualTo(titleRect.bottom));
     });
   });
 }

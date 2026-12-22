@@ -155,17 +155,30 @@ class _AppTextFormFieldState extends State<AppTextFormField> {
     }
 
     final disabledTextStyle = TextStyle(color: colors.disabled);
+    final disabledLabelStyle = WidgetStateTextStyle.resolveWith(
+      (states) => TextStyle(
+        color: states.contains(WidgetState.error)
+            ? colors.danger
+            : colors.disabled,
+      ),
+    );
     final resolvedPrefixIcon = widget.prefixIcon == null || isEnabled
         ? widget.prefixIcon
-        : IconTheme.merge(
-            data: IconThemeData(color: colors.disabled),
-            child: widget.prefixIcon!,
+        : DefaultTextStyle.merge(
+            style: disabledTextStyle,
+            child: IconTheme.merge(
+              data: IconThemeData(color: colors.disabled),
+              child: widget.prefixIcon!,
+            ),
           );
     final resolvedSuffixIcon = resolvedSuffix == null || isEnabled
         ? resolvedSuffix
-        : IconTheme.merge(
-            data: IconThemeData(color: colors.disabled),
-            child: resolvedSuffix,
+        : DefaultTextStyle.merge(
+            style: disabledTextStyle,
+            child: IconTheme.merge(
+              data: IconThemeData(color: colors.disabled),
+              child: resolvedSuffix,
+            ),
           );
 
     return TextFormField(
@@ -194,8 +207,8 @@ class _AppTextFormFieldState extends State<AppTextFormField> {
       validator: widget.validator,
       decoration: InputDecoration(
         labelText: widget.labelText,
-        labelStyle: isEnabled ? null : disabledTextStyle,
-        floatingLabelStyle: isEnabled ? null : disabledTextStyle,
+        labelStyle: isEnabled ? null : disabledLabelStyle,
+        floatingLabelStyle: isEnabled ? null : disabledLabelStyle,
         hintText: widget.hintText,
         hintStyle: isEnabled ? null : disabledTextStyle,
         helperText: widget.helperText,
