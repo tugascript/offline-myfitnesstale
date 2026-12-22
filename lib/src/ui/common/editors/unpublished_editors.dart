@@ -42,6 +42,7 @@ class UnpublishedEditors extends StatefulWidget {
 
 class _UnpublishedEditorsState extends State<UnpublishedEditors> {
   EditorDraftCubit? _ownedDraftCubit;
+  EditorDraftCubit? _listenedCubit;
   final Set<String> _deletingScopes = {};
   late Future<List<UnpublishedDraftEntry>> _entriesFuture;
 
@@ -54,7 +55,17 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
   @override
   void initState() {
     super.initState();
-    _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
+    final cubit = _draftCubit;
+    _listenedCubit = cubit;
+    cubit.revision.addListener(_onDraftsChanged);
+    _entriesFuture = cubit.unpublishedEntries(widget.kinds);
+  }
+
+  void _onDraftsChanged() {
+    if (!mounted) return;
+    setState(() {
+      _entriesFuture = _draftCubit.unpublishedEntries(widget.kinds);
+    });
   }
 
   @override
@@ -67,6 +78,7 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
 
   @override
   void dispose() {
+    _listenedCubit?.revision.removeListener(_onDraftsChanged);
     _ownedDraftCubit?.close();
     super.dispose();
   }
