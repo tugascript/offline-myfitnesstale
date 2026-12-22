@@ -21,6 +21,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Check whitespace
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
+          elif git rev-parse HEAD^ >/dev/null 2>&1; then
+            git diff --check HEAD^ HEAD
+          else
+            git diff --check
+          fi
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.0'
@@ -34,15 +43,6 @@ jobs:
         run: dart analyze
       - name: Run unit and widget tests
         run: flutter test
-      - name: Check whitespace
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
-          elif git rev-parse HEAD^ >/dev/null 2>&1; then
-            git diff --check HEAD^ HEAD
-          else
-            git diff --check
-          fi
 
   android-debug-build:
     name: Android Debug Build
@@ -53,7 +53,11 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
+          cache: 'gradle'
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.0'
@@ -65,7 +69,16 @@ jobs:
         run: flutter build apk --debug
       - name: Verify release build fails closed without keystore
         run: |
-          if ./android/gradlew -p android :app:assembleRelease --dry-run; then
+          set +e
+          output="$(./android/gradlew -p android :app:assembleRelease --dry-run 2>&1)"
+          status=$?
+          set -e
+          echo "$output"
+          if [ "$status" -eq 0 ]; then
             echo "ERROR: release build did not fail closed without keystore"
+            exit 1
+          fi
+          if ! echo "$output" | grep -q "Release signing is not configured"; then
+            echo "ERROR: release build failed for an unexpected reason"
             exit 1
           fi

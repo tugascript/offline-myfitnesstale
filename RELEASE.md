@@ -1,7 +1,7 @@
 # Release Runbook (`0.1.0+1`)
 
-**Bundle / Application ID:** `com.kiwiscript.myfitnesstale`  
-**Display Name:** `My Fitness Tale`
+- **Bundle / Application ID:** `com.kiwiscript.myfitnesstale`
+- **Display Name:** `My Fitness Tale`
 
 ## 1. Pre-Release Automated Checks
 

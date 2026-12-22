@@ -1,7 +1,7 @@
 # Privacy & Data Retention Policy
 
-**Last updated:** 23 December 2026  
-**App identifier:** `com.kiwiscript.myfitnesstale`
+- **Last updated:** 23 December 2026
+- **App identifier:** `com.kiwiscript.myfitnesstale`
 
 My Fitness Tale is a **local-first, zero-telemetry** fitness tracker. Your fitness data belongs solely to you and stays on your device unless you explicitly export it or enable an optional backup destination.
 
