@@ -91,75 +91,80 @@ class _ProfileFormState extends State<ProfileForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppTextFormField(
-            controller: _nameController,
-            labelText: 'Name',
-            isLoading: widget.isLoading,
-            validator: (value) {
-              if (value == null || value.isEmpty) {
-                return 'Please enter a name';
-              }
-              return null;
-            },
-            onChanged: (value) {
-              setState(() {
-                _data.name = value;
-              });
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.name = value;
-                });
-              }
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          AppDropdown<Gender>(
-            value: _data.gender,
-            labelText: 'Gender',
-            showEmptyValue: false,
-            isLoading: widget.isLoading,
-            items: Gender.values,
-            labelBuilder: (gender) => gender.value,
-            onChanged: (Gender? newValue) {
-              if (widget.isLoading) return;
+          AppFormSection(
+            title: 'Profile',
+            icon: Icons.person_outline,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextFormField(
+                  filled: true,
+                  controller: _nameController,
+                  labelText: 'Name',
+                  isLoading: widget.isLoading,
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Please enter a name';
+                    }
+                    return null;
+                  },
+                  onChanged: (value) {
+                    _data.name = value;
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      _data.name = value;
+                    }
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppDropdown<Gender>(
+                  filled: true,
+                  value: _data.gender,
+                  labelText: 'Gender',
+                  showEmptyValue: false,
+                  isLoading: widget.isLoading,
+                  items: Gender.values,
+                  labelBuilder: (gender) => gender.value,
+                  onChanged: (Gender? newValue) {
+                    if (widget.isLoading) return;
 
-              if (newValue != null) {
-                setState(() {
-                  _data.gender = newValue;
-                });
-              }
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          AppSwitchTile(
-            title: 'Use Metric Units',
-            value: widget.units == Units.metric,
-            enabled: !widget.isLoading,
-            onChanged: (bool value) {
-              if (widget.isLoading) return;
+                    if (newValue != null) {
+                      setState(() {
+                        _data.gender = newValue;
+                      });
+                    }
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                AppSwitchTile(
+                  title: 'Use Metric Units',
+                  value: widget.units == Units.metric,
+                  enabled: !widget.isLoading,
+                  onChanged: (bool value) {
+                    if (widget.isLoading) return;
 
-              widget.onUnitsChanged(value ? Units.metric : Units.imperial);
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          HeightInput(
-            isLoading: widget.isLoading,
-            initialHeight: _data.height,
-            isMetric: widget.units == Units.metric,
-            onChanged: (int cm) {
-              if (widget.isLoading) return;
+                    widget.onUnitsChanged(
+                      value ? Units.metric : Units.imperial,
+                    );
+                  },
+                ),
+                SizedBox(height: sizes.spacing),
+                HeightInput(
+                  isLoading: widget.isLoading,
+                  initialHeight: _data.height,
+                  isMetric: widget.units == Units.metric,
+                  onChanged: (int cm) {
+                    if (widget.isLoading) return;
 
-              setState(() {
-                _data.height = cm;
-              });
-            },
-            onSaved: (int cm) {
-              setState(() {
-                _data.height = cm;
-              });
-            },
+                    _data.height = cm;
+                  },
+                  onSaved: (int cm) {
+                    _data.height = cm;
+                  },
+                ),
+              ],
+            ),
           ),
           SizedBox(height: sizes.betweenSpacing),
           AppElevatedButton(

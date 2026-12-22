@@ -342,7 +342,8 @@ class RecipeFormWidgetState extends State<RecipeFormWidget> {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final cubitFoods = context.watch<FoodCubit>().state.foods;
+    final colors = context.appColors;
+    final cubitFoods = context.select((FoodCubit cubit) => cubit.state.foods);
     final foods = _mergeFoods(cubitFoods);
     final effectiveLoading = widget.isLoading || _isLoadingFoods;
 
@@ -351,62 +352,77 @@ class RecipeFormWidgetState extends State<RecipeFormWidget> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppTextFormField(
-            key: const ValueKey('recipe-form-name-input'),
-            filled: true,
-            maxLines: 1,
-            isLoading: widget.isLoading,
-            controller: _nameController,
-            labelText: 'Recipe Name *',
-            hintText: 'Enter recipe name',
-            validator: (v) => v == null || v.trim().isEmpty ? 'Required' : null,
+          AppFormSection(
+            title: 'Details',
+            icon: Icons.menu_book_outlined,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppTextFormField(
+                  key: const ValueKey('recipe-form-name-input'),
+                  filled: true,
+                  maxLines: 1,
+                  isLoading: widget.isLoading,
+                  controller: _nameController,
+                  labelText: 'Recipe Name *',
+                  hintText: 'Enter recipe name',
+                  validator: (v) =>
+                      v == null || v.trim().isEmpty ? 'Required' : null,
+                ),
+                SizedBox(height: sizes.spacing),
+                AppTextFormField(
+                  key: const ValueKey('recipe-form-desc-input'),
+                  filled: true,
+                  isLoading: widget.isLoading,
+                  controller: _descriptionController,
+                  maxLines: 2,
+                  labelText: 'Description (optional)',
+                ),
+                SizedBox(height: sizes.spacing),
+                AppTextFormField(
+                  key: const ValueKey('recipe-form-servings-input'),
+                  filled: true,
+                  maxLines: 1,
+                  isLoading: widget.isLoading,
+                  controller: _servingsYieldController,
+                  keyboardType: TextInputType.number,
+                  labelText: 'Servings Yield *',
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return 'Required';
+                    final n = int.tryParse(v.trim());
+                    if (n == null || n < 1) return 'Min 1';
+                    return null;
+                  },
+                ),
+              ],
+            ),
           ),
           SizedBox(height: sizes.spacing),
-          AppTextFormField(
-            key: const ValueKey('recipe-form-desc-input'),
-            filled: true,
-            isLoading: widget.isLoading,
-            controller: _descriptionController,
-            maxLines: 2,
-            labelText: 'Description (optional)',
-          ),
-          SizedBox(height: sizes.spacing),
-          AppTextFormField(
-            key: const ValueKey('recipe-form-servings-input'),
-            filled: true,
-            maxLines: 1,
-            isLoading: widget.isLoading,
-            controller: _servingsYieldController,
-            keyboardType: TextInputType.number,
-            labelText: 'Servings Yield *',
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) return 'Required';
-              final n = int.tryParse(v.trim());
-              if (n == null || n < 1) return 'Min 1';
-              return null;
-            },
-          ),
-          SizedBox(height: sizes.spacing),
-          RecipeIngredientsInput(
-            key: _ingredientsKey,
-            foods: foods,
-            initialItems: widget.initialRecipe?.items ?? const [],
-            isLoading: effectiveLoading,
-            errorText: _ingredientsError,
-            onChanged: (items, hasRows) {
-              _items = items;
-              _hasIngredientRows = hasRows;
-              if (hasRows && _ingredientsError != null) {
-                setState(() {
-                  _ingredientsError = null;
-                });
-              }
-            },
-            onDraftRowsChanged: (rows) {
-              if (listEquals(_itemDraftRows, rows)) return;
-              _itemDraftRows = rows;
-              _emitSnapshot();
-            },
+          AppFormSection(
+            title: 'Ingredients',
+            icon: Icons.kitchen_outlined,
+            borderColor: _ingredientsError != null ? colors.danger : null,
+            child: RecipeIngredientsInput(
+              key: _ingredientsKey,
+              foods: foods,
+              initialItems: widget.initialRecipe?.items ?? const [],
+              isLoading: effectiveLoading,
+              errorText: _ingredientsError,
+              onChanged: (items, hasRows) {
+                _items = items;
+                _hasIngredientRows = hasRows;
+                if (hasRows && _ingredientsError != null) {
+                  setState(() {
+                    _ingredientsError = null;
+                  });
+                }
+              },
+              onDraftRowsChanged: (rows) {
+                if (listEquals(_itemDraftRows, rows)) return;
+                _itemDraftRows = rows;
+                _emitSnapshot();
+              },
+            ),
           ),
           if (widget.showSubmitButton) ...[
             SizedBox(height: sizes.spacing),

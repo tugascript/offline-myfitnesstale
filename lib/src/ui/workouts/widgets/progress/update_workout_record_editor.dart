@@ -360,226 +360,210 @@ class _UpdateWorkoutRecordEditorState extends State<UpdateWorkoutRecordEditor> {
               final int totalSets = (set.maxSets ?? set.minSets) * set.position;
               final int iterations = set.maxSets ?? set.minSets;
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.repeat, size: sizes.iconSm),
-                      Text(
-                        ' Sets ${prevTotalSets + 1} - ${prevTotalSets + totalSets}',
-                        style: TextStyle(
-                          fontSize: sizes.subtitleFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  AppCard(
-                    margin: EdgeInsets.only(bottom: sizes.spacing),
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: List<Widget>.generate(iterations, (
-                        iterationIndex,
-                      ) {
-                        final iterationNumber = iterationIndex + 1;
-                        final optional = _iterationIsOptional(
-                          set,
-                          iterationNumber,
-                        );
-                        final skipped =
-                            _skippedOptionalIterations[set.id]?.contains(
-                              iterationNumber,
-                            ) ??
-                            false;
+              return Padding(
+                padding: EdgeInsets.only(bottom: sizes.spacing),
+                child: AppFormSection(
+                  title:
+                      'Sets ${prevTotalSets + 1} - ${prevTotalSets + totalSets}',
+                  icon: Icons.fitness_center,
+                  cardPadding: EdgeInsets.zero,
+                  child: Column(
+                    children: List<Widget>.generate(iterations, (
+                      iterationIndex,
+                    ) {
+                      final iterationNumber = iterationIndex + 1;
+                      final optional = _iterationIsOptional(
+                        set,
+                        iterationNumber,
+                      );
+                      final skipped =
+                          _skippedOptionalIterations[set.id]?.contains(
+                            iterationNumber,
+                          ) ??
+                          false;
 
-                        return Padding(
-                          padding: EdgeInsets.all(sizes.padding),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      optional
-                                          ? 'Set $iterationNumber (optional)'
-                                          : 'Set $iterationNumber',
-                                      style: TextStyle(
-                                        fontSize: sizes.fontSize,
-                                        fontWeight: FontWeight.bold,
-                                      ),
+                      return Padding(
+                        padding: EdgeInsets.all(sizes.padding),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    optional
+                                        ? 'Set $iterationNumber (optional)'
+                                        : 'Set $iterationNumber',
+                                    style: TextStyle(
+                                      fontSize: sizes.fontSize,
+                                      fontWeight: FontWeight.bold,
                                     ),
-                                  ),
-                                  if (optional && !skipped)
-                                    AppTextButton(
-                                      label: 'Skip',
-                                      uppercase: false,
-                                      isDense: true,
-                                      fontWeight: FontWeight.w600,
-                                      isLoading: state.isLoading,
-                                      onPressed: () => _skipOptionalIteration(
-                                        set,
-                                        iterationNumber,
-                                      ),
-                                    ),
-                                  if (optional && skipped)
-                                    AppTextButton(
-                                      label: 'Log this set',
-                                      uppercase: false,
-                                      isDense: true,
-                                      fontWeight: FontWeight.w600,
-                                      isLoading: state.isLoading,
-                                      onPressed: () =>
-                                          _includeOptionalIteration(
-                                            set,
-                                            iterationNumber,
-                                          ),
-                                    ),
-                                ],
-                              ),
-                              SizedBox(height: sizes.spacing),
-                              if (optional && skipped) ...[
-                                Text(
-                                  'This set will not be saved.',
-                                  style: TextStyle(
-                                    fontSize: sizes.fontSize * 0.95,
-                                    color: theme.colorScheme.onSurfaceVariant,
                                   ),
                                 ),
-                              ] else
-                                ...exercises.asMap().entries.map((entry) {
-                                  final index = entry.key;
-                                  final exercise = entry.value;
+                                if (optional && !skipped)
+                                  AppTextButton(
+                                    label: 'Skip',
+                                    uppercase: false,
+                                    isDense: true,
+                                    fontWeight: FontWeight.w600,
+                                    isLoading: state.isLoading,
+                                    onPressed: () => _skipOptionalIteration(
+                                      set,
+                                      iterationNumber,
+                                    ),
+                                  ),
+                                if (optional && skipped)
+                                  AppTextButton(
+                                    label: 'Log this set',
+                                    uppercase: false,
+                                    isDense: true,
+                                    fontWeight: FontWeight.w600,
+                                    isLoading: state.isLoading,
+                                    onPressed: () => _includeOptionalIteration(
+                                      set,
+                                      iterationNumber,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            SizedBox(height: sizes.spacing),
+                            if (optional && skipped) ...[
+                              Text(
+                                'This set will not be saved.',
+                                style: TextStyle(
+                                  fontSize: sizes.fontSize * 0.95,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ] else
+                              ...exercises.asMap().entries.map((entry) {
+                                final index = entry.key;
+                                final exercise = entry.value;
 
-                                  final loggedEx =
-                                      _setExercises[set
-                                          .id]?[iterationNumber]?[exercise.id];
+                                final loggedEx =
+                                    _setExercises[set
+                                        .id]?[iterationNumber]?[exercise.id];
 
-                                  return Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: [
-                                          AppDetailNumber(number: index + 1),
-                                          SizedBox(width: sizes.spacing),
-                                          Text(
-                                            Formatters.formatReps(
-                                              minReps: exercise.minReps,
-                                              toMax: exercise.toMaxReps,
-                                              maxReps: exercise.maxReps,
-                                            ),
-                                            style: TextStyle(
-                                              fontSize: sizes.fontSize,
-                                              color: colors.textSubtle,
-                                            ),
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.center,
+                                      children: [
+                                        AppDetailNumber(number: index + 1),
+                                        SizedBox(width: sizes.spacing),
+                                        Text(
+                                          Formatters.formatReps(
+                                            minReps: exercise.minReps,
+                                            toMax: exercise.toMaxReps,
+                                            maxReps: exercise.maxReps,
                                           ),
-                                          Icon(
-                                            Icons.close,
-                                            size: sizes.fontSize * 0.9,
+                                          style: TextStyle(
+                                            fontSize: sizes.fontSize,
                                             color: colors.textSubtle,
                                           ),
-                                          Flexible(
-                                            child: Text(
-                                              ' ${_resolveExerciseDisplayName(exercise)}',
-                                              style: TextStyle(
-                                                fontSize: sizes.fontSize,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                              softWrap: true,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      SizedBox(height: sizes.inputSpacing),
-                                      WorkoutSetExerciseRecordForm(
-                                        key: ValueKey(
-                                          '${set.id}_${iterationNumber}_${exercise.id}',
                                         ),
-                                        units: widget.units,
-                                        isLoading: state.isLoading,
-                                        initialWeight: loggedEx?.weight ?? 0,
-                                        initialReps: loggedEx?.reps ?? 0,
-                                        initialDifficulty:
-                                            loggedEx?.difficulty.value ?? 8,
-                                        initialDifficultyType:
-                                            loggedEx?.difficulty.type ??
-                                            WorkoutSetExerciseDifficultyType
-                                                .rpe,
-                                        showIterationRest:
-                                            index == exercises.length - 1 &&
-                                            iterationNumber != iterations,
-                                        initialRestSecs:
-                                            _iterationRestSecs[set
-                                                .id]?[iterationNumber] ??
-                                            set.recommendedRestSecs,
-                                        onRestSecsChanged:
-                                            index == exercises.length - 1
-                                            ? (secs) {
-                                                setState(() {
-                                                  _iterationRestSecs[set
-                                                          .id]![iterationNumber] =
-                                                      secs;
-                                                });
-                                                _updateChanges();
-                                              }
-                                            : null,
-                                        onValuesChanged:
-                                            ({
-                                              required double weight,
-                                              required int reps,
-                                              required WorkoutSetExerciseDifficulty
-                                              difficulty,
-                                            }) {
-                                              final selectedExerciseId =
-                                                  _selectedExerciseIds[exercise
-                                                      .id] ??
-                                                  exercise.exerciseId;
+                                        Icon(
+                                          Icons.close,
+                                          size: sizes.fontSize * 0.9,
+                                          color: colors.textSubtle,
+                                        ),
+                                        Flexible(
+                                          child: Text(
+                                            ' ${_resolveExerciseDisplayName(exercise)}',
+                                            style: TextStyle(
+                                              fontSize: sizes.fontSize,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                            softWrap: true,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    SizedBox(height: sizes.inputSpacing),
+                                    WorkoutSetExerciseRecordForm(
+                                      key: ValueKey(
+                                        '${set.id}_${iterationNumber}_${exercise.id}',
+                                      ),
+                                      units: widget.units,
+                                      isLoading: state.isLoading,
+                                      initialWeight: loggedEx?.weight ?? 0,
+                                      initialReps: loggedEx?.reps ?? 0,
+                                      initialDifficulty:
+                                          loggedEx?.difficulty.value ?? 8,
+                                      initialDifficultyType:
+                                          loggedEx?.difficulty.type ??
+                                          WorkoutSetExerciseDifficultyType.rpe,
+                                      showIterationRest:
+                                          index == exercises.length - 1 &&
+                                          iterationNumber != iterations,
+                                      initialRestSecs:
+                                          _iterationRestSecs[set
+                                              .id]?[iterationNumber] ??
+                                          set.recommendedRestSecs,
+                                      onRestSecsChanged:
+                                          index == exercises.length - 1
+                                          ? (secs) {
                                               setState(() {
-                                                _setExercises[set
-                                                    .id]![iterationNumber]![exercise
-                                                    .id] = WorkoutSetExerciseRecordBatchInput(
-                                                  workoutSetExerciseId:
-                                                      exercise.id,
-                                                  exerciseId:
-                                                      selectedExerciseId,
-                                                  position: exercise.position,
-                                                  weight:
-                                                      widget.units ==
-                                                          Units.metric
-                                                      ? Converters.kgToGrams(
-                                                          weight,
-                                                        )
-                                                      : Converters.lbsToGrams(
-                                                          weight,
-                                                        ),
-                                                  reps: reps,
-                                                  difficulty: difficulty,
-                                                );
+                                                _iterationRestSecs[set
+                                                        .id]![iterationNumber] =
+                                                    secs;
                                               });
                                               _updateChanges();
-                                            },
-                                      ),
-                                      if (index < exercises.length - 1)
-                                        SizedBox(height: sizes.spacing),
-                                    ],
-                                  );
-                                }),
-                            ],
-                          ),
-                        );
-                      }),
-                    ),
+                                            }
+                                          : null,
+                                      onValuesChanged:
+                                          ({
+                                            required double weight,
+                                            required int reps,
+                                            required WorkoutSetExerciseDifficulty
+                                            difficulty,
+                                          }) {
+                                            final selectedExerciseId =
+                                                _selectedExerciseIds[exercise
+                                                    .id] ??
+                                                exercise.exerciseId;
+                                            setState(() {
+                                              _setExercises[set
+                                                      .id]![iterationNumber]![exercise
+                                                      .id] =
+                                                  WorkoutSetExerciseRecordBatchInput(
+                                                    workoutSetExerciseId:
+                                                        exercise.id,
+                                                    exerciseId:
+                                                        selectedExerciseId,
+                                                    position: exercise.position,
+                                                    weight:
+                                                        widget.units ==
+                                                            Units.metric
+                                                        ? Converters.kgToGrams(
+                                                            weight,
+                                                          )
+                                                        : Converters.lbsToGrams(
+                                                            weight,
+                                                          ),
+                                                    reps: reps,
+                                                    difficulty: difficulty,
+                                                  );
+                                            });
+                                            _updateChanges();
+                                          },
+                                    ),
+                                    if (index < exercises.length - 1)
+                                      SizedBox(height: sizes.spacing),
+                                  ],
+                                );
+                              }),
+                          ],
+                        ),
+                      );
+                    }),
                   ),
-                ],
+                ),
               );
             }),
             SizedBox(height: sizes.spacing),

@@ -78,19 +78,13 @@ class WorkoutRecordDurationCard extends StatelessWidget {
     final (startFirstDate, startLastDate) = datePickerBounds(startedAt, now);
     final (endFirstDate, endLastDate) = datePickerBounds(completedAt, now);
 
-    return AppCard(
+    return AppFormSection(
+      title: 'Session Time',
+      icon: Icons.schedule,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          Text(
-            'Duration',
-            style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: sizes.spacing),
           AppResponsiveFields(
             children: [
               AppDatePickerField(

@@ -640,26 +640,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
-  Widget _buildSectionHeader(AppSizes sizes, AppColorsExtension colors) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            widget.sectionTitle!,
-            style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.w600,
-              color: colors.textMuted,
-            ),
-          ),
-        ),
-        if (widget.itemCount != null)
-          AppBadge(
-            label: '${widget.itemCount}',
-            color: colors.textSubtle,
-            isCompact: true,
-          ),
-      ],
+  Widget _buildSectionHeader(AppColorsExtension colors) {
+    return AppFormSectionHeader(
+      title: widget.sectionTitle!,
+      trailing: widget.itemCount != null
+          ? AppBadge(
+              label: '${widget.itemCount}',
+              color: colors.textSubtle,
+              isCompact: true,
+            )
+          : null,
     );
   }
 
@@ -737,7 +727,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 if (widget.sectionTitle != null) ...[
                   SliverToBoxAdapter(
                     key: const ValueKey('editor_section_header'),
-                    child: _buildSectionHeader(sizes, colors),
+                    child: _buildSectionHeader(colors),
                   ),
                   SliverToBoxAdapter(
                     key: const ValueKey('editor_section_gap'),

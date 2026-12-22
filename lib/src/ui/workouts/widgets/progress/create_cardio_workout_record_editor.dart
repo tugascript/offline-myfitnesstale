@@ -281,177 +281,159 @@ class _CreateCardioWorkoutRecordEditorState
               }
               final isLastBlock = blockIndex == widget.cardioSets.length - 1;
 
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: sizes.halfSpacing,
-                    runSpacing: sizes.quarterSpacing,
-                    children: [
-                      CardioSetTypeBadge(setType: set.setType),
-                      Text(
-                        'Block ${blockIndex + 1} (${set.rounds} ${set.rounds == 1 ? 'round' : 'rounds'})',
-                        style: TextStyle(
-                          fontSize: sizes.subtitleFontSize,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  AppCard(
-                    margin: EdgeInsets.only(bottom: sizes.spacing),
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      children: List<Widget>.generate(set.rounds, (roundIdx) {
-                        final roundNumber = roundIdx + 1;
-                        final isFinalRoundOfWorkout =
-                            isLastBlock && roundNumber == set.rounds;
+              return Padding(
+                padding: EdgeInsets.only(bottom: sizes.spacing),
+                child: AppFormSection(
+                  title:
+                      'Block ${blockIndex + 1} (${set.rounds} ${set.rounds == 1 ? 'round' : 'rounds'})',
+                  icon: Icons.directions_run,
+                  trailing: CardioSetTypeBadge(setType: set.setType),
+                  cardPadding: EdgeInsets.zero,
+                  child: Column(
+                    children: List<Widget>.generate(set.rounds, (roundIdx) {
+                      final roundNumber = roundIdx + 1;
+                      final isFinalRoundOfWorkout =
+                          isLastBlock && roundNumber == set.rounds;
 
-                        return Padding(
-                          padding: EdgeInsets.all(sizes.padding),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Round $roundNumber',
-                                style: TextStyle(
-                                  fontSize: sizes.fontSize,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                      return Padding(
+                        padding: EdgeInsets.all(sizes.padding),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Round $roundNumber',
+                              style: TextStyle(
+                                fontSize: sizes.fontSize,
+                                fontWeight: FontWeight.bold,
                               ),
-                              SizedBox(height: sizes.spacing),
-                              ...exercises.asMap().entries.map((entry) {
-                                final exIndex = entry.key;
-                                final exercise = entry.value;
-                                final isLastExerciseInRound =
-                                    exIndex == exercises.length - 1;
-                                final isLastRoundInBlock =
-                                    roundNumber == set.rounds;
-                                final loggedEx =
-                                    _cardioExercises[set
-                                        .id]?[roundNumber]?[exercise.id];
-                                final showExerciseRest =
-                                    set.setType == CardioSetType.interval &&
-                                    (!isLastExerciseInRound ||
-                                        (!isLastRoundInBlock &&
-                                            set.restSecs == 0 &&
-                                            exercise.restSecs > 0));
-                                final unit = exercise.exercise
-                                    ?.getDetails<CardioExerciseDetails>()
-                                    ?.unit;
+                            ),
+                            SizedBox(height: sizes.spacing),
+                            ...exercises.asMap().entries.map((entry) {
+                              final exIndex = entry.key;
+                              final exercise = entry.value;
+                              final isLastExerciseInRound =
+                                  exIndex == exercises.length - 1;
+                              final isLastRoundInBlock =
+                                  roundNumber == set.rounds;
+                              final loggedEx =
+                                  _cardioExercises[set
+                                      .id]?[roundNumber]?[exercise.id];
+                              final showExerciseRest =
+                                  set.setType == CardioSetType.interval &&
+                                  (!isLastExerciseInRound ||
+                                      (!isLastRoundInBlock &&
+                                          set.restSecs == 0 &&
+                                          exercise.restSecs > 0));
+                              final unit = exercise.exercise
+                                  ?.getDetails<CardioExerciseDetails>()
+                                  ?.unit;
 
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Wrap(
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      spacing: sizes.halfSpacing,
-                                      runSpacing: sizes.quarterSpacing,
-                                      children: [
-                                        AppDetailNumber(number: exIndex + 1),
-                                        Text(
-                                          exercise.exercise?.name ??
-                                              'Unknown Exercise',
-                                          style: TextStyle(
-                                            fontSize: sizes.fontSize,
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: sizes.halfSpacing,
+                                    runSpacing: sizes.quarterSpacing,
+                                    children: [
+                                      AppDetailNumber(number: exIndex + 1),
+                                      Text(
+                                        exercise.exercise?.name ??
+                                            'Unknown Exercise',
+                                        style: TextStyle(
+                                          fontSize: sizes.fontSize,
+                                          fontWeight: FontWeight.w600,
                                         ),
-                                        Text(
-                                          '(${_formatTarget(exercise)})',
-                                          style: TextStyle(
-                                            fontSize: sizes.fontSize,
-                                            color: mutedColor,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    SizedBox(height: sizes.inputSpacing),
-                                    WorkoutCardioSetExerciseRecordForm(
-                                      key: ValueKey(
-                                        'cardio_create_${set.id}_${roundNumber}_${exercise.id}',
                                       ),
-                                      isLoading: isLoading,
-                                      mode: exercise.mode,
-                                      unit: unit,
-                                      initialQuantity:
-                                          loggedEx?.quantity ??
-                                          exercise.quantity,
-                                      initialDurationSecs:
-                                          loggedEx?.durationSecs ??
-                                          (exercise.mode == CardioBaseMode.time
-                                              ? exercise.quantity
-                                              : 0),
-                                      initialRpe:
-                                          loggedEx?.rpe ??
-                                          WorkoutSetExerciseDifficultyType
-                                              .rpe
-                                              .defaultValue,
-                                      showExerciseRest: showExerciseRest,
-                                      initialExerciseRestSecs:
-                                          loggedEx?.restSecs ??
-                                          exercise.restSecs,
-                                      showRoundRest:
-                                          isLastExerciseInRound &&
-                                          !isFinalRoundOfWorkout,
-                                      initialRoundRestSecs:
-                                          _roundRestSecs[set
-                                              .id]?[roundNumber] ??
-                                          set.restSecs,
-                                      onRoundRestSecsChanged:
-                                          isLastExerciseInRound &&
-                                              !isFinalRoundOfWorkout
-                                          ? (secs) {
-                                              setState(() {
-                                                _roundRestSecs[set
-                                                        .id]![roundNumber] =
-                                                    secs;
-                                              });
-                                              _rebuildBatchSets();
-                                            }
-                                          : null,
-                                      onValuesChanged:
-                                          ({
-                                            required int quantity,
-                                            required int durationSecs,
-                                            required int restSecs,
-                                            required int rpe,
-                                          }) {
+                                      Text(
+                                        '(${_formatTarget(exercise)})',
+                                        style: TextStyle(
+                                          fontSize: sizes.fontSize,
+                                          color: mutedColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SizedBox(height: sizes.inputSpacing),
+                                  WorkoutCardioSetExerciseRecordForm(
+                                    key: ValueKey(
+                                      'cardio_create_${set.id}_${roundNumber}_${exercise.id}',
+                                    ),
+                                    isLoading: isLoading,
+                                    mode: exercise.mode,
+                                    unit: unit,
+                                    initialQuantity:
+                                        loggedEx?.quantity ?? exercise.quantity,
+                                    initialDurationSecs:
+                                        loggedEx?.durationSecs ??
+                                        (exercise.mode == CardioBaseMode.time
+                                            ? exercise.quantity
+                                            : 0),
+                                    initialRpe:
+                                        loggedEx?.rpe ??
+                                        WorkoutSetExerciseDifficultyType
+                                            .rpe
+                                            .defaultValue,
+                                    showExerciseRest: showExerciseRest,
+                                    initialExerciseRestSecs:
+                                        loggedEx?.restSecs ?? exercise.restSecs,
+                                    showRoundRest:
+                                        isLastExerciseInRound &&
+                                        !isFinalRoundOfWorkout,
+                                    initialRoundRestSecs:
+                                        _roundRestSecs[set.id]?[roundNumber] ??
+                                        set.restSecs,
+                                    onRoundRestSecsChanged:
+                                        isLastExerciseInRound &&
+                                            !isFinalRoundOfWorkout
+                                        ? (secs) {
                                             setState(() {
-                                              _cardioExercises[set
-                                                      .id]![roundNumber]![exercise
-                                                      .id] =
-                                                  WorkoutCardioSetExerciseRecordBatchInput(
-                                                    workoutCardioSetExerciseId:
-                                                        exercise.id,
-                                                    exerciseId:
-                                                        exercise.exerciseId,
-                                                    position: exercise.position,
-                                                    mode: exercise.mode,
-                                                    quantity: quantity,
-                                                    durationSecs: durationSecs,
-                                                    restSecs: restSecs,
-                                                    rpe: rpe,
-                                                  );
+                                              _roundRestSecs[set
+                                                      .id]![roundNumber] =
+                                                  secs;
                                             });
                                             _rebuildBatchSets();
-                                          },
-                                    ),
-                                    if (!isLastExerciseInRound)
-                                      SizedBox(height: sizes.spacing),
-                                  ],
-                                );
-                              }),
-                            ],
-                          ),
-                        );
-                      }),
-                    ),
+                                          }
+                                        : null,
+                                    onValuesChanged:
+                                        ({
+                                          required int quantity,
+                                          required int durationSecs,
+                                          required int restSecs,
+                                          required int rpe,
+                                        }) {
+                                          setState(() {
+                                            _cardioExercises[set
+                                                    .id]![roundNumber]![exercise
+                                                    .id] =
+                                                WorkoutCardioSetExerciseRecordBatchInput(
+                                                  workoutCardioSetExerciseId:
+                                                      exercise.id,
+                                                  exerciseId:
+                                                      exercise.exerciseId,
+                                                  position: exercise.position,
+                                                  mode: exercise.mode,
+                                                  quantity: quantity,
+                                                  durationSecs: durationSecs,
+                                                  restSecs: restSecs,
+                                                  rpe: rpe,
+                                                );
+                                          });
+                                          _rebuildBatchSets();
+                                        },
+                                  ),
+                                  if (!isLastExerciseInRound)
+                                    SizedBox(height: sizes.spacing),
+                                ],
+                              );
+                            }),
+                          ],
+                        ),
+                      );
+                    }),
                   ),
-                ],
+                ),
               );
             }),
             SizedBox(height: sizes.spacing),

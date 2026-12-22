@@ -152,13 +152,14 @@ class _OnboardingFormState extends State<OnboardingForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AppSection(
-            title: "Settings",
+          AppFormSection(
+            title: 'Settings',
             icon: Icons.settings,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppDropdown<Units>(
+                  filled: true,
                   isLoading: widget.isLoading,
                   value: _data.units,
                   emptyLabel: '',
@@ -191,6 +192,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 ),
                 SizedBox(height: sizes.halfSpacing),
                 AppDropdown<ThemeType>(
+                  filled: true,
                   isLoading: widget.isLoading,
                   value: _data.themeMode,
                   emptyLabel: '',
@@ -254,13 +256,14 @@ class _OnboardingFormState extends State<OnboardingForm> {
             ),
           ),
           SizedBox(height: sizes.betweenSpacing),
-          AppSection(
-            title: 'Profile Information',
-            icon: Icons.person,
+          AppFormSection(
+            title: 'Profile',
+            icon: Icons.person_outline,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppTextFormField(
+                  filled: true,
                   isLoading: widget.isLoading,
                   controller: _nameController,
                   labelText: 'Name',
@@ -314,6 +317,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 ),
                 SizedBox(height: sizes.halfSpacing),
                 AppDatePickerField(
+                  filled: true,
                   controller: _birthdayController,
                   labelText: 'Birthday',
                   displayValue: _birthdayController.text,
@@ -338,6 +342,7 @@ class _OnboardingFormState extends State<OnboardingForm> {
                 ),
                 SizedBox(height: sizes.halfSpacing),
                 AppDropdown<Gender>(
+                  filled: true,
                   isLoading: widget.isLoading,
                   value: _data.gender,
                   emptyLabel: '',
@@ -369,9 +374,9 @@ class _OnboardingFormState extends State<OnboardingForm> {
             ),
           ),
           SizedBox(height: sizes.betweenSpacing),
-          AppSection(
+          AppFormSection(
             title: 'Initial Data',
-            icon: Icons.dataset_outlined,
+            icon: Icons.inventory_2_outlined,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
