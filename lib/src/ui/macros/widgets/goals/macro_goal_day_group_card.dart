@@ -141,7 +141,6 @@ class MacroGoalDayGroupCard extends StatelessWidget {
 
     return AppCard(
       key: ValueKey('macro-goal-day-group-$index'),
-      elevation: 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

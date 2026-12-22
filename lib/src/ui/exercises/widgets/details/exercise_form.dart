@@ -102,6 +102,7 @@ class ExerciseFormState extends State<ExerciseForm> {
   final _videoUrlController = TextEditingController();
   final _cardioUnitController = TextEditingController();
   late final _FormData _data;
+  bool _hasVideoUrl = false;
   bool _equipmentSelectionLoaded = false;
 
   @override
@@ -123,9 +124,6 @@ class ExerciseFormState extends State<ExerciseForm> {
     });
     _data = _FormData(
       type: widget.initialType,
-      name: widget.initialName,
-      description: widget.initialDescription ?? '',
-      videoUrl: widget.initialVideoUrl ?? '',
       muscleGroup: widget.initialMuscleGroup,
       primaryMuscles: {...widget.initialPrimaryMuscles},
       secondaryMuscles: {...widget.initialSecondaryMuscles},
@@ -134,13 +132,13 @@ class ExerciseFormState extends State<ExerciseForm> {
       weightProgress: widget.initialWeightProgress,
       cardioBaseMode: widget.initialCardioBaseMode,
       cardioUnitType: widget.initialCardioUnitType,
-      cardioUnit: widget.initialCardioUnit,
       isFavorite: widget.initialIsFavorite,
     );
-    _nameController.text = _data.name;
-    _descriptionController.text = _data.description;
-    _videoUrlController.text = _data.videoUrl;
-    _cardioUnitController.text = _data.cardioUnit;
+    _nameController.text = widget.initialName;
+    _descriptionController.text = widget.initialDescription ?? '';
+    _videoUrlController.text = widget.initialVideoUrl ?? '';
+    _hasVideoUrl = _videoUrlController.text.isNotEmpty;
+    _cardioUnitController.text = widget.initialCardioUnit;
   }
 
   @override
@@ -148,7 +146,6 @@ class ExerciseFormState extends State<ExerciseForm> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.allowCardioUnitEditing && !widget.allowCardioUnitEditing) {
       _data.cardioUnitType = widget.initialCardioUnitType;
-      _data.cardioUnit = widget.initialCardioUnit;
       _cardioUnitController.text = widget.initialCardioUnit;
     }
   }
@@ -218,9 +215,6 @@ class ExerciseFormState extends State<ExerciseForm> {
     setState(() {
       _data
         ..type = widget.allowTypeSelection ? snapshot.type : _data.type
-        ..name = snapshot.name
-        ..description = snapshot.description
-        ..videoUrl = snapshot.videoUrl
         ..muscleGroup = snapshot.muscleGroup
         ..primaryMuscles = {...snapshot.primaryMuscles}
         ..secondaryMuscles = {...snapshot.secondaryMuscles}
@@ -231,14 +225,14 @@ class ExerciseFormState extends State<ExerciseForm> {
         ..cardioUnitType = widget.allowCardioUnitEditing
             ? snapshot.cardioUnitType
             : _data.cardioUnitType
-        ..cardioUnit = widget.allowCardioUnitEditing
-            ? snapshot.cardioUnit
-            : _data.cardioUnit
         ..isFavorite = snapshot.isFavorite;
-      _nameController.text = _data.name;
-      _descriptionController.text = _data.description;
-      _videoUrlController.text = _data.videoUrl;
-      _cardioUnitController.text = _data.cardioUnit;
+      _nameController.text = snapshot.name;
+      _descriptionController.text = snapshot.description;
+      _videoUrlController.text = snapshot.videoUrl;
+      _hasVideoUrl = snapshot.videoUrl.isNotEmpty;
+      if (widget.allowCardioUnitEditing) {
+        _cardioUnitController.text = snapshot.cardioUnit;
+      }
     });
   }
 
@@ -592,17 +586,11 @@ class ExerciseFormState extends State<ExerciseForm> {
             controller: _cardioUnitController,
             labelText: 'Unit',
             hintText: 'e.g., km, m, laps, steps',
-            onChanged: (value) {
+            onChanged: (_) {
               if (!widget.allowCardioUnitEditing) {
                 return;
               }
-              _data.cardioUnit = value;
               _notifySnapshotChanged();
-            },
-            onSaved: (value) {
-              if (value != null && widget.allowCardioUnitEditing) {
-                _data.cardioUnit = value;
-              }
             },
             validator: (value) {
               if (!widget.allowCardioUnitEditing) {
@@ -662,15 +650,7 @@ class ExerciseFormState extends State<ExerciseForm> {
                         controller: _nameController,
                         labelText: "Name",
                         hintText: "Enter exercise name",
-                        onChanged: (value) {
-                          _data.name = value;
-                          _notifySnapshotChanged();
-                        },
-                        onSaved: (value) {
-                          if (value != null) {
-                            _data.name = value;
-                          }
-                        },
+                        onChanged: (_) => _notifySnapshotChanged(),
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
                             return 'Please enter a name';
@@ -698,15 +678,7 @@ class ExerciseFormState extends State<ExerciseForm> {
                   labelText: "Description",
                   hintText: "Enter exercise description",
                   maxLines: 4,
-                  onChanged: (value) {
-                    _data.description = value;
-                    _notifySnapshotChanged();
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      _data.description = value;
-                    }
-                  },
+                  onChanged: (_) => _notifySnapshotChanged(),
                 ),
                 SizedBox(height: sizes.spacing),
                 AppTextFormField(
@@ -721,26 +693,22 @@ class ExerciseFormState extends State<ExerciseForm> {
                     Icons.ondemand_video,
                     size: sizes.subtitleIconSize,
                   ),
-                  showClearButton: _data.videoUrl.isNotEmpty,
+                  showClearButton: _hasVideoUrl,
                   onClear: () {
                     _videoUrlController.clear();
                     setState(() {
-                      _data.videoUrl = '';
+                      _hasVideoUrl = false;
                     });
                     _notifySnapshotChanged();
                   },
                   onChanged: (value) {
-                    final hadValue = _data.videoUrl.isNotEmpty;
-                    _data.videoUrl = value;
-                    if (value.isNotEmpty != hadValue) {
-                      setState(() {});
+                    final hasValue = value.isNotEmpty;
+                    if (hasValue != _hasVideoUrl) {
+                      setState(() {
+                        _hasVideoUrl = hasValue;
+                      });
                     }
                     _notifySnapshotChanged();
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      _data.videoUrl = value;
-                    }
                   },
                   validator: YoutubeVideoUtils.validateOptionalUrl,
                 ),
@@ -869,9 +837,6 @@ class ExerciseFormState extends State<ExerciseForm> {
 
 final class _FormData {
   ExerciseType type;
-  String name;
-  String description;
-  String videoUrl;
   MuscleGroup? muscleGroup;
   Set<Muscle> primaryMuscles;
   Set<Muscle> secondaryMuscles;
@@ -880,14 +845,10 @@ final class _FormData {
   ExerciseWeightProgress weightProgress;
   CardioBaseMode cardioBaseMode;
   CardioUnitType cardioUnitType;
-  String cardioUnit;
   bool isFavorite;
 
   _FormData({
     required this.type,
-    required this.name,
-    required this.description,
-    required this.videoUrl,
     required this.muscleGroup,
     required this.primaryMuscles,
     required this.secondaryMuscles,
@@ -896,7 +857,6 @@ final class _FormData {
     required this.weightProgress,
     required this.cardioBaseMode,
     required this.cardioUnitType,
-    required this.cardioUnit,
     required this.isFavorite,
   });
 }

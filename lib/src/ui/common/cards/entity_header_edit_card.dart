@@ -40,7 +40,6 @@ class EntityHeaderEditCard extends StatelessWidget {
 
     return AppCard(
       fullWidth: true,
-      elevation: 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

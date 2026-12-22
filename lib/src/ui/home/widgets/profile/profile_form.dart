@@ -22,11 +22,10 @@ import '../../../core/design_system/design_system.dart';
 import './height_input.dart';
 
 final class _FormData {
-  String name;
   int height;
   Gender gender;
 
-  _FormData({required this.name, required this.height, required this.gender});
+  _FormData({required this.height, required this.gender});
 }
 
 final class ProfileForm extends StatefulWidget {
@@ -69,11 +68,10 @@ class _ProfileFormState extends State<ProfileForm> {
   void initState() {
     super.initState();
     _data = _FormData(
-      name: widget.initialName,
       height: widget.initialHeight,
       gender: widget.initialGender,
     );
-    _nameController.text = _data.name;
+    _nameController.text = widget.initialName;
   }
 
   @override
@@ -107,14 +105,6 @@ class _ProfileFormState extends State<ProfileForm> {
                       return 'Please enter a name';
                     }
                     return null;
-                  },
-                  onChanged: (value) {
-                    _data.name = value;
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      _data.name = value;
-                    }
                   },
                 ),
                 SizedBox(height: sizes.spacing),
@@ -178,7 +168,7 @@ class _ProfileFormState extends State<ProfileForm> {
               if (_formKey.currentState!.validate()) {
                 _formKey.currentState!.save();
                 widget.onSubmit(
-                  name: _data.name,
+                  name: _nameController.text,
                   height: _data.height,
                   gender: _data.gender,
                 );

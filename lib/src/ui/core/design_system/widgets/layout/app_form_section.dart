@@ -23,7 +23,8 @@ import 'app_form_section_header.dart';
 
 /// Editorial form section with a bold Title Case header, optional bare
 /// monochrome leading [icon], optional subtitle and trailing metadata, and an
-/// optional flat borderless square [AppCard] wrapper (`elevation: 0`).
+/// optional flat borderless square [AppCard] wrapper (inheriting theme card
+/// elevation).
 class AppFormSection extends StatelessWidget {
   final String title;
   final IconData? icon;
@@ -69,7 +70,6 @@ class AppFormSection extends StatelessWidget {
         if (wrapInCard)
           AppCard(
             fullWidth: true,
-            elevation: 0,
             borderColor: borderColor,
             padding: cardPadding,
             child: child,
