@@ -33,6 +33,10 @@ final class MacroGoalDayGroupDraftSnapshot extends Equatable {
   final String fat;
   final String water;
   final bool calculateCaloriesFromMacros;
+  final String? preservedName;
+  final int? preservedFiber;
+  final int? preservedSodium;
+  final WeightGoalPhase? preservedPhase;
 
   const MacroGoalDayGroupDraftSnapshot({
     required this.days,
@@ -42,28 +46,37 @@ final class MacroGoalDayGroupDraftSnapshot extends Equatable {
     required this.fat,
     required this.water,
     required this.calculateCaloriesFromMacros,
+    this.preservedName,
+    this.preservedFiber,
+    this.preservedSodium,
+    this.preservedPhase,
   });
 
   Map<String, dynamic> toJson() {
-    final sortedDays = days.map((d) => d.name).toList()..sort();
+    final sortedDays = days.toSet().toList()
+      ..sort((a, b) => a.value.compareTo(b.value));
     return {
-      'days': sortedDays,
+      'days': [for (final d in sortedDays) d.name],
       'calories': calories,
       'protein': protein,
       'carbs': carbs,
       'fat': fat,
       'water': water,
       'calculateCaloriesFromMacros': calculateCaloriesFromMacros,
+      if (preservedName != null) 'preservedName': preservedName,
+      if (preservedFiber != null) 'preservedFiber': preservedFiber,
+      if (preservedSodium != null) 'preservedSodium': preservedSodium,
+      if (preservedPhase != null) 'preservedPhase': preservedPhase!.name,
     };
   }
 
   static MacroGoalDayGroupDraftSnapshot? fromJson(Object? raw) {
     if (raw is! Map) return null;
     final rawDays = raw['days'];
-    final parsedDays = <DayOfWeek>[
+    final parsedDays = <DayOfWeek>{
       if (rawDays is List)
         for (final item in rawDays) ?enumByName(DayOfWeek.values, item),
-    ];
+    }.toList()..sort((a, b) => a.value.compareTo(b.value));
     return MacroGoalDayGroupDraftSnapshot(
       days: parsedDays,
       calories: raw['calories'] is String ? raw['calories'] as String : '2000',
@@ -74,6 +87,16 @@ final class MacroGoalDayGroupDraftSnapshot extends Equatable {
       calculateCaloriesFromMacros: raw['calculateCaloriesFromMacros'] is bool
           ? raw['calculateCaloriesFromMacros'] as bool
           : true,
+      preservedName: raw['preservedName'] is String
+          ? raw['preservedName'] as String
+          : null,
+      preservedFiber: raw['preservedFiber'] is int
+          ? raw['preservedFiber'] as int
+          : null,
+      preservedSodium: raw['preservedSodium'] is int
+          ? raw['preservedSodium'] as int
+          : null,
+      preservedPhase: enumByName(WeightGoalPhase.values, raw['preservedPhase']),
     );
   }
 
@@ -86,6 +109,10 @@ final class MacroGoalDayGroupDraftSnapshot extends Equatable {
     fat,
     water,
     calculateCaloriesFromMacros,
+    preservedName,
+    preservedFiber,
+    preservedSodium,
+    preservedPhase,
   ];
 }
 
@@ -115,18 +142,18 @@ final class MacroGoalDraftSnapshot extends Equatable {
   });
 
   factory MacroGoalDraftSnapshot.empty({MacroGoalFormDefaults? defaults}) {
-    final calories = defaults?.targetCalories ?? 2000;
     final protein = defaults?.targetProtein ?? 150;
     final carbs = defaults?.targetCarbs ?? 200;
     final fat = defaults?.targetFat ?? 65;
+    final calculatedCalories = Converters.macrosToCalories(
+      protein: protein,
+      carbs: carbs,
+      fats: fat,
+    );
+    final calories = defaults?.targetCalories ?? calculatedCalories;
     final calcFromMacros = defaults?.targetCalories == null
         ? true
-        : calories ==
-              Converters.macrosToCalories(
-                protein: protein,
-                carbs: carbs,
-                fats: fat,
-              );
+        : calories == calculatedCalories;
     return MacroGoalDraftSnapshot(
       goalType: MacroGoalType.flat,
       phase: defaults?.phase ?? WeightGoalPhase.maintain,
@@ -163,7 +190,7 @@ final class MacroGoalDraftSnapshot extends Equatable {
         if (goal.goalType == MacroGoalType.calorieCycling)
           for (final d in goal.days)
             MacroGoalDayGroupDraftSnapshot(
-              days: List<DayOfWeek>.from(d.days)
+              days: d.days.toSet().toList()
                 ..sort((a, b) => a.value.compareTo(b.value)),
               calories: d.targetCalories.toString(),
               protein: d.targetProtein.toString(),
@@ -177,6 +204,10 @@ final class MacroGoalDraftSnapshot extends Equatable {
                     carbs: d.targetCarbs,
                     fats: d.targetFat,
                   ),
+              preservedName: d.name,
+              preservedFiber: d.targetFiber,
+              preservedSodium: d.targetSodium,
+              preservedPhase: d.phase,
             ),
       ],
     );

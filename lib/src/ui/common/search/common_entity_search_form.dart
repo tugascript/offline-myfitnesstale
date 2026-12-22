@@ -190,7 +190,6 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
       setState(() => _difficulty = value);
       _notifySharedFiltersChanged();
     },
-    onSaved: (value) => _difficulty = value,
     prefixIcon: Icon(Icons.bolt, size: sizes.bodyIconSize),
   );
 
@@ -201,7 +200,6 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
     items: MuscleGroup.values,
     labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
     onChanged: (value) => setState(() => _muscleGroup = value),
-    onSaved: (value) => _muscleGroup = value,
     prefixIcon: Icon(Icons.accessibility_new, size: sizes.bodyIconSize),
   );
 
@@ -217,7 +215,6 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
       setState(() => _equipmentId = value);
       _notifySharedFiltersChanged();
     },
-    onSaved: (value) => _equipmentId = value,
     prefixIcon: Icon(Icons.build_outlined, size: sizes.bodyIconSize),
   );
 

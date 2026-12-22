@@ -74,3 +74,20 @@ Set<T> jsonEnumSet<T extends Enum>(List<T> values, Object? raw) {
   if (raw is! List) return <T>{};
   return <T>{for (final item in raw) ?enumByName(values, item)};
 }
+
+/// Validates that [requestedScope] matches `<kind>:new:<token>`. Returns a
+/// fresh timestamp-backed creation scope when missing or malformed so create
+/// routes cannot overwrite or delete `:edit:` or foreign-kind drafts.
+String resolveNewDraftScope({
+  required String kind,
+  required String? requestedScope,
+}) {
+  final prefix = '$kind:new:';
+  final trimmed = requestedScope?.trim();
+  if (trimmed != null &&
+      trimmed.startsWith(prefix) &&
+      trimmed.length > prefix.length) {
+    return trimmed;
+  }
+  return '$prefix${DateTime.now().microsecondsSinceEpoch}';
+}

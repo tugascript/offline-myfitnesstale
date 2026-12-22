@@ -615,6 +615,14 @@ final class RecipeRepository implements Repository {
               createdBy: CreatedBy.user,
             );
             final int newId = await _recipeDao.insert(cloned, txn);
+            if (newId <= 0) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.operationFailure,
+                  description: 'Failed to duplicate recipe',
+                ),
+              );
+            }
 
             final savedChildren = await _insertRecipeItems(
               recipeId: newId,

@@ -680,6 +680,7 @@ void main() {
       await tester.tap(editButton);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
 
       expect(find.byType(ExerciseEditScreen), findsOneWidget);
       expect(find.byKey(const ValueKey('draft-form-save')), findsOneWidget);
@@ -912,6 +913,7 @@ void main() {
     await tester.tap(editButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
 
     final clearButton = find.byIcon(Icons.clear);
     expect(clearButton, findsOneWidget);

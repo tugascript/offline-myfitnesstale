@@ -672,6 +672,14 @@ final class FoodRepository implements Repository {
               createdBy: CreatedBy.user,
             );
             final int newId = await _foodDao.insert(cloned, txn);
+            if (newId <= 0) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.operationFailure,
+                  description: 'Failed to duplicate food',
+                ),
+              );
+            }
 
             List<FoodPortionDto> portionDtos = const [];
             if (sourcePortions.isNotEmpty) {

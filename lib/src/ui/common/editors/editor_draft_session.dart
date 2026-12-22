@@ -75,13 +75,25 @@ final class EditorDraftSession {
   }
 
   void cancelPending() {
+    final wasPending = hasPending;
+    final wasFailure = hasWriteFailure;
     _timer?.cancel();
     _pending = null;
+    _retryBuilder = null;
+    _hasUnsavedFailure = false;
+    _notifyIfChanged(wasPending: wasPending, wasFailure: wasFailure);
   }
 
   Future<bool> flush(String? value, {bool retryOnFailure = true}) {
+    final wasPending = hasPending;
+    final wasFailure = hasWriteFailure;
     _timer?.cancel();
     _pending = null;
+    if (!retryOnFailure) {
+      _retryBuilder = null;
+      _hasUnsavedFailure = false;
+      _notifyIfChanged(wasPending: wasPending, wasFailure: wasFailure);
+    }
     final epoch = ++_writeEpoch;
     return _writeAndTrack(
       epoch: epoch,

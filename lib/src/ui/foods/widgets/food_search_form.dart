@@ -182,11 +182,6 @@ class _FoodSearchFormState extends State<FoodSearchForm> {
                         _data.category = value;
                       });
                     },
-                    onSaved: (value) {
-                      setState(() {
-                        _data.category = value;
-                      });
-                    },
                   ),
                 ),
               ],

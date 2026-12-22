@@ -180,9 +180,6 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
                         _data.rarity = value;
                       });
                     },
-                    onSaved: (value) {
-                      _data.rarity = value;
-                    },
                     prefixIcon: Icon(Icons.diamond_outlined, size: iconSize),
                   ),
                 ),

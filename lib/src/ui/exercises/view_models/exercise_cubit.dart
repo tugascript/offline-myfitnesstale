@@ -84,6 +84,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
   Future<void> _loadExercises(
     ExercisePagination query, {
     ExerciseState? afterWrite,
+    bool silent = false,
   }) async {
     final refresh = afterWrite != null;
     _logger.info('Getting exercises');
@@ -94,7 +95,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
       (afterWrite ?? state).copyWith(
         exercisesRequestId: requestId,
         pendingExercisesQuery: Nullable(query),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
 
@@ -116,6 +117,10 @@ class ExerciseCubit extends Cubit<ExerciseState>
     if (result.isErr()) {
       final error = result.error;
       _logger.warning('Failed to get exercises, error: $error');
+      if (silent) {
+        emit(state.copyWith(pendingExercisesQuery: const Nullable(null)));
+        return;
+      }
       switch (error.type) {
         case OperationErrorTypes.invalidInput:
         case OperationErrorTypes.operationFailure:
@@ -147,12 +152,15 @@ class ExerciseCubit extends Cubit<ExerciseState>
           total: page.total,
         ),
         pendingExercisesQuery: const Nullable(null),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
   }
 
-  Future<void> _refreshExercises(ExerciseState afterWrite) {
+  Future<void> _refreshExercises(
+    ExerciseState afterWrite, {
+    bool silent = false,
+  }) {
     // A write can shift page boundaries. Reload the prefix for the latest query.
     final query =
         state.pendingExercisesQuery ??
@@ -162,7 +170,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
             state.exercises.length - state.exercisePagination.limit,
           ),
         );
-    return _loadExercises(query, afterWrite: afterWrite);
+    return _loadExercises(query, afterWrite: afterWrite, silent: silent);
   }
 
   Future<void> getExercise(int id) async {
@@ -332,13 +340,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
     final duplicated = result.value;
     _logger.info('Exercise duplicated successfully');
     if (!isClosed) {
-      await _refreshExercises(
-        state.copyWith(
-          selectedExercise: Nullable(duplicated),
-          isLoading: false,
-          error: const Nullable(null),
-        ),
-      );
+      await _refreshExercises(state, silent: true);
     }
     return (value: duplicated, errorMessage: null);
   }
@@ -682,6 +684,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
     if (result.isErr()) {
       final error = result.error;
       _logger.warning('Failed to delete equipment, error: $error');
+      if (isClosed) return false;
       switch (error.type) {
         case SingleErrorTypes.notFound:
           emit(
@@ -715,10 +718,19 @@ class ExerciseCubit extends Cubit<ExerciseState>
 
     if (targetPicture != null &&
         targetPicture.storage == PictureStorage.files) {
-      await _localFileStorageService.deletePicture(targetPicture.uri);
+      try {
+        await _localFileStorageService.deletePicture(targetPicture.uri);
+      } catch (e, st) {
+        _logger.warning('Failed to delete equipment picture', e, st);
+      }
     }
 
+    if (isClosed) return true;
     final pagination = state.equipmentPagination;
+    final wasInPage = state.equipments.any((e) => e.id == id);
+    final nextTotal = wasInPage && pagination.total > 0
+        ? pagination.total - 1
+        : pagination.total;
     _logger.info('Equipment deleted successfully');
     emit(
       state.copyWith(
@@ -727,7 +739,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
         selectedEquipment: state.selectedEquipment?.equipment.id == id
             ? const Nullable(null)
             : null,
-        equipmentPagination: pagination.copyWith(total: pagination.total - 1),
+        equipmentPagination: pagination.copyWith(total: nextTotal),
         equipmentSelection: state.equipmentSelection.isNotEmpty
             ? (Map<int, String>.of(state.equipmentSelection)..remove(id))
             : null,

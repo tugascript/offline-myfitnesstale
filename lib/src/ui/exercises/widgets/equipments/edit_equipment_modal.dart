@@ -71,7 +71,7 @@ class _EditEquipmentModalState extends State<EditEquipmentModal> {
             initialName: widget.equipment.name,
             initialRarity: widget.equipment.rarity,
             initialPicture: widget.equipment.picture,
-            isLoading: isBusy,
+            isLoading: state.isLoading,
             submitLabel: 'UPDATE EQUIPMENT',
             submitIcon: Icons.save,
             storageService: resolvedStorage,
@@ -103,10 +103,19 @@ class _EditEquipmentModalState extends State<EditEquipmentModal> {
                   var resolvedPicture = picture;
 
                   if (uploadedPictureBytes != null) {
-                    newlySavedUri = await resolvedStorage.savePictureBytes(
-                      uploadedPictureBytes,
-                      prefix: 'equipment',
-                    );
+                    try {
+                      newlySavedUri = await resolvedStorage.savePictureBytes(
+                        uploadedPictureBytes,
+                        prefix: 'equipment',
+                      );
+                    } catch (_) {
+                      if (mounted) {
+                        setState(() {
+                          _errorMessage = 'Failed to save equipment photo';
+                        });
+                      }
+                      return;
+                    }
                     resolvedPicture = PictureData(
                       storage: PictureStorage.files,
                       uri: newlySavedUri,
