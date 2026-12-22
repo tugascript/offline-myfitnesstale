@@ -143,8 +143,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
           _currentSnapshot = _baseSnapshot;
         }
       } else {
-        _errorMessage =
-            cubit.state.error?.description ?? 'Macro goal not found';
+        _errorMessage = 'Macro goal not found';
       }
     });
   }

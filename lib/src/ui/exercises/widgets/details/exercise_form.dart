@@ -101,13 +101,23 @@ class ExerciseFormState extends State<ExerciseForm> {
   final _videoUrlController = TextEditingController();
   final _cardioUnitController = TextEditingController();
   late final _FormData _data;
+  bool _equipmentSelectionLoaded = false;
 
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      if (mounted) {
-        context.read<ExerciseCubit>().getSelectionEquipments();
+    Future.microtask(() async {
+      if (!mounted) return;
+      final cubit = context.read<ExerciseCubit>();
+      await cubit.getSelectionEquipments();
+      if (!mounted) return;
+      final selection = cubit.state.equipmentSelection;
+      _equipmentSelectionLoaded = true;
+      if (_data.equipmentIds.any((id) => !selection.containsKey(id))) {
+        setState(() {
+          _data.equipmentIds.removeWhere((id) => !selection.containsKey(id));
+        });
+        _notifySnapshotChanged();
       }
     });
     _data = _FormData(
@@ -261,6 +271,11 @@ class ExerciseFormState extends State<ExerciseForm> {
       ),
     };
 
+    final selection = context.read<ExerciseCubit>().state.equipmentSelection;
+    final equipmentIds = _equipmentSelectionLoaded
+        ? _data.equipmentIds.where(selection.containsKey).toSet()
+        : _data.equipmentIds;
+
     widget.onSubmit(
       name: _nameController.text.trim(),
       description: _descriptionController.text.trim().isEmpty
@@ -270,7 +285,7 @@ class ExerciseFormState extends State<ExerciseForm> {
           ? null
           : _videoUrlController.text.trim(),
       details: details,
-      equipmentIds: _data.equipmentIds,
+      equipmentIds: equipmentIds,
       difficulty: _data.difficulty,
       isFavorite: _data.isFavorite,
     );
