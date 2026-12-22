@@ -37,6 +37,7 @@ class CommonEntitySearchForm extends StatefulWidget {
   final CreatedBy? initialCreatedBy;
   final bool showMuscleGroup;
   final bool showCreatedBy;
+  final bool collapsibleFilters;
   final void Function({
     required String name,
     required Difficulty? difficulty,
@@ -68,6 +69,7 @@ class CommonEntitySearchForm extends StatefulWidget {
     this.initialCreatedBy,
     this.showMuscleGroup = true,
     this.showCreatedBy = false,
+    this.collapsibleFilters = false,
     required this.onSubmit,
     this.onSharedFiltersChanged,
   });
@@ -139,40 +141,191 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
     super.dispose();
   }
 
+  int get _activeFilterCount {
+    var count = 0;
+    if (_isFavourite) count++;
+    if (widget.showCreatedBy && _createdBy != null) count++;
+    if (_difficulty != null) count++;
+    if (widget.showMuscleGroup && _muscleGroup != null) count++;
+    if (widget.equipmentSelection != null && _equipmentId != null) count++;
+    return count;
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _isFavourite = false;
+      _createdBy = null;
+      _difficulty = null;
+      _muscleGroup = null;
+      _equipmentId = null;
+    });
+    _notifySharedFiltersChanged();
+    _submit();
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+
+    final searchField = AppTextFormField(
+      isLoading: widget.isLoading,
+      controller: _nameController,
+      hintText: 'Search ${widget.nameLabel}...',
+      showClearButton: _name.isNotEmpty,
+      onClear: () {
+        setState(() => _name = '');
+        _nameController.clear();
+        _notifySharedFiltersChanged();
+      },
+      onChanged: (value) {
+        final wasEmpty = _name.isEmpty;
+        _name = value;
+        if (wasEmpty != value.isEmpty) {
+          setState(() {});
+        }
+        _notifySharedFiltersChanged();
+      },
+      onSaved: (value) {
+        if (value != null) {
+          _name = value;
+        }
+      },
+      onFieldSubmitted: (_) => _submit(),
+      prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
+    );
+
+    if (widget.collapsibleFilters) {
+      return Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: searchField),
+                SizedBox(width: sizes.halfSpacing),
+                AppSearchButton(
+                  isLoading: widget.isLoading,
+                  onPressed: _submit,
+                ),
+              ],
+            ),
+            SizedBox(height: sizes.halfSpacing),
+            AppCollapsibleFilters(
+              toggleKey: const ValueKey('common-search-filters-toggle'),
+              initiallyExpanded: _activeFilterCount > 0,
+              activeFilterCount: _activeFilterCount,
+              onClearAll: _clearFilters,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      FavoriteCheckbox(
+                        value: _isFavourite,
+                        onChanged: (value) {
+                          setState(() => _isFavourite = value);
+                          _notifySharedFiltersChanged();
+                        },
+                      ),
+                      if (widget.showCreatedBy) ...[
+                        SizedBox(width: sizes.halfSpacing),
+                        CreatedByCheckbox(
+                          value: _createdBy,
+                          onChanged: (value) {
+                            setState(() => _createdBy = value);
+                            _notifySharedFiltersChanged();
+                          },
+                        ),
+                      ],
+                      SizedBox(width: sizes.halfSpacing),
+                      Expanded(
+                        child: AppDropdown<Difficulty>(
+                          isLoading: widget.isLoading,
+                          value: _difficulty,
+                          emptyLabel: 'All Difficulties',
+                          items: Difficulty.values,
+                          labelBuilder:
+                              EnumDisplayNames.getDifficultyDisplayName,
+                          onChanged: (value) {
+                            setState(() => _difficulty = value);
+                            _notifySharedFiltersChanged();
+                          },
+                          onSaved: (value) => _difficulty = value,
+                          prefixIcon: Icon(
+                            Icons.bolt,
+                            size: sizes.bodyIconSize,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (widget.showMuscleGroup ||
+                      widget.equipmentSelection != null) ...[
+                    SizedBox(height: sizes.halfSpacing),
+                    Row(
+                      children: [
+                        if (widget.showMuscleGroup)
+                          Expanded(
+                            child: AppDropdown<MuscleGroup>(
+                              isLoading: widget.isLoading,
+                              value: _muscleGroup,
+                              emptyLabel: 'All Muscle Groups',
+                              items: MuscleGroup.values,
+                              labelBuilder:
+                                  EnumDisplayNames.getMuscleGroupDisplayName,
+                              onChanged: (value) =>
+                                  setState(() => _muscleGroup = value),
+                              onSaved: (value) => _muscleGroup = value,
+                              prefixIcon: Icon(
+                                Icons.accessibility_new,
+                                size: sizes.bodyIconSize,
+                              ),
+                            ),
+                          ),
+                        if (widget.showMuscleGroup &&
+                            widget.equipmentSelection != null)
+                          SizedBox(width: sizes.halfSpacing),
+                        if (widget.equipmentSelection != null)
+                          Expanded(
+                            child: AppDropdown<int>(
+                              isLoading: widget.isLoading,
+                              value:
+                                  widget.equipmentSelection!.containsKey(
+                                    _equipmentId,
+                                  )
+                                  ? _equipmentId
+                                  : null,
+                              emptyLabel: 'All Equipment',
+                              items: widget.equipmentSelection!.keys.toList(),
+                              labelBuilder: (id) =>
+                                  widget.equipmentSelection![id]!,
+                              onChanged: (value) {
+                                setState(() => _equipmentId = value);
+                                _notifySharedFiltersChanged();
+                              },
+                              onSaved: (value) => _equipmentId = value,
+                              prefixIcon: Icon(
+                                Icons.build_outlined,
+                                size: sizes.bodyIconSize,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
     return Form(
       key: _formKey,
       child: Column(
         children: [
-          AppTextFormField(
-            isLoading: widget.isLoading,
-            controller: _nameController,
-            hintText: 'Search ${widget.nameLabel}...',
-            showClearButton: _name.isNotEmpty,
-            onClear: () {
-              setState(() => _name = '');
-              _nameController.clear();
-              _notifySharedFiltersChanged();
-            },
-            onChanged: (value) {
-              final wasEmpty = _name.isEmpty;
-              _name = value;
-              if (wasEmpty != value.isEmpty) {
-                setState(() {});
-              }
-              _notifySharedFiltersChanged();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                _name = value;
-              }
-            },
-            onFieldSubmitted: (_) => _submit(),
-            prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
-          ),
+          searchField,
           SizedBox(height: sizes.spacing),
           Row(
             children: [

@@ -105,6 +105,19 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
       WorkoutPlanScheduleType.values,
       details['scheduleType'],
     );
+    final exerciseType = enumByName(
+      ExerciseType.values,
+      details['exerciseType'],
+    );
+    final foodCategory = enumByName(
+      FoodCategory.values,
+      details['foodCategory'],
+    );
+    final ingredientCount = details['ingredientCount'];
+    final macroGoalType = enumByName(
+      MacroGoalType.values,
+      details['macroGoalType'],
+    );
 
     return [
       if (difficulty != null)
@@ -120,6 +133,33 @@ class _UnpublishedEditorsState extends State<UnpublishedEditors> {
           label: EnumDisplayNames.getWorkoutPlanScheduleTypeDisplayName(
             scheduleType,
           ),
+          color: colors.primary,
+          isCompact: true,
+        ),
+      if (exerciseType != null)
+        AppBadge(
+          label: exerciseType == ExerciseType.cardio ? 'Cardio' : 'Strength',
+          color: colors.primary,
+          isCompact: true,
+        ),
+      if (foodCategory != null)
+        AppBadge(
+          label: EnumDisplayNames.getFoodCategoryDisplayName(foodCategory),
+          color: colors.primary,
+          isCompact: true,
+        ),
+      if (ingredientCount is int)
+        AppBadge(
+          label:
+              '$ingredientCount ingredient${ingredientCount == 1 ? '' : 's'}',
+          color: colors.primary,
+          isCompact: true,
+        ),
+      if (macroGoalType != null)
+        AppBadge(
+          label: macroGoalType == MacroGoalType.calorieCycling
+              ? 'Calorie Cycling'
+              : 'Flat Week',
           color: colors.primary,
           isCompact: true,
         ),

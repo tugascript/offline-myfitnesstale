@@ -37,6 +37,7 @@ export 'controls/exercise_type_toggle.dart';
 export 'controls/favorite_checkbox.dart';
 export 'controls/favorite_icon_button.dart';
 
+export 'editors/draft_form_scaffold.dart';
 export 'editors/editor_choice_modal.dart';
 export 'editors/editor_draft_metadata_helpers.dart';
 export 'editors/editor_form_route.dart';
