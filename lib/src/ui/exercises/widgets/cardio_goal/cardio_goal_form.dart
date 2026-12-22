@@ -37,6 +37,7 @@ class CardioGoalForm extends StatefulWidget {
   final bool isLoading;
   final String submitLabel;
   final IconData? submitIcon;
+  final ValueChanged<bool>? onDirtyChanged;
   final void Function({
     String? name,
     required CardioBaseMode mode,
@@ -59,6 +60,7 @@ class CardioGoalForm extends StatefulWidget {
     required this.isLoading,
     required this.submitLabel,
     this.submitIcon,
+    this.onDirtyChanged,
     required this.onSubmit,
   });
 
@@ -73,6 +75,23 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
   late CardioBaseMode _mode;
   late int _durationSecs;
   int? _selectedExerciseId;
+  bool _isDirty = false;
+
+  void _notifyDirtyIfChanged() {
+    final initialQty = widget.initialQuantity > 0
+        ? widget.initialQuantity.toString()
+        : '';
+    final isDirty =
+        _nameController.text.trim() != (widget.initialName ?? '').trim() ||
+        _quantityController.text != initialQty ||
+        _mode != widget.initialMode ||
+        _durationSecs != widget.initialDurationSecs ||
+        _selectedExerciseId != widget.initialExerciseId;
+    if (isDirty != _isDirty) {
+      _isDirty = isDirty;
+      widget.onDirtyChanged?.call(isDirty);
+    }
+  }
 
   @override
   void initState() {
@@ -84,6 +103,8 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
     _quantityController = TextEditingController(
       text: widget.initialQuantity > 0 ? widget.initialQuantity.toString() : '',
     );
+    _nameController.addListener(_notifyDirtyIfChanged);
+    _quantityController.addListener(_notifyDirtyIfChanged);
   }
 
   @override
@@ -131,6 +152,7 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
         _mode = details.defaultMode;
       }
     });
+    _notifyDirtyIfChanged();
   }
 
   void _handleSubmit() {
@@ -234,6 +256,7 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
                   setState(() {
                     _mode = nextMode;
                   });
+                  _notifyDirtyIfChanged();
                 }
               },
             ),
@@ -288,6 +311,7 @@ class _CardioGoalFormState extends State<CardioGoalForm> {
               setState(() {
                 _durationSecs = nextSecs;
               });
+              _notifyDirtyIfChanged();
             },
           ),
           SizedBox(height: sizes.spacing),

@@ -98,27 +98,24 @@ class _CardioGoalHistoryState extends State<CardioGoalHistory> {
             if (!state.isCardioGoalsLoading &&
                 history.isEmpty &&
                 state.cardioGoalsError != null) {
-              return AppEmptyState(
-                emoji: '⚠️',
-                title: 'Could not load cardio goals history',
-                actions: [
-                  AppTextButton(
-                    key: const ValueKey('cardio-goal-history-retry'),
-                    isLoading: false,
-                    isDense: true,
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    onPressed: () {
-                      final pagination = state.cardioGoalPagination;
-                      context.read<ExerciseRecordCubit>().getCardioGoals(
-                        exerciseId: pagination.exerciseId,
-                        skipInProgress: pagination.skipInProgress,
-                        limit: pagination.limit,
-                        offset: 0,
-                      );
-                    },
-                  ),
-                ],
+              return AppCard(
+                fullWidth: true,
+                padding: EdgeInsets.all(sizes.doublePadding),
+                child: AppErrorState(
+                  title: 'Could not load cardio goals history',
+                  actionLabel: 'Retry',
+                  actionIcon: Icons.refresh,
+                  actionButtonKey: const ValueKey('cardio-goal-history-retry'),
+                  onAction: () {
+                    final pagination = state.cardioGoalPagination;
+                    context.read<ExerciseRecordCubit>().getCardioGoals(
+                      exerciseId: pagination.exerciseId,
+                      skipInProgress: pagination.skipInProgress,
+                      limit: pagination.limit,
+                      offset: 0,
+                    );
+                  },
+                ),
               );
             }
 

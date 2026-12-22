@@ -41,80 +41,74 @@ class ExerciseProgressRecordCard extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return AppCard(
+    return AppCard.listItem(
       key: ValueKey('exercise-progress-record-${record.id}'),
-      margin: EdgeInsets.symmetric(vertical: sizes.margins / 2),
       onTap: () => onTapExercise(record.exerciseId),
-      child: Column(
-        children: [
-          if (record.exercise != null) ...[
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                Flexible(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.sports_gymnastics,
-                        size: sizes.subtitleIconSize,
-                      ),
-                      Flexible(
-                        child: Text(
-                          ' ${record.exercise!.name}',
-                          style: TextStyle(
-                            fontSize: sizes.subtitleFontSize,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  Icons.arrow_forward_ios,
-                  size: sizes.subtitleIconSize,
-                  color: colors.textSubtle,
-                ),
-              ],
-            ),
-            SizedBox(height: sizes.spacing),
-          ],
-          LayoutBuilder(
-            builder: (context, constraints) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minWidth: constraints.maxWidth.isFinite
-                      ? constraints.maxWidth
-                      : 0,
-                ),
+      children: [
+        if (record.exercise != null) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisSize: MainAxisSize.max,
+            children: [
+              Flexible(
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  spacing: sizes.halfSpacing,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    RelativeDateLabel(units: units, date: record.recordDate),
-                    ExerciseRecordReps(
-                      units: units,
-                      reps: record.reps,
-                      weight: record.weight,
-                    ),
-                    MaxStrengthLabel(
-                      units: units,
-                      maxStrength: record.maxStrength,
-                      fontSize: sizes.subtitleFontSize,
+                    Icon(Icons.sports_gymnastics, size: sizes.subtitleIconSize),
+                    Flexible(
+                      child: Text(
+                        ' ${record.exercise!.name}',
+                        style: TextStyle(
+                          fontSize: sizes.subtitleFontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
               ),
+              Icon(
+                Icons.arrow_forward_ios,
+                size: sizes.iconSm,
+                color: colors.textSubtle,
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) => FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : 0,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                spacing: sizes.halfSpacing,
+                children: [
+                  RelativeDateLabel(units: units, date: record.recordDate),
+                  ExerciseRecordReps(
+                    units: units,
+                    reps: record.reps,
+                    weight: record.weight,
+                  ),
+                  MaxStrengthLabel(
+                    units: units,
+                    maxStrength: record.maxStrength,
+                    fontSize: sizes.subtitleFontSize,
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

@@ -23,6 +23,8 @@ import '../../core/design_system/design_system.dart';
 import '../../home/view_models/profile_cubit.dart';
 import '../../home/view_models/states/profile_state.dart';
 import '../view_models/exercise_cubit.dart';
+import '../view_models/exercise_record_cubit.dart';
+import '../view_models/states/exercise_record_state.dart';
 import '../view_models/states/exercise_state.dart';
 import '../widgets/records/editors/create_exercise_record_modal.dart';
 import '../widgets/records/exercise_records_history.dart';
@@ -92,20 +94,31 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
               title: "${selectedExercise.name} Records",
               isEntity: true,
               scrollable: true,
-              body: Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child: Column(
-                  children: [
-                    LatestExerciseRecord(
-                      units: units,
-                      exercise: selectedExercise,
-                    ),
-                    SizedBox(height: sizes.doubleSpacing),
-                    ExerciseRecordsHistory(
-                      units: units,
-                      exercise: selectedExercise,
-                    ),
-                  ],
+              body: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
+                listenWhen: (previous, current) =>
+                    (ModalRoute.of(context)?.isCurrent ?? true) &&
+                    current.error != null &&
+                    current.error != previous.error,
+                listener: (context, state) {
+                  if (state.error != null) {
+                    AppSnackBar.showError(context, state.error!.description);
+                  }
+                },
+                child: Padding(
+                  padding: EdgeInsets.all(sizes.viewPadding),
+                  child: Column(
+                    children: [
+                      LatestExerciseRecord(
+                        units: units,
+                        exercise: selectedExercise,
+                      ),
+                      SizedBox(height: sizes.doubleSpacing),
+                      ExerciseRecordsHistory(
+                        units: units,
+                        exercise: selectedExercise,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               floatingActionButton: AppFab(

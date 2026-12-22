@@ -34,8 +34,9 @@ class ExerciseRecordForm extends StatefulWidget {
   final IconData? submitIcon;
 
   final DateTime initialDate;
-  final int initialWeight;
+  final int? initialWeight;
   final int initialReps;
+  final ValueChanged<bool>? onDirtyChanged;
 
   final void Function({
     required int exerciseId,
@@ -53,8 +54,9 @@ class ExerciseRecordForm extends StatefulWidget {
     required this.submitLabel,
     this.submitIcon,
     required this.initialDate,
-    required this.initialWeight,
+    this.initialWeight,
     required this.initialReps,
+    this.onDirtyChanged,
     required this.onSubmit,
   });
 
@@ -65,21 +67,38 @@ class ExerciseRecordForm extends StatefulWidget {
 class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
   final _formKey = GlobalKey<FormState>();
   final _weightController = TextEditingController();
+  late final String _initialWeightText;
   late final _FormData _data;
+  bool _isDirty = false;
+
+  void _notifyDirtyIfChanged() {
+    final isDirty =
+        _weightController.text != _initialWeightText ||
+        _data.reps != widget.initialReps ||
+        _data.date != widget.initialDate;
+    if (isDirty != _isDirty) {
+      _isDirty = isDirty;
+      widget.onDirtyChanged?.call(isDirty);
+    }
+  }
 
   @override
   void initState() {
     super.initState();
-    final double weight = widget.units == Units.imperial
-        ? Converters.gramsToLbs(widget.initialWeight)
-        : Converters.gramsToKg(widget.initialWeight);
+    final double? weight = widget.initialWeight == null
+        ? null
+        : (widget.units == Units.imperial
+              ? Converters.gramsToLbs(widget.initialWeight!)
+              : Converters.gramsToKg(widget.initialWeight!));
 
     _data = _FormData(
       date: widget.initialDate,
-      weight: weight,
+      weight: weight ?? 0,
       reps: widget.initialReps,
     );
-    _weightController.text = weight.toStringAsFixed(2);
+    _initialWeightText = weight == null ? '' : weight.toStringAsFixed(2);
+    _weightController.text = _initialWeightText;
+    _weightController.addListener(_notifyDirtyIfChanged);
   }
 
   @override
@@ -118,6 +137,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                     setState(() {
                       _data.reps = values.first;
                     });
+                    _notifyDirtyIfChanged();
                   },
                 ),
               ),
@@ -176,44 +196,14 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                     return null;
                   },
                   onChanged: (value) {
-                    if (value == "") {
-                      _weightController.text = "";
-                      setState(() {
-                        _data.weight = 0;
-                      });
-                      return;
-                    }
-
-                    final parsed = double.tryParse(value);
-                    if (parsed == null) {
-                      _weightController.text = _data.weight.toString();
-                      return;
-                    }
-
-                    setState(() {
-                      _data.weight = parsed;
-                    });
+                    final parsed = double.tryParse(value.trim());
+                    _data.weight = parsed ?? 0;
                   },
                   onSaved: (value) {
-                    if (value == null) {
-                      return;
-                    }
-                    if (value == "") {
-                      _weightController.text = "";
-                      setState(() {
-                        _data.weight = 0;
-                      });
-                      return;
-                    }
-
-                    final parsed = double.tryParse(value);
-                    if (parsed == null) {
-                      return;
-                    }
-
-                    setState(() {
+                    final parsed = double.tryParse(value?.trim() ?? '');
+                    if (parsed != null) {
                       _data.weight = parsed;
-                    });
+                    }
                   },
                 ),
               ),
@@ -236,6 +226,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
               setState(() {
                 _data.date = pickedDate;
               });
+              _notifyDirtyIfChanged();
             },
           ),
           SizedBox(height: sizes.inputSpacing),

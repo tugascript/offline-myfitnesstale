@@ -84,23 +84,20 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                 goal == null);
 
         if (!isGoalLoading && state.activeGoalError != null) {
-          return AppEmptyState(
-            emoji: '⚠️',
-            title: 'Could not load active strength goal',
-            actions: [
-              AppTextButton(
-                key: const ValueKey('active-strength-goal-retry'),
-                isLoading: false,
-                isDense: true,
-                label: 'Retry',
-                icon: Icons.refresh,
-                onPressed: () {
-                  context.read<ExerciseRecordCubit>().getActiveStrengthGoal(
-                    exerciseId: state.strengthGoalPagination.exerciseId,
-                  );
-                },
-              ),
-            ],
+          return AppCard(
+            fullWidth: true,
+            padding: EdgeInsets.all(sizes.doublePadding),
+            child: AppErrorState(
+              title: 'Could not load active strength goal',
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              actionButtonKey: const ValueKey('active-strength-goal-retry'),
+              onAction: () {
+                context.read<ExerciseRecordCubit>().getActiveStrengthGoal(
+                  exerciseId: state.strengthGoalPagination.exerciseId,
+                );
+              },
+            ),
           );
         }
 
@@ -226,52 +223,45 @@ class ActiveStrengthGoalCard extends StatelessWidget {
                 ),
               ),
               SizedBox(height: sizes.spacing),
-              Row(
+              AppButtonRow(
                 children: [
-                  Expanded(
-                    child: AppElevatedButton(
-                      key: const ValueKey(
-                        'active-strength-goal-records-add-btn',
-                      ),
-                      isLoading: state.isLoading,
-                      fullWidth: true,
-                      label: 'Add a Record',
-                      icon: Icons.add,
-                      isDense: true,
-                      onPressed: isSkeleton || goal == null
-                          ? null
-                          : () {
-                              showAppModal(
-                                context: context,
-                                builder: (_) => CreateExerciseRecordModal(
-                                  units: effectiveUnits,
-                                  exerciseId: displayGoal.exerciseId,
-                                ),
-                              );
-                            },
-                    ),
+                  AppElevatedButton(
+                    key: const ValueKey('active-strength-goal-records-add-btn'),
+                    isLoading: state.isLoading,
+                    fullWidth: true,
+                    label: 'Add a Record',
+                    icon: Icons.add,
+                    isDense: true,
+                    onPressed: isSkeleton || goal == null
+                        ? null
+                        : () {
+                            showAppModal(
+                              context: context,
+                              builder: (_) => CreateExerciseRecordModal(
+                                units: effectiveUnits,
+                                exerciseId: displayGoal.exerciseId,
+                              ),
+                            );
+                          },
                   ),
-                  SizedBox(width: sizes.spacing),
-                  Expanded(
-                    child: AppOutlinedButton(
-                      key: const ValueKey('active-strength-goal-records-btn'),
-                      isLoading: state.isLoading,
-                      label: 'Records',
-                      icon: Icons.history,
-                      isDense: true,
-                      filled: true,
-                      color: theme.colorScheme.secondary,
-                      onPressed: isSkeleton || goal == null
-                          ? null
-                          : () {
-                              context.push(
-                                Routes.exerciseRecords.name.replaceFirst(
-                                  ':id',
-                                  displayGoal.exerciseId.toString(),
-                                ),
-                              );
-                            },
-                    ),
+                  AppOutlinedButton(
+                    key: const ValueKey('active-strength-goal-records-btn'),
+                    isLoading: state.isLoading,
+                    label: 'Records',
+                    icon: Icons.history,
+                    isDense: true,
+                    filled: true,
+                    color: theme.colorScheme.secondary,
+                    onPressed: isSkeleton || goal == null
+                        ? null
+                        : () {
+                            context.push(
+                              Routes.exerciseRecords.name.replaceFirst(
+                                ':id',
+                                displayGoal.exerciseId.toString(),
+                              ),
+                            );
+                          },
                   ),
                 ],
               ),

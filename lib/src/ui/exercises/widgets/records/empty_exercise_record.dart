@@ -36,7 +36,7 @@ class EmptyExerciseRecord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '💪',
+      icon: Icons.fitness_center,
       title: 'No $exerciseName records',
       actions: [
         AppTextButton(

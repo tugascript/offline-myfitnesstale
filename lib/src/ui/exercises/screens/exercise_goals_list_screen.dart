@@ -132,6 +132,7 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
             padding: EdgeInsets.all(sizes.viewPadding),
             child: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
               listenWhen: (previous, current) =>
+                  (ModalRoute.of(context)?.isCurrent ?? true) &&
                   current.error != null &&
                   current.error != previous.error &&
                   _isErrorForSelectedType(current),

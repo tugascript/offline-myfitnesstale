@@ -78,23 +78,20 @@ class ActiveCardioGoalCard extends StatelessWidget {
                 goal == null);
 
         if (!isGoalLoading && state.activeCardioGoalError != null) {
-          return AppEmptyState(
-            emoji: '⚠️',
-            title: 'Could not load active cardio goal',
-            actions: [
-              AppTextButton(
-                key: const ValueKey('active-cardio-goal-retry'),
-                isLoading: false,
-                isDense: true,
-                label: 'Retry',
-                icon: Icons.refresh,
-                onPressed: () {
-                  context.read<ExerciseRecordCubit>().getActiveCardioGoal(
-                    exerciseId: state.cardioGoalPagination.exerciseId,
-                  );
-                },
-              ),
-            ],
+          return AppCard(
+            fullWidth: true,
+            padding: EdgeInsets.all(sizes.doublePadding),
+            child: AppErrorState(
+              title: 'Could not load active cardio goal',
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              actionButtonKey: const ValueKey('active-cardio-goal-retry'),
+              onAction: () {
+                context.read<ExerciseRecordCubit>().getActiveCardioGoal(
+                  exerciseId: state.cardioGoalPagination.exerciseId,
+                );
+              },
+            ),
           );
         }
 

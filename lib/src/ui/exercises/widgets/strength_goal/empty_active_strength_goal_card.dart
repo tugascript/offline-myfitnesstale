@@ -28,7 +28,7 @@ class EmptyActiveStrengthGoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '🏆',
+      icon: Icons.emoji_events_outlined,
       title: 'No active strength goal',
       actions: [
         SizedBox(

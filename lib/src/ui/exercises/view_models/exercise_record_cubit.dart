@@ -351,13 +351,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     return true;
   }
 
-  Future<void> deleteExerciseRecord(int id) async {
+  Future<bool> deleteExerciseRecord(int id) async {
     final initialRecordsRequestId = state.recordsRequestId;
     final initialLatestRequestId = state.latestRequestId;
     emit(state.copyWith(isLoading: true));
 
     final result = await _exerciseRecordService.deleteExerciseRecord(id);
-    if (isClosed) return;
+    if (isClosed) return false;
 
     if (result.isErr()) {
       final error = result.error;
@@ -375,7 +375,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
               isLoading: false,
             ),
           );
-          return;
+          return false;
         case SingleErrorTypes.operationFailure:
           emit(
             state.copyWith(
@@ -388,7 +388,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
               isLoading: false,
             ),
           );
-          return;
+          return false;
       }
     }
 
@@ -398,7 +398,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       final latestResult = await _exerciseRecordService.getLatestRecord(
         state.recordPagination.exerciseId ?? latestRecord!.exerciseId,
       );
-      if (isClosed) return;
+      if (isClosed) return false;
       if (state.latestRequestId == initialLatestRequestId) {
         if (latestResult.isOk()) {
           latestRecord = latestResult.value;
@@ -447,6 +447,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         error: latestUnchanged ? Nullable(nextLatestError) : null,
       ),
     );
+    return true;
   }
 
   bool _shouldClearSharedError({

@@ -20,10 +20,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
-import './editors/update_exercise_record_card.dart';
+import './editors/edit_exercise_record_modal.dart';
 import './empty_exercise_record.dart';
 import './latest_exercise_record_card.dart';
 
@@ -42,8 +43,6 @@ class LatestExerciseRecord extends StatefulWidget {
 }
 
 class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
-  bool _editOpen = false;
-
   @override
   void initState() {
     super.initState();
@@ -56,7 +55,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
   void didUpdateWidget(covariant LatestExerciseRecord oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.exercise.id != widget.exercise.id) {
-      _editOpen = false;
       context.read<ExerciseRecordCubit>().getLatestExerciseRecord(
         widget.exercise.id,
       );
@@ -92,20 +90,6 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
           );
         }
 
-        if (_editOpen && record != null) {
-          return UpdateExerciseRecordCard(
-            units: widget.units,
-            isLoading: state.isLoading,
-            exercise: widget.exercise,
-            record: record,
-            onClose: () {
-              setState(() {
-                _editOpen = false;
-              });
-            },
-          );
-        }
-
         return LatestExerciseRecordCard(
           units: widget.units,
           isLoading: isLoading,
@@ -113,9 +97,16 @@ class _LatestExerciseRecordState extends State<LatestExerciseRecord> {
           exercise: widget.exercise,
           exerciseRecord: record,
           onEdit: () {
-            setState(() {
-              _editOpen = true;
-            });
+            if (record == null) return;
+            showAppModal(
+              context: context,
+              builder: (_) => EditExerciseRecordModal(
+                isLoading: state.isLoading,
+                units: widget.units,
+                exercise: widget.exercise,
+                record: record,
+              ),
+            );
           },
         );
       },

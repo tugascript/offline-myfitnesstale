@@ -29,7 +29,7 @@ class EmptyExerciseProgressRecord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '💪',
+      icon: Icons.fitness_center,
       title: 'No exercise records',
       actions: [
         SizedBox(

@@ -29,7 +29,7 @@ import '../../../view_models/exercise_record_cubit.dart';
 import '../../../view_models/states/exercise_record_state.dart';
 import './exercise_record_form.dart';
 
-class EditExerciseRecordModal extends StatelessWidget {
+class EditExerciseRecordModal extends StatefulWidget {
   final bool isLoading;
   final Units units;
   final ExerciseDto exercise;
@@ -44,62 +44,136 @@ class EditExerciseRecordModal extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return AppModal(
-      title: 'Edit ${exercise.name} Record',
-      icon: Icons.trending_up,
-      child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-        builder: (context, state) => ExerciseRecordForm(
-          isLoading: isLoading || state.isLoading,
-          submitLabel: "UPDATE ${exercise.name} RECORD",
-          submitIcon: Icons.save,
-          units: units,
-          exerciseId: exercise.id,
-          initialDate: record.recordDate,
-          initialWeight: record.weight,
-          initialReps: record.reps,
-          onSubmit:
-              ({
-                required int exerciseId,
-                required int weight,
-                required int reps,
-                required DateTime date,
-              }) async {
-                final existingPicture = record.picture;
-                final existingVideo = record.video;
-                final updated = await context
-                    .read<ExerciseRecordCubit>()
-                    .updateExerciseRecord(
-                      record.id,
-                      ExerciseRecordInput(
-                        exerciseId: exerciseId,
-                        weight: weight,
-                        reps: reps,
-                        recordDate: date,
-                        picture: Nullable(
-                          existingPicture != null
-                              ? PictureData(
-                                  uri: existingPicture.uri,
-                                  storage: existingPicture.storage,
-                                )
-                              : null,
-                        ),
-                        video: Nullable(
-                          existingVideo != null
-                              ? VideoData(
-                                  uri: existingVideo.uri,
-                                  platform: existingVideo.platform,
-                                )
-                              : null,
-                        ),
-                      ),
-                    );
-                if (updated && context.mounted) {
-                  Navigator.pop(context);
-                }
-              },
+  State<EditExerciseRecordModal> createState() =>
+      _EditExerciseRecordModalState();
+}
+
+class _EditExerciseRecordModalState extends State<EditExerciseRecordModal> {
+  bool _isDirty = false;
+  bool _allowPop = false;
+  bool _isConfirmingDiscard = false;
+  String? _errorMessage;
+
+  Future<void> _confirmDiscardAndPop() async {
+    if (_isConfirmingDiscard || !mounted) return;
+    _isConfirmingDiscard = true;
+    try {
+      final discard = await showAppConfirmationDialog(
+        context: context,
+        title: 'Discard changes?',
+        content: 'You have unsaved changes. Discard them?',
+        confirmLabel: 'Discard',
+        isDestructive: true,
+      );
+      if (discard == true && mounted) {
+        setState(() => _allowPop = true);
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _isConfirmingDiscard = false;
+    }
+  }
+
+  Future<void> _onSubmit({
+    required int exerciseId,
+    required int weight,
+    required int reps,
+    required DateTime date,
+  }) async {
+    setState(() => _errorMessage = null);
+    final existingPicture = widget.record.picture;
+    final existingVideo = widget.record.video;
+    final cubit = context.read<ExerciseRecordCubit>();
+    final updated = await cubit.updateExerciseRecord(
+      widget.record.id,
+      ExerciseRecordInput(
+        exerciseId: exerciseId,
+        weight: weight,
+        reps: reps,
+        recordDate: date,
+        picture: Nullable(
+          existingPicture != null
+              ? PictureData(
+                  uri: existingPicture.uri,
+                  storage: existingPicture.storage,
+                )
+              : null,
+        ),
+        video: Nullable(
+          existingVideo != null
+              ? VideoData(
+                  uri: existingVideo.uri,
+                  platform: existingVideo.platform,
+                )
+              : null,
         ),
       ),
+    );
+    if (!mounted) return;
+    if (updated) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop(true);
+      return;
+    }
+    setState(() {
+      _errorMessage =
+          cubit.state.error?.description ?? 'Failed to update exercise record';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
+    return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      builder: (context, state) {
+        final isBusy = widget.isLoading || state.isLoading;
+        return PopScope(
+          canPop: _allowPop || (!isBusy && !_isDirty),
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop || isBusy) return;
+            if (_isDirty) {
+              _confirmDiscardAndPop();
+            }
+          },
+          child: AppModal(
+            title: 'Edit ${widget.exercise.name} Record',
+            icon: Icons.trending_up,
+            canClose: !isBusy,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_errorMessage case final errorMessage?) ...[
+                  AppCallout(
+                    tone: AppCalloutTone.danger,
+                    icon: Icons.error_outline,
+                    message: errorMessage,
+                  ),
+                  SizedBox(height: sizes.spacing),
+                ],
+                ExerciseRecordForm(
+                  isLoading: isBusy,
+                  submitLabel: 'UPDATE EXERCISE RECORD',
+                  submitIcon: Icons.save,
+                  units: widget.units,
+                  exerciseId: widget.exercise.id,
+                  initialDate: widget.record.recordDate,
+                  initialWeight: widget.record.weight,
+                  initialReps: widget.record.reps,
+                  onDirtyChanged: (dirty) {
+                    setState(() {
+                      _isDirty = dirty;
+                      if (_errorMessage != null) _errorMessage = null;
+                    });
+                  },
+                  onSubmit: _onSubmit,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

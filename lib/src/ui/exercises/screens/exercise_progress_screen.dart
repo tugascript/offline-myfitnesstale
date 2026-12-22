@@ -88,7 +88,9 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
             padding: EdgeInsets.all(sizes.viewPadding),
             child: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
               listenWhen: (previous, current) =>
-                  current.error != null && current.error != previous.error,
+                  (ModalRoute.of(context)?.isCurrent ?? true) &&
+                  current.error != null &&
+                  current.error != previous.error,
               listener: (context, state) {
                 if (state.error != null) {
                   AppSnackBar.showError(context, state.error!.description);

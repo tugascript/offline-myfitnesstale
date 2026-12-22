@@ -44,12 +44,7 @@ class ExerciseRecordsChart extends StatelessWidget {
     final sizes = context.appSizes;
     final isMetric = units == Units.metric;
 
-    final oneYearAgo = DateTime.now().subtract(const Duration(days: 365));
-    final chartRecords = records.isEmpty
-        ? const <ExerciseRecordDto>[]
-        : records.where((r) => r.recordDate.isAfter(oneYearAgo)).toList();
-
-    final points = chartRecords
+    final points = records
         .map(
           (r) => AppLineChartPoint<ExerciseRecordDto>(
             date: r.recordDate,
@@ -68,9 +63,14 @@ class ExerciseRecordsChart extends StatelessWidget {
       yAxisLabel: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('💪', style: TextStyle(fontSize: sizes.iconSm)),
+          Icon(
+            Icons.fitness_center,
+            size: sizes.iconSm,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          SizedBox(width: sizes.quarterSpacing),
           Text(
-            ' Est. Max (${isMetric ? 'kg' : 'lbs'})',
+            'Est. Max (${isMetric ? 'kg' : 'lbs'})',
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
               fontWeight: FontWeight.w600,

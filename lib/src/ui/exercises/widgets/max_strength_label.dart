@@ -47,9 +47,10 @@ class MaxStrengthLabel extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('💪', style: TextStyle(fontSize: resolvedFontSize * 1.15)),
+          Icon(Icons.fitness_center, size: resolvedFontSize * 1.1),
+          SizedBox(width: context.appSizes.quarterSpacing),
           Text(
-            ' $maxStrengthValue $weightUnit',
+            '$maxStrengthValue $weightUnit',
             style: TextStyle(
               fontSize: resolvedFontSize,
               fontWeight: FontWeight.w600,

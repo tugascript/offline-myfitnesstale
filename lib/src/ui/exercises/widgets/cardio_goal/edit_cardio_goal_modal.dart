@@ -28,82 +28,133 @@ import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import 'cardio_goal_form.dart';
 
-class EditCardioGoalModal extends StatelessWidget {
+class EditCardioGoalModal extends StatefulWidget {
   final CardioGoalDto existingGoal;
 
   const EditCardioGoalModal({super.key, required this.existingGoal});
 
-  Future<void> _onSubmit(
-    BuildContext context, {
+  @override
+  State<EditCardioGoalModal> createState() => _EditCardioGoalModalState();
+}
+
+class _EditCardioGoalModalState extends State<EditCardioGoalModal> {
+  bool _isDirty = false;
+  bool _allowPop = false;
+  bool _isConfirmingDiscard = false;
+  String? _errorMessage;
+
+  Future<void> _confirmDiscardAndPop() async {
+    if (_isConfirmingDiscard || !mounted) return;
+    _isConfirmingDiscard = true;
+    try {
+      final discard = await showAppConfirmationDialog(
+        context: context,
+        title: 'Discard changes?',
+        content: 'You have unsaved changes. Discard them?',
+        confirmLabel: 'Discard',
+        isDestructive: true,
+      );
+      if (discard == true && mounted) {
+        setState(() => _allowPop = true);
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _isConfirmingDiscard = false;
+    }
+  }
+
+  Future<void> _onSubmit({
     String? name,
     required CardioBaseMode mode,
     required int targetQuantity,
     required int targetDurationSecs,
     required int exerciseId,
   }) async {
+    setState(() => _errorMessage = null);
     final cubit = context.read<ExerciseRecordCubit>();
     final success = await cubit.updateCardioGoal(
-      existingGoal.id,
+      widget.existingGoal.id,
       CardioGoalInput(
         name: Nullable(name),
         mode: mode,
         targetQuantity: targetQuantity,
         targetDurationSecs: targetDurationSecs,
-        status: existingGoal.status,
-        exerciseId: existingGoal.exerciseId,
-        startDate: existingGoal.startDate,
-        completedAt: Nullable(existingGoal.completedAt),
+        status: widget.existingGoal.status,
+        exerciseId: widget.existingGoal.exerciseId,
+        startDate: widget.existingGoal.startDate,
+        completedAt: Nullable(widget.existingGoal.completedAt),
       ),
     );
 
-    if (!context.mounted) return;
+    if (!mounted) return;
     if (success) {
+      setState(() => _allowPop = true);
       Navigator.of(context).pop(true);
       return;
     }
 
-    AppSnackBar.showError(
-      context,
-      cubit.state.error?.description ?? 'Failed to save cardio goal',
-    );
+    setState(() {
+      _errorMessage =
+          cubit.state.error?.description ?? 'Failed to save cardio goal';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final details = existingGoal.exercise?.details;
+    final sizes = context.appSizes;
+    final details = widget.existingGoal.exercise?.details;
     final unit = details is CardioExerciseDetails ? details.unit : null;
 
-    return AppModal(
-      title: 'Edit Cardio Goal',
-      icon: Icons.directions_run,
-      child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-        builder: (context, state) => CardioGoalForm(
-          initialName: existingGoal.name,
-          initialMode: existingGoal.mode,
-          initialQuantity: existingGoal.targetQuantity,
-          initialDurationSecs: existingGoal.targetDurationSecs,
-          initialExerciseId: existingGoal.exerciseId,
-          initialUnit: unit,
-          isLoading: state.isLoading,
-          submitLabel: 'UPDATE CARDIO GOAL',
-          submitIcon: Icons.save,
-          onSubmit:
-              ({
-                name,
-                required mode,
-                required targetQuantity,
-                required targetDurationSecs,
-                required exerciseId,
-              }) => _onSubmit(
-                context,
-                name: name,
-                mode: mode,
-                targetQuantity: targetQuantity,
-                targetDurationSecs: targetDurationSecs,
-                exerciseId: exerciseId,
-              ),
-        ),
-      ),
+    return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      builder: (context, state) {
+        final isBusy = state.isLoading;
+        return PopScope(
+          canPop: _allowPop || (!isBusy && !_isDirty),
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop || isBusy) return;
+            if (_isDirty) {
+              _confirmDiscardAndPop();
+            }
+          },
+          child: AppModal(
+            title: 'Edit Cardio Goal',
+            icon: Icons.directions_run,
+            canClose: !isBusy,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_errorMessage case final errorMessage?) ...[
+                  AppCallout(
+                    tone: AppCalloutTone.danger,
+                    icon: Icons.error_outline,
+                    message: errorMessage,
+                  ),
+                  SizedBox(height: sizes.spacing),
+                ],
+                CardioGoalForm(
+                  initialName: widget.existingGoal.name,
+                  initialMode: widget.existingGoal.mode,
+                  initialQuantity: widget.existingGoal.targetQuantity,
+                  initialDurationSecs: widget.existingGoal.targetDurationSecs,
+                  initialExerciseId: widget.existingGoal.exerciseId,
+                  initialUnit: unit,
+                  isLoading: isBusy,
+                  submitLabel: 'UPDATE CARDIO GOAL',
+                  submitIcon: Icons.save,
+                  onDirtyChanged: (dirty) {
+                    setState(() {
+                      _isDirty = dirty;
+                      if (_errorMessage != null) _errorMessage = null;
+                    });
+                  },
+                  onSubmit: _onSubmit,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
