@@ -136,7 +136,7 @@ class _FakeExerciseCubit extends Cubit<ExerciseState> implements ExerciseCubit {
        );
 
   @override
-  Future<void> getSelectionEquipments() async {}
+  Future<bool> getSelectionEquipments() async => true;
 
   @override
   Future<void> getSelectionExercises({

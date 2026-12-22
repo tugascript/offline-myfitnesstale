@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -31,6 +32,8 @@ import 'package:myfitnesstale/src/ui/macros/utils/macro_goal_form_defaults.dart'
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/in_memory_editor_draft_cubit.dart';
 
 class _Macros extends MacroTrackingCubit {
   _Macros({
@@ -135,8 +138,13 @@ void main() {
     }
     addTearDown(macros.close);
     await tester.pumpWidget(
-      BlocProvider<MacroTrackingCubit>.value(
-        value: macros,
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<MacroTrackingCubit>.value(value: macros),
+          BlocProvider<EditorDraftCubit>(
+            create: (_) => createInMemoryEditorDraftCubit(),
+          ),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: Builder(

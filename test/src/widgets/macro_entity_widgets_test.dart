@@ -1129,7 +1129,7 @@ void main() {
   );
 
   testWidgets(
-    'recipe editor clears orphaned portionId when portions are missing so submitted unit matches grams label',
+    'recipe editor blocks save on orphaned portionId until user explicitly selects Grams',
     (tester) async {
       const oatsWithoutPortions = FoodDto(
         id: 1,
@@ -1187,9 +1187,28 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Amount (g)'), findsOneWidget);
+      expect(find.text('Select unit (portion removed)'), findsOneWidget);
+      expect(find.text('Amount'), findsOneWidget);
 
       final saveBtn = find.byKey(const ValueKey('recipe-form-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pump();
+
+      expect(submitted, isNull);
+      expect(
+        find.text('Portion removed — choose a unit or remove ingredient'),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('recipe-form-item-portion-0')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Grams').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Amount (g)'), findsOneWidget);
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pump();

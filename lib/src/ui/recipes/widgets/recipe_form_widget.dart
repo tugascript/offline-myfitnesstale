@@ -36,6 +36,7 @@ class RecipeFormWidget extends StatefulWidget {
   final bool isLoading;
   final bool showSubmitButton;
   final ValueChanged<RecipeDraftSnapshot>? onSnapshotChanged;
+  final ValueChanged<bool>? onLoadingChanged;
   final ValueChanged<RecipeInput> onSubmit;
 
   const RecipeFormWidget({
@@ -44,6 +45,7 @@ class RecipeFormWidget extends StatefulWidget {
     this.isLoading = false,
     this.showSubmitButton = true,
     this.onSnapshotChanged,
+    this.onLoadingChanged,
     required this.onSubmit,
   });
 
@@ -65,8 +67,36 @@ class RecipeFormWidgetState extends State<RecipeFormWidget> {
   String? _ingredientsError;
   List<FoodDto> _selectorFoods = const [];
   List<FoodDto> _referencedFoods = const [];
-  bool _isLoadingFoods = false;
+  int _activeFoodFetches = 0;
   bool _suppressSnapshot = false;
+
+  bool get _isLoadingFoods => _activeFoodFetches > 0;
+
+  void _notifyLoadingChanged() {
+    widget.onLoadingChanged?.call(_isLoadingFoods);
+  }
+
+  List<int> _collectUnhydratedFoodIds(
+    Iterable<({int? foodId, int? portionId})> refs,
+    List<FoodDto> currentFoods,
+  ) {
+    final foodById = {for (final f in currentFoods) f.id: f};
+    final ids = <int>{};
+    for (final ref in refs) {
+      final foodId = ref.foodId;
+      if (foodId == null) continue;
+      final cached = foodById[foodId];
+      final missingFood = cached == null;
+      final missingPortion =
+          ref.portionId != null &&
+          cached != null &&
+          !cached.portions.any((p) => p.id == ref.portionId);
+      if (missingFood || missingPortion) {
+        ids.add(foodId);
+      }
+    }
+    return ids.toList();
+  }
 
   @override
   void initState() {
@@ -130,17 +160,16 @@ class RecipeFormWidgetState extends State<RecipeFormWidget> {
       _ingredientsKey.currentState?.applyItems(snapshot.items);
 
       final foodCubit = context.read<FoodCubit>();
-      final knownIds = {
-        for (final f in _mergeFoods(foodCubit.state.foods)) f.id,
-      };
-      final missingIds = snapshot.items
-          .map((item) => item.foodId)
-          .whereType<int>()
-          .where((id) => !knownIds.contains(id))
-          .toSet()
-          .toList();
+      final missingIds = _collectUnhydratedFoodIds(
+        snapshot.items.map(
+          (item) => (foodId: item.foodId, portionId: item.portionId),
+        ),
+        _mergeFoods(foodCubit.state.foods),
+      );
       if (missingIds.isNotEmpty) {
-        setState(() => _isLoadingFoods = true);
+        final wasLoading = _isLoadingFoods;
+        setState(() => _activeFoodFetches++);
+        if (!wasLoading) _notifyLoadingChanged();
         unawaited(
           _fetchAdditionalFoods(
             foodCubit: foodCubit,
@@ -170,30 +199,28 @@ class RecipeFormWidgetState extends State<RecipeFormWidget> {
       foodCubit.getFoods(limit: 100);
     }
 
-    final foodById = {for (final f in foodState.foods) f.id: f};
-    final missingOrUnhydratedIds = <int>{};
-    for (final item in widget.initialRecipe?.items ?? const <RecipeItemDto>[]) {
-      final cached = foodById[item.foodId];
-      final missingFood = cached == null;
-      final missingPortion =
-          item.portionId != null &&
-          cached != null &&
-          !cached.portions.any((p) => p.id == item.portionId);
-      if (missingFood || missingPortion) {
-        missingOrUnhydratedIds.add(item.foodId);
-      }
-    }
+    final missingOrUnhydratedIds = _collectUnhydratedFoodIds(
+      (widget.initialRecipe?.items ?? const <RecipeItemDto>[]).map(
+        (item) => (foodId: item.foodId, portionId: item.portionId),
+      ),
+      _mergeFoods(foodState.foods),
+    );
 
     if (!hasBrowseFilter && missingOrUnhydratedIds.isEmpty) {
       return;
     }
 
-    _isLoadingFoods = true;
+    _activeFoodFetches++;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _notifyLoadingChanged();
+      }
+    });
     unawaited(
       _fetchAdditionalFoods(
         foodCubit: foodCubit,
         loadUnfiltered: hasBrowseFilter,
-        referencedIds: missingOrUnhydratedIds.toList(),
+        referencedIds: missingOrUnhydratedIds,
       ),
     );
   }
@@ -227,9 +254,15 @@ class RecipeFormWidgetState extends State<RecipeFormWidget> {
       });
     } finally {
       if (mounted) {
+        final wasLoading = _isLoadingFoods;
         setState(() {
-          _isLoadingFoods = false;
+          if (_activeFoodFetches > 0) {
+            _activeFoodFetches--;
+          }
         });
+        if (wasLoading && !_isLoadingFoods) {
+          _notifyLoadingChanged();
+        }
       }
     }
   }
@@ -263,10 +296,19 @@ class RecipeFormWidgetState extends State<RecipeFormWidget> {
   }
 
   bool submit() {
+    if (_isLoadingFoods) {
+      return false;
+    }
     final isFormValid = _formKey.currentState!.validate();
     if (!_hasIngredientRows) {
       setState(() {
         _ingredientsError = 'Please add at least one ingredient';
+      });
+      return false;
+    }
+    if (_ingredientsKey.currentState?.hasUnresolvedPortions ?? false) {
+      setState(() {
+        _ingredientsError = 'Resolve removed portions before saving';
       });
       return false;
     }

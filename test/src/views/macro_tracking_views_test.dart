@@ -24,6 +24,9 @@ import 'package:go_router/go_router.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
 import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/in_memory_editor_draft_cubit.dart';
+
 import 'package:myfitnesstale/src/ui/workouts/view_models/active_workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
@@ -80,6 +83,7 @@ import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.da
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/weight_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
@@ -634,6 +638,9 @@ void main() {
         BlocProvider<BackupCubit>(
           create: (_) =>
               BackupCubit(backupRepository: BackupRepository.create()),
+        ),
+        BlocProvider<EditorDraftCubit>(
+          create: (_) => createInMemoryEditorDraftCubit(),
         ),
         BlocProvider<ExerciseCubit>(
           create: (_) =>

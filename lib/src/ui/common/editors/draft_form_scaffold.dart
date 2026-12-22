@@ -81,7 +81,18 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
   bool _isSaving = false;
   bool _isCheckingDraft = true;
   bool _draftRecovered = false;
+  bool _draftReadFailed = false;
+  bool _pendingCleanup = false;
+  bool _pendingReentryDiscardRetry = false;
+  String? _draftErrorMessage;
   bool _disposed = false;
+
+  bool get _autosaveBlocked =>
+      _isCheckingDraft ||
+      _isSaving ||
+      _pendingCleanup ||
+      _draftReadFailed ||
+      _pendingReentryDiscardRetry;
 
   void _onDraftStatusChanged() {
     if (mounted && !_disposed) {
@@ -103,7 +114,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
   @override
   void didUpdateWidget(covariant DraftFormScaffold oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_isCheckingDraft || _isSaving) return;
+    if (_autosaveBlocked) return;
     if (widget.formVersion != oldWidget.formVersion ||
         widget.isDirty != oldWidget.isDirty) {
       if (widget.isDirty) {
@@ -121,7 +132,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      if (widget.isDirty && !_isSaving && !_isCheckingDraft) {
+      if (widget.isDirty && !_autosaveBlocked) {
         unawaited(_draft.flushPending());
       }
     }
@@ -187,20 +198,95 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     );
   }
 
+  Future<void> _retryDraftRead() async {
+    if (_isSaving || _isCheckingDraft) return;
+    setState(() {
+      _isCheckingDraft = true;
+      _draftReadFailed = false;
+      _draftErrorMessage = null;
+    });
+    await _checkExistingDraft();
+  }
+
+  Future<void> _retryReentryDiscard() async {
+    if (_isSaving) return;
+    setState(() {
+      _isSaving = true;
+      _draftErrorMessage = null;
+    });
+    try {
+      final cleared = await _draft.flush(null, retryOnFailure: false);
+      if (!mounted || _disposed) return;
+      if (!cleared) {
+        setState(() {
+          _pendingReentryDiscardRetry = true;
+          _draftErrorMessage =
+              'Could not discard local draft. Please try again.';
+        });
+        return;
+      }
+      setState(() {
+        _pendingReentryDiscardRetry = false;
+        _draftErrorMessage = null;
+      });
+      widget.onDraftCleared?.call();
+    } finally {
+      if (mounted && !_disposed) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  Future<void> _retryPostSaveCleanup() async {
+    final cleared = await _draft.flush(null, retryOnFailure: false);
+    if (!mounted || _disposed) return;
+    if (!cleared) {
+      setState(() {
+        _pendingCleanup = true;
+        _draftErrorMessage = 'Saved, but could not clear the local draft. Retry cleanup to continue.';
+      });
+      return;
+    }
+    setState(() {
+      _pendingCleanup = false;
+      _draftErrorMessage = null;
+      _allowPop = true;
+    });
+    widget.onDraftCleared?.call();
+  }
+
   Future<void> _checkExistingDraft() async {
     final result = await _draft.tryRead();
     if (!mounted || _disposed) return;
 
+    if (!result.ok) {
+      setState(() {
+        _isCheckingDraft = false;
+        _draftReadFailed = true;
+        _draftErrorMessage = 'Could not load local draft. Autosave is paused so existing draft data is not overwritten.';
+      });
+      return;
+    }
+
     final raw = result.payload;
-    if (!result.ok || raw == null || raw.isEmpty) {
+    if (raw == null || raw.isEmpty) {
       setState(() => _isCheckingDraft = false);
       return;
     }
 
     final envelope = _parseDraftEnvelope(raw);
     if (envelope == null) {
-      await _draft.flush(null, retryOnFailure: false);
+      final cleared = await _draft.flush(null, retryOnFailure: false);
       if (!mounted || _disposed) return;
+      if (!cleared) {
+        setState(() {
+          _isCheckingDraft = false;
+          _draftReadFailed = true;
+          _draftErrorMessage =
+              'Could not clear corrupted local draft. Autosave is paused.';
+        });
+        return;
+      }
       setState(() => _isCheckingDraft = false);
       return;
     }
@@ -208,7 +294,17 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     if (widget.isNew) {
       final restored = widget.onRestoreDraft(envelope.formJson);
       if (!restored) {
-        await _draft.flush(null, retryOnFailure: false);
+        final cleared = await _draft.flush(null, retryOnFailure: false);
+        if (!mounted || _disposed) return;
+        if (!cleared) {
+          setState(() {
+            _isCheckingDraft = false;
+            _draftReadFailed = true;
+            _draftErrorMessage =
+                'Could not clear corrupted local draft. Autosave is paused.';
+          });
+          return;
+        }
       }
       if (!mounted || _disposed) return;
       setState(() {
@@ -226,16 +322,34 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       case _DraftReentryChoice.resume:
         final restored = widget.onRestoreDraft(envelope.formJson);
         if (!restored) {
-          await _draft.flush(null, retryOnFailure: false);
+          final cleared = await _draft.flush(null, retryOnFailure: false);
           if (!mounted || _disposed) return;
+          if (!cleared) {
+            setState(() {
+              _isCheckingDraft = false;
+              _draftReadFailed = true;
+              _draftErrorMessage =
+                  'Could not clear corrupted local draft. Autosave is paused.';
+            });
+            return;
+          }
         }
         setState(() {
           _isCheckingDraft = false;
           _draftRecovered = restored;
         });
       case _DraftReentryChoice.discard:
-        await _draft.flush(null, retryOnFailure: false);
+        final cleared = await _draft.flush(null, retryOnFailure: false);
         if (!mounted || _disposed) return;
+        if (!cleared) {
+          setState(() {
+            _isCheckingDraft = false;
+            _pendingReentryDiscardRetry = true;
+            _draftErrorMessage =
+                'Could not discard local draft. Please try again.';
+          });
+          return;
+        }
         widget.onDraftCleared?.call();
         setState(() => _isCheckingDraft = false);
       case _DraftReentryChoice.leave:
@@ -252,14 +366,28 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     if (_isSaving || widget.isBusy) return;
     setState(() => _isSaving = true);
     try {
+      if (_pendingCleanup) {
+        await _retryPostSaveCleanup();
+        return;
+      }
       final saved = await widget.onSave();
       if (!mounted || _disposed) return;
       if (saved) {
         _draft.cancelPending();
-        await _draft.flush(null, retryOnFailure: false);
+        final cleared = await _draft.flush(null, retryOnFailure: false);
         if (!mounted || _disposed) return;
+        if (!cleared) {
+          setState(() {
+            _pendingCleanup = true;
+            _draftErrorMessage = 'Saved, but could not clear the local draft. Retry cleanup to continue.';
+          });
+          return;
+        }
+        setState(() {
+          _draftErrorMessage = null;
+          _allowPop = true;
+        });
         widget.onDraftCleared?.call();
-        setState(() => _allowPop = true);
       }
     } finally {
       if (mounted && !_disposed) {
@@ -270,6 +398,12 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
 
   Future<void> _handlePopAttempt() async {
     if (_isHandlingPop || _isSaving || widget.isBusy) return;
+    if (_pendingCleanup) {
+      setState(() {
+        _draftErrorMessage ??= 'Saved, but could not clear the local draft. Retry cleanup to continue.';
+      });
+      return;
+    }
     if (!widget.isDirty) {
       setState(() => _allowPop = true);
       if (mounted) Navigator.of(context).maybePop();
@@ -314,10 +448,20 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
           Navigator.of(context).pop();
         case _DraftLeaveChoice.discard:
           _draft.cancelPending();
-          await _draft.flush(null, retryOnFailure: false);
+          final cleared = await _draft.flush(null, retryOnFailure: false);
           if (!mounted || _disposed) return;
+          if (!cleared) {
+            setState(() {
+              _draftErrorMessage =
+                  'Could not discard local draft. Please try again.';
+            });
+            return;
+          }
+          setState(() {
+            _draftErrorMessage = null;
+            _allowPop = true;
+          });
           widget.onDraftCleared?.call();
-          setState(() => _allowPop = true);
           Navigator.of(context).pop();
         case _DraftLeaveChoice.continueEditing:
         case null:
@@ -336,7 +480,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
         widget.isDirty || _draft.hasWriteFailure || _draftRecovered;
 
     return PopScope(
-      canPop: _allowPop || (!widget.isDirty && !isBusy),
+      canPop: _allowPop || (!_pendingCleanup && !widget.isDirty && !isBusy),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         unawaited(_handlePopAttempt());
@@ -346,7 +490,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
         showBackButton: true,
         scrollable: true,
         onBack: () {
-          if (!widget.isDirty && !isBusy) {
+          if (!_pendingCleanup && !widget.isDirty && !isBusy) {
             setState(() => _allowPop = true);
             Navigator.of(context).pop();
             return;
@@ -356,7 +500,15 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
         actions: [
           Padding(
             padding: EdgeInsets.only(right: sizes.halfPadding),
-            child: (widget.isDirty || widget.isNew)
+            child: _pendingCleanup
+                ? AppElevatedButton(
+                    key: const ValueKey('draft-form-save'),
+                    label: 'Retry cleanup',
+                    isDense: true,
+                    isLoading: isBusy,
+                    onPressed: isBusy ? null : _handleSave,
+                  )
+                : (widget.isDirty || widget.isNew)
                 ? AppElevatedButton(
                     key: const ValueKey('draft-form-save'),
                     label: 'Save',
@@ -378,12 +530,40 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (showDirtyCue) ...[
+              if (showDirtyCue && !_pendingCleanup) ...[
                 _DraftStatusCue(
                   hasWriteFailure: _draft.hasWriteFailure,
                   isWriting: _draft.isWriting,
                   isDirty: widget.isDirty,
                 ),
+                SizedBox(height: sizes.spacing),
+              ],
+              if (_draftErrorMessage case final draftErr?) ...[
+                AppCallout(
+                  key: const ValueKey('draft-form-draft-error'),
+                  tone: AppCalloutTone.danger,
+                  icon: Icons.error_outline,
+                  message: draftErr,
+                ),
+                if (_draftReadFailed) ...[
+                  SizedBox(height: sizes.halfSpacing),
+                  AppTextButton(
+                    key: const ValueKey('draft-form-retry-read'),
+                    label: 'Retry Draft Load',
+                    icon: Icons.refresh,
+                    isLoading: isBusy,
+                    onPressed: isBusy ? null : _retryDraftRead,
+                  ),
+                ] else if (_pendingReentryDiscardRetry) ...[
+                  SizedBox(height: sizes.halfSpacing),
+                  AppTextButton(
+                    key: const ValueKey('draft-form-retry-discard'),
+                    label: 'Retry Discard',
+                    icon: Icons.delete_outline,
+                    isLoading: isBusy,
+                    onPressed: isBusy ? null : _retryReentryDiscard,
+                  ),
+                ],
                 SizedBox(height: sizes.spacing),
               ],
               if (widget.errorMessage case final errorMessage?) ...[
@@ -396,6 +576,14 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
               ],
               if (_isCheckingDraft)
                 AppSkeleton.detailPlaceholder()
+              else if (_pendingCleanup)
+                AppElevatedButton(
+                  key: const ValueKey('draft-form-retry-cleanup'),
+                  label: 'Retry Cleanup',
+                  icon: Icons.refresh,
+                  isLoading: isBusy,
+                  onPressed: isBusy ? null : _handleSave,
+                )
               else
                 widget.child,
               SizedBox(height: sizes.doubleSpacing),

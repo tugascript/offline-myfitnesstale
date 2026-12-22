@@ -62,6 +62,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   int _formVersion = 0;
   bool _isDirty = false;
   bool _isSubmitting = false;
+  bool _isHydratingFoods = false;
   String? _errorMessage;
   Completer<bool>? _saveCompleter;
   RecipeDto? _pendingCreatedRecipe;
@@ -322,7 +323,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           );
         }
 
-        final isBusy = _isSubmitting || state.isLoading;
+        final isBusy = _isSubmitting || _isHydratingFoods || state.isLoading;
 
         return DraftFormScaffold(
           title: widget.isNew ? 'Create Recipe' : 'Edit Recipe',
@@ -344,6 +345,11 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
             isLoading: isBusy,
             showSubmitButton: false,
             onSnapshotChanged: _onSnapshotChanged,
+            onLoadingChanged: (loading) {
+              if (mounted && _isHydratingFoods != loading) {
+                setState(() => _isHydratingFoods = loading);
+              }
+            },
             onSubmit: _handleFormSubmit,
           ),
         );

@@ -109,8 +109,8 @@ class ExerciseFormState extends State<ExerciseForm> {
     Future.microtask(() async {
       if (!mounted) return;
       final cubit = context.read<ExerciseCubit>();
-      await cubit.getSelectionEquipments();
-      if (!mounted) return;
+      final loaded = await cubit.getSelectionEquipments();
+      if (!mounted || !loaded) return;
       final selection = cubit.state.equipmentSelection;
       _equipmentSelectionLoaded = true;
       if (_data.equipmentIds.any((id) => !selection.containsKey(id))) {

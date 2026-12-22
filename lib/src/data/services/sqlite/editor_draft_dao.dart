@@ -21,7 +21,7 @@ import '../../utils/where_builder.dart';
 import 'dao.dart';
 import 'database_helper.dart';
 
-final class EditorDraftDao {
+class EditorDraftDao {
   final Dao<EditorDraft> _dao;
 
   EditorDraftDao([DatabaseHelper? databaseHelper])

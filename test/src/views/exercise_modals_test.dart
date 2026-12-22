@@ -40,6 +40,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/utils/formatters.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_goals_list_screen.dart';
@@ -61,6 +62,7 @@ import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart'
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 import '../../support/fake_youtube_player_platform.dart';
+import '../../support/in_memory_editor_draft_cubit.dart';
 
 class _FakeExerciseCubit extends ExerciseCubit {
   final bool shouldFail;
@@ -96,7 +98,7 @@ class _FakeExerciseCubit extends ExerciseCubit {
   }
 
   @override
-  Future<void> getSelectionEquipments() async {}
+  Future<bool> getSelectionEquipments() async => true;
 
   @override
   Future<void> getSelectionExercises({
@@ -532,8 +534,13 @@ void main() {
       addTearDown(cubit.close);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: const MaterialApp(home: ExercisesListScreen()),
         ),
       );
@@ -589,8 +596,13 @@ void main() {
       addTearDown(cubit.close);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: const MaterialApp(home: ExercisesListScreen()),
         ),
       );
@@ -665,8 +677,13 @@ void main() {
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: MaterialApp.router(routerConfig: router),
         ),
       );
@@ -756,8 +773,13 @@ void main() {
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: MaterialApp.router(routerConfig: router),
         ),
       );
@@ -794,8 +816,13 @@ void main() {
       addTearDown(cubit.close);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: const MaterialApp(home: ExercisesListScreen()),
         ),
       );
@@ -937,8 +964,13 @@ void main() {
       addTearDown(cubit.close);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: const MaterialApp(home: ExercisesListScreen()),
         ),
       );
@@ -1053,8 +1085,13 @@ void main() {
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: MaterialApp.router(routerConfig: router),
         ),
       );
@@ -1919,8 +1956,13 @@ void main() {
       addTearDown(cubit.close);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: const MaterialApp(home: ExercisesListScreen()),
         ),
       );
@@ -2061,8 +2103,13 @@ void main() {
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: MaterialApp.router(
             routerConfig: router,
             builder: (context, child) => MediaQuery(
@@ -2191,8 +2238,13 @@ void main() {
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
-        BlocProvider<ExerciseCubit>.value(
-          value: cubit,
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ExerciseCubit>.value(value: cubit),
+            BlocProvider<EditorDraftCubit>(
+              create: (_) => createInMemoryEditorDraftCubit(),
+            ),
+          ],
           child: MaterialApp.router(
             routerConfig: router,
             builder: (context, child) => MediaQuery(
