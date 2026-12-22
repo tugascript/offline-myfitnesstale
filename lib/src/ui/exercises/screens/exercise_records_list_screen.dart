@@ -26,6 +26,9 @@ import '../view_models/exercise_cubit.dart';
 import '../view_models/exercise_record_cubit.dart';
 import '../view_models/states/exercise_record_state.dart';
 import '../view_models/states/exercise_state.dart';
+import '../widgets/cardio_records/cardio_exercise_records_history.dart';
+import '../widgets/cardio_records/create_cardio_exercise_record_modal.dart';
+import '../widgets/cardio_records/latest_cardio_exercise_record.dart';
 import '../widgets/records/editors/create_exercise_record_modal.dart';
 import '../widgets/records/exercise_records_history.dart';
 import '../widgets/records/latest_exercise_record.dart';
@@ -106,31 +109,52 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
                 },
                 child: Padding(
                   padding: EdgeInsets.all(sizes.viewPadding),
-                  child: Column(
-                    children: [
-                      LatestExerciseRecord(
-                        units: units,
-                        exercise: selectedExercise,
-                      ),
-                      SizedBox(height: sizes.doubleSpacing),
-                      ExerciseRecordsHistory(
-                        units: units,
-                        exercise: selectedExercise,
-                      ),
-                    ],
-                  ),
+                  child: selectedExercise.type == ExerciseType.cardio
+                      ? Column(
+                          children: [
+                            LatestCardioExerciseRecord(
+                              exercise: selectedExercise,
+                              units: units,
+                            ),
+                            SizedBox(height: sizes.doubleSpacing),
+                            CardioExerciseRecordsHistory(
+                              exercise: selectedExercise,
+                              units: units,
+                            ),
+                          ],
+                        )
+                      : Column(
+                          children: [
+                            LatestExerciseRecord(
+                              units: units,
+                              exercise: selectedExercise,
+                            ),
+                            SizedBox(height: sizes.doubleSpacing),
+                            ExerciseRecordsHistory(
+                              units: units,
+                              exercise: selectedExercise,
+                            ),
+                          ],
+                        ),
                 ),
               ),
               floatingActionButton: AppFab(
                 key: const ValueKey('exercise-record-add'),
-                tooltip: 'Create exercise record',
+                tooltip: selectedExercise.type == ExerciseType.cardio
+                    ? 'Create cardio record'
+                    : 'Create exercise record',
                 onPressed: () {
                   showAppModal(
                     context: context,
-                    builder: (_) => CreateExerciseRecordModal(
-                      units: units,
-                      exerciseId: widget.exerciseId,
-                    ),
+                    builder: (_) => selectedExercise.type == ExerciseType.cardio
+                        ? CreateCardioExerciseRecordModal(
+                            exercise: selectedExercise,
+                            units: units,
+                          )
+                        : CreateExerciseRecordModal(
+                            units: units,
+                            exerciseId: widget.exerciseId,
+                          ),
                   );
                 },
               ),

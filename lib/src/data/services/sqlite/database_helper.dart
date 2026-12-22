@@ -26,6 +26,7 @@ import '../../models/sqlite/backup_config_model.dart';
 import '../../models/sqlite/backup_model.dart';
 import '../../models/sqlite/backup_passkeys_model.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
+import '../../models/sqlite/cardio_exercise_record_model.dart';
 import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/daily_nutrition_log_model.dart';
 import '../../models/sqlite/day_macro_goal_model.dart';
@@ -275,6 +276,15 @@ final class DatabaseHelper {
       });
 
       if (copied) {
+        final copyDb = await openDatabase(
+          destinationFile.path,
+          singleInstance: false,
+        );
+        try {
+          await copyDb.execute('PRAGMA journal_mode = DELETE');
+        } finally {
+          await copyDb.close();
+        }
         return;
       }
 
@@ -477,6 +487,8 @@ final class DatabaseHelper {
     await _ensureBaselineMigrationRecord(db, currentVersion);
     await _ensureEditorDraftsTable(db);
     await _ensureSeedPacksTable(db);
+    await _ensureCardioExerciseRecordsTable(db);
+    await _ensureAnalyticsIndexes(db);
 
     if (currentVersion < _targetVersion) {
       await _onUpgrade(db, currentVersion, _targetVersion);
@@ -495,6 +507,23 @@ final class DatabaseHelper {
 
   Future<void> _ensureSeedPacksTable(Database db) async {
     await _executeStatements(db, SeedPackRecord.tableCreate);
+  }
+
+  Future<void> _ensureCardioExerciseRecordsTable(Database db) async {
+    await _executeStatements(db, CardioExerciseRecord.tableCreate);
+  }
+
+  Future<void> _ensureAnalyticsIndexes(Database db) async {
+    final tableRows = await db.rawQuery(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+      [WorkoutRecord.table],
+    );
+    if (tableRows.isEmpty) return;
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_workout_records_status_completed_at '
+      'ON ${WorkoutRecord.table} '
+      '(${WorkoutRecordColumns.status.value}, ${WorkoutRecordColumns.completedAt.value})',
+    );
   }
 
   Future<void> _ensureBaselineMigrationRecord(
@@ -544,6 +573,7 @@ final class DatabaseHelper {
       CardioExercise.tableCreate,
       ExerciseEquipment.tableCreate,
       ExerciseRecord.tableCreate,
+      CardioExerciseRecord.tableCreate,
       Workout.tableCreate,
       WorkoutSet.tableCreate,
       WorkoutCardioSet.tableCreate,

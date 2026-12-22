@@ -264,6 +264,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     AppButtonRow(
                       children: [
                         AppElevatedButton(
+                          key: const ValueKey('exercise-log-progress-button'),
                           isLoading: exerciseState.isLoading,
                           onPressed: () {
                             context.push(
@@ -299,25 +300,47 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     SizedBox(height: sizes.spacing),
                   ] else if (!isSkeletonLoading &&
                       exercise.type == ExerciseType.cardio) ...[
-                    AppElevatedButton(
-                      key: const ValueKey('exercise-create-goal-button'),
-                      fullWidth: true,
-                      isLoading: exerciseState.isLoading,
-                      isSecondary: true,
-                      onPressed: () async {
-                        final created = await showAppModal<bool>(
-                          context: context,
-                          builder: (_) =>
-                              CreateCardioGoalModal(exerciseId: exercise.id),
-                        );
-                        if (created == true && context.mounted) {
-                          context.push(
-                            '${Routes.exerciseGoals.name}?type=cardio',
-                          );
-                        }
-                      },
-                      label: 'Create Goal',
-                      icon: Icons.emoji_events,
+                    AppButtonRow(
+                      children: [
+                        AppElevatedButton(
+                          key: const ValueKey('exercise-log-progress-button'),
+                          isLoading: exerciseState.isLoading,
+                          onPressed: () {
+                            context.push(
+                              Routes.exerciseRecords.name.replaceFirst(
+                                ":id",
+                                exercise.id.toString(),
+                              ),
+                            );
+                          },
+                          label: 'Log Progress',
+                          icon: Icons.history,
+                        ),
+                        AppElevatedButton(
+                          key: const ValueKey('exercise-create-goal-button'),
+                          isLoading: exerciseState.isLoading,
+                          isSecondary: true,
+                          onPressed: () async {
+                            final cardioDetails =
+                                exercise.details as CardioExerciseDetails;
+                            final created = await showAppModal<bool>(
+                              context: context,
+                              builder: (_) => CreateCardioGoalModal(
+                                exerciseId: exercise.id,
+                                initialMode: cardioDetails.defaultMode,
+                                initialUnit: cardioDetails.unit,
+                              ),
+                            );
+                            if (created == true && context.mounted) {
+                              context.push(
+                                '${Routes.exerciseGoals.name}?type=cardio',
+                              );
+                            }
+                          },
+                          label: 'Create Goal',
+                          icon: Icons.emoji_events,
+                        ),
+                      ],
                     ),
                     SizedBox(height: sizes.spacing),
                   ],
