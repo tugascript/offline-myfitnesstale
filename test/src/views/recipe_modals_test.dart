@@ -28,6 +28,7 @@ import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
@@ -36,6 +37,8 @@ import 'package:myfitnesstale/src/ui/recipes/screens/recipes_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_edit_screen.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/in_memory_editor_draft_cubit.dart';
 
 class _FakeFoodCubit extends FoodCubit {
   _FakeFoodCubit(List<FoodDto> foods)
@@ -275,6 +278,9 @@ Widget _buildApp(RecipeCubit recipeCubit, FoodCubit foodCubit, Widget home) {
     providers: [
       BlocProvider<RecipeCubit>.value(value: recipeCubit),
       BlocProvider<FoodCubit>.value(value: foodCubit),
+      BlocProvider<EditorDraftCubit>(
+        create: (_) => createInMemoryEditorDraftCubit(),
+      ),
     ],
     child: MaterialApp.router(
       routerConfig: GoRouter(

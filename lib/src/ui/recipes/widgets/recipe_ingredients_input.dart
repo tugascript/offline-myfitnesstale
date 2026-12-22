@@ -137,12 +137,33 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
     super.dispose();
   }
 
+  static const int _kGramsOptionId = -1;
+
+  bool _hasUnavailablePortion(_RecipeItemRow row, FoodDto? currentFood) =>
+      row.portionId != null &&
+      currentFood != null &&
+      !currentFood.portions.any((p) => p.id == row.portionId);
+
+  bool get hasUnresolvedPortions {
+    if (widget.isLoading) return false;
+    final foodById = {for (final f in widget.foods) f.id: f};
+    for (final row in _itemRows) {
+      if (_hasUnavailablePortion(row, foodById[row.foodId])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   List<RecipeItemInput> _buildItems() {
     final foodById = {for (final f in widget.foods) f.id: f};
     final items = <RecipeItemInput>[];
     for (final row in _itemRows) {
       final currentFood = row.foodId == null ? null : foodById[row.foodId];
       final validFoodId = currentFood?.id;
+      if (_hasUnavailablePortion(row, currentFood)) {
+        continue;
+      }
       final validPortionId =
           row.portionId != null &&
               currentFood != null &&
@@ -254,6 +275,8 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
             if (currentFood != null)
               for (final p in currentFood.portions) p.id: p,
           };
+          final isUnavailablePortion =
+              !widget.isLoading && _hasUnavailablePortion(row, currentFood);
           final validPortionId =
               row.portionId != null && portionById.containsKey(row.portionId)
               ? row.portionId
@@ -310,27 +333,59 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                       AppResponsiveFields(
                         children: [
                           KeyedSubtree(
-                            key: ValueKey('${validFoodId}_$validPortionId'),
+                            key: ValueKey(
+                              '${validFoodId}_${validPortionId}_$isUnavailablePortion',
+                            ),
                             child: AppDropdown<int>(
                               key: ValueKey('recipe-form-item-portion-$idx'),
                               filled: true,
-                              enabled: !widget.isLoading && hasPortions,
+                              enabled:
+                                  !widget.isLoading &&
+                                  (hasPortions || isUnavailablePortion),
                               isLoading: widget.isLoading,
-                              value: validPortionId,
-                              emptyLabel: 'Grams',
+                              value: isUnavailablePortion
+                                  ? null
+                                  : validPortionId,
+                              emptyLabel: isUnavailablePortion
+                                  ? 'Select unit (portion removed)'
+                                  : 'Grams',
                               labelText: 'Portion',
                               showEmptyValue: true,
-                              items: hasPortions
-                                  ? currentFood.portions
-                                        .map((p) => p.id)
-                                        .toList()
-                                  : const [],
+                              items: isUnavailablePortion
+                                  ? [
+                                      _kGramsOptionId,
+                                      if (hasPortions)
+                                        ...currentFood.portions.map(
+                                          (p) => p.id,
+                                        ),
+                                    ]
+                                  : (hasPortions
+                                        ? currentFood.portions
+                                              .map((p) => p.id)
+                                              .toList()
+                                        : const <int>[]),
                               labelBuilder: (id) {
+                                if (id == _kGramsOptionId) return 'Grams';
                                 final portion = portionById[id];
                                 if (portion == null) return '';
                                 return '${portion.portionName} (${portion.gramWeight}g)';
                               },
+                              validator: isUnavailablePortion
+                                  ? (val) => val == null
+                                        ? 'Portion removed — choose a unit or remove ingredient'
+                                        : null
+                                  : null,
                               onChanged: (val) {
+                                if (isUnavailablePortion) {
+                                  if (val == null) return;
+                                  setState(() {
+                                    row.portionId = val == _kGramsOptionId
+                                        ? null
+                                        : val;
+                                  });
+                                  _emitChanged();
+                                  return;
+                                }
                                 final previousPortionId = row.portionId;
                                 setState(() {
                                   row.portionId = val;
@@ -349,6 +404,7 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                                 _emitChanged();
                               },
                               onSaved: (val) {
+                                if (isUnavailablePortion) return;
                                 row.portionId = val;
                                 _emitChanged();
                               },
@@ -361,9 +417,11 @@ class RecipeIngredientsInputState extends State<RecipeIngredientsInput> {
                             isLoading: widget.isLoading,
                             controller: row.amountController,
                             keyboardType: TextInputType.number,
-                            labelText: validPortionId == null
-                                ? 'Amount (g)'
-                                : 'Portion Count',
+                            labelText: isUnavailablePortion
+                                ? 'Amount'
+                                : (validPortionId == null
+                                      ? 'Amount (g)'
+                                      : 'Portion Count'),
                             validator: (val) {
                               if (val == null || val.trim().isEmpty) {
                                 return 'Required';

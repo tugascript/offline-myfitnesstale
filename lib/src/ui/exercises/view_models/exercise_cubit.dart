@@ -975,10 +975,10 @@ class ExerciseCubit extends Cubit<ExerciseState>
     return true;
   }
 
-  Future<void> getSelectionEquipments() async {
+  Future<bool> getSelectionEquipments() async {
     emit(state.copyWith(isLoading: true));
     final equipmentsResult = await _exerciseService.getAllEquipments();
-    if (isClosed) return;
+    if (isClosed) return false;
     if (equipmentsResult.isErr()) {
       final error = equipmentsResult.error;
       _logger.warning("Failed to get equipments, error: $error");
@@ -993,7 +993,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
           isLoading: false,
         ),
       );
-      return;
+      return false;
     }
     emit(
       state.copyWith(
@@ -1008,6 +1008,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
         error: const Nullable(null),
       ),
     );
+    return true;
   }
 
   /// Refreshes exercise and equipment lists after a starter pack install or

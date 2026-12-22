@@ -89,7 +89,7 @@ class _ExerciseSearchCubit extends ExerciseCubit {
   }
 
   @override
-  Future<void> getSelectionEquipments() async {
+  Future<bool> getSelectionEquipments() async {
     equipmentFetchCount += 1;
     if (!equipmentFetchStarted.isCompleted) {
       equipmentFetchStarted.complete();
@@ -102,6 +102,7 @@ class _ExerciseSearchCubit extends ExerciseCubit {
         ),
       );
     }
+    return true;
   }
 
   @override
