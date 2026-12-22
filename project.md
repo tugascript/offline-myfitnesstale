@@ -15,51 +15,17 @@ Gamification and social networking are outside the first major release.
 
 ## Delivery sequence
 
-### Phase 1: complete and consolidate the mobile fitness features
+### Phase 1: complete and consolidate the mobile fitness features (Completed)
 
-The core strength and cardio exercise, workout, goal, plan, weight, food, recipe,
-and macro-tracking flows are implemented offline. The immediate goal is to
-consolidate shared domain helpers and verify the complete mobile feature set
-before freezing the SQLite schema for backup/restore and release.
-
-#### Completed foundation — Offline meal, macro, and cardio tracking
-
-The app now includes the local SQLite schema and end-to-end offline flows for:
-
-- **Cardio training**: 1:1 `strength_exercises` and `cardio_exercises` subtype
-  tables, cardio exercises (with unit locking once referenced), versioned cardio
-  workouts (`constant` and `interval` sets), live/manual cardio workout execution
-  and history, cardio workouts inside workout plans, and cardio goals on the
-  unified Strength & Cardio Goals screen (standalone cardio exercise records and
-  cardio progress charts remain deferred);
-- **Meals and macros**: foods, recipes, weekly flat and calorie-cycling macro
-  goals, timestamped food/recipe/quick-add diary snapshots, water tracking, and
-  day/week/month summaries backed by local transactions.
-
-Remaining P1 work is verification and consolidation, not initial implementation:
-
-- add device-journey coverage for cardio and nutrition tracking;
-- decide whether to add standalone cardio exercise records and progress charts
-  before beta or keep them post-beta;
-- keep narrow-screen and 200% text-scale coverage current as shared widgets evolve;
-- consolidate duplicated date, progress, and nutrition calculations where a tested
-  domain helper can replace UI/repository duplication.
-
-#### P1 — Consolidate workout-plan calculations
-
-Build on `WorkoutPlanScheduleUtils` in
-`lib/src/data/repositories/workout_plans/utils/`, which already covers rest-day
-distribution, scheduled-day mapping, and completion/progress rules. Consolidate
-remaining duplicated calculations where a shared helper improves consistency.
-Split the large plan repositories only where doing so makes transactions and
-invariants clearer.
-
-#### P1 — Decide reminder scope
-
-The current switches persist preferences but do not deliver notifications.
-Either keep that honest wording for the beta or implement scheduling,
-rescheduling, cancellation, permissions, time-zone handling, and restart
-persistence with device coverage.
+All core strength and cardio exercise, workout, goal, plan, weight, food, recipe,
+and macro-tracking flows — including **standalone cardio exercise records and
+Quantity/Duration/Rate progress charts** (`cardio_exercise_records` with automatic
+`CardioGoal` completion), **recurring local reminder notifications**
+(`LocalNotificationsService`), **Home session-random motivational quotes**,
+**brand icons & light/dark native splash screens**, final bundle ID
+`com.kiwiscript.myfitnesstale`, and version `0.1.0+1` with pinned `pubspec.yaml`
+dependencies — are implemented offline. Schema v1 is frozen at **49 tables**
+(`migrations` + 48 create-schema tables; 44 exported user/app tables).
 
 ### Phase 2: beta-safety, backup, and release hardening
 
@@ -90,13 +56,15 @@ and `BackupCubit`:
 - `exportDatabaseSnapshot()` produces a standalone `.db` snapshot via
   `VACUUM INTO` (with a WAL checkpoint copy fallback).
 
-Remaining P2 backup/restore work includes:
+Remaining P2 backup/restore work (manual portal/device steps only — see [RELEASE.md](RELEASE.md)):
 
-- database-snapshot **import and atomic restore** with full pre-write
-  validation, rollback on failure, and documented format-compatibility policy;
-- physical-device verification of Google Drive OAuth (`com.example.myfitnesstale`
-  replaced by final `applicationId` + SHA-1 in Google Cloud Console) and Apple
-  iCloud Documents / `BGProcessingTask` capability with final signing IDs.
+- physical-device verification of Google Drive OAuth (`com.kiwiscript.myfitnesstale`
+  + release SHA-1 in Google Cloud Console) and Apple iCloud Documents /
+  `BGProcessingTask` capability with final signing IDs.
+
+SQLite `.db` snapshot **import and atomic restore** (`BackupDbSnapshotReader` +
+`_restoreDecodedImport`) and the format-compatibility policy
+([docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md)) are implemented.
 
 Cloud sync remains optional Phase 3 work.
 
@@ -109,21 +77,20 @@ Acceptance criteria for backup and restore before release:
 - rollback, foreign-key, and format-version behavior is tested;
 - the compatibility policy is documented.
 
-#### P2 — Complete release configuration
+#### P2 — Release configuration & hardening
 
-- replace placeholder Android/iOS identifiers and configure signing;
-- verify release builds on both platforms;
-- run the journey matrix on physical Android and iOS devices;
-- add accessibility and screen-reader checks;
-- document privacy, data retention, and the release process;
-- add crash reporting and store assets;
-- add CI for formatting, analysis, and host tests.
+- [x] replace placeholder Android/iOS identifiers with `com.kiwiscript.myfitnesstale`, set display name `My Fitness Tale`, pin `pubspec.yaml` dependencies, and bump to `0.1.0+1`;
+- [x] add Android `key.properties` / CI env-var release signing config (`android/key.properties.example`, fail-closed unless `-PallowDebugReleaseSigning=true`);
+- [x] add local zero-telemetry sanitized crash-log capture (`LocalCrashLogService` + Profile export/clear);
+- [x] add accessibility `Semantics` summaries on charts/muscle diagrams + semantics guideline tests;
+- [x] document privacy/data-retention ([PRIVACY.md](PRIVACY.md)), backup format ([docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md)), and release process ([RELEASE.md](RELEASE.md));
+- [x] add GitHub Actions CI (`.github/workflows/ci.yml`) for formatting, analysis, host tests, and Android debug APK build;
+- [ ] complete production signing keys, store assets, and the 10-item physical-device smoke matrix on real Android and iOS devices (see [RELEASE.md](RELEASE.md)).
 
 #### Additional Phase 2 features
 
-1. Design a privacy-preserving local AI trainer with explicit model, hardware,
-   safety, and update constraints.
-2. Expand analytics only where they support actionable training decisions.
+1. **Completed:** Actionable analytics — smoothed **Weight Trendline (EWMA) + weekly rate of change** on `WeightRecordsScreen`, and dedicated **Training Analytics** (`/workouts/analytics`) with 4W/8W/12W tonnage/sets charts and weekly muscle-group heatmap.
+2. **Remaining:** Design and implement the privacy-preserving **local AI trainer** with explicit model, hardware, safety, and update constraints.
 
 ### Phase 3: extend the product ecosystem
 

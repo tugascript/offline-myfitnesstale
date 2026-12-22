@@ -1,8 +1,8 @@
 # My Fitness Tale: Current Project State
 
-Entity model and file structure reviewed on 5 December 2026 from branch
-`tugascript/add-cardio` (rebased onto `origin/master`), including the
-current working tree. Test results below retain their original dates.
+Entity model and file structure reviewed on 23 December 2026 on `master`
+(`0.1.0+1`, `com.kiwiscript.myfitnesstale`). Test results below retain their
+original dates.
 This file records what the code does now. See
 [README.md](README.md) for the product overview and [project.md](project.md)
 for planned work.
@@ -18,24 +18,28 @@ encrypted/compressed/JSON data and SQLite snapshot backups. Data is stored in
 SQLite and all implemented offline features are completely free and do not
 require a backend or account.
 
-The app is suitable for continued development and simulator testing, but not
-for release or irreplaceable user data. Password-encrypted (`.emftbackup`),
-GZIP-compressed (`.umftbackup`), and plain JSON (`.json`) local export/import,
-local SQLite database snapshot export, scheduled cloud/local-folder backups
-(Google Drive on Android, iCloud Drive on iOS, and Local Folder on both
-platforms), and direct Onboarding cloud backup restore are implemented, while
-SQLite snapshot import/restore remains absent, platform identifiers and
-signing are unfinished, and physical-device checks remain.
+The app is suitable for continued development and simulator testing, with
+production release signing keys, store provisioning, and physical-device checks
+remaining before public release. Password-encrypted (`.emftbackup`),
+GZIP-compressed (`.umftbackup`), plain JSON (`.json`), and standalone SQLite
+database snapshot (`.db`) local export/import, scheduled cloud/local-folder
+backups (Google Drive on Android, iCloud Drive on iOS, and Local Folder on both
+platforms), and direct Onboarding cloud backup restore are implemented. Bundle
+identifier `com.kiwiscript.myfitnesstale` (`0.1.0+1`) and release signing
+wiring (`android/key.properties.example`) are in place; production signing keys,
+Google Drive OAuth, Apple iCloud container provisioning, and physical-device
+checks remain manual steps in [RELEASE.md](RELEASE.md).
 
 Repository facts at this review:
 
-- 578 Dart source files under `lib/`;
-- 48 SQLite tables (`migrations` created before transactional schema setup, plus 47 domain/backup/draft/seed tables in the create schema, including `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
-- database schema version 1;
+- 715 Dart source files under `lib/`;
+- 49 SQLite tables (`migrations` created before transactional schema setup, plus 48 domain/backup/draft/seed tables in the frozen v1 create schema, including `cardio_exercise_records`, `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
+- database schema version 1 (44 exported user/app tables);
+- app version `0.1.0+1` (`com.kiwiscript.myfitnesstale`), exact pinned direct dependencies in `pubspec.yaml`, brand icons & light/dark native splash screens generated via `tool/generate_brand_assets.sh`;
 - bundled JSON seed assets under `assets/seeds/` (`equipment.json`, `exercises.json`, `workouts.json`, `workout_plans.json`, `foods.json`, `recipes.json`), loaded via `SeedAssetLoader` and tracked in `seed_packs` (including `source = local_json`);
 - 4 selectable, dependency-aware starter data packs during onboarding (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`), all enabled by default, with an additive-by-name **Starter Data Packs** section in **Profile → Settings** for installing skipped packs or applying pack updates without overwriting user-edited items;
-- 92 host test files and 12 device journey files (plus the shared integration harness);
-- no repository CI configuration;
+- 167 host test files and 28 device journey files (plus the shared integration harness);
+- GitHub Actions CI configured in `.github/workflows/ci.yml` (format, analyze, host tests, Android debug APK build);
 - no backend implementation in the current working tree.
 
 Backup foundations were updated on 16 November 2026 after commit `38ab351`,
@@ -49,9 +53,9 @@ manual encrypted exports never persist passkeys or derived keys. Scheduled
 encrypted backups store the passkey strictly on-device in hardware-backed
 `SecureStorageService` (see OS backup exclusions below).
 All SQLite models and `JsonData` helpers implement `toJson()` and `fromJson()`.
-`BackupRepository` supports exporting all 43 user/app data tables (omitting
-`migrations`, `backup_configs`, `backup_passkeys`, and `backups`, and now
-including `seed_packs`) atomically
+`BackupRepository` supports exporting all 44 user/app data tables (omitting
+`migrations`, `editor_drafts`, `backup_configs`, `backup_passkeys`, and
+`backups`, and including `seed_packs` and `cardio_exercise_records`) atomically
 inside a SQLite transaction to:
 - `.emftbackup` (v1 binary `MFTB` header, flags `0x03`, GZIP level 3, random
   16-byte salt, random 24-byte nonce, Argon2id 64 MiB / ops 3 / 32-byte key,
@@ -65,7 +69,7 @@ SQLite `.db` snapshot (via `VACUUM INTO` with a WAL checkpoint fallback) that
 scrubs `backup_passkeys` (with `PRAGMA foreign_keys = ON` and
 `PRAGMA secure_delete = ON` so `backups.backup_passkey_id` is set to `NULL`
 and freed pages are zeroed without a second full-DB `VACUUM`) while
-retaining all 43 user/app tables plus `migrations`, `backup_configs`, and
+retaining all 44 user/app tables plus `migrations`, `backup_configs`, and
 `backups` metadata.
 Exports stage files under `<appDocs>/exports/` via `LocalFileStorageService`,
 invoke `presentExportFile` (Android SAF `ACTION_CREATE_DOCUMENT` / iOS
@@ -80,8 +84,11 @@ iOS `UIDocumentPickerViewController` returning `sourceURL.lastPathComponent`
 over `myfitnesstale/file_import`), enforce strict extension + `MFTB` header +
 GZIP magic (`0x1F 0x8B`) agreement, authenticate/decrypt and stream-decompress
 with 50 MiB compressed / 100 MiB decompressed limits in a worker isolate before
-touching SQLite, restore all 43 tables atomically in FK-safe order with
+touching SQLite, restore all 44 tables atomically in FK-safe order with
 `PRAGMA foreign_key_check`, and clean up `<appDocs>/imports/`.
+Standalone `.db` SQLite snapshots are also accepted on import via read-only
+`BackupDbSnapshotReader` validation and the same atomic
+`_restoreDecodedImport` path (see `docs/BACKUP_FORMAT.md`).
 `OnboardingScreen` exposes `"Import data"` (`ImportDataModal` +
 `CloudBackupPickerModal` for Google Drive / iCloud Drive restore +
 `ImportPasswordModal` for `.emftbackup` decryption with retry on wrong password).
@@ -90,7 +97,7 @@ platform-scoped Google Drive / iCloud / Local Folder, Wi-Fi-only toggle for
 cloud providers, optional encryption with passkey change, error/reconnect
 callout, `"Back up now"` trigger, 7-backup rolling retention, Android WorkManager
 + iOS `BGProcessingTask` background workers, and foreground launch/resume
-catch-up). SQLite snapshot import/restore remains absent.
+catch-up).
 
 Android backup rules exclude the secure-storage plugin's encrypted
 preferences, wrapped keys, and configuration files as well as plaintext JSON
@@ -232,9 +239,8 @@ reminder preferences to `LocalNotificationsService`.
   muscle groups, primary and secondary muscles, and equipment. The carousel
   supports responsive sizing, large text, touch indicators, and an optional
   pixelated rendering mode. Cardio exercise details render a dedicated cardio
-  metadata and equipment summary (`CardioExerciseDetailsSection`) and omit
-  strength-only progress/goal actions (cardio detail action buttons are deferred
-  alongside standalone cardio records).
+  metadata and equipment summary (`CardioExerciseDetailsSection`) together with
+  standalone cardio progress and goal actions (`Log Progress` / `CardioGoal`).
 - Manages both Strength and Cardio exercise goals on the unified
   `ExerciseGoalsListScreen` (`/exercise-goals`, titled `Strength & Cardio Goals`
   with an `ExerciseTypeToggle` and optional `?type=strength|cardio` query
@@ -242,11 +248,7 @@ reminder preferences to `LocalNotificationsService`.
   create/edit (`CreateStrengthGoalModal`/`EditStrengthGoalModal` and
   `CreateCardioGoalModal`/`EditCardioGoalModal` using shared
   `CardioDurationInput`), manual cardio goal completion, and deletion.
-- Creates, edits, deletes, and filters strength exercise records via guarded
-  modals (`CreateExerciseRecordModal`, `EditExerciseRecordModal` via
-  `AppGuardedModal`) using shared `ExerciseRecordInput` PUT semantics.
-  Standalone cardio exercise records and cardio progress tracking remain
-  deferred.
+- Creates, edits, deletes, and filters standalone strength (`exercise_records`) and cardio (`cardio_exercise_records`) exercise records with automatic `StrengthGoal` / `CardioGoal` completion, plus switchable Quantity / Duration / Rate cardio progress charts and an `ExerciseTypeToggle` on `ExerciseProgressScreen` (`/exercises/progress?type=strength|cardio`).
 - Shows estimated-max progress and kg/lb summaries.
 - Provides aggregate Exercise Progress ordered by exercise name.
 
@@ -411,7 +413,7 @@ records.
 - Can associate weight records with a goal; deleting a goal keeps its weight
   records and clears their association.
 
-There is no import/export, local backup, or broader weight analytics.
+- All four backup formats (`.emftbackup`, `.umftbackup`, `.json`, and `.db` SQLite snapshots) support export and validated atomic restore (`.db` read-only via `BackupDbSnapshotReader` + `_restoreDecodedImport`; see `docs/BACKUP_FORMAT.md`).
 
 ### Workout plans and plan history
 
@@ -645,13 +647,7 @@ primary destinations:
 3. Macros (`MacroTrackerScreen`, daily nutrition with day/week/month scopes);
 4. Profile.
 
-After Home startup loading settles, `MainNavigationScreen` warms up unvisited
-tabs offscreen in staggered steps (`250ms` initial delay, `150ms` per remaining
-tab) while pausing offscreen tickers with `TickerMode`, deferring warm-up while
-Home active-data Cubits are loading. `CurrentWorkoutPlanScreen` and
-`MacroTrackerScreen` reuse valid loaded Cubit state during warm-up and tab
-switches, while revalidating when active-plan caches are invalidated (such as
-after deleting an active workout plan template).
+- `MainNavigationScreen` mounts tabs lazily on first visit (the older staggered offscreen warm-up timers were removed in PR #84).
 
 History is accessible through Home quick actions: Workout History and Workout Plan
 History under Workout Plans, Exercise Progress under Exercises, and Weight Records
@@ -776,10 +772,11 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   WorkManager / iOS `BGProcessingTask`. `oneDrive` and `myFitnessTale` remain reserved
   enum values with no active provider integration.
 - `BackupRepository` (`data/repositories/backup/backup_repository.dart`) exports
-  the latest applied `up` migration and all 43 user/app data tables inside one
+  the latest applied `up` migration and all 44 user/app data tables inside one
   SQLite transaction to `.emftbackup` (`exportEncryptedBackup()`), `.umftbackup`
   (`exportCompressedBackup()`), or `.json` (`exportDataToJson()`) in worker
-  isolates, and restores staged `.emftbackup`, `.umftbackup`, or `.json` files
+  isolates, and restores staged `.emftbackup`, `.umftbackup`, `.json`, or
+  validated read-only `.db` snapshot files (`BackupDbSnapshotReader`)
   atomically (`pickImportBackup()`, `importBackupFromStagedFile()`,
   `importDataFromJson()`).
 - `BackupRepository.exportDatabaseSnapshot()` (`data/repositories/backup/backup_repository.dart`)
@@ -798,10 +795,10 @@ instances. Production uses `AppRouter.router`. Used fonts are bundled under
   restoring a backup clears `backup_configs`, `backups`, and `backup_passkeys`
   and disables scheduled backups).
 
-The [README entity diagram](README.md#local-data-model) summarizes the 45
+The [README entity diagram](README.md#local-data-model) summarizes the 46
 domain/backup create-schema tables (`migrations`, `editor_drafts`, and
 `seed_packs` are standalone utility/tracking tables excluded from the diagram,
-for 48 total tables).
+for 49 total tables).
 It shows domain relationships; for example, `strength_goals.exercise_id` is indexed
 but has no declared SQLite foreign-key constraint.
 
@@ -1202,6 +1199,46 @@ PR #36 review follow-up:
   and updated `integration_test/json_import_journey_test.dart` to expect the
   enabled cloud import button.
 
+#### Phase 1 & 2 features, hardening, and E2E verification (23 December 2026)
+
+- Added `integration_test/phase1_phase2_features_journey_test.dart` exercising
+  all six Phase 1 & 2 flows end to end against isolated `integration_test.db`:
+  1. Home welcome quote (`home-welcome-quote`) present in `kWelcomeQuotes` and
+     stable across Profile ↔ Home tab switches;
+  2. Standalone cardio exercise records (`E2E Tempo Run`, `5000 m` record creation,
+     `LatestCardioExerciseRecord`, `CardioExerciseRecordsChart`, Chart→List
+     toggle, `CardioExerciseRecordCard`, automatic `CardioGoal` completion in
+     SQLite, and `ExerciseProgressScreen` Cardio tab);
+  3. Weight EWMA trendline and weekly rate (`weight-trend-metric`,
+     `weight-weekly-rate-metric`, `Trend (EWMA)` legend) with 10 daily entries;
+  4. Training Analytics (`2 (1S · 1C)`, summary metrics, weekly volume
+     Tonnage↔Sets toggle, muscle volume heatmap, and `4W`/`8W`/`12W` window
+     switching);
+  5. Local-only crash logs (`LocalCrashLogService` backup exclusion, path and
+     token redaction, Profile Diagnostics clear confirmation and snackbar);
+  6. Standalone `.db` SQLite snapshot export and validated round-trip atomic
+     restore (`BackupRepository.importBackupFromStagedFile`, restoring mutated
+     profile name and preserving cardio records while cleaning up staged files).
+- Simulator E2E results:
+  - Android Emulator (`Medium_Phone_API_35`, `emulator-5554`, API 35):
+    `flutter test integration_test/phase1_phase2_features_journey_test.dart -d emulator-5554`
+    passed (`00:39 +1: All tests passed!`).
+  - iOS Simulator (`iPhone 18 Pro`, `4BCE7A10-9B93-47B5-A6D5-9D8FEF529D06`, iOS 27.2):
+    `flutter test integration_test/phase1_phase2_features_journey_test.dart -d 4BCE7A10-9B93-47B5-A6D5-9D8FEF529D06`
+    passed (`00:41 +1: All tests passed!`).
+- Host verification baseline (after fixing `dao_transaction_test.dart` cold-start
+  temp-dir isolation):
+  - `flutter pub get --enforce-lockfile`: passed;
+  - `dart format --output=none --set-exit-if-changed lib test integration_test`:
+    920 files (0 changed);
+  - `dart analyze`: no issues found;
+  - `flutter test --reporter compact`: 1,671 passed, 1 skipped, 0 failed;
+  - `git diff --check`: clean.
+- Added `ValueKey('exercise-log-progress-button')` to both strength and cardio
+  `Log Progress` buttons in `ExerciseDetailScreen` (uncovered by the E2E test).
+- Performance benchmark regressions/improvements are tracked in [PERF.md](PERF.md)
+  §6 (`test/src/performance/phase1_phase2_performance_test.dart`).
+
 ## Design system & UI architecture
 
 UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md):
@@ -1213,28 +1250,13 @@ UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md]
 
 ## Known gaps and release blockers
 
-- No SQLite snapshot import/restore (password-encrypted `.emftbackup`,
-  GZIP-compressed `.umftbackup`, plain `.json` export/import, SQLite snapshot
-  export, and scheduled cloud/local folder backups are implemented); no cloud
-  sync or account system.
-- Google Drive OAuth (`applicationId` + SHA-1 registration in Google Cloud
-  Console), Apple iCloud Documents / `BGProcessingTask` signing entitlements,
-  and physical-device release verification remain pre-release prerequisites for
-  scheduled cloud backups.
-- Food, recipe, macro-goal, and daily nutrition tracking flows are fully implemented offline. No local AI
-  trainer.
-- No Apple Watch or Wear OS app.
-- Reminder preferences do not deliver notifications.
-- Physical-device coverage remains incomplete; the backup storage check above
-  does not establish release-build, signing, or full accessibility readiness.
-- Android and iOS identifiers/signing are still development placeholders.
-- No CI, crash reporting, privacy/data-retention statement, store assets, or
-  documented release process.
-- No media selection/storage workflow for exercises.
+- No local AI trainer (remaining Phase 2 feature).
+- No cloud sync, account system, Apple Watch app, or Wear OS app (Phase 3).
+- Production release signing keys, Google Drive OAuth (`com.kiwiscript.myfitnesstale` + SHA-1), Apple iCloud container provisioning, final store screenshots, and physical-device release smoke verification remain manual steps documented in [RELEASE.md](RELEASE.md).
+- No media selection/storage workflow for exercises (YouTube videos only).
 - No unified chronological activity timeline.
 - No historical child-workout detail in plan history.
-- Macro tracker navigation, date picker, and Week/Month day selection are limited to the preceding 365 days through
-  today; nutrition records older than 365 days remain in SQLite but are currently inaccessible through the tracker UI.
+- Macro tracker navigation, date picker, and Week/Month day selection are limited to the preceding 365 days through today; nutrition records older than 365 days remain in SQLite but are currently inaccessible through the tracker UI.
 - OS termination during an active timer remains an unverified lifecycle case.
 
 ## Database policy

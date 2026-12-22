@@ -3,34 +3,32 @@
 My Fitness Tale is a local-first fitness tracker for Android and iOS. The app keeps fitness data in
 an on-device SQLite database which acts as the main source of truth.
 
-> **Project status:** active development. The Flutter mobile app is the only
-> client currently implemented and is suitable for continued development and
-> simulator testing. It is not ready for release or for storing irreplaceable
-> data because SQLite snapshot restore is not available yet, and final Google
-> Drive OAuth / iCloud container signing and physical-device release checks
-> are still pending (local encrypted `.emftbackup`, compressed `.umftbackup`,
-> plain `.json` export/import, SQLite snapshot export, and scheduled cloud /
-> local folder backups are implemented).
+> **Project status:** beta-ready development build (`0.1.0+1`,
+> `com.kiwiscript.myfitnesstale`). Phase 1 mobile features and Phase 2 backup,
+> analytics, diagnostics, branding, CI, and release-config hardening are
+> implemented in the Flutter mobile app. Final production signing keys, Google
+> Drive OAuth SHA-1 registration, Apple iCloud container provisioning, store
+> assets, and physical-device release smoke checks remain manual pre-release
+> steps (see [RELEASE.md](RELEASE.md)).
 
 ## What works today
 
-- Guided onboarding with an optional library of starter workouts;
-- Profile, theme, unit, and reminder-preference settings;
+- Guided onboarding with selectable starter data packs and session-random motivational quotes on Home;
+- Profile, theme, unit, and recurring local reminder notifications (Android/iOS via `LocalNotificationsService`);
 - Equipment and strength/cardio exercise management;
-- Strength exercise records and progress charts;
+- Strength **and cardio** exercise records, automatic goal completion, and switchable progress charts (estimated 1RM for strength; Quantity / Duration / Rate for cardio);
 - Reusable basic, advanced, and cardio workouts;
-- Live strength and cardio workout tracking and workout history;
-- Weight records, charts, and weight goals;
+- Live strength and cardio workout tracking, workout history, and **Training Analytics** (4W/8W/12W tonnage, sets, cardio duration, and weekly muscle-group heatmap);
+- Weight records, **EWMA trendline + weekly rate of change**, charts, and weight goals;
 - Strength and cardio goals, plus anatomical muscle targeting views;
 - Multi-week workout plans (supporting strength and cardio workouts), active-plan progress, and plan history;
 - Food and recipe libraries;
 - Flat and calorie-cycling macro goals;
 - Daily nutrition tracking with food, recipe, and quick-add entries, water intake,
   and day/week/month summaries;
-- Local data export (`.emftbackup` encrypted, `.umftbackup` GZIP-compressed, plain `.json`, and SQLite `.db` snapshots from Profile), scheduled cloud/local folder backups (Google Drive, iCloud Drive, Local Folder), and local/cloud restore from Onboarding.
+- Local data export & atomic restore across **all four formats** (`.emftbackup` encrypted, `.umftbackup` GZIP-compressed, plain `.json`, and SQLite `.db` snapshots), scheduled cloud/local folder backups (Google Drive, iCloud Drive, Local Folder), and local sanitized crash-log export/clear (zero telemetry).
 
-All offline features are completely free and unlocked. Reminder switches currently save preferences
-only; they do not schedule notifications yet.
+All offline features are completely free and unlocked.
 
 For the detailed implementation snapshot and known limitations, see
 [PROJECT_STATE.md](PROJECT_STATE.md).
@@ -173,9 +171,9 @@ presentation converters/formatters in `ui/core/utils/`. Workout-plan scheduling 
 ### Local data model
 
 `DatabaseHelper` in `lib/src/data/services/sqlite` creates the SQLite schema and enables
-foreign-key enforcement. The version 1 database registers 47 tables (`migrations` created before
-transactional schema setup, plus 46 tables in the create schema), including strength
-and cardio exercise subtype tables (`strength_exercises`, `cardio_exercises`), `workout_set_exercise_targets`, cardio workout/record
+foreign-key enforcement. The frozen version 1 database registers **49 tables** (`migrations` created before
+transactional schema setup, plus 48 tables in the create schema; **44** exported user/app tables), including strength
+and cardio exercise subtype tables (`strength_exercises`, `cardio_exercises`), standalone `cardio_exercise_records`, `workout_set_exercise_targets`, cardio workout/record
 and goal tables (`workout_cardio_sets`, `workout_cardio_set_exercises`, `workout_cardio_set_records`,
 `workout_cardio_set_exercise_records`, `cardio_goals`), a local-only `editor_drafts` recovery table
 (storing unfinished workout/plan drafts and local plan-editor mode preferences, excluded from data exports), and three backup foundation tables:
@@ -227,6 +225,7 @@ erDiagram
     exercises ||--o{ exercise_equipment: uses
     equipment ||--o{ exercise_equipment: supports
     exercises ||--o{ exercise_records: records
+    exercises ||--o{ cardio_exercise_records: records
     exercises ||--o{ strength_goals: targets
     exercises ||--o{ cardio_goals: targets
     workouts ||--o{ workout_sets: contains
@@ -280,7 +279,10 @@ erDiagram
 - [README.md](README.md): product overview, setup, and architecture orientation;
 - [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md): UI tokens, 3-layer architecture, component catalog, and contributor/agent UI rules;
 - [PROJECT_STATE.md](PROJECT_STATE.md): code-grounded capabilities, invariants, test evidence, and limitations;
-- [project.md](project.md): priorities, sequencing, and release criteria.
+- [project.md](project.md): priorities, sequencing, and release criteria;
+- [docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md): backup formats (`.emftbackup`, `.umftbackup`, `.json`, `.db`) and compatibility policy;
+- [PRIVACY.md](PRIVACY.md): local-first privacy and zero-telemetry data-retention statement;
+- [RELEASE.md](RELEASE.md): signing, OAuth/iCloud, store checklist, and physical-device smoke matrix.
 
 When behavior changes, update the project state. When priorities or scope change, update the delivery plan. Keep this
 README focused on helping a new contributor understand and run the project.

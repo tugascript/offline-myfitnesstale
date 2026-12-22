@@ -116,3 +116,21 @@ Verified in `flutter test test/src/widgets/workout_plan_editor_performance_test.
 ### Repository Benchmark Verification (3 runs each; existing guards remain green)
 - Baseline medians: `plan_create_us=6,779`, `strength_create_us=5,463`, `strength_update_us=7,439`, `cardio_create_us=2,953`, `cardio_update_us=3,842`, `draft_unpublished_us=232`.
 - All deterministic UI guards verified post-Phase-2: `init_rows=14`, `edit_rows=1` (25 & 100 groups), `visible_blocks=5` (25 & 100 blocks), `visible_days=10` (35-day moving cycle), `rowRebuilds=1` (12 & 52 blocks).
+
+---
+
+## 6. Phase 1 / Phase 2 Doubt-Driven Hardening & Optimization (`test/src/performance/phase1_phase2_performance_test.dart`)
+
+All measurements collected in debug `flutter test test/src/performance/phase1_phase2_performance_test.dart` (3 runs each, host `sqflite_common_ffi` + widget pump harness):
+
+| Benchmark | Stage | Run 1 (µs) | Run 2 (µs) | Run 3 (µs) | Median (µs) | Outcome / Key Change |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| `DB_SNAPSHOT_READ_5000` (5,054 rows, ~1.3 MiB) | **Baseline** | 89,480 | 103,591 | 130,579 | **103,591** | Main-isolate JSON serialize + `utf8.decode` + `jsonDecode` round-trip |
+| `DB_SNAPSHOT_READ_5000` | Attempt 1 (unbatched) | 101,314 | 132,225 | 151,553 | 132,225 | Direct `decodeRawSnapshotInIsolate` (no JSON round-trip, added 44 `PRAGMA table_info` + WAL check) |
+| `DB_SNAPSHOT_READ_5000` | **Attempt 2 (batched)** | 53,359 | 53,298 | 52,988 | **53,298** | **Kept — 1.94x faster**; batched `PRAGMA table_info` + batched 44-table explicit-column `SELECT` + `Isolate.run` decode (zero UI freeze, zero JSON injection/blowup) |
+| `TRAINING_ANALYTICS_12W` (60 sessions, 1,200 sets) | **Baseline** | 8,559 | 11,294 | 9,698 | **9,698** | Exclusive transaction, 4 `SELECT *` queries; EQP used `idx_workout_records_status (status=?)` |
+| `TRAINING_ANALYTICS_12W` | **After** | 4,508 | 4,583 | 4,637 | **4,583** | **Kept — 2.12x faster**; composite `idx_workout_records_status_completed_at`, 3 lean read-only SQL queries, cached `TargetMuscles` JSON decode, SQL-aggregated cardio duration |
+| `CARDIO_HISTORY_LOAD_200` | **Baseline** | load 12,796 / create 16,433 | load 14,019 / create 20,570 | load 11,686 / create 16,980 | **12,796 / 16,980** | Duplicate chart + list fetches in UI/Cubit |
+| `CARDIO_HISTORY_LOAD_200` | **After** | load 11,961 / create 18,815 | load 13,634 / create 20,397 | load 13,971 / create 21,177 | **13,634 / 20,397** | Eliminated redundant `getCardioExerciseRecordsForChart` (halved UI/Cubit query count on history screens); `create` now runs atomic existence/type/mode checks inside the transaction |
+| `WEIGHT_CHART_REBUILD_365` (50 rebuilds) | **Baseline** | 384,436 | 447,326 | 613,807 | **447,326** | Recomputed EWMA & reallocated `points`/`overlayPoints`/`FlSpot` on every `build()` |
+| `WEIGHT_CHART_REBUILD_365` | **After** | 366,710 | 370,872 | 365,498 | **366,710** | **Kept — 1.22x faster (-18.0%)**; cached series in `WeightRecordsChart` + `WeightRecordsHistory` + `AppLineChart.overlaySpots` |
