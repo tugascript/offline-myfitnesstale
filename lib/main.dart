@@ -23,6 +23,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import './my_app.dart';
+import './src/data/services/diagnostics/local_crash_log_service.dart';
 import './src/data/services/notifications/local_notifications_service.dart';
 import './src/data/services/sqlite/database_helper.dart';
 
@@ -56,6 +57,32 @@ Future<void> _initializeLocalNotifications(
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  final crashLogService = LocalCrashLogService.create();
+  var appStarted = false;
+  FlutterError.onError = (FlutterErrorDetails details) {
+    final contextParts = <String>[
+      if (details.library != null && details.library!.trim().isNotEmpty)
+        details.library!.trim(),
+      if (details.context != null) details.context.toString(),
+    ];
+    unawaited(
+      crashLogService.recordError(
+        details.exception,
+        details.stack,
+        source: 'flutter',
+        context: contextParts.isEmpty ? null : contextParts.join(' | '),
+      ),
+    );
+    if (kDebugMode) {
+      FlutterError.presentError(details);
+    }
+  };
+  PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
+    unawaited(crashLogService.recordError(error, stack, source: 'platform'));
+    // Do not swallow fatal startup errors before runApp() mounts the UI.
+    return appStarted && !kDebugMode;
+  };
+
   Logger.root.level = kDebugMode ? Level.ALL : Level.OFF;
   if (kDebugMode) {
     Logger.root.onRecord.listen((record) {
@@ -75,6 +102,7 @@ void main() async {
 
   final localNotificationsService = LocalNotificationsService.create();
   runApp(MyApp(localNotificationsService: localNotificationsService));
+  appStarted = true;
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(_initializeLocalNotifications(localNotificationsService));

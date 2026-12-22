@@ -46,6 +46,7 @@ import 'package:myfitnesstale/src/data/utils/weekday_time_of_day_value.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/crash_logs_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/backup_state.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
@@ -400,6 +401,7 @@ void main() {
       providers: [
         BlocProvider<ProfileCubit>.value(value: cubit),
         BlocProvider<BackupCubit>.value(value: resolvedBackupCubit),
+        BlocProvider<CrashLogsCubit>(create: (_) => CrashLogsCubit()),
       ],
       child: MaterialApp(
         builder: textScaler == null

@@ -43,6 +43,7 @@ import 'src/ui/exercises/view_models/exercise_cubit.dart';
 import 'src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'src/ui/foods/view_models/food_cubit.dart';
 import 'src/ui/home/view_models/backup_cubit.dart';
+import 'src/ui/home/view_models/crash_logs_cubit.dart';
 import 'src/ui/home/view_models/profile_cubit.dart';
 import 'src/ui/home/view_models/states/profile_state.dart';
 import 'src/ui/macros/view_models/macro_tracking_cubit.dart';
@@ -51,6 +52,7 @@ import 'src/ui/weight/view_models/weight_record_cubit.dart';
 import 'src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
 import 'src/ui/workouts/view_models/active_workout_cubit.dart';
+import 'src/ui/workouts/view_models/training_analytics_cubit.dart';
 import 'src/ui/workouts/view_models/workout_cubit.dart';
 import 'src/ui/workouts/view_models/workout_record_cubit.dart';
 
@@ -136,6 +138,14 @@ class MyApp extends StatelessWidget {
           create: (BuildContext context) => WorkoutRecordCubit(
             workoutRecordRepository: workoutRecordRepository,
           ),
+        ),
+        BlocProvider<TrainingAnalyticsCubit>(
+          create: (BuildContext context) => TrainingAnalyticsCubit(
+            workoutRecordRepository: workoutRecordRepository,
+          ),
+        ),
+        BlocProvider<CrashLogsCubit>(
+          create: (BuildContext context) => CrashLogsCubit(),
         ),
         BlocProvider<WorkoutPlanCubit>(
           create: (BuildContext context) =>
