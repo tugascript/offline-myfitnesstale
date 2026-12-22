@@ -38,6 +38,7 @@ import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
@@ -60,7 +61,9 @@ import 'package:myfitnesstale/src/ui/exercises/widgets/details/exercise_draft_co
 import 'package:myfitnesstale/src/ui/exercises/widgets/details/exercise_form.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/equipments/create_equipment_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/equipments/edit_equipment_modal.dart';
+import 'package:myfitnesstale/src/ui/foods/screens/food_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
+import 'package:myfitnesstale/src/ui/foods/widgets/food_form_widget.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_search_form.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
@@ -256,14 +259,24 @@ final class _StubMacroCubit extends MacroTrackingCubit {
 final class _StubFoodCubit extends FoodCubit {
   final Completer<List<FoodDto>>? hydrationCompleter;
   final List<FoodDto> hydratedFoods;
+  final FoodDto? refreshedFood;
   final List<List<int>> requestedIds = [];
 
   _StubFoodCubit({
     List<FoodDto> foods = const [],
     this.hydrationCompleter,
     this.hydratedFoods = const [],
+    this.refreshedFood,
   }) : super(foodRepository: FoodRepository.create()) {
     emit(state.copyWith(foods: foods));
+  }
+
+  @override
+  Future<void> getFood(int id) async {
+    final next = refreshedFood;
+    if (next != null) {
+      emit(state.copyWith(selectedFood: Nullable(next), isLoading: false));
+    }
   }
 
   @override
@@ -291,8 +304,18 @@ final class _StubFoodCubit extends FoodCubit {
 
 final class _StubRecipeCubit extends RecipeCubit {
   final List<RecipeInput> createdInputs = [];
+  final RecipeDto? refreshedRecipe;
 
-  _StubRecipeCubit() : super(recipeRepository: RecipeRepository.create());
+  _StubRecipeCubit({this.refreshedRecipe})
+    : super(recipeRepository: RecipeRepository.create());
+
+  @override
+  Future<void> getRecipe(int id) async {
+    final next = refreshedRecipe;
+    if (next != null) {
+      emit(state.copyWith(selectedRecipe: Nullable(next), isLoading: false));
+    }
+  }
 
   @override
   Future<bool> createRecipe(
@@ -2678,6 +2701,94 @@ void main() {
           findsOneWidget,
         );
         expect(find.byType(ExerciseForm), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'FoodEditScreen.edit rejects system food with error screen instead of form',
+      (tester) async {
+        const systemFood = FoodDto(
+          id: 11,
+          name: 'System Chicken Breast',
+          category: FoodCategory.meatAndPoultry,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 165,
+          proteinBase: 31,
+          carbsBase: 0,
+          fatBase: 4,
+          isFavorite: false,
+          createdBy: CreatedBy.system,
+        );
+        final foodCubit = _StubFoodCubit(refreshedFood: systemFood);
+        final draftCubit = createInMemoryEditorDraftCubit();
+        addTearDown(foodCubit.close);
+        addTearDown(draftCubit.close);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<FoodCubit>.value(value: foodCubit),
+              BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+            ],
+            child: _wrapApp(const FoodEditScreen.edit(foodId: 11)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppEntityErrorScreen), findsOneWidget);
+        expect(
+          find.text(
+            'Built-in foods cannot be edited. Duplicate it to create an editable copy.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(FoodFormWidget), findsNothing);
+        expect(find.byType(DraftFormScaffold), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'RecipeEditScreen.edit rejects system recipe with error screen instead of form',
+      (tester) async {
+        const systemRecipe = RecipeDto(
+          id: 22,
+          name: 'System Oatmeal',
+          servingsYield: 1,
+          servingCalories: 300,
+          servingProtein: 10,
+          servingCarbs: 50,
+          servingFat: 6,
+          items: [],
+          createdBy: CreatedBy.system,
+        );
+        final recipeCubit = _StubRecipeCubit(refreshedRecipe: systemRecipe);
+        final foodCubit = _StubFoodCubit();
+        final draftCubit = createInMemoryEditorDraftCubit();
+        addTearDown(recipeCubit.close);
+        addTearDown(foodCubit.close);
+        addTearDown(draftCubit.close);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<RecipeCubit>.value(value: recipeCubit),
+              BlocProvider<FoodCubit>.value(value: foodCubit),
+              BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+            ],
+            child: _wrapApp(const RecipeEditScreen.edit(recipeId: 22)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppEntityErrorScreen), findsOneWidget);
+        expect(
+          find.text(
+            'Built-in recipes cannot be edited. Duplicate it to create an editable copy.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(RecipeFormWidget), findsNothing);
+        expect(find.byType(DraftFormScaffold), findsNothing);
       },
     );
   });

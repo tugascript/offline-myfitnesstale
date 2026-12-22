@@ -35,6 +35,7 @@ class CreateWeightGoalModal extends StatefulWidget {
 }
 
 class _CreateWeightGoalModalState extends State<CreateWeightGoalModal> {
+  bool _isDirty = false;
   String? _errorMessage;
 
   @override
@@ -51,6 +52,7 @@ class _CreateWeightGoalModalState extends State<CreateWeightGoalModal> {
           title: 'Create Weight Goal',
           icon: Icons.flag_outlined,
           isBusy: isMutating,
+          isDirty: _isDirty,
           errorMessage: _errorMessage,
           child: WeightGoalForm(
             isLoading: isMutating,
@@ -58,6 +60,11 @@ class _CreateWeightGoalModalState extends State<CreateWeightGoalModal> {
             initialWeight: null,
             initialPhase: WeightGoalPhase.cut,
             units: units,
+            onDirtyChanged: (dirty) {
+              if (_isDirty != dirty) {
+                setState(() => _isDirty = dirty);
+              }
+            },
             onSubmit: ({required phase, required weight, fatPercentage}) async {
               if (_errorMessage != null) {
                 setState(() => _errorMessage = null);

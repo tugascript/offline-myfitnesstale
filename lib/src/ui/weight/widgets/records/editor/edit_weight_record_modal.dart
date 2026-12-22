@@ -42,6 +42,7 @@ class EditWeightRecordModal extends StatefulWidget {
 }
 
 class _EditWeightRecordModalState extends State<EditWeightRecordModal> {
+  bool _isDirty = false;
   String? _errorMessage;
 
   @override
@@ -54,6 +55,7 @@ class _EditWeightRecordModalState extends State<EditWeightRecordModal> {
           title: 'Edit Weight Record',
           icon: Icons.monitor_weight_outlined,
           isBusy: isMutating,
+          isDirty: _isDirty,
           errorMessage: _errorMessage,
           child: WeightRecordForm(
             isLoading: isMutating,
@@ -63,6 +65,11 @@ class _EditWeightRecordModalState extends State<EditWeightRecordModal> {
             initialWeight: widget.record.weight,
             initialBodyFatPercentage: widget.record.fatPercentage,
             units: widget.units,
+            onDirtyChanged: (dirty) {
+              if (_isDirty != dirty) {
+                setState(() => _isDirty = dirty);
+              }
+            },
             onSubmit:
                 ({
                   int? bodyFat,
