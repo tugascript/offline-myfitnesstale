@@ -216,8 +216,14 @@ void main() {
           ),
         ),
       );
-      expect(find.byType(NutritionHourRow), findsNWidgets(24));
+      // Default compact view shows only logged hours (0, 8, 23) for past date.
+      expect(find.byType(NutritionHourRow), findsNWidgets(3));
       expect(find.text('Breakfast'), findsNothing);
+      expect(
+        find.byKey(const ValueKey('nutrition-timeline-toggle-hours')),
+        findsOneWidget,
+      );
+      expect(find.text('Show all 24h'), findsOneWidget);
       final eight = tester.widget<NutritionHourRow>(
         find.byKey(const ValueKey('nutrition-hour-8')),
       );
@@ -234,6 +240,22 @@ void main() {
       await tester.ensureVisible(last);
       await tester.tap(last);
       expect(addedHour, 23);
+
+      // Expand to all 24 hours and verify toggle back to compact mode.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('nutrition-timeline-toggle-hours')),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('nutrition-timeline-toggle-hours')),
+      );
+      await tester.pump();
+      expect(find.byType(NutritionHourRow), findsNWidgets(24));
+      expect(find.text('Hide empty'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const ValueKey('nutrition-timeline-toggle-hours')),
+      );
+      await tester.pump();
+      expect(find.byType(NutritionHourRow), findsNWidgets(3));
       expect(tester.takeException(), isNull);
     });
   }

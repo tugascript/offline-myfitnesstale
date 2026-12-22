@@ -28,7 +28,7 @@ import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_d
 import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/macro_goal_form_defaults.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
@@ -130,6 +130,9 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final macros = cubit ?? _Macros();
+    if (goal != null) {
+      macros.emit(macros.state.copyWith(activeGoal: Nullable(goal)));
+    }
     addTearDown(macros.close);
     await tester.pumpWidget(
       BlocProvider<MacroTrackingCubit>.value(
@@ -139,13 +142,13 @@ void main() {
             body: Builder(
               builder: (context) {
                 return TextButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => BlocProvider<MacroTrackingCubit>.value(
-                      value: macros,
-                      child: MacroGoalFormModal(
-                        existingGoal: goal,
-                        defaults: defaults,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BlocProvider<MacroTrackingCubit>.value(
+                        value: macros,
+                        child: goal != null
+                            ? MacroGoalEditScreen.edit(goalId: goal.id)
+                            : MacroGoalEditScreen.create(defaults: defaults),
                       ),
                     ),
                   ),
@@ -166,11 +169,7 @@ void main() {
     'calculation defaults on, updates live, and saves calculated calories',
     (tester) async {
       final macros = await open(tester);
-      final dialog = tester.widget<Dialog>(find.byType(Dialog));
-      expect(
-        dialog.backgroundColor,
-        Theme.of(tester.element(find.byType(Dialog))).cardColor,
-      );
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       expect(tester.widget<AppCheckboxTile>(checkbox).value, isTrue);
       expect(
         tester
@@ -189,7 +188,7 @@ void main() {
       await tester.enterText(field('fat'), '50');
       await tester.pump();
       expect(calories(tester), '1850');
-      await tester.tap(find.byKey(const ValueKey('macro-goal-submit-button')));
+      await tester.tap(find.byKey(const ValueKey('draft-form-save')));
       await tester.pumpAndSettle();
       expect(macros.submitted?.targetCalories, 1850);
       expect(macros.submitted?.targetProtein, 100);
@@ -236,7 +235,7 @@ void main() {
       await tester.tap(checkbox);
       await tester.pump();
       await tester.enterText(field('calories'), '1900');
-      await tester.tap(find.byKey(const ValueKey('macro-goal-submit-button')));
+      await tester.tap(find.byKey(const ValueKey('draft-form-save')));
       await tester.pumpAndSettle();
       expect(macros.updatedId, 9);
       expect(macros.submitted?.targetCalories, 1900);
@@ -251,7 +250,7 @@ void main() {
       await tester.enterText(field('protein'), value);
       await tester.pump();
       expect(calories(tester), isEmpty);
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pump();
@@ -285,7 +284,7 @@ void main() {
       await tester.tap(sundayChip);
       await tester.pump();
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pump();
@@ -331,7 +330,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('macro-goal-type-cycling')));
       await tester.pumpAndSettle();
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -379,7 +378,7 @@ void main() {
           phase: WeightGoalPhase.cut,
         ),
       );
-      final submitFlat = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submitFlat = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submitFlat);
       await tester.tap(submitFlat);
       await tester.pumpAndSettle();
@@ -443,9 +442,7 @@ void main() {
         ),
       );
 
-      final submitCycling = find.byKey(
-        const ValueKey('macro-goal-submit-button'),
-      );
+      final submitCycling = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submitCycling);
       await tester.tap(submitCycling);
       await tester.pumpAndSettle();
@@ -482,7 +479,7 @@ void main() {
       of: find.byKey(const ValueKey('macro-goal-group-0-calories-input')),
       matching: find.byType(TextFormField),
     );
-    final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+    final submit = find.byKey(const ValueKey('draft-form-save'));
 
     for (final invalid in ['1800.5', '-100', 'abc', '']) {
       await tester.ensureVisible(group0Calories);
@@ -536,7 +533,7 @@ void main() {
         '2500',
       );
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -583,7 +580,7 @@ void main() {
     },
   );
 
-  testWidgets('close button dismisses modal without submitting', (
+  testWidgets('back button dismisses editor without submitting', (
     tester,
   ) async {
     final macros = await open(
@@ -591,16 +588,16 @@ void main() {
       defaults: MacroGoalFormDefaults.recommended2000Kcal,
     );
 
-    expect(find.byType(MacroGoalFormModal), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('macro-goal-modal-close-btn')));
+    expect(find.byType(MacroGoalEditScreen), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(MacroGoalFormModal), findsNothing);
+    expect(find.byType(MacroGoalEditScreen), findsNothing);
     expect(macros.submitted, isNull);
   });
 
   testWidgets(
-    'create failure keeps modal open, preserves 2000 kcal defaults, and pops on retry success',
+    'create failure keeps editor open, preserves 2000 kcal defaults, and pops on retry success',
     (tester) async {
       final macros = await open(
         tester,
@@ -611,16 +608,12 @@ void main() {
         ),
       );
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
 
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
-      expect(
-        find.byKey(const ValueKey('macro-goal-submit-error')),
-        findsOneWidget,
-      );
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       expect(find.text('Database write failed'), findsOneWidget);
       expect(calories(tester), '2000');
       expect(
@@ -639,13 +632,13 @@ void main() {
       await tester.tap(submit);
       await tester.pumpAndSettle();
 
-      expect(find.byType(MacroGoalFormModal), findsNothing);
+      expect(find.byType(MacroGoalEditScreen), findsNothing);
       expect(macros.createCalls, 2);
     },
   );
 
   testWidgets(
-    'update failure keeps modal open, preserves edited fields, and pops on retry success',
+    'update failure keeps editor open, preserves edited fields, and pops on retry success',
     (tester) async {
       final macros = await open(
         tester,
@@ -668,12 +661,12 @@ void main() {
       await tester.enterText(field('protein'), '190');
       await tester.pump();
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
 
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       expect(find.text('Update failed'), findsOneWidget);
       expect(
         tester.widget<TextFormField>(field('protein')).controller!.text,
@@ -687,13 +680,13 @@ void main() {
       await tester.tap(submit);
       await tester.pumpAndSettle();
 
-      expect(find.byType(MacroGoalFormModal), findsNothing);
+      expect(find.byType(MacroGoalEditScreen), findsNothing);
       expect(macros.updateCalls, 2);
     },
   );
 
   testWidgets(
-    'modal awaits in-flight submission, blocks barrier/back/close dismissal, and prevents duplicate taps',
+    'editor awaits in-flight submission, blocks back dismissal, and prevents duplicate taps',
     (tester) async {
       final completer = Completer<MacroGoalSaveStatus>();
       final macros = await open(
@@ -702,31 +695,18 @@ void main() {
         cubit: _Macros(submitCompleter: completer),
       );
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pump();
 
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       expect(macros.createCalls, 1);
 
-      final closeBtnFinder = find.byKey(
-        const ValueKey('macro-goal-modal-close-btn'),
-      );
-      expect(tester.widget<InkWell>(closeBtnFinder).onTap, isNull);
-      await tester.tap(closeBtnFinder, warnIfMissed: false);
-      await tester.pump();
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
-
-      // Barrier tap and back navigation are blocked by PopScope while submitting.
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pump();
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
-
-      await Navigator.of(tester.element(find.byType(MacroGoalFormModal)))
+      await Navigator.of(tester.element(find.byType(MacroGoalEditScreen)))
           .maybePop();
       await tester.pump();
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
 
       // Second tap while submitting is ignored.
       await tester.tap(submit, warnIfMissed: false);
@@ -736,7 +716,7 @@ void main() {
       completer.complete(MacroGoalSaveStatus.saved);
       await tester.pumpAndSettle();
 
-      expect(find.byType(MacroGoalFormModal), findsNothing);
+      expect(find.byType(MacroGoalEditScreen), findsNothing);
     },
   );
 
@@ -753,12 +733,12 @@ void main() {
         ),
       );
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
 
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       expect(macros.createCalls, 1);
       expect(submit, findsNothing);
       expect(
@@ -770,18 +750,18 @@ void main() {
       final reload = find.byKey(const ValueKey('macro-goal-reload-button'));
       expect(reload, findsOneWidget);
 
-      // First reload attempt fails -> modal stays open, no duplicate write.
+      // First reload attempt fails -> screen stays open, no duplicate write.
       await tester.tap(reload);
       await tester.pumpAndSettle();
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       expect(macros.createCalls, 1);
       expect(macros.refreshCalls, 1);
 
-      // Second reload succeeds -> modal closes without retrying create.
+      // Second reload succeeds -> screen closes without retrying create.
       macros.nextRefreshResult = true;
       await tester.tap(reload);
       await tester.pumpAndSettle();
-      expect(find.byType(MacroGoalFormModal), findsNothing);
+      expect(find.byType(MacroGoalEditScreen), findsNothing);
       expect(macros.createCalls, 1);
       expect(macros.refreshCalls, 2);
     },
@@ -803,7 +783,7 @@ void main() {
       await tester.tap(find.text('Cut').last);
       await tester.pumpAndSettle();
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();
@@ -892,7 +872,7 @@ void main() {
       await tester.tap(find.text('Bulk').last);
       await tester.pumpAndSettle();
 
-      final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+      final submit = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await tester.pumpAndSettle();

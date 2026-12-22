@@ -55,16 +55,14 @@ import 'package:myfitnesstale/src/ui/recipes/screens/recipes_screen.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/active/active_plans_carousel.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/quick_actions_widget.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/edit_strength_goal_modal.dart';
-import 'package:myfitnesstale/src/ui/foods/widgets/create_food_modal.dart';
-import 'package:myfitnesstale/src/ui/foods/widgets/edit_food_modal.dart';
+import 'package:myfitnesstale/src/ui/foods/screens/food_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_form_widget.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_month_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_week_widget.dart';
-import 'package:myfitnesstale/src/ui/recipes/widgets/create_recipe_modal.dart';
-import 'package:myfitnesstale/src/ui/recipes/widgets/edit_recipe_modal.dart';
+import 'package:myfitnesstale/src/ui/recipes/screens/recipe_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_form_widget.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
@@ -349,12 +347,12 @@ typedef _Content = Widget Function();
 void main() {
   final contents = <String, _Content>{
     'foods screen': () => const FoodsScreen(),
-    'create food dialog': () => const CreateFoodModal(),
-    'edit food dialog': () => const EditFoodModal(food: _food),
+    'create food screen': () => const FoodEditScreen.create(),
+    'edit food screen': () => const FoodEditScreen.edit(foodId: 1),
     'food details screen': () => const FoodDetailsScreen(foodId: 1),
     'recipes screen': () => const RecipesScreen(),
-    'create recipe dialog': () => const CreateRecipeModal(),
-    'edit recipe dialog': () => const EditRecipeModal(recipe: _recipe),
+    'create recipe screen': () => const RecipeEditScreen.create(),
+    'edit recipe screen': () => const RecipeEditScreen.edit(recipeId: 1),
     'recipe details screen': () => const RecipeDetailsScreen(recipeId: 1),
     'macro-goals screen': () => const MacroGoalsScreen(),
     'macro-tracker screen': () => const MacroTrackerScreen(),
@@ -364,8 +362,7 @@ void main() {
     'recipe editor': () => SingleChildScrollView(
       child: RecipeFormWidget(initialRecipe: _recipe, onSubmit: (_) {}),
     ),
-    'macro-goal dialog': () =>
-        const MacroGoalFormModal(existingGoal: _macroGoal),
+    'macro-goal edit screen': () => const MacroGoalEditScreen.edit(goalId: 1),
     'strength-goal dialog': () =>
         EditStrengthGoalModal(existingGoal: _strengthGoal),
     'meal-log dialog': () => LogFoodModal(selectedDate: _date),

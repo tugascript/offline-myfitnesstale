@@ -50,7 +50,7 @@ void main() {
     );
   }
 
-  testWidgets('renders search input, favorite heart, and category dropdown', (
+  testWidgets('renders search input and collapsible filters toggle', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -61,12 +61,19 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('foods-search-input')), findsOneWidget);
+    expect(find.byKey(const ValueKey('foods-search-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('foods-filters-toggle')), findsOneWidget);
+    expect(find.byKey(const ValueKey('foods-filter-favorites')), findsNothing);
+    expect(find.byKey(const ValueKey('foods-filter-category')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('foods-filters-toggle')));
+    await tester.pumpAndSettle();
+
     expect(
       find.byKey(const ValueKey('foods-filter-favorites')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('foods-filter-category')), findsOneWidget);
-    expect(find.byKey(const ValueKey('foods-search-button')), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
     expect(find.byTooltip('Filter favorite foods'), findsOneWidget);
   });
@@ -97,6 +104,9 @@ void main() {
       ),
     );
     await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('foods-filters-toggle')));
+    await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
 
@@ -132,7 +142,10 @@ void main() {
     );
     await tester.pump();
 
-    // Open category dropdown
+    // Expand filters and open category dropdown
+    await tester.tap(find.byKey(const ValueKey('foods-filters-toggle')));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.byKey(const ValueKey('foods-filter-category')));
     await tester.pumpAndSettle();
 

@@ -47,7 +47,8 @@ import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
+import 'package:myfitnesstale/src/ui/macros/utils/macro_goal_form_defaults.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/current_workout_plan_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -690,7 +691,7 @@ void main() {
         find.byType(MacroTrackerScreen, skipOffstage: false),
         findsNothing,
       );
-      expect(find.byType(MacroGoalFormModal), findsNothing);
+      expect(find.byType(MacroGoalEditScreen), findsNothing);
       expect(macroCubit.dailyLogCalls, 0);
 
       await tester.tap(
@@ -701,7 +702,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(MacroGoalFormModal), findsOneWidget);
+      expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       expect(macroCubit.dailyLogCalls, 0);
     },
   );
@@ -779,6 +780,15 @@ Future<void> _pumpMainApp(
         path: Routes.onboarding.name,
         builder: (context, state) =>
             const Scaffold(body: Text('Onboarding destination')),
+      ),
+      GoRoute(
+        path: Routes.macroGoalCreate.name,
+        builder: (context, state) => MacroGoalEditScreen.create(
+          draftScope: state.uri.queryParameters['draftScope'],
+          defaults: state.uri.queryParameters['recommended'] == 'true'
+              ? MacroGoalFormDefaults.recommended2000Kcal
+              : null,
+        ),
       ),
     ],
   );
