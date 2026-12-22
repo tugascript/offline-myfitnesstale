@@ -108,7 +108,9 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
         widget.isDirty != oldWidget.isDirty) {
       if (widget.isDirty) {
         _draft.scheduleLazy(widget.encodeDraft);
-      } else if (!widget.isNew) {
+      } else {
+        _draft.cancelPending();
+        if (_draftRecovered) _draftRecovered = false;
         unawaited(_draft.flush(null, retryOnFailure: false));
       }
     }
@@ -296,8 +298,12 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       if (!mounted || _disposed) return;
       switch (choice) {
         case _DraftLeaveChoice.keepAndLeave:
-          await _draft.flush(widget.encodeDraft());
+          final flushed = await _draft.flush(widget.encodeDraft());
           if (!mounted || _disposed) return;
+          if (!flushed) {
+            setState(() {});
+            return;
+          }
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         case _DraftLeaveChoice.discard:

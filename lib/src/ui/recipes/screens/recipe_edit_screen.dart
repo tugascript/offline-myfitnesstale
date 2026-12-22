@@ -121,7 +121,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   }
 
   void _onSnapshotChanged(RecipeDraftSnapshot snapshot) {
-    if (!mounted) return;
+    if (!mounted || snapshot == _currentSnapshot) return;
     setState(() {
       _currentSnapshot = snapshot;
       _formVersion++;

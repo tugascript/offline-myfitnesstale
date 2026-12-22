@@ -134,7 +134,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
   }
 
   void _onSnapshotChanged(MacroGoalDraftSnapshot snapshot) {
-    if (!mounted) return;
+    if (!mounted || snapshot == _currentSnapshot) return;
     setState(() {
       _currentSnapshot = snapshot;
       _formVersion++;

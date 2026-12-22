@@ -717,6 +717,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('DISCARD'));
       await _pumpUntilFound(tester, find.byType(MacroGoalsScreen));
+      await tester.pumpAndSettle();
+      await _flushRealAsync(tester);
+      await tester.pumpAndSettle();
+      await _flushRealAsync(tester);
 
       final remaining = await tester.runAsync(
         () => draftRepo.listUnpublishedDrafts(['macro_goal']),

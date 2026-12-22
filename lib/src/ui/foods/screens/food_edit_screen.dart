@@ -119,7 +119,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
   }
 
   void _onSnapshotChanged(FoodDraftSnapshot snapshot) {
-    if (!mounted) return;
+    if (!mounted || snapshot == _currentSnapshot) return;
     setState(() {
       _currentSnapshot = snapshot;
       _formVersion++;
