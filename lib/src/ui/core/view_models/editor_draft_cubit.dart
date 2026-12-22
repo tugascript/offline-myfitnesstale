@@ -17,6 +17,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -34,6 +35,9 @@ final class EditorDraftCubit extends Cubit<String?> {
 
   final EditorDraftRepository _repository;
   final Map<String, Future<bool>> _pendingByScope = {};
+  final ValueNotifier<int> _revision = ValueNotifier<int>(0);
+
+  ValueListenable<int> get revision => _revision;
 
   static EditorDraftCubit? maybeOf(BuildContext context) {
     try {
@@ -83,7 +87,12 @@ final class EditorDraftCubit extends Cubit<String?> {
     next = previous.then((_) async {
       try {
         final result = await _repository.write(scope, value);
-        if (!isClosed) emit(result.isErr() ? result.error.description : null);
+        if (!isClosed) {
+          emit(result.isErr() ? result.error.description : null);
+          if (result.isOk()) {
+            _revision.value++;
+          }
+        }
         return result.isOk();
       } catch (error, stackTrace) {
         _logger.severe(
@@ -124,6 +133,7 @@ final class EditorDraftCubit extends Cubit<String?> {
       }
     } finally {
       await super.close();
+      _revision.dispose();
     }
   }
 }
