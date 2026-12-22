@@ -264,11 +264,21 @@ records.
   checkpoints. New drafts are keyed by scope (`workout:new:<ts>`, `plan:new:<ts>`,
   `exercise:new:<ts>`, `food:new:<ts>`, `recipe:new:<ts>`,
   `macro_goal:new:<ts>`). Existing drafts compare their original content and
-  version before resuming (`<kind>:edit:<id>`). `DraftFormScaffold` clears
-  persisted drafts when saved or returned to pristine and refuses to pop on
-  "Keep draft and leave" if persistence fails. `UnpublishedEditors` refreshes
-  automatically via scoped `EditorDraftCubit.revision` notifications filtered
-  by kind. Drafts are local and excluded from JSON export.
+  version before resuming (`<kind>:edit:<id>`). `DraftFormScaffold` uses an
+  explicit lifecycle state machine that blocks editing, Save, autosave, and
+  dirty-leave writes during initial loading, read failures, and unresolved
+  reentry discards, while allowing safe exit without overwriting unread drafts.
+  Before submitting, it flushes and drains pending draft writes and preserves or
+  rearms pending drafts if validation or save fails (showing `'Saving draft...'`
+  until durably written). `ExerciseRepository`, `FoodRepository`,
+  `RecipeRepository`, and `MacroTrackingRepository` delete `draftScope`
+  atomically inside the same SQLite transaction as entity create/update (with
+  durable published-tombstone cleanup recovery in `DraftFormScaffold` for
+  standalone callers). `DraftFormScaffold` clears persisted drafts when returned
+  to pristine and refuses to pop on "Keep draft and leave" if persistence
+  fails. `UnpublishedEditors` refreshes automatically via scoped
+  `EditorDraftCubit.revision` notifications filtered by kind. Drafts are local
+  and excluded from JSON export.
 - The overview supports reordering, accessible move actions and duplication. Basic
   strength and constant cardio use sheets (`EditorFormStyle.sheet`). Advanced strength
   and intervals use full-page screens (`EditorFormStyle.page`). Strength targets use

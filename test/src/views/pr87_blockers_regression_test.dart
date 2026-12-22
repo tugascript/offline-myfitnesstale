@@ -1800,6 +1800,288 @@ void main() {
         expect(remaining?.value, isNull);
       },
     );
+
+    testWidgets(
+      'DraftFormScaffold flushes pending autosave before immediate invalid Save and shows Saving draft until written',
+      (tester) async {
+        final draftRepo = EditorDraftRepository();
+        final draftCubit = EditorDraftCubit(draftRepo);
+        addTearDown(draftCubit.close);
+        const scope = 'food:new:immediate-invalid-save';
+        final latestPayload = jsonEncode({
+          'v': 1,
+          'base': 'b',
+          'items': {
+            'details': {'name': 'Latest'},
+            'form': {'name': 'Latest'},
+          },
+        });
+
+        var dirty = false;
+        var version = 0;
+        var saveCalls = 0;
+        Map<String, dynamic>? restoredJson;
+
+        await tester.pumpWidget(
+          BlocProvider<EditorDraftCubit>.value(
+            value: draftCubit,
+            child: _wrapApp(
+              StatefulBuilder(
+                builder: (context, setState) => DraftFormScaffold(
+                  title: 'Create Food',
+                  scope: scope,
+                  isNew: true,
+                  baseFingerprint: 'b',
+                  isDirty: dirty,
+                  isBusy: false,
+                  formVersion: version,
+                  encodeDraft: () => latestPayload,
+                  onRestoreDraft: (json) {
+                    restoredJson = json;
+                    return true;
+                  },
+                  onSave: () async {
+                    saveCalls++;
+                    return false;
+                  },
+                  child: TextButton(
+                    key: const ValueKey('make-latest-dirty'),
+                    onPressed: () => setState(() {
+                      dirty = true;
+                      version++;
+                    }),
+                    child: const Text('Edit'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpUntilFound(tester, find.text('Edit'));
+
+        // Edit to start the 350ms debounced autosave and confirm cue says Saving draft...
+        await tester.tap(find.byKey(const ValueKey('make-latest-dirty')));
+        await tester.pump();
+        expect(find.text('Unsaved changes · Saving draft...'), findsOneWidget);
+
+        // Tap Save immediately BEFORE debounce elapses; validation fails (returns false).
+        await tester.tap(find.byKey(const ValueKey('draft-form-save')));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+
+        expect(saveCalls, 1);
+        final stored = await tester.runAsync(() => draftRepo.read(scope));
+        expect(stored?.value, latestPayload);
+        expect(
+          find.text('Unsaved changes · Draft saved locally'),
+          findsOneWidget,
+        );
+
+        // Reentry restores the Latest draft snapshot.
+        await tester.pumpWidget(_wrapApp(const SizedBox.shrink()));
+        await tester.pumpWidget(
+          BlocProvider<EditorDraftCubit>.value(
+            value: draftCubit,
+            child: _wrapApp(
+              DraftFormScaffold(
+                key: UniqueKey(),
+                title: 'Create Food',
+                scope: scope,
+                isNew: true,
+                baseFingerprint: 'b',
+                isDirty: false,
+                isBusy: false,
+                formVersion: 0,
+                encodeDraft: () => null,
+                onRestoreDraft: (json) {
+                  restoredJson = json;
+                  return true;
+                },
+                onSave: () async => false,
+                child: const Text('Restored Editor'),
+              ),
+            ),
+          ),
+        );
+        await _pumpUntilFound(tester, find.text('Draft restored'));
+        expect(restoredJson?['name'], 'Latest');
+      },
+    );
+
+    testWidgets(
+      'DraftFormScaffold keeps newest snapshot on failed Save even after transient draft write failure',
+      (tester) async {
+        final draftRepo = EditorDraftRepository();
+        final draftCubit = EditorDraftCubit(draftRepo);
+        addTearDown(draftCubit.close);
+        const scope = 'food:new:failed-save-retry-write';
+        final oldPayload = jsonEncode({
+          'v': 1,
+          'base': 'b',
+          'items': {
+            'details': {'name': 'Old'},
+            'form': {'name': 'Old'},
+          },
+        });
+        final newestPayload = jsonEncode({
+          'v': 1,
+          'base': 'b',
+          'items': {
+            'details': {'name': 'Newest'},
+            'form': {'name': 'Newest'},
+          },
+        });
+        await tester.runAsync(() => draftRepo.write(scope, oldPayload));
+
+        final db = await tester.runAsync(() => DatabaseHelper().db);
+        await tester.runAsync(
+          () => db!.execute('''
+            CREATE TRIGGER fail_draft_updates_retry
+            BEFORE UPDATE ON ${EditorDraft.table}
+            BEGIN
+              SELECT RAISE(ABORT, 'simulated update failure');
+            END;
+          '''),
+        );
+        addTearDown(() async {
+          await tester.runAsync(
+            () =>
+                db!.execute('DROP TRIGGER IF EXISTS fail_draft_updates_retry'),
+          );
+        });
+
+        var currentPayload = oldPayload;
+        var dirty = false;
+        var version = 0;
+        var saveCalls = 0;
+
+        await tester.pumpWidget(
+          BlocProvider<EditorDraftCubit>.value(
+            value: draftCubit,
+            child: _wrapApp(
+              StatefulBuilder(
+                builder: (context, setState) => DraftFormScaffold(
+                  title: 'Create Food',
+                  scope: scope,
+                  isNew: true,
+                  baseFingerprint: 'b',
+                  isDirty: dirty,
+                  isBusy: false,
+                  formVersion: version,
+                  encodeDraft: () => currentPayload,
+                  onRestoreDraft: (_) => true,
+                  onSave: () async {
+                    saveCalls++;
+                    return false;
+                  },
+                  child: TextButton(
+                    key: const ValueKey('edit-to-newest'),
+                    onPressed: () => setState(() {
+                      currentPayload = newestPayload;
+                      dirty = true;
+                      version++;
+                    }),
+                    child: const Text('Edit'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _pumpUntilFound(tester, find.text('Edit'));
+
+        await tester.tap(find.byKey(const ValueKey('edit-to-newest')));
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('draft-form-save')));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+
+        expect(saveCalls, 1);
+        expect(find.text('Could not save draft locally'), findsOneWidget);
+
+        // Drop transient failure; rearmed debounce must write Newest to SQLite.
+        await tester.runAsync(
+          () => db!.execute('DROP TRIGGER IF EXISTS fail_draft_updates_retry'),
+        );
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+
+        final stored = await tester.runAsync(() => draftRepo.read(scope));
+        expect(stored?.value, newestPayload);
+      },
+    );
+
+    testWidgets(
+      'MacroGoalEditScreen does not resurrect draft on dispose after immediate successful publish',
+      (tester) async {
+        const scope = 'macro_goal:new:inflight-publish';
+        final draftRepo = EditorDraftRepository();
+        final draftCubit = EditorDraftCubit(draftRepo);
+        final macroCubit = MacroTrackingCubit(
+          macroTrackingRepository: MacroTrackingRepository.create(),
+        );
+        addTearDown(() async {
+          await draftCubit.close();
+          await macroCubit.close();
+        });
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+              BlocProvider<MacroTrackingCubit>.value(value: macroCubit),
+            ],
+            child: _wrapApp(
+              const MacroGoalEditScreen.create(draftScope: scope),
+            ),
+          ),
+        );
+        await _pumpUntilFound(tester, find.byType(MacroGoalForm));
+
+        // Edit the name field to arm a debounced autosave, then immediately tap Save.
+        await tester.enterText(
+          find.byType(TextFormField).first,
+          'In-Flight Goal',
+        );
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('draft-form-save')));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 150)),
+        );
+        await tester.pump();
+
+        // Dispose editor and wait past the debounce interval.
+        await tester.pumpWidget(_wrapApp(const SizedBox.shrink()));
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+
+        final db = await tester.runAsync(() => DatabaseHelper().db);
+        final goals = await tester.runAsync(
+          () => db!.query(
+            WeekMacroGoal.table,
+            where: '${WeekMacroGoalColumns.name.value} = ?',
+            whereArgs: ['In-Flight Goal'],
+          ),
+        );
+        expect(goals, hasLength(1));
+        final remaining = await tester.runAsync(() => draftRepo.read(scope));
+        expect(remaining?.value, isNull);
+      },
+    );
   });
 
   group('Finding #3: Recipe portion hydration & deleted portion resolution', () {
@@ -1902,11 +2184,12 @@ void main() {
         await tester.pumpAndSettle();
 
         await tester.tap(find.byKey(const ValueKey('draft-form-save')));
-        await _pumpUntilFound(tester, find.byType(RecipeEditScreen));
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 50)),
-        );
-        await tester.pump();
+        for (var i = 0; i < 40 && recipeCubit.createdInputs.isEmpty; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+        }
 
         expect(recipeCubit.createdInputs, hasLength(1));
         expect(recipeCubit.createdInputs.single.items.single.portionId, 10);
