@@ -22,6 +22,7 @@ import '../ui/core/design_system/design_system.dart';
 import '../ui/exercises/screens/equipment_details_screen.dart';
 import '../ui/exercises/screens/equipments_list_screen.dart';
 import '../ui/exercises/screens/exercise_detail_screen.dart';
+import '../ui/exercises/screens/exercise_edit_screen.dart';
 import '../ui/exercises/screens/exercise_goals_list_screen.dart';
 import '../ui/exercises/screens/exercise_progress_screen.dart';
 import '../ui/exercises/screens/exercise_records_list_screen.dart';
@@ -92,6 +93,30 @@ sealed class AppRouter {
     GoRoute(
       path: Routes.exercises.name,
       builder: (context, state) => const ExercisesListScreen(),
+    ),
+    GoRoute(
+      path: Routes.exerciseCreate.name,
+      builder: (context, state) {
+        final initialType = switch (state.uri.queryParameters['type']) {
+          'cardio' => ExerciseType.cardio,
+          _ => ExerciseType.strength,
+        };
+        final draftScope = state.uri.queryParameters['draftScope'];
+        return ExerciseEditScreen.create(
+          initialType: initialType,
+          draftScope: draftScope,
+        );
+      },
+    ),
+    GoRoute(
+      path: Routes.exerciseEdit.name,
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        if (id == null) {
+          return const AppNotFoundScreen();
+        }
+        return ExerciseEditScreen.edit(exerciseId: id);
+      },
     ),
     GoRoute(
       path: Routes.exerciseProgress.name,

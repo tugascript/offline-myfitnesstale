@@ -27,11 +27,14 @@ import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/states/exercise_state.dart';
+import 'exercise_draft_codec.dart';
 
 class ExerciseForm extends StatefulWidget {
   final bool isLoading;
   final String submitLabel;
   final IconData? submitIcon;
+  final bool showSubmitButton;
+  final ValueChanged<ExerciseDraftSnapshot>? onSnapshotChanged;
 
   final ExerciseType initialType;
   final bool allowTypeSelection;
@@ -66,6 +69,8 @@ class ExerciseForm extends StatefulWidget {
     required this.isLoading,
     required this.submitLabel,
     this.submitIcon,
+    this.showSubmitButton = true,
+    this.onSnapshotChanged,
     this.initialType = ExerciseType.strength,
     this.allowTypeSelection = true,
     this.allowCardioUnitEditing = true,
@@ -86,10 +91,10 @@ class ExerciseForm extends StatefulWidget {
   });
 
   @override
-  State<ExerciseForm> createState() => _ExerciseFormState();
+  State<ExerciseForm> createState() => ExerciseFormState();
 }
 
-class _ExerciseFormState extends State<ExerciseForm> {
+class ExerciseFormState extends State<ExerciseForm> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
@@ -175,6 +180,103 @@ class _ExerciseFormState extends State<ExerciseForm> {
     return items;
   }
 
+  ExerciseDraftSnapshot _toSnapshot() {
+    return ExerciseDraftSnapshot(
+      type: _data.type,
+      name: _nameController.text,
+      description: _descriptionController.text,
+      videoUrl: _videoUrlController.text,
+      muscleGroup: _data.muscleGroup,
+      primaryMuscles: {..._data.primaryMuscles},
+      secondaryMuscles: {..._data.secondaryMuscles},
+      equipmentIds: {..._data.equipmentIds},
+      difficulty: _data.difficulty,
+      weightProgress: _data.weightProgress,
+      cardioBaseMode: _data.cardioBaseMode,
+      cardioUnitType: _data.cardioUnitType,
+      cardioUnit: _cardioUnitController.text,
+      isFavorite: _data.isFavorite,
+    );
+  }
+
+  void _notifySnapshotChanged() {
+    widget.onSnapshotChanged?.call(_toSnapshot());
+  }
+
+  void applySnapshot(ExerciseDraftSnapshot snapshot) {
+    setState(() {
+      _data
+        ..type = widget.allowTypeSelection ? snapshot.type : _data.type
+        ..name = snapshot.name
+        ..description = snapshot.description
+        ..videoUrl = snapshot.videoUrl
+        ..muscleGroup = snapshot.muscleGroup
+        ..primaryMuscles = {...snapshot.primaryMuscles}
+        ..secondaryMuscles = {...snapshot.secondaryMuscles}
+        ..equipmentIds = {...snapshot.equipmentIds}
+        ..difficulty = snapshot.difficulty
+        ..weightProgress = snapshot.weightProgress
+        ..cardioBaseMode = snapshot.cardioBaseMode
+        ..cardioUnitType = widget.allowCardioUnitEditing
+            ? snapshot.cardioUnitType
+            : _data.cardioUnitType
+        ..cardioUnit = widget.allowCardioUnitEditing
+            ? snapshot.cardioUnit
+            : _data.cardioUnit
+        ..isFavorite = snapshot.isFavorite;
+      _nameController.text = _data.name;
+      _descriptionController.text = _data.description;
+      _videoUrlController.text = _data.videoUrl;
+      _cardioUnitController.text = _data.cardioUnit;
+    });
+  }
+
+  bool submit() {
+    final formState = _formKey.currentState;
+    if (formState == null || !formState.validate()) {
+      return false;
+    }
+    if (_data.type == ExerciseType.strength && _data.muscleGroup == null) {
+      return false;
+    }
+
+    formState.save();
+    final ExerciseDetails details = switch (_data.type) {
+      ExerciseType.strength => StrengthExerciseDetails(
+        muscleGroup: _data.muscleGroup!,
+        muscles: TargetMuscles(
+          primary: _data.primaryMuscles,
+          secondary: _data.secondaryMuscles,
+        ),
+        weightProgress: _data.weightProgress,
+      ),
+      ExerciseType.cardio => CardioExerciseDetails(
+        defaultMode: _data.cardioBaseMode,
+        unitType: widget.allowCardioUnitEditing
+            ? _data.cardioUnitType
+            : widget.initialCardioUnitType,
+        unit: widget.allowCardioUnitEditing
+            ? _cardioUnitController.text.trim()
+            : widget.initialCardioUnit.trim(),
+      ),
+    };
+
+    widget.onSubmit(
+      name: _nameController.text.trim(),
+      description: _descriptionController.text.trim().isEmpty
+          ? null
+          : _descriptionController.text.trim(),
+      videoUrl: _videoUrlController.text.trim().isEmpty
+          ? null
+          : _videoUrlController.text.trim(),
+      details: details,
+      equipmentIds: _data.equipmentIds,
+      difficulty: _data.difficulty,
+      isFavorite: _data.isFavorite,
+    );
+    return true;
+  }
+
   void _addMuscle(Set<Muscle> targetMuscles) {
     final muscleGroup = _data.muscleGroup;
     if (muscleGroup == null) {
@@ -186,6 +288,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
         setState(() {
           targetMuscles.add(m);
         });
+        _notifySnapshotChanged();
         break;
       }
     }
@@ -201,6 +304,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
           setState(() {
             _data.type = nextType;
           });
+          _notifySnapshotChanged();
         },
       );
     }
@@ -240,6 +344,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
               _data.secondaryMuscles.retainAll(allowedMuscles);
             }
           });
+          _notifySnapshotChanged();
         },
         onSaved: (value) {
           if (value != null) {
@@ -267,6 +372,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
             setState(() {
               _data.weightProgress = value;
             });
+            _notifySnapshotChanged();
           }
         },
         onSaved: (value) {
@@ -278,12 +384,20 @@ class _ExerciseFormState extends State<ExerciseForm> {
         },
       ),
       SizedBox(height: sizes.spacing),
-      Text(
-        "🥇 Primary Muscles",
-        style: TextStyle(
-          fontSize: sizes.subtitleFontSize,
-          fontWeight: FontWeight.w600,
-        ),
+      Row(
+        children: [
+          Icon(Icons.looks_one, size: sizes.subtitleIconSize),
+          SizedBox(width: sizes.quarterSpacing),
+          Flexible(
+            child: Text(
+              'Primary Muscles',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
       SizedBox(height: sizes.spacing),
       AppDynamicListInput<Muscle>(
@@ -308,6 +422,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                   _data.primaryMuscles.add(value);
                 }
               });
+              _notifySnapshotChanged();
             },
             onSaved: (value) {
               if (value != null) {
@@ -322,6 +437,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
           setState(() {
             _data.primaryMuscles = value.toSet();
           });
+          _notifySnapshotChanged();
         },
         onAdd: () => _addMuscle(_data.primaryMuscles),
         keyBuilder: (item) => ValueKey(item),
@@ -329,12 +445,20 @@ class _ExerciseFormState extends State<ExerciseForm> {
         isLoading: widget.isLoading,
       ),
       SizedBox(height: sizes.spacing),
-      Text(
-        "🥈 Secondary Muscles",
-        style: TextStyle(
-          fontSize: sizes.subtitleFontSize,
-          fontWeight: FontWeight.w600,
-        ),
+      Row(
+        children: [
+          Icon(Icons.looks_two, size: sizes.subtitleIconSize),
+          SizedBox(width: sizes.quarterSpacing),
+          Flexible(
+            child: Text(
+              'Secondary Muscles',
+              style: TextStyle(
+                fontSize: sizes.subtitleFontSize,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
       SizedBox(height: sizes.spacing),
       AppDynamicListInput<Muscle>(
@@ -359,6 +483,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                   _data.secondaryMuscles.add(value);
                 }
               });
+              _notifySnapshotChanged();
             },
             onSaved: (value) {
               if (value != null) {
@@ -373,6 +498,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
           setState(() {
             _data.secondaryMuscles = value.toSet();
           });
+          _notifySnapshotChanged();
         },
         onAdd: () => _addMuscle(_data.secondaryMuscles),
         keyBuilder: (item) => ValueKey(item),
@@ -400,6 +526,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
             setState(() {
               _data.cardioBaseMode = value;
             });
+            _notifySnapshotChanged();
           }
         },
         onSaved: (value) {
@@ -427,6 +554,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
             setState(() {
               _data.cardioUnitType = value;
             });
+            _notifySnapshotChanged();
           }
         },
         onSaved: (value) {
@@ -454,6 +582,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
           setState(() {
             _data.cardioUnit = value;
           });
+          _notifySnapshotChanged();
         },
         onSaved: (value) {
           if (value != null && widget.allowCardioUnitEditing) {
@@ -516,6 +645,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                     setState(() {
                       _data.name = value;
                     });
+                    _notifySnapshotChanged();
                   },
                   onSaved: (value) {
                     if (value != null) {
@@ -538,6 +668,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                   setState(() {
                     _data.isFavorite = !_data.isFavorite;
                   });
+                  _notifySnapshotChanged();
                 },
               ),
             ],
@@ -554,6 +685,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
               setState(() {
                 _data.description = value;
               });
+              _notifySnapshotChanged();
             },
             onSaved: (value) {
               if (value != null) {
@@ -574,26 +706,21 @@ class _ExerciseFormState extends State<ExerciseForm> {
             keyboardType: TextInputType.url,
             prefixIcon: Icon(
               Icons.ondemand_video,
-              size: sizes.subtitleFontSize,
+              size: sizes.subtitleIconSize,
             ),
-            suffixIcon: _data.videoUrl.isNotEmpty
-                ? AppIconButton(
-                    icon: Icons.clear,
-                    tooltip: 'Clear video URL',
-                    size: AppIconButtonSize.small,
-                    onPressed: () {
-                      _videoUrlController.clear();
-                      setState(() {
-                        _data.videoUrl = '';
-                      });
-                    },
-                  )
-                : null,
-            suffixIconConstraints: const BoxConstraints(),
+            showClearButton: _data.videoUrl.isNotEmpty,
+            onClear: () {
+              _videoUrlController.clear();
+              setState(() {
+                _data.videoUrl = '';
+              });
+              _notifySnapshotChanged();
+            },
             onChanged: (value) {
               setState(() {
                 _data.videoUrl = value;
               });
+              _notifySnapshotChanged();
             },
             onSaved: (value) {
               if (value != null) {
@@ -617,6 +744,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
               setState(() {
                 _data.difficulty = value;
               });
+              _notifySnapshotChanged();
             },
             onSaved: (value) {
               if (value != null) {
@@ -636,9 +764,10 @@ class _ExerciseFormState extends State<ExerciseForm> {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              Icon(Icons.fitness_center, size: sizes.subtitleFontSize),
+              Icon(Icons.fitness_center, size: sizes.subtitleIconSize),
+              SizedBox(width: sizes.quarterSpacing),
               Text(
-                " Equipments",
+                'Equipment',
                 style: TextStyle(
                   fontSize: sizes.subtitleFontSize,
                   fontWeight: FontWeight.w600,
@@ -672,6 +801,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                           _data.equipmentIds.add(value);
                         }
                       });
+                      _notifySnapshotChanged();
                     },
                     onSaved: (value) {
                       if (value != null) {
@@ -686,6 +816,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                   setState(() {
                     _data.equipmentIds = value.toSet();
                   });
+                  _notifySnapshotChanged();
                 },
                 onAdd: () {
                   if (equipmentIds.isEmpty ||
@@ -698,6 +829,7 @@ class _ExerciseFormState extends State<ExerciseForm> {
                       setState(() {
                         _data.equipmentIds.add(id);
                       });
+                      _notifySnapshotChanged();
                       break;
                     }
                   }
@@ -708,56 +840,15 @@ class _ExerciseFormState extends State<ExerciseForm> {
               );
             },
           ),
-          SizedBox(height: sizes.spacing),
-          AppElevatedButton(
-            onPressed: () {
-              if (!_formKey.currentState!.validate()) {
-                return;
-              }
-              if (_data.type == ExerciseType.strength &&
-                  _data.muscleGroup == null) {
-                return;
-              }
-
-              _formKey.currentState!.save();
-              final ExerciseDetails details = switch (_data.type) {
-                ExerciseType.strength => StrengthExerciseDetails(
-                  muscleGroup: _data.muscleGroup!,
-                  muscles: TargetMuscles(
-                    primary: _data.primaryMuscles,
-                    secondary: _data.secondaryMuscles,
-                  ),
-                  weightProgress: _data.weightProgress,
-                ),
-                ExerciseType.cardio => CardioExerciseDetails(
-                  defaultMode: _data.cardioBaseMode,
-                  unitType: widget.allowCardioUnitEditing
-                      ? _data.cardioUnitType
-                      : widget.initialCardioUnitType,
-                  unit: widget.allowCardioUnitEditing
-                      ? _cardioUnitController.text.trim()
-                      : widget.initialCardioUnit.trim(),
-                ),
-              };
-
-              widget.onSubmit(
-                name: _nameController.text.trim(),
-                description: _descriptionController.text.trim().isEmpty
-                    ? null
-                    : _descriptionController.text.trim(),
-                videoUrl: _videoUrlController.text.trim().isEmpty
-                    ? null
-                    : _videoUrlController.text.trim(),
-                details: details,
-                equipmentIds: _data.equipmentIds,
-                difficulty: _data.difficulty,
-                isFavorite: _data.isFavorite,
-              );
-            },
-            isLoading: widget.isLoading,
-            label: widget.submitLabel,
-            icon: widget.submitIcon ?? Icons.add,
-          ),
+          if (widget.showSubmitButton) ...[
+            SizedBox(height: sizes.spacing),
+            AppElevatedButton(
+              onPressed: submit,
+              isLoading: widget.isLoading,
+              label: widget.submitLabel,
+              icon: widget.submitIcon ?? Icons.add,
+            ),
+          ],
         ],
       ),
     );

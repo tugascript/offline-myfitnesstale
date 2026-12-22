@@ -638,6 +638,124 @@ final class ExerciseRepository implements Repository {
     }
   }
 
+  Future<Result<ExerciseDto, ServiceError<SingleErrorTypes>>> duplicateExercise(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating exercise with id: $id');
+    try {
+      return await _exerciseDao.startTransaction<
+        Result<ExerciseDto, ServiceError<SingleErrorTypes>>
+      >((txn) async {
+        final source = await _exerciseDao.selectOne(id, txn);
+        if (source == null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Exercise not found',
+            ),
+          );
+        }
+
+        final detailsResult = await loadExerciseDetails(
+          failureType: SingleErrorTypes.operationFailure,
+          exercise: source,
+          strengthExerciseDao: _strengthExerciseDao,
+          cardioExerciseDao: _cardioExerciseDao,
+          trx: txn,
+        );
+        if (detailsResult.isErr()) {
+          return err(detailsResult.error);
+        }
+        final details = detailsResult.value;
+
+        final resolvedNameResult = await resolveDuplicateName(
+          dao: _exerciseDao,
+          nameColumn: ExerciseColumns.name,
+          sourceName: source.name,
+          entityLabel: 'exercise',
+          requestedName: name,
+          trx: txn,
+        );
+        if (resolvedNameResult.isErr()) {
+          return err(resolvedNameResult.error);
+        }
+        final resolvedName = resolvedNameResult.value;
+
+        final equipments = await _exerciseEquipmentJoinDao.selectJoined(
+          id,
+          null,
+          txn,
+        );
+
+        final cloned = Exercise.create(
+          name: resolvedName,
+          type: source.type,
+          description: source.description,
+          picture: source.picture,
+          video: source.video,
+          isFavorite: false,
+          difficulty: source.difficulty,
+          createdBy: CreatedBy.user,
+        );
+        final newId = await _exerciseDao.insert(cloned, txn);
+        if (newId <= 0) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.operationFailure,
+              description: 'Failed to duplicate exercise',
+            ),
+          );
+        }
+
+        final detailsInsertResult = await _insertExerciseDetails(
+          exerciseId: newId,
+          details: details,
+          txn: txn,
+          failureType: SingleErrorTypes.operationFailure,
+          failureDescription: 'Failed to duplicate exercise',
+        );
+        if (detailsInsertResult.isErr()) {
+          return err(detailsInsertResult.error);
+        }
+
+        if (equipments.isNotEmpty) {
+          final joinRows = equipments
+              .map(
+                (e) => ExerciseEquipment.create(
+                  exerciseId: newId,
+                  equipmentId: e.id!,
+                ),
+              )
+              .toList();
+          await _exerciseEquipmentJoinDao.insertMany(joinRows, txn);
+        }
+
+        return ok(
+          ExerciseDto.fromModel(
+            cloned.copyWith(id: Nullable(newId)),
+            details: details,
+            equipments: equipments
+                .map((e) => EquipmentDto.fromModel(e))
+                .toList(),
+          ),
+        );
+      });
+    } catch (e, stackTrace) {
+      _logger.severe(
+        'Failed to duplicate exercise with id: $id',
+        e,
+        stackTrace,
+      );
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to duplicate exercise',
+        ),
+      );
+    }
+  }
+
   Future<Result<List<ExerciseDto>, ServiceError<OperationErrorTypes>>>
   createExercises(
     List<ExerciseInput> exerciseInputs, {

@@ -28,10 +28,11 @@ import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
-import '../widgets/details/edit_exercise_modal.dart';
+import '../widgets/cardio_goal/create_cardio_goal_modal.dart';
 import '../widgets/details/exercise_header_card.dart';
 import '../widgets/details/exercise_skeleton_placeholder.dart';
 import '../widgets/strength_goal/create_strength_goal_modal.dart';
+import 'exercise_edit_screen.dart';
 
 const _skeletonStrengthExercise = ExerciseDto(
   id: 0,
@@ -87,10 +88,20 @@ class ExerciseDetailScreen extends StatefulWidget {
 }
 
 class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
+  bool _isDeleting = false;
+
   @override
   void initState() {
     super.initState();
     context.read<ExerciseCubit>().getExercise(widget.exerciseId);
+  }
+
+  @override
+  void didUpdateWidget(covariant ExerciseDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.exerciseId != widget.exerciseId) {
+      context.read<ExerciseCubit>().getExercise(widget.exerciseId);
+    }
   }
 
   ExerciseType? _resolveSkeletonType(ExerciseState exerciseState) {
@@ -117,7 +128,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
 
   void _toggleFavorite(bool isFavorite) {
     final cubit = context.read<ExerciseCubit>();
-    if (cubit.state.isLoading) return;
+    if (cubit.state.isLoading || _isDeleting) return;
     cubit.updateExerciseFavorite(widget.exerciseId, !isFavorite);
   }
 
@@ -129,15 +140,60 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       content: 'Are you sure you want to delete this exercise? This action cannot be undone.',
       confirmLabel: 'Delete',
       isDestructive: true,
-      onConfirm: () {
-        context.read<ExerciseCubit>().deleteExercise(widget.exerciseId);
-        if (context.canPop()) {
-          context.pop();
+      onConfirm: () async {
+        if (_isDeleting) return;
+        setState(() => _isDeleting = true);
+        final cubit = context.read<ExerciseCubit>();
+        final deleted = await cubit.deleteExercise(widget.exerciseId);
+        if (!mounted) return;
+        setState(() => _isDeleting = false);
+        if (!deleted) return;
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            router.go(Routes.exercises.name);
+          }
         } else {
-          context.go(Routes.exercises.name);
+          Navigator.of(context).pop();
         }
+        AppSnackBar.showSuccess(context, 'Exercise deleted successfully');
       },
     );
+  }
+
+  Future<void> _openEdit(ExerciseDto exercise) async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      await router.push(
+        Routes.exerciseEdit.name.replaceFirst(':id', exercise.id.toString()),
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ExerciseEditScreen.edit(exerciseId: exercise.id),
+        ),
+      );
+    }
+  }
+
+  Future<void> _duplicateExercise(ExerciseDto exercise) async {
+    final cubit = context.read<ExerciseCubit>();
+    final duplicated = await showDuplicateEntityModal<ExerciseDto>(
+      context: context,
+      title: 'Duplicate Exercise',
+      originalName: exercise.name,
+      onDuplicate: (name) => cubit.duplicateExercise(exercise.id, name: name),
+    );
+    if (duplicated == null || !mounted) return;
+    AppSnackBar.showSuccess(context, 'Duplicated as "${duplicated.name}"');
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.pushReplacement(
+        ExerciseDetailScreen.location(duplicated.id, type: duplicated.type),
+      );
+    }
   }
 
   @override
@@ -145,28 +201,15 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     final sizes = context.appSizes;
 
     return BlocConsumer<ExerciseCubit, ExerciseState>(
-      listenWhen: (previous, current) {
-        final hasNewError =
-            previous.error != current.error && current.error != null;
-        final wasDeleted =
-            !current.isLoading &&
-            current.error == null &&
-            current.selectedExercise == null &&
-            current.exercises.isEmpty;
-        return hasNewError || wasDeleted;
-      },
+      listenWhen: (previous, current) =>
+          (ModalRoute.of(context)?.isCurrent ?? true) &&
+          previous.error != current.error &&
+          current.error != null,
       listener: (context, state) {
-        if (state.error != null) {
-          AppSnackBar.showError(context, state.error!.description);
+        if (state.error == null) {
           return;
         }
-        // Navigate back if exercise was deleted
-        if (state.selectedExercise == null &&
-            state.exercises.isEmpty &&
-            !state.isLoading) {
-          context.pop();
-          AppSnackBar.showSuccess(context, 'Exercise deleted successfully');
-        }
+        AppSnackBar.showError(context, state.error!.description);
       },
       builder: (context, exerciseState) {
         final isSkeletonLoading =
@@ -235,48 +278,77 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     SizedBox(height: sizes.betweenSpacing),
                   ],
 
-                  // Action Buttons (Strength-only progress & goal tracking)
+                  // Action Buttons
                   if (!isSkeletonLoading &&
                       exercise.type == ExerciseType.strength) ...[
-                    Row(
+                    AppButtonRow(
                       children: [
-                        Expanded(
-                          child: AppElevatedButton(
-                            isLoading: exerciseState.isLoading,
-                            onPressed: () {
-                              context.push(
-                                Routes.exerciseRecords.name.replaceFirst(
-                                  ":id",
-                                  exercise.id.toString(),
-                                ),
-                              );
-                            },
-                            label: 'Log Progress',
-                            icon: Icons.history,
-                          ),
+                        AppElevatedButton(
+                          isLoading: exerciseState.isLoading,
+                          onPressed: () {
+                            context.push(
+                              Routes.exerciseRecords.name.replaceFirst(
+                                ":id",
+                                exercise.id.toString(),
+                              ),
+                            );
+                          },
+                          label: 'Log Progress',
+                          icon: Icons.history,
                         ),
-                        SizedBox(width: sizes.spacing),
-                        Expanded(
-                          child: AppElevatedButton(
-                            key: const ValueKey('exercise-create-goal-button'),
-                            isLoading: exerciseState.isLoading,
-                            isSecondary: true,
-                            onPressed: () async {
-                              final created = await showAppModal<bool>(
-                                context: context,
-                                builder: (_) => CreateStrengthGoalModal(
-                                  exerciseId: exercise.id,
-                                ),
-                              );
-                              if (created == true && context.mounted) {
-                                context.push(Routes.exerciseGoals.name);
-                              }
-                            },
-                            label: 'Create Goal',
-                            icon: Icons.emoji_events,
-                          ),
+                        AppElevatedButton(
+                          key: const ValueKey('exercise-create-goal-button'),
+                          isLoading: exerciseState.isLoading,
+                          isSecondary: true,
+                          onPressed: () async {
+                            final created = await showAppModal<bool>(
+                              context: context,
+                              builder: (_) => CreateStrengthGoalModal(
+                                exerciseId: exercise.id,
+                              ),
+                            );
+                            if (created == true && context.mounted) {
+                              context.push(Routes.exerciseGoals.name);
+                            }
+                          },
+                          label: 'Create Goal',
+                          icon: Icons.emoji_events,
                         ),
                       ],
+                    ),
+                    SizedBox(height: sizes.spacing),
+                  ] else if (!isSkeletonLoading &&
+                      exercise.type == ExerciseType.cardio) ...[
+                    AppElevatedButton(
+                      key: const ValueKey('exercise-create-goal-button'),
+                      fullWidth: true,
+                      isLoading: exerciseState.isLoading,
+                      isSecondary: true,
+                      onPressed: () async {
+                        final created = await showAppModal<bool>(
+                          context: context,
+                          builder: (_) =>
+                              CreateCardioGoalModal(exerciseId: exercise.id),
+                        );
+                        if (created == true && context.mounted) {
+                          context.push(
+                            '${Routes.exerciseGoals.name}?type=cardio',
+                          );
+                        }
+                      },
+                      label: 'Create Goal',
+                      icon: Icons.emoji_events,
+                    ),
+                    SizedBox(height: sizes.spacing),
+                  ],
+                  if (!isSkeletonLoading) ...[
+                    AppOutlinedButton(
+                      key: const ValueKey('exercise-duplicate-button'),
+                      label: 'Duplicate',
+                      icon: Icons.copy,
+                      fullWidth: true,
+                      isLoading: exerciseState.isLoading,
+                      onPressed: () => _duplicateExercise(exercise),
                     ),
                     if (exercise.createdBy == CreatedBy.user)
                       SizedBox(height: sizes.spacing),
@@ -284,13 +356,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                   if (exercise.createdBy == CreatedBy.user) ...[
                     AppMutationButtons(
                       horizontalPadding: 0,
-                      isLoading: exerciseState.isLoading,
-                      onEdit: () {
-                        showAppModal(
-                          context: context,
-                          builder: (_) => EditExerciseModal(exercise: exercise),
-                        );
-                      },
+                      isLoading: exerciseState.isLoading || _isDeleting,
+                      onEdit: () => _openEdit(exercise),
                       onDelete: _deleteExercise,
                     ),
                   ],

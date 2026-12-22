@@ -137,149 +137,194 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
     super.dispose();
   }
 
+  int get _activeFilterCount {
+    var count = 0;
+    if (_data.isFavourite) count++;
+    if (widget.showCreatedBy && _data.createdBy != null) count++;
+    if (_data.difficulty != null) count++;
+    if (_data.cardioBaseMode != null) count++;
+    if (_data.cardioUnitType != null) count++;
+    if (widget.equipmentSelection != null && _data.equipmentId != null) count++;
+    return count;
+  }
+
+  void _clearFilters() {
+    setState(() {
+      _data
+        ..isFavourite = false
+        ..createdBy = null
+        ..difficulty = null
+        ..cardioBaseMode = null
+        ..cardioUnitType = null
+        ..equipmentId = null;
+    });
+    _notifySharedFiltersChanged();
+    _submit();
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final double iconSize = sizes.bodyIconSize;
-    final double spacing = sizes.inputSpacing;
+    final double spacing = sizes.halfSpacing;
 
     return Form(
       key: _formKey,
       child: Column(
         children: [
-          AppTextFormField(
-            isLoading: widget.isLoading,
-            controller: _nameController,
-            hintText: 'Search Cardio Exercise',
-            maxLines: 1,
-            showClearButton: _data.name.isNotEmpty,
-            onClear: () {
-              setState(() {
-                _data.name = '';
-              });
-              _nameController.clear();
-              _notifySharedFiltersChanged();
-            },
-            onChanged: (value) {
-              setState(() {
-                _data.name = value;
-              });
-              _notifySharedFiltersChanged();
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.name = value;
-                });
-              }
-            },
-            onFieldSubmitted: (_) => _submit(),
-            prefixIcon: Icon(Icons.search, size: iconSize),
-          ),
-          SizedBox(height: spacing),
           Row(
             children: [
-              FavoriteCheckbox(
-                value: _data.isFavourite,
-                onChanged: (value) {
-                  setState(() {
-                    _data.isFavourite = value;
-                  });
-                  _notifySharedFiltersChanged();
-                },
-              ),
-              if (widget.showCreatedBy) ...[
-                SizedBox(width: spacing),
-                CreatedByCheckbox(
-                  value: _data.createdBy,
-                  onChanged: (value) {
+              Expanded(
+                child: AppTextFormField(
+                  isLoading: widget.isLoading,
+                  controller: _nameController,
+                  hintText: 'Search Exercise...',
+                  maxLines: 1,
+                  showClearButton: _data.name.isNotEmpty,
+                  onClear: () {
                     setState(() {
-                      _data.createdBy = value;
+                      _data.name = '';
                     });
+                    _nameController.clear();
                     _notifySharedFiltersChanged();
                   },
-                ),
-              ],
-              SizedBox(width: spacing),
-              Expanded(
-                child: AppDropdown<Difficulty>(
-                  isLoading: widget.isLoading,
-                  value: _data.difficulty,
-                  emptyLabel: 'All Difficulties',
-                  items: Difficulty.values,
-                  labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
                   onChanged: (value) {
                     setState(() {
-                      _data.difficulty = value;
+                      _data.name = value;
                     });
                     _notifySharedFiltersChanged();
                   },
                   onSaved: (value) {
-                    setState(() {
-                      _data.difficulty = value;
-                    });
+                    if (value != null) {
+                      setState(() {
+                        _data.name = value;
+                      });
+                    }
                   },
-                  prefixIcon: Icon(Icons.bolt, size: iconSize),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: spacing),
-          Row(
-            children: [
-              Expanded(
-                child: AppDropdown<CardioBaseMode>(
-                  key: const ValueKey('cardio-search-mode-dropdown'),
-                  isLoading: widget.isLoading,
-                  value: _data.cardioBaseMode,
-                  emptyLabel: 'All Modes',
-                  items: CardioBaseMode.values,
-                  labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
-                  onChanged: (value) {
-                    setState(() {
-                      _data.cardioBaseMode = value;
-                    });
-                  },
-                  onSaved: (value) {
-                    setState(() {
-                      _data.cardioBaseMode = value;
-                    });
-                  },
-                  prefixIcon: Icon(Icons.timer_outlined, size: iconSize),
+                  onFieldSubmitted: (_) => _submit(),
+                  prefixIcon: Icon(Icons.search, size: iconSize),
                 ),
               ),
               SizedBox(width: spacing),
-              Expanded(
-                child: AppDropdown<CardioUnitType>(
-                  key: const ValueKey('cardio-search-unit-type-dropdown'),
-                  isLoading: widget.isLoading,
-                  value: _data.cardioUnitType,
-                  emptyLabel: 'All Unit Types',
-                  items: CardioUnitType.values,
-                  labelBuilder: EnumDisplayNames.getCardioUnitTypeDisplayName,
-                  onChanged: (value) {
-                    setState(() {
-                      _data.cardioUnitType = value;
-                    });
-                  },
-                  onSaved: (value) {
-                    setState(() {
-                      _data.cardioUnitType = value;
-                    });
-                  },
-                  prefixIcon: Icon(Icons.straighten, size: iconSize),
-                ),
-              ),
+              AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
             ],
           ),
           SizedBox(height: spacing),
-          Row(
-            children: [
-              if (widget.equipmentSelection != null) ...[
-                Expanded(
-                  child: AppDropdown<int>(
+          AppCollapsibleFilters(
+            toggleKey: const ValueKey('cardio-search-filters-toggle'),
+            initiallyExpanded: _activeFilterCount > 0,
+            activeFilterCount: _activeFilterCount,
+            onClearAll: _clearFilters,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    FavoriteCheckbox(
+                      value: _data.isFavourite,
+                      onChanged: (value) {
+                        setState(() {
+                          _data.isFavourite = value;
+                        });
+                        _notifySharedFiltersChanged();
+                      },
+                    ),
+                    if (widget.showCreatedBy) ...[
+                      SizedBox(width: spacing),
+                      CreatedByCheckbox(
+                        value: _data.createdBy,
+                        onChanged: (value) {
+                          setState(() {
+                            _data.createdBy = value;
+                          });
+                          _notifySharedFiltersChanged();
+                        },
+                      ),
+                    ],
+                    SizedBox(width: spacing),
+                    Expanded(
+                      child: AppDropdown<Difficulty>(
+                        isLoading: widget.isLoading,
+                        value: _data.difficulty,
+                        emptyLabel: 'All Difficulties',
+                        items: Difficulty.values,
+                        labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
+                        onChanged: (value) {
+                          setState(() {
+                            _data.difficulty = value;
+                          });
+                          _notifySharedFiltersChanged();
+                        },
+                        onSaved: (value) {
+                          setState(() {
+                            _data.difficulty = value;
+                          });
+                        },
+                        prefixIcon: Icon(Icons.bolt, size: iconSize),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: spacing),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppDropdown<CardioBaseMode>(
+                        key: const ValueKey('cardio-search-mode-dropdown'),
+                        isLoading: widget.isLoading,
+                        value: _data.cardioBaseMode,
+                        emptyLabel: 'All Modes',
+                        items: CardioBaseMode.values,
+                        labelBuilder:
+                            EnumDisplayNames.getCardioBaseModeDisplayName,
+                        onChanged: (value) {
+                          setState(() {
+                            _data.cardioBaseMode = value;
+                          });
+                        },
+                        onSaved: (value) {
+                          setState(() {
+                            _data.cardioBaseMode = value;
+                          });
+                        },
+                        prefixIcon: Icon(Icons.timer_outlined, size: iconSize),
+                      ),
+                    ),
+                    SizedBox(width: spacing),
+                    Expanded(
+                      child: AppDropdown<CardioUnitType>(
+                        key: const ValueKey('cardio-search-unit-type-dropdown'),
+                        isLoading: widget.isLoading,
+                        value: _data.cardioUnitType,
+                        emptyLabel: 'All Unit Types',
+                        items: CardioUnitType.values,
+                        labelBuilder:
+                            EnumDisplayNames.getCardioUnitTypeDisplayName,
+                        onChanged: (value) {
+                          setState(() {
+                            _data.cardioUnitType = value;
+                          });
+                        },
+                        onSaved: (value) {
+                          setState(() {
+                            _data.cardioUnitType = value;
+                          });
+                        },
+                        prefixIcon: Icon(Icons.straighten, size: iconSize),
+                      ),
+                    ),
+                  ],
+                ),
+                if (widget.equipmentSelection != null) ...[
+                  SizedBox(height: spacing),
+                  AppDropdown<int>(
                     isLoading: widget.isLoading,
-                    value: _data.equipmentId,
+                    value:
+                        widget.equipmentSelection!.containsKey(
+                          _data.equipmentId,
+                        )
+                        ? _data.equipmentId
+                        : null,
                     emptyLabel: 'All Equipment',
                     items: widget.equipmentSelection!.keys.toList(),
                     labelBuilder: (id) => widget.equipmentSelection![id]!,
@@ -294,12 +339,9 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                     },
                     prefixIcon: Icon(Icons.build_outlined, size: iconSize),
                   ),
-                ),
-                SizedBox(width: spacing),
-              ] else
-                const Spacer(),
-              AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
-            ],
+                ],
+              ],
+            ),
           ),
         ],
       ),
