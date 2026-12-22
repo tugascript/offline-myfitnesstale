@@ -19,13 +19,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/recipe_cubit.dart';
 import '../view_models/states/recipe_state.dart';
-import '../widgets/edit_recipe_modal.dart';
 import '../widgets/recipe_details_widget.dart';
+import 'recipe_edit_screen.dart';
 
 class RecipeDetailsScreen extends StatefulWidget {
   static const name = 'recipe_details';
@@ -34,15 +36,89 @@ class RecipeDetailsScreen extends StatefulWidget {
 
   const RecipeDetailsScreen({super.key, required this.recipeId});
 
+  static String location(int recipeId) =>
+      Routes.recipeDetails.name.replaceFirst(':id', recipeId.toString());
+
   @override
   State<RecipeDetailsScreen> createState() => _RecipeDetailsScreenState();
 }
 
 class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
+  bool _isDeleting = false;
+
   @override
   void initState() {
     super.initState();
     context.read<RecipeCubit>().getRecipe(widget.recipeId);
+  }
+
+  @override
+  void didUpdateWidget(covariant RecipeDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.recipeId != widget.recipeId) {
+      context.read<RecipeCubit>().getRecipe(widget.recipeId);
+    }
+  }
+
+  Future<void> _openEdit(RecipeDto recipe) async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      await router.push(
+        Routes.recipeEdit.name.replaceFirst(':id', recipe.id.toString()),
+      );
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RecipeEditScreen.edit(recipeId: recipe.id),
+        ),
+      );
+    }
+  }
+
+  Future<void> _duplicateRecipe(RecipeDto recipe) async {
+    final cubit = context.read<RecipeCubit>();
+    final duplicated = await showDuplicateEntityModal<RecipeDto>(
+      context: context,
+      title: 'Duplicate Recipe',
+      originalName: recipe.name,
+      onDuplicate: (name) => cubit.duplicateRecipe(recipe.id, name: name),
+    );
+    if (duplicated == null || !mounted) return;
+    AppSnackBar.showSuccess(context, 'Duplicated as "${duplicated.name}"');
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      router.pushReplacement(RecipeDetailsScreen.location(duplicated.id));
+    }
+  }
+
+  void _deleteRecipe(RecipeDto recipe) {
+    showAppConfirmationDialog(
+      context: context,
+      title: 'Delete ${recipe.name}',
+      icon: Icons.delete,
+      isDestructive: true,
+      content: 'Are you sure you want to delete this recipe? This action cannot be undone.',
+      onConfirm: () async {
+        if (_isDeleting) return;
+        setState(() => _isDeleting = true);
+        final cubit = context.read<RecipeCubit>();
+        final deleted = await cubit.deleteRecipe(recipe.id);
+        if (!mounted) return;
+        setState(() => _isDeleting = false);
+        if (!deleted) return;
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          if (router.canPop()) {
+            router.pop();
+          } else {
+            router.go(Routes.recipes.name);
+          }
+        } else {
+          Navigator.of(context).pop();
+        }
+        AppSnackBar.showSuccess(context, 'Recipe deleted successfully');
+      },
+    );
   }
 
   @override
@@ -51,21 +127,24 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
 
     return BlocConsumer<RecipeCubit, RecipeState>(
       listenWhen: (previous, current) =>
-          previous.error != current.error && current.error != null,
+          (ModalRoute.of(context)?.isCurrent ?? true) &&
+          previous.error != current.error &&
+          current.error != null,
       listener: (context, state) {
-        if (!state.isLoading && state.error != null) {
+        if (state.error != null) {
           AppSnackBar.showError(context, state.error!.description);
         }
       },
       builder: (context, state) {
-        if (state.isLoading && state.selectedRecipe == null) {
+        final isMatchingSelected = state.selectedRecipe?.id == widget.recipeId;
+        if (state.isLoading && !isMatchingSelected) {
           return AppScaffold(
             title: 'Recipe Details',
             body: AppSkeleton.detailPlaceholder(),
           );
         }
 
-        final recipe = state.selectedRecipe;
+        final recipe = isMatchingSelected ? state.selectedRecipe : null;
         if (recipe == null) {
           return AppEntityErrorScreen(
             entityName: 'Recipe',
@@ -88,7 +167,15 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
                   onToggleFavorite: () =>
                       context.read<RecipeCubit>().toggleFavorite(recipe.id),
                 ),
-                // Screen check: Machine-authored vs User-authored
+                AppOutlinedButton(
+                  key: const ValueKey('recipe-duplicate-button'),
+                  label: 'Duplicate',
+                  icon: Icons.copy,
+                  fullWidth: true,
+                  isLoading: state.isLoading || _isDeleting,
+                  onPressed: () => _duplicateRecipe(recipe),
+                ),
+                SizedBox(height: sizes.spacing),
                 if (!isUserAuthored)
                   const AppCallout(
                     icon: Icons.lock_outline,
@@ -97,30 +184,10 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
                   )
                 else
                   AppMutationButtons(
-                    isLoading: state.isLoading,
-                    onEdit: () {
-                      showAppModal<void>(
-                        context: context,
-                        builder: (context) => EditRecipeModal(recipe: recipe),
-                      );
-                    },
-                    onDelete: () {
-                      showAppConfirmationDialog(
-                        context: context,
-                        title: 'Delete ${recipe.name}',
-                        icon: Icons.delete,
-                        isDestructive: true,
-                        content: 'Are you sure you want to delete this recipe? This action cannot be undone.',
-                        onConfirm: () {
-                          context.read<RecipeCubit>().deleteRecipe(recipe.id);
-                          if (context.canPop()) {
-                            context.pop();
-                          } else {
-                            context.go(Routes.recipes.name);
-                          }
-                        },
-                      );
-                    },
+                    horizontalPadding: 0,
+                    isLoading: state.isLoading || _isDeleting,
+                    onEdit: () => _openEdit(recipe),
+                    onDelete: () => _deleteRecipe(recipe),
                   ),
               ],
             ),

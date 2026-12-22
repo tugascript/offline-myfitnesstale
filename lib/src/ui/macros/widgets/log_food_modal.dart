@@ -53,6 +53,7 @@ class _LogFoodModalState extends State<LogFoodModal>
   final _foodFormKey = GlobalKey<FormState>();
   final _recipeFormKey = GlobalKey<FormState>();
   late TabController _tabController;
+  late final DateTime _initialLogDateTime;
   late DateTime _logDateTime;
 
   int? _selectedFoodId;
@@ -66,8 +67,20 @@ class _LogFoodModalState extends State<LogFoodModal>
     text: '1',
   );
 
+  bool _isQuickAddDirty = false;
+  bool _allowPop = false;
+  bool _isConfirmingDiscard = false;
   bool _isSubmitting = false;
   String? _error;
+
+  bool get _isDirty =>
+      _logDateTime != _initialLogDateTime ||
+      _selectedFoodId != null ||
+      _selectedPortionId != null ||
+      _amountController.text != '100' ||
+      _selectedRecipeId != null ||
+      _servingsController.text != '1' ||
+      _isQuickAddDirty;
 
   @override
   void initState() {
@@ -77,13 +90,16 @@ class _LogFoodModalState extends State<LogFoodModal>
 
     // Hour actions prefill their time; the global action uses the current time.
     final now = DateTime.now();
-    _logDateTime = DateTime(
+    _initialLogDateTime = DateTime(
       widget.selectedDate.year,
       widget.selectedDate.month,
       widget.selectedDate.day,
       widget.initialTime?.hour ?? now.hour,
       widget.initialTime?.minute ?? now.minute,
     );
+    _logDateTime = _initialLogDateTime;
+    _amountController.addListener(_onFieldChanged);
+    _servingsController.addListener(_onFieldChanged);
 
     // Ensure foods and recipes are loaded
     final foodState = context.read<FoodCubit>().state;
@@ -93,6 +109,32 @@ class _LogFoodModalState extends State<LogFoodModal>
     final recipeState = context.read<RecipeCubit>().state;
     if (recipeState.recipes.isEmpty) {
       context.read<RecipeCubit>().getRecipes(limit: 100);
+    }
+  }
+
+  void _onFieldChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _confirmDiscardAndPop() async {
+    if (_isConfirmingDiscard || !mounted) return;
+    _isConfirmingDiscard = true;
+    try {
+      final discard = await showAppConfirmationDialog(
+        context: context,
+        title: 'Discard changes?',
+        content: 'You have unsaved changes. Discard them?',
+        confirmLabel: 'Discard',
+        isDestructive: true,
+      );
+      if (discard == true && mounted) {
+        setState(() => _allowPop = true);
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _isConfirmingDiscard = false;
     }
   }
 
@@ -144,6 +186,7 @@ class _LogFoodModalState extends State<LogFoodModal>
     final success = await _runSubmission(() => action(cubit));
     if (!mounted) return;
     if (success) {
+      setState(() => _allowPop = true);
       Navigator.of(context).pop();
       return;
     }
@@ -207,7 +250,10 @@ class _LogFoodModalState extends State<LogFoodModal>
         mealType: widget.initialMealType,
       ),
     );
-    if (success && mounted) Navigator.of(context).pop();
+    if (success && mounted) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop();
+    }
     return success;
   }
 
@@ -273,17 +319,13 @@ class _LogFoodModalState extends State<LogFoodModal>
 
   Widget _buildErrorText(BuildContext context, Key key) {
     final sizes = context.appSizes;
-    final colors = context.appColors;
     return Padding(
       padding: EdgeInsets.only(top: sizes.halfSpacing),
-      child: Text(
-        _error!,
+      child: AppCallout(
         key: key,
-        style: TextStyle(
-          fontSize: sizes.smallFontSize,
-          color: colors.danger,
-          fontWeight: FontWeight.w600,
-        ),
+        tone: AppCalloutTone.danger,
+        icon: Icons.error_outline,
+        message: _error!,
       ),
     );
   }
@@ -475,7 +517,13 @@ class _LogFoodModalState extends State<LogFoodModal>
         : null;
 
     return PopScope(
-      canPop: !_isSubmitting,
+      canPop: _allowPop || (!_isSubmitting && !_isDirty),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || _isSubmitting) return;
+        if (_isDirty) {
+          _confirmDiscardAndPop();
+        }
+      },
       child: AppModal(
         title: 'Log Nutrition',
         icon: Icons.restaurant_menu,
@@ -512,7 +560,14 @@ class _LogFoodModalState extends State<LogFoodModal>
                   Visibility(
                     visible: _tabController.index == 2,
                     maintainState: true,
-                    child: QuickAddFoodForm(onSubmit: _logQuickFood),
+                    child: QuickAddFoodForm(
+                      onSubmit: _logQuickFood,
+                      onDirtyChanged: (dirty) {
+                        if (_isQuickAddDirty != dirty && mounted) {
+                          setState(() => _isQuickAddDirty = dirty);
+                        }
+                      },
+                    ),
                   ),
                   if (_tabController.index == 0)
                     _buildFoodTab(

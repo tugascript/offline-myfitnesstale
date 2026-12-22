@@ -615,6 +615,104 @@ final class FoodRepository implements Repository {
     }
   }
 
+  Future<Result<FoodDto, ServiceError<SingleErrorTypes>>> duplicateFood(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating food with id $id');
+    try {
+      return await _foodDao
+          .startTransaction<Result<FoodDto, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
+            final Food? source = await _foodDao.selectOne(id, txn);
+            if (source == null) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Food not found',
+                ),
+              );
+            }
+
+            final resolvedNameResult = await resolveDuplicateName(
+              dao: _foodDao,
+              nameColumn: FoodColumns.name,
+              sourceName: source.name,
+              entityLabel: 'food',
+              requestedName: name,
+              trx: txn,
+            );
+            if (resolvedNameResult.isErr()) {
+              return err(resolvedNameResult.error);
+            }
+            final resolvedName = resolvedNameResult.value;
+
+            final sourcePortions = await _portionDao.selectMany(
+              where: FoodPortionColumns.foodId.equal,
+              whereArgs: [id],
+              orderBy: [FoodPortionColumns.portionName.orderAsc],
+              trx: txn,
+            );
+
+            final cloned = Food.create(
+              name: resolvedName,
+              category: source.category,
+              brand: source.brand,
+              barcode: null,
+              servingSizeBaseGrams: source.servingSizeBaseGrams,
+              caloriesBase: source.caloriesBase,
+              proteinBase: source.proteinBase,
+              carbsBase: source.carbsBase,
+              fatBase: source.fatBase,
+              fiberBase: source.fiberBase,
+              sodiumBase: source.sodiumBase,
+              micros: source.micros?.nonEmptyOrNull,
+              isFavorite: false,
+              createdBy: CreatedBy.user,
+            );
+            final int newId = await _foodDao.insert(cloned, txn);
+
+            List<FoodPortionDto> portionDtos = const [];
+            if (sourcePortions.isNotEmpty) {
+              final clonedPortions = [
+                for (final portion in sourcePortions)
+                  FoodPortion.create(
+                    foodId: newId,
+                    portionName: portion.portionName,
+                    gramWeight: portion.gramWeight,
+                  ),
+              ];
+              final portionIds = await _portionDao.insertManyReturningIds(
+                clonedPortions,
+                txn,
+              );
+              portionDtos = [
+                for (int i = 0; i < clonedPortions.length; i++)
+                  FoodPortionDto.fromModel(
+                    clonedPortions[i].copyWith(id: Nullable(portionIds[i])),
+                  ),
+              ];
+            }
+
+            return ok(
+              FoodDto.fromModel(
+                cloned.copyWith(id: Nullable(newId)),
+                portions: portionDtos,
+              ),
+            );
+          });
+    } catch (e, st) {
+      _logger.severe('Failed to duplicate food with id $id', e, st);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to duplicate food',
+        ),
+      );
+    }
+  }
+
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteFood(
     int id,
   ) async {

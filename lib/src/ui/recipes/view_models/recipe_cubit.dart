@@ -20,6 +20,7 @@ import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
 import '../../../data/repositories/recipes/recipe_repository.dart';
 import '../../../data/utils/enums.dart';
@@ -259,6 +260,30 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
       );
       return true;
     });
+  }
+
+  Future<DuplicateEntityOutcome<RecipeDto>> duplicateRecipe(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('Duplicating recipe $id');
+    final result = await _recipeService.duplicateRecipe(id, name: name);
+    if (result.isErr()) {
+      _logger.warning('Failed to duplicate recipe $id', result.error);
+      return (value: null, errorMessage: result.error.description);
+    }
+
+    final duplicated = result.value;
+    if (!isClosed) {
+      await _refreshRecipes(
+        state.copyWith(
+          selectedRecipe: Nullable(duplicated),
+          isLoading: false,
+          error: const Nullable(null),
+        ),
+      );
+    }
+    return (value: duplicated, errorMessage: null);
   }
 
   Future<bool> deleteRecipe(int id) async {

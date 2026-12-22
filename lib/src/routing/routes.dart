@@ -49,10 +49,16 @@ enum Routes {
   workoutPlanDetail('/workout-plans/:id'),
   exerciseGoals('/exercise-goals'),
   foods('/foods'),
+  foodCreate('/foods/create'),
+  foodEdit('/foods/:id/edit'),
   foodDetails('/foods/:id'),
   recipes('/recipes'),
+  recipeCreate('/recipes/create'),
+  recipeEdit('/recipes/:id/edit'),
   recipeDetails('/recipes/:id'),
   macroGoals('/macro-goals'),
+  macroGoalCreate('/macro-goals/create'),
+  macroGoalEdit('/macro-goals/:id/edit'),
   macroTracker('/macro-tracker');
 
   final String name;

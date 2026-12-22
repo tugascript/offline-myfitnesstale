@@ -27,37 +27,45 @@ import '../../../data/repositories/recipes/inputs/recipe_item_input.dart';
 import '../../../utils/nullable.dart';
 import '../../core/design_system/design_system.dart';
 import '../../foods/view_models/food_cubit.dart';
+import './recipe_draft_codec.dart';
 import './recipe_ingredients_input.dart';
 
 class RecipeFormWidget extends StatefulWidget {
   final RecipeDto? initialRecipe;
   final bool isLoading;
+  final bool showSubmitButton;
+  final ValueChanged<RecipeDraftSnapshot>? onSnapshotChanged;
   final ValueChanged<RecipeInput> onSubmit;
 
   const RecipeFormWidget({
     super.key,
     this.initialRecipe,
     this.isLoading = false,
+    this.showSubmitButton = true,
+    this.onSnapshotChanged,
     required this.onSubmit,
   });
 
   @override
-  State<RecipeFormWidget> createState() => _RecipeFormWidgetState();
+  State<RecipeFormWidget> createState() => RecipeFormWidgetState();
 }
 
-class _RecipeFormWidgetState extends State<RecipeFormWidget> {
+class RecipeFormWidgetState extends State<RecipeFormWidget> {
   final _formKey = GlobalKey<FormState>();
+  final _ingredientsKey = GlobalKey<RecipeIngredientsInputState>();
 
   late TextEditingController _nameController;
   late TextEditingController _descriptionController;
   late TextEditingController _servingsYieldController;
 
   late List<RecipeItemInput> _items;
+  late List<RecipeItemDraftSnapshot> _itemDraftRows;
   late bool _hasIngredientRows;
   String? _ingredientsError;
   List<FoodDto> _selectorFoods = const [];
   List<FoodDto> _referencedFoods = const [];
   bool _isLoadingFoods = false;
+  bool _suppressSnapshot = false;
 
   @override
   void initState() {
@@ -77,9 +85,72 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
             amount: item.amount,
           ),
     ];
+    _itemDraftRows = [
+      if (r != null)
+        for (final item in r.items)
+          RecipeItemDraftSnapshot(
+            foodId: item.foodId,
+            portionId: item.portionId,
+            amount: item.amount.toString(),
+          ),
+    ];
     _hasIngredientRows = _items.isNotEmpty;
 
+    _nameController.addListener(_emitSnapshot);
+    _descriptionController.addListener(_emitSnapshot);
+    _servingsYieldController.addListener(_emitSnapshot);
+
     _loadInitialFoods();
+  }
+
+  RecipeDraftSnapshot buildSnapshot() => RecipeDraftSnapshot(
+    name: _nameController.text,
+    description: _descriptionController.text,
+    servingsYield: _servingsYieldController.text,
+    items: List<RecipeItemDraftSnapshot>.from(_itemDraftRows),
+  );
+
+  void _emitSnapshot() {
+    if (_suppressSnapshot) return;
+    widget.onSnapshotChanged?.call(buildSnapshot());
+  }
+
+  void applySnapshot(RecipeDraftSnapshot snapshot) {
+    _suppressSnapshot = true;
+    try {
+      setState(() {
+        _nameController.text = snapshot.name;
+        _descriptionController.text = snapshot.description;
+        _servingsYieldController.text = snapshot.servingsYield;
+        _itemDraftRows = List<RecipeItemDraftSnapshot>.from(snapshot.items);
+        _hasIngredientRows = snapshot.items.isNotEmpty;
+        _ingredientsError = null;
+      });
+      _ingredientsKey.currentState?.applyItems(snapshot.items);
+
+      final foodCubit = context.read<FoodCubit>();
+      final knownIds = {
+        for (final f in _mergeFoods(foodCubit.state.foods)) f.id,
+      };
+      final missingIds = snapshot.items
+          .map((item) => item.foodId)
+          .whereType<int>()
+          .where((id) => !knownIds.contains(id))
+          .toSet()
+          .toList();
+      if (missingIds.isNotEmpty) {
+        setState(() => _isLoadingFoods = true);
+        unawaited(
+          _fetchAdditionalFoods(
+            foodCubit: foodCubit,
+            loadUnfiltered: false,
+            referencedIds: missingIds,
+          ),
+        );
+      }
+    } finally {
+      _suppressSnapshot = false;
+    }
   }
 
   void _loadInitialFoods() {
@@ -142,8 +213,16 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
       final results = await Future.wait([selectorFuture, referencedFuture]);
       if (!mounted) return;
       setState(() {
-        _selectorFoods = results[0];
-        _referencedFoods = results[1];
+        if (loadUnfiltered) {
+          _selectorFoods = results[0];
+        }
+        if (results[1].isNotEmpty) {
+          final mergedById = {
+            for (final f in _referencedFoods) f.id: f,
+            for (final f in results[1]) f.id: f,
+          };
+          _referencedFoods = mergedById.values.toList();
+        }
       });
     } finally {
       if (mounted) {
@@ -182,16 +261,16 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
     super.dispose();
   }
 
-  void _submit() {
+  bool submit() {
     final isFormValid = _formKey.currentState!.validate();
     if (!_hasIngredientRows) {
       setState(() {
         _ingredientsError = 'Please add at least one ingredient';
       });
-      return;
+      return false;
     }
     if (!isFormValid || _items.isEmpty) {
-      return;
+      return false;
     }
 
     setState(() {
@@ -210,6 +289,11 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
         items: _items,
       ),
     );
+    return true;
+  }
+
+  void _submit() {
+    submit();
   }
 
   @override
@@ -261,6 +345,7 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
           ),
           SizedBox(height: sizes.spacing),
           RecipeIngredientsInput(
+            key: _ingredientsKey,
             foods: foods,
             initialItems: widget.initialRecipe?.items ?? const [],
             isLoading: effectiveLoading,
@@ -274,17 +359,23 @@ class _RecipeFormWidgetState extends State<RecipeFormWidget> {
                 });
               }
             },
+            onDraftRowsChanged: (rows) {
+              _itemDraftRows = rows;
+              _emitSnapshot();
+            },
           ),
-          SizedBox(height: sizes.spacing),
-          AppElevatedButton(
-            key: const ValueKey('recipe-form-save-btn'),
-            isLoading: effectiveLoading,
-            onPressed: _submit,
-            label: widget.initialRecipe != null
-                ? 'Update Recipe'
-                : 'Create Recipe',
-            icon: Icons.save,
-          ),
+          if (widget.showSubmitButton) ...[
+            SizedBox(height: sizes.spacing),
+            AppElevatedButton(
+              key: const ValueKey('recipe-form-save-btn'),
+              isLoading: effectiveLoading,
+              onPressed: _submit,
+              label: widget.initialRecipe != null
+                  ? 'Update Recipe'
+                  : 'Create Recipe',
+              icon: Icons.save,
+            ),
+          ],
         ],
       ),
     );

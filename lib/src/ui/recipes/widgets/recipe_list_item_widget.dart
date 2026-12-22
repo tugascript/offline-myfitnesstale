@@ -18,19 +18,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
-import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 
 class RecipeListItemWidget extends StatelessWidget {
   final RecipeDto recipe;
   final VoidCallback onTap;
-  final VoidCallback onToggleFavorite;
 
   const RecipeListItemWidget({
     super.key,
     required this.recipe,
     required this.onTap,
-    required this.onToggleFavorite,
   });
 
   @override
@@ -38,39 +35,52 @@ class RecipeListItemWidget extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: ListTile(
-        title: Text(
+    return AppCard.listItem(
+      onTap: onTap,
+      children: [
+        Text(
           recipe.name,
           style: TextStyle(
-            fontSize: sizes.fontSize,
-            fontWeight: FontWeight.w600,
+            fontSize: sizes.subtitleFontSize,
+            fontWeight: FontWeight.bold,
           ),
+          overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
-          'Serving: ${recipe.servingCalories} kcal • P: ${recipe.servingProtein}g C: ${recipe.servingCarbs}g F: ${recipe.servingFat}g'
-          '\nServings: ${recipe.servingsYield}',
+        SizedBox(height: sizes.halfSpacing),
+        Text(
+          'Serving: ${recipe.servingCalories} kcal • P: ${recipe.servingProtein}g C: ${recipe.servingCarbs}g F: ${recipe.servingFat}g',
           style: TextStyle(
             fontSize: sizes.smallFontSize,
             color: colors.textSubtle,
           ),
         ),
-        trailing: Wrap(
-          alignment: WrapAlignment.start,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: sizes.halfSpacing,
-          runSpacing: sizes.halfSpacing,
+        SizedBox(height: sizes.spacing),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            FavoriteIconButton(
-              isFavorite: recipe.isFavorite,
-              onFavoriteToggle: onToggleFavorite,
+            Expanded(
+              child: Wrap(
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.halfSpacing,
+                children: [
+                  AppBadge(
+                    label:
+                        '${recipe.servingsYield} serving${recipe.servingsYield == 1 ? '' : 's'}',
+                    color: colors.primary,
+                    isCompact: true,
+                  ),
+                ],
+              ),
             ),
-            Icon(Icons.chevron_right, size: sizes.iconMd),
+            SizedBox(width: sizes.spacing),
+            Icon(
+              Icons.arrow_forward_ios,
+              size: sizes.iconSm,
+              color: colors.textSubtle,
+            ),
           ],
         ),
-        onTap: onTap,
-      ),
+      ],
     );
   }
 }

@@ -28,13 +28,16 @@ import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import '../../utils/macro_goal_form_defaults.dart';
 import './macro_goal_day_group_card.dart';
+import './macro_goal_draft_codec.dart';
 
 class MacroGoalForm extends StatefulWidget {
   final MacroGoalDto? existingGoal;
   final MacroGoalFormDefaults? defaults;
   final bool isLoading;
+  final bool showSubmitButton;
   final String? submitLabel;
   final IconData? submitIcon;
+  final ValueChanged<MacroGoalDraftSnapshot>? onSnapshotChanged;
   final void Function(WeekMacroGoalInput input) onSubmit;
 
   const MacroGoalForm({
@@ -42,19 +45,22 @@ class MacroGoalForm extends StatefulWidget {
     this.existingGoal,
     this.defaults,
     this.isLoading = false,
+    this.showSubmitButton = true,
     this.submitLabel,
     this.submitIcon,
+    this.onSnapshotChanged,
     required this.onSubmit,
   });
 
   @override
-  State<MacroGoalForm> createState() => _MacroGoalFormState();
+  State<MacroGoalForm> createState() => MacroGoalFormState();
 }
 
-class _MacroGoalFormState extends State<MacroGoalForm> {
+class MacroGoalFormState extends State<MacroGoalForm> {
   final _formKey = GlobalKey<FormState>();
   late final _FormData _data;
   String? _dayValidationError;
+  bool _suppressSnapshot = false;
 
   late final TextEditingController _nameController;
   late final TextEditingController _caloriesController;
@@ -139,6 +145,97 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
     }
     _updateCalculatedCalories();
     _initDayGroups(g);
+    for (final controller in [
+      _nameController,
+      _caloriesController,
+      _proteinController,
+      _carbsController,
+      _fatController,
+      _waterController,
+    ]) {
+      controller.addListener(_emitSnapshot);
+    }
+  }
+
+  MacroGoalDraftSnapshot buildSnapshot() => MacroGoalDraftSnapshot(
+    goalType: _data.goalType,
+    phase: _data.phase,
+    name: _nameController.text,
+    calories: _caloriesController.text,
+    protein: _proteinController.text,
+    carbs: _carbsController.text,
+    fat: _fatController.text,
+    water: _waterController.text,
+    calculateCaloriesFromMacros: _data.calculateCaloriesFromMacros,
+    dayGroups: [
+      for (final g in _data.dayGroups)
+        MacroGoalDayGroupDraftSnapshot(
+          days: List<DayOfWeek>.from(g.selectedDays)
+            ..sort((a, b) => a.value.compareTo(b.value)),
+          calories: g.caloriesController.text,
+          protein: g.proteinController.text,
+          carbs: g.carbsController.text,
+          fat: g.fatController.text,
+          water: g.waterController.text,
+          calculateCaloriesFromMacros: g.calculateCaloriesFromMacros,
+        ),
+    ],
+  );
+
+  void _emitSnapshot() {
+    if (_suppressSnapshot) return;
+    widget.onSnapshotChanged?.call(buildSnapshot());
+  }
+
+  void applySnapshot(MacroGoalDraftSnapshot snapshot) {
+    _suppressSnapshot = true;
+    try {
+      setState(() {
+        _data.goalType = snapshot.goalType;
+        _data.phase = snapshot.phase;
+        _data.name = snapshot.name;
+        _data.calories = int.tryParse(snapshot.calories) ?? 0;
+        _data.protein = int.tryParse(snapshot.protein) ?? 0;
+        _data.carbs = int.tryParse(snapshot.carbs) ?? 0;
+        _data.fat = int.tryParse(snapshot.fat) ?? 0;
+        _data.water = int.tryParse(snapshot.water.trim());
+        _data.calculateCaloriesFromMacros =
+            snapshot.calculateCaloriesFromMacros;
+        _nameController.text = snapshot.name;
+        _caloriesController.text = snapshot.calories;
+        _proteinController.text = snapshot.protein;
+        _carbsController.text = snapshot.carbs;
+        _fatController.text = snapshot.fat;
+        _waterController.text = snapshot.water;
+        _dayValidationError = null;
+        for (final group in _data.dayGroups) {
+          group.dispose();
+        }
+        _data.dayGroups.clear();
+        if (snapshot.dayGroups.isNotEmpty) {
+          _data.cyclingGroupsCustomized = true;
+          for (final g in snapshot.dayGroups) {
+            _data.dayGroups.add(
+              DayGroupFormState(
+                calories: g.calories,
+                protein: g.protein,
+                carbs: g.carbs,
+                fat: g.fat,
+                water: g.water,
+                days: g.days,
+                preservedPhase: snapshot.phase,
+                calculateCaloriesFromMacros: g.calculateCaloriesFromMacros,
+                onChanged: _onDayGroupChanged,
+              ),
+            );
+          }
+        } else if (snapshot.goalType == MacroGoalType.calorieCycling) {
+          _createDefaultCyclingGroups();
+        }
+      });
+    } finally {
+      _suppressSnapshot = false;
+    }
   }
 
   void _initDayGroups(MacroGoalDto? g) {
@@ -249,6 +346,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
     if (mounted) {
       setState(() {});
     }
+    _emitSnapshot();
   }
 
   void _setGoalType(MacroGoalType type) {
@@ -261,6 +359,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
         _createDefaultCyclingGroups();
       }
     });
+    _emitSnapshot();
   }
 
   void _updateCalculatedCalories() {
@@ -315,6 +414,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
         _data.dayGroups[groupIndex].selectedDays.remove(day);
       }
     });
+    _emitSnapshot();
   }
 
   void _addDayGroup() {
@@ -384,6 +484,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
         ),
       );
     });
+    _emitSnapshot();
   }
 
   void _removeDayGroup(int index) {
@@ -394,6 +495,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
       final removed = _data.dayGroups.removeAt(index);
       removed.dispose();
     });
+    _emitSnapshot();
   }
 
   ({int totalCalories, int avgCalories, Set<DayOfWeek> missingDays})
@@ -429,8 +531,8 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) return;
+  bool submit() {
+    if (!_formKey.currentState!.validate()) return false;
     _formKey.currentState!.save();
 
     final name = _data.name.trim().isEmpty ? 'Daily Target' : _data.name.trim();
@@ -482,7 +584,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
       );
 
       widget.onSubmit(input);
-      return;
+      return true;
     }
 
     // Calorie cycling validation
@@ -491,7 +593,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
         _dayValidationError =
             'Calorie cycling requires at least two day groups.';
       });
-      return;
+      return false;
     }
     for (int i = 0; i < _data.dayGroups.length; i++) {
       if (_data.dayGroups[i].selectedDays.isEmpty) {
@@ -499,7 +601,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
           _dayValidationError =
               'Each day group must have at least one day selected.';
         });
-        return;
+        return false;
       }
     }
     final summary = _computeCyclingSummary();
@@ -510,7 +612,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
       setState(() {
         _dayValidationError = 'Assign all 7 days (missing: $missingNames).';
       });
-      return;
+      return false;
     }
 
     final dayInputs = <DayMacroGoalInput>[];
@@ -586,6 +688,11 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
     );
 
     widget.onSubmit(input);
+    return true;
+  }
+
+  void _submit() {
+    submit();
   }
 
   Widget _buildFlatFormFields(AppSizes sizes) {
@@ -617,6 +724,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
               _data.calculateCaloriesFromMacros = value ?? false;
               _updateCalculatedCalories();
             });
+            _emitSnapshot();
           },
         ),
         SizedBox(height: sizes.spacing),
@@ -803,6 +911,7 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
               setState(() {
                 _data.phase = phase;
               });
+              _emitSnapshot();
             },
             onSaved: (phase) {
               if (widget.isLoading || phase == null) {
@@ -878,17 +987,19 @@ class _MacroGoalFormState extends State<MacroGoalForm> {
             _buildFlatFormFields(sizes)
           else
             _buildCyclingFormFields(sizes, colors),
-          SizedBox(height: sizes.inputSpacing),
-          AppElevatedButton(
-            key: const ValueKey('macro-goal-submit-button'),
-            isLoading: widget.isLoading,
-            fullWidth: true,
-            onPressed: _submit,
-            label:
-                widget.submitLabel ??
-                (widget.existingGoal != null ? 'Update' : 'Create'),
-            icon: widget.submitIcon ?? Icons.add,
-          ),
+          if (widget.showSubmitButton) ...[
+            SizedBox(height: sizes.inputSpacing),
+            AppElevatedButton(
+              key: const ValueKey('macro-goal-submit-button'),
+              isLoading: widget.isLoading,
+              fullWidth: true,
+              onPressed: _submit,
+              label:
+                  widget.submitLabel ??
+                  (widget.existingGoal != null ? 'Update' : 'Create'),
+              icon: widget.submitIcon ?? Icons.add,
+            ),
+          ],
         ],
       ),
     );

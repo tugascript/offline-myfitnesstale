@@ -590,6 +590,37 @@ final class MacroTrackingRepository implements Repository {
     }
   }
 
+  Future<Result<MacroGoalDto, ServiceError<SingleErrorTypes>>> getMacroGoal(
+    int id,
+  ) async {
+    _logger.info('Getting macro goal with id $id');
+    try {
+      final weekGoal = await _weekMacroGoalDao.selectOne(id);
+      if (weekGoal == null) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Macro goal not found',
+          ),
+        );
+      }
+      final dayGoals = await _dayMacroGoalDao.selectMany(
+        where: DayMacroGoalColumns.weekMacroGoalId.equal,
+        whereArgs: [id],
+        orderBy: [DayMacroGoalColumns.id.orderAsc],
+      );
+      return ok(MacroGoalDto.fromWeekModel(weekGoal, dayGoals));
+    } catch (e, st) {
+      _logger.severe('Failed to get macro goal with id $id', e, st);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to get macro goal',
+        ),
+      );
+    }
+  }
+
   Future<Result<MacroGoalDto, ServiceError<SingleErrorTypes>>>
   getActiveMacroGoal() async {
     _logger.info('Getting active macro goal');

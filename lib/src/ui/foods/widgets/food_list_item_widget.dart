@@ -18,19 +18,17 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
-import '../../common/common.dart';
+import '../../../data/utils/display_names.dart';
 import '../../core/design_system/design_system.dart';
 
 class FoodListItemWidget extends StatelessWidget {
   final FoodDto food;
   final VoidCallback onTap;
-  final VoidCallback onToggleFavorite;
 
   const FoodListItemWidget({
     super.key,
     required this.food,
     required this.onTap,
-    required this.onToggleFavorite,
   });
 
   @override
@@ -38,17 +36,19 @@ class FoodListItemWidget extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return AppCard(
-      padding: EdgeInsets.zero,
-      child: ListTile(
-        title: Text(
+    return AppCard.listItem(
+      onTap: onTap,
+      children: [
+        Text(
           food.name,
           style: TextStyle(
-            fontSize: sizes.fontSize,
-            fontWeight: FontWeight.w600,
+            fontSize: sizes.subtitleFontSize,
+            fontWeight: FontWeight.bold,
           ),
+          overflow: TextOverflow.ellipsis,
         ),
-        subtitle: Text(
+        SizedBox(height: sizes.halfSpacing),
+        Text(
           '${food.caloriesBase} kcal • P: ${food.proteinBase}g C: ${food.carbsBase}g F: ${food.fatBase}g'
           '${food.brand != null ? ' • ${food.brand}' : ''}',
           style: TextStyle(
@@ -56,21 +56,34 @@ class FoodListItemWidget extends StatelessWidget {
             color: colors.textSubtle,
           ),
         ),
-        trailing: Wrap(
-          alignment: WrapAlignment.start,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: sizes.halfSpacing,
-          runSpacing: sizes.halfSpacing,
+        SizedBox(height: sizes.spacing),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            FavoriteIconButton(
-              isFavorite: food.isFavorite,
-              onFavoriteToggle: onToggleFavorite,
+            Expanded(
+              child: Wrap(
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.halfSpacing,
+                children: [
+                  AppBadge(
+                    label: EnumDisplayNames.getFoodCategoryDisplayName(
+                      food.category,
+                    ),
+                    color: colors.primary,
+                    isCompact: true,
+                  ),
+                ],
+              ),
             ),
-            Icon(Icons.chevron_right, size: sizes.iconMd),
+            SizedBox(width: sizes.spacing),
+            Icon(
+              Icons.arrow_forward_ios,
+              size: sizes.iconSm,
+              color: colors.textSubtle,
+            ),
           ],
         ),
-        onTap: onTap,
-      ),
+      ],
     );
   }
 }

@@ -28,13 +28,17 @@ import '../ui/exercises/screens/exercise_progress_screen.dart';
 import '../ui/exercises/screens/exercise_records_list_screen.dart';
 import '../ui/exercises/screens/exercises_list_screen.dart';
 import '../ui/foods/screens/food_details_screen.dart';
+import '../ui/foods/screens/food_edit_screen.dart';
 import '../ui/foods/screens/foods_screen.dart';
 import '../ui/home/screens/main_navigation_screen.dart';
 import '../ui/home/screens/profile/create_profile_screen.dart';
 import '../ui/home/screens/profile/onboarding_screen.dart';
+import '../ui/macros/screens/macro_goal_edit_screen.dart';
 import '../ui/macros/screens/macro_goals_screen.dart';
 import '../ui/macros/screens/macro_tracker_screen.dart';
+import '../ui/macros/utils/macro_goal_form_defaults.dart';
 import '../ui/recipes/screens/recipe_details_screen.dart';
+import '../ui/recipes/screens/recipe_edit_screen.dart';
 import '../ui/recipes/screens/recipes_screen.dart';
 import '../ui/weight/screens/weight_goals_screen.dart';
 import '../ui/weight/screens/weight_records_screen.dart';
@@ -394,6 +398,22 @@ sealed class AppRouter {
       builder: (context, state) => const FoodsScreen(),
     ),
     GoRoute(
+      path: Routes.foodCreate.name,
+      builder: (context, state) => FoodEditScreen.create(
+        draftScope: state.uri.queryParameters['draftScope'],
+      ),
+    ),
+    GoRoute(
+      path: Routes.foodEdit.name,
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        if (id == null) {
+          return const AppNotFoundScreen();
+        }
+        return FoodEditScreen.edit(foodId: id);
+      },
+    ),
+    GoRoute(
       path: Routes.foodDetails.name,
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
@@ -409,6 +429,22 @@ sealed class AppRouter {
       builder: (context, state) => const RecipesScreen(),
     ),
     GoRoute(
+      path: Routes.recipeCreate.name,
+      builder: (context, state) => RecipeEditScreen.create(
+        draftScope: state.uri.queryParameters['draftScope'],
+      ),
+    ),
+    GoRoute(
+      path: Routes.recipeEdit.name,
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        if (id == null) {
+          return const AppNotFoundScreen();
+        }
+        return RecipeEditScreen.edit(recipeId: id);
+      },
+    ),
+    GoRoute(
       path: Routes.recipeDetails.name,
       builder: (context, state) {
         final id = int.tryParse(state.pathParameters['id'] ?? '');
@@ -418,10 +454,33 @@ sealed class AppRouter {
         return RecipeDetailsScreen(recipeId: id);
       },
     ),
-    // Macro Goals & Tracker
+    // Macro Goals & Tracker (static before dynamic)
     GoRoute(
       path: Routes.macroGoals.name,
       builder: (context, state) => const MacroGoalsScreen(),
+    ),
+    GoRoute(
+      path: Routes.macroGoalCreate.name,
+      builder: (context, state) {
+        final useRecommended =
+            state.uri.queryParameters['recommended'] == 'true';
+        return MacroGoalEditScreen.create(
+          draftScope: state.uri.queryParameters['draftScope'],
+          defaults: useRecommended
+              ? MacroGoalFormDefaults.recommended2000Kcal
+              : null,
+        );
+      },
+    ),
+    GoRoute(
+      path: Routes.macroGoalEdit.name,
+      builder: (context, state) {
+        final id = int.tryParse(state.pathParameters['id'] ?? '');
+        if (id == null) {
+          return const AppNotFoundScreen();
+        }
+        return MacroGoalEditScreen.edit(goalId: id);
+      },
     ),
     GoRoute(
       path: Routes.macroTracker.name,

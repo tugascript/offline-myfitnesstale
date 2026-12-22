@@ -16,19 +16,21 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/dates.dart';
+import '../../../routing/routes.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/view_models/states/common_state.dart';
 import '../utils/macro_goal_form_defaults.dart';
 import '../utils/tacker_scope.dart';
 import '../view_models/macro_tracking_cubit.dart';
 import '../view_models/states/macro_tracking_state.dart';
-import '../widgets/goals/macro_goal_form_modal.dart';
 import '../widgets/log_food_modal.dart';
 import '../widgets/tracker/macro_tracker_body.dart';
 import '../widgets/tracker/macro_tracker_date_navigator.dart';
+import 'macro_goal_edit_screen.dart';
 
 class MacroTrackerScreen extends StatefulWidget {
   static const name = 'macro_tracker';
@@ -118,12 +120,18 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
     if (!mounted || _isGoalModalOpen) return;
     _isGoalModalOpen = true;
     try {
-      await showAppModal<void>(
-        context: context,
-        builder: (_) => const MacroGoalFormModal(
-          defaults: MacroGoalFormDefaults.recommended2000Kcal,
-        ),
-      );
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        await router.push('${Routes.macroGoalCreate.name}?recommended=true');
+      } else {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => const MacroGoalEditScreen.create(
+              defaults: MacroGoalFormDefaults.recommended2000Kcal,
+            ),
+          ),
+        );
+      }
     } finally {
       _isGoalModalOpen = false;
     }
@@ -292,7 +300,10 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
       _lastShownError = null;
     } else if (state.error != _lastShownError && state.hasLoadedActiveGoal) {
       _lastShownError = state.error;
-      if (widget.isVisible && !_isGoalModalOpen && !_isLogModalOpen) {
+      if (widget.isVisible &&
+          (ModalRoute.of(context)?.isCurrent ?? true) &&
+          !_isGoalModalOpen &&
+          !_isLogModalOpen) {
         AppSnackBar.showError(context, state.error!.description);
       }
     }

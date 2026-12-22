@@ -15,10 +15,12 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../routing/routes.dart';
 import '../../../core/design_system/design_system.dart';
-import './macro_goal_form_modal.dart';
+import '../../screens/macro_goal_edit_screen.dart';
 
 class EmptyActiveMacroGoal extends StatelessWidget {
   final VoidCallback? onCreateGoal;
@@ -28,7 +30,7 @@ class EmptyActiveMacroGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '🥗',
+      icon: Icons.pie_chart_outline,
       title: 'No active macro goal',
       actions: [
         AppTextButton(
@@ -41,10 +43,16 @@ class EmptyActiveMacroGoal extends StatelessWidget {
               onCreateGoal!();
               return;
             }
-            showAppModal<void>(
-              context: context,
-              builder: (_) => const MacroGoalFormModal(),
-            );
+            final router = GoRouter.maybeOf(context);
+            if (router != null) {
+              router.push(Routes.macroGoalCreate.name);
+            } else {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const MacroGoalEditScreen.create(),
+                ),
+              );
+            }
           },
         ),
       ],

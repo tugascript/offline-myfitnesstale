@@ -21,9 +21,10 @@ import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../core/design_system/design_system.dart';
 import './nutrition_hour_row.dart';
 
-class NutritionTimelineWidget extends StatelessWidget {
+class NutritionTimelineWidget extends StatefulWidget {
   final List<MealLogDto> meals;
   final DateTime selectedDate;
+  final DateTime Function()? now;
   final ValueChanged<int>? onAdd;
   final ValueChanged<MealLogItemDto> onDelete;
 
@@ -31,16 +32,35 @@ class NutritionTimelineWidget extends StatelessWidget {
     super.key,
     required this.meals,
     required this.selectedDate,
+    this.now,
     this.onAdd,
     required this.onDelete,
   });
 
   @override
+  State<NutritionTimelineWidget> createState() =>
+      _NutritionTimelineWidgetState();
+}
+
+class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
+  bool _showAllHours = false;
+
+  @override
+  void didUpdateWidget(covariant NutritionTimelineWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!DateUtils.isSameDay(oldWidget.selectedDate, widget.selectedDate)) {
+      _showAllHours = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final hours = List.generate(24, (_) => <MealLogDto>[]);
-    for (final meal in meals) {
-      if (meal.items.isNotEmpty) hours[meal.logTime.toLocal().hour].add(meal);
+    for (final meal in widget.meals) {
+      if (meal.items.isNotEmpty) {
+        hours[meal.logTime.toLocal().hour].add(meal);
+      }
     }
     for (final hour in hours) {
       hour.sort((a, b) {
@@ -48,31 +68,65 @@ class NutritionTimelineWidget extends StatelessWidget {
         return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
       });
     }
-    final now = DateTime.now();
-    final isToday = DateUtils.isSameDay(selectedDate, now);
+    final currentNow = widget.now?.call() ?? DateTime.now();
+    final isToday = DateUtils.isSameDay(widget.selectedDate, currentNow);
+    final visibleHours = _showAllHours
+        ? List<int>.generate(24, (index) => index)
+        : [
+            for (var hour = 0; hour < 24; hour++)
+              if (hours[hour].isNotEmpty ||
+                  (isToday && currentNow.hour == hour))
+                hour,
+          ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: EdgeInsets.only(bottom: sizes.spacing),
-          child: Text(
-            'FOOD TIMELINE',
-            style: TextStyle(
-              fontSize: sizes.subtitleFontSize,
-              fontWeight: FontWeight.bold,
-            ),
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.quarterSpacing,
+            children: [
+              Text(
+                'FOOD TIMELINE',
+                style: TextStyle(
+                  fontSize: sizes.subtitleFontSize,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              AppTextButton(
+                key: const ValueKey('nutrition-timeline-toggle-hours'),
+                isDense: true,
+                uppercase: false,
+                icon: _showAllHours ? Icons.unfold_less : Icons.unfold_more,
+                label: _showAllHours ? 'Hide empty' : 'Show all 24h',
+                onPressed: () {
+                  setState(() {
+                    _showAllHours = !_showAllHours;
+                  });
+                },
+              ),
+            ],
           ),
         ),
-        for (var hour = 0; hour < 24; hour++)
-          NutritionHourRow(
-            key: ValueKey('nutrition-hour-$hour'),
-            hour: hour,
-            meals: hours[hour],
-            isCurrentHour: isToday && now.hour == hour,
-            onAdd: onAdd == null ? null : () => onAdd!(hour),
-            onDelete: onDelete,
-          ),
+        if (!_showAllHours && visibleHours.isEmpty)
+          AppEmptyState.list(
+            icon: Icons.restaurant_menu,
+            message: 'No meals logged for this day',
+          )
+        else
+          for (final hour in visibleHours)
+            NutritionHourRow(
+              key: ValueKey('nutrition-hour-$hour'),
+              hour: hour,
+              meals: hours[hour],
+              isCurrentHour: isToday && currentNow.hour == hour,
+              onAdd: widget.onAdd == null ? null : () => widget.onAdd!(hour),
+              onDelete: widget.onDelete,
+            ),
       ],
     );
   }

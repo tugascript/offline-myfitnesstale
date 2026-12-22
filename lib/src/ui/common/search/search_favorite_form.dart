@@ -75,47 +75,68 @@ class _SearchFavoriteFormState extends State<SearchFavoriteForm> {
     super.dispose();
   }
 
+  void _clearFilters() {
+    if (widget.isLoading) return;
+    setState(() => _isFavorite = false);
+    _submit();
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
     return Form(
       key: _formKey,
-      child: Row(
+      child: Column(
         children: [
-          FavoriteCheckbox(
-            value: _isFavorite,
-            tooltip: _isFavorite
-                ? 'Show all ${widget.nameLabel}'
-                : 'Filter favorite ${widget.nameLabel}',
-            onChanged: (value) => setState(() => _isFavorite = value),
+          Row(
+            children: [
+              Expanded(
+                child: AppTextFormField(
+                  isLoading: widget.isLoading,
+                  controller: _nameController,
+                  hintText: 'Search ${widget.nameLabel}...',
+                  showClearButton: _name.isNotEmpty,
+                  onClear: () {
+                    setState(() => _name = '');
+                    _nameController.clear();
+                  },
+                  onChanged: (value) {
+                    final wasEmpty = _name.isEmpty;
+                    _name = value;
+                    if (wasEmpty != value.isEmpty) {
+                      setState(() {});
+                    }
+                  },
+                  onSaved: (value) {
+                    if (value != null) _name = value;
+                  },
+                  onFieldSubmitted: (_) => _submit(),
+                  prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
+                ),
+              ),
+              SizedBox(width: sizes.halfSpacing),
+              AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
+            ],
           ),
-          SizedBox(width: sizes.halfSpacing),
-          Expanded(
-            child: AppTextFormField(
-              isLoading: widget.isLoading,
-              controller: _nameController,
-              hintText: 'Search ${widget.nameLabel}...',
-              showClearButton: _name.isNotEmpty,
-              onClear: () {
-                setState(() => _name = '');
-                _nameController.clear();
-              },
-              onChanged: (value) {
-                final wasEmpty = _name.isEmpty;
-                _name = value;
-                if (wasEmpty != value.isEmpty) {
-                  setState(() {});
-                }
-              },
-              onSaved: (value) {
-                if (value != null) _name = value;
-              },
-              onFieldSubmitted: (_) => _submit(),
-              prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
+          SizedBox(height: sizes.halfSpacing),
+          AppCollapsibleFilters(
+            toggleKey: const ValueKey('search-favorite-filters-toggle'),
+            initiallyExpanded: _isFavorite,
+            activeFilterCount: _isFavorite ? 1 : 0,
+            onClearAll: _clearFilters,
+            child: Row(
+              children: [
+                FavoriteCheckbox(
+                  value: _isFavorite,
+                  tooltip: _isFavorite
+                      ? 'Show all ${widget.nameLabel}'
+                      : 'Filter favorite ${widget.nameLabel}',
+                  onChanged: (value) => setState(() => _isFavorite = value),
+                ),
+              ],
             ),
           ),
-          AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
         ],
       ),
     );

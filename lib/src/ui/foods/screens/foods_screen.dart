@@ -19,15 +19,17 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/core/editor_draft_repository.dart';
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/food_cubit.dart';
 import '../view_models/states/food_state.dart';
-import '../widgets/create_food_modal.dart';
 import '../widgets/food_list_item_widget.dart';
 import '../widgets/food_search_form.dart';
+import 'food_edit_screen.dart';
 
 class FoodsScreen extends StatefulWidget {
   static const name = 'foods';
@@ -39,6 +41,8 @@ class FoodsScreen extends StatefulWidget {
 }
 
 class _FoodsScreenState extends State<FoodsScreen> {
+  int _draftListKey = 0;
+
   @override
   void initState() {
     super.initState();
@@ -73,6 +77,32 @@ class _FoodsScreenState extends State<FoodsScreen> {
     }
   }
 
+  Future<void> _openCreateFood({String? draftScope}) async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final location = draftScope == null
+          ? Routes.foodCreate.name
+          : Uri(
+              path: Routes.foodCreate.name,
+              queryParameters: {'draftScope': draftScope},
+            ).toString();
+      await router.push(location);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => FoodEditScreen.create(draftScope: draftScope),
+        ),
+      );
+    }
+    if (mounted) {
+      setState(() => _draftListKey++);
+    }
+  }
+
+  Future<void> _openDraft(UnpublishedDraftEntry entry) async {
+    await _openCreateFood(draftScope: entry.scope);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -83,7 +113,9 @@ class _FoodsScreenState extends State<FoodsScreen> {
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<FoodCubit, FoodState>(
           listenWhen: (previous, current) =>
-              previous.error != current.error && current.error != null,
+              (ModalRoute.of(context)?.isCurrent ?? true) &&
+              previous.error != current.error &&
+              current.error != null,
           listener: (context, state) {
             if (state.error != null) {
               AppSnackBar.showError(
@@ -95,6 +127,11 @@ class _FoodsScreenState extends State<FoodsScreen> {
           builder: (context, state) {
             return Column(
               children: [
+                UnpublishedEditors(
+                  key: ValueKey(_draftListKey),
+                  kinds: const ['food'],
+                  onSelect: _openDraft,
+                ),
                 FoodSearchForm(
                   nameLabel: 'foods',
                   isLoading: state.isLoading,
@@ -139,9 +176,6 @@ class _FoodsScreenState extends State<FoodsScreen> {
                             ),
                           );
                         },
-                        onToggleFavorite: () {
-                          context.read<FoodCubit>().toggleFavorite(food.id);
-                        },
                       );
                     },
                   ),
@@ -154,12 +188,7 @@ class _FoodsScreenState extends State<FoodsScreen> {
       floatingActionButton: AppFab(
         key: const ValueKey('foods-add-fab'),
         tooltip: 'Add food',
-        onPressed: () {
-          showAppModal<void>(
-            context: context,
-            builder: (context) => const CreateFoodModal(),
-          );
-        },
+        onPressed: _openCreateFood,
       ),
     );
   }

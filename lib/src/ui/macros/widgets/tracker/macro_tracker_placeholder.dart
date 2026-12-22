@@ -35,6 +35,7 @@ class MacroTrackerPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final sizes = context.appSizes;
     final hasError = errorDescription != null;
     return LayoutBuilder(
       builder: (context, constraints) => SingleChildScrollView(
@@ -47,31 +48,36 @@ class MacroTrackerPlaceholder extends StatelessWidget {
                 : 0.0,
           ),
           child: Center(
-            child: AppEmptyState(
-              emoji: hasError ? '⚠️' : '🥗',
-              title: hasError
-                  ? 'Could not load macro goal'
-                  : 'No Active Macro Goal',
-              subtitle: errorDescription ?? 'Set a daily macro goal (2000 kcal recommended) to start tracking your nutrition.',
-              actions: [
-                if (hasError && onRetry != null)
-                  AppElevatedButton(
-                    key: const ValueKey('macro-tracker-retry-goal'),
-                    isLoading: isLoading,
-                    onPressed: onRetry,
-                    label: 'Retry',
-                    icon: Icons.refresh,
+            child: hasError
+                ? AppCard(
+                    fullWidth: true,
+                    padding: EdgeInsets.all(sizes.doublePadding),
+                    child: AppErrorState(
+                      title: 'Could not load macro goal',
+                      description: errorDescription,
+                      actionLabel: onRetry != null ? 'Retry' : null,
+                      actionIcon: Icons.refresh,
+                      actionButtonKey: const ValueKey(
+                        'macro-tracker-retry-goal',
+                      ),
+                      onAction: isLoading ? null : onRetry,
+                    ),
                   )
-                else if (onCreateGoal != null)
-                  AppTextButton(
-                    key: const ValueKey('macro-tracker-set-goal-btn'),
-                    isLoading: isLoading,
-                    onPressed: onCreateGoal,
-                    label: 'Set Macro Goal',
-                    icon: Icons.flag_outlined,
+                : AppEmptyState(
+                    icon: Icons.pie_chart_outline,
+                    title: 'No Active Macro Goal',
+                    subtitle: 'Set a daily macro goal (2000 kcal recommended) to start tracking your nutrition.',
+                    actions: [
+                      if (onCreateGoal != null)
+                        AppTextButton(
+                          key: const ValueKey('macro-tracker-set-goal-btn'),
+                          isLoading: isLoading,
+                          onPressed: onCreateGoal,
+                          label: 'Set Macro Goal',
+                          icon: Icons.flag_outlined,
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
         ),
       ),

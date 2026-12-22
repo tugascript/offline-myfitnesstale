@@ -16,16 +16,20 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/core/editor_draft_repository.dart';
 import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
+import '../../../routing/routes.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../../core/view_models/states/common_state.dart';
 import '../view_models/macro_tracking_cubit.dart';
 import '../view_models/states/macro_tracking_state.dart';
 import '../widgets/goals/active_macro_goal.dart';
-import '../widgets/goals/macro_goal_form_modal.dart';
 import '../widgets/goals/macro_goal_history.dart';
+import 'macro_goal_edit_screen.dart';
 
 class MacroGoalsScreen extends StatefulWidget {
   static const name = 'macro_goals';
@@ -38,7 +42,7 @@ class MacroGoalsScreen extends StatefulWidget {
 
 class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
   final ScrollController _scrollController = ScrollController();
-  bool _isGoalModalOpen = false;
+  int _draftListKey = 0;
   ErrorState? _lastShownError;
 
   @override
@@ -78,17 +82,44 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
     return currentScroll >= (maxScroll * 0.9);
   }
 
-  Future<void> _openGoalModal({MacroGoalDto? existingGoal}) async {
-    if (_isGoalModalOpen || !mounted) return;
-    _isGoalModalOpen = true;
-    try {
-      await showAppModal<void>(
-        context: context,
-        builder: (_) => MacroGoalFormModal(existingGoal: existingGoal),
+  Future<void> _openGoalEditor({
+    MacroGoalDto? existingGoal,
+    String? draftScope,
+  }) async {
+    if (!mounted) return;
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final String location;
+      if (existingGoal != null) {
+        location = Routes.macroGoalEdit.name.replaceFirst(
+          ':id',
+          existingGoal.id.toString(),
+        );
+      } else if (draftScope != null) {
+        location = Uri(
+          path: Routes.macroGoalCreate.name,
+          queryParameters: {'draftScope': draftScope},
+        ).toString();
+      } else {
+        location = Routes.macroGoalCreate.name;
+      }
+      await router.push(location);
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => existingGoal != null
+              ? MacroGoalEditScreen.edit(goalId: existingGoal.id)
+              : MacroGoalEditScreen.create(draftScope: draftScope),
+        ),
       );
-    } finally {
-      _isGoalModalOpen = false;
     }
+    if (mounted) {
+      setState(() => _draftListKey++);
+    }
+  }
+
+  Future<void> _openDraft(UnpublishedDraftEntry entry) async {
+    await _openGoalEditor(draftScope: entry.scope);
   }
 
   @override
@@ -98,14 +129,14 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
     return AppScaffold(
       title: 'Macro Goals',
       body: BlocListener<MacroTrackingCubit, MacroTrackingState>(
+        listenWhen: (previous, current) =>
+            ModalRoute.of(context)?.isCurrent ?? true,
         listener: (context, state) {
           if (state.error == null || state.isLoading) {
             _lastShownError = null;
           } else if (state.error != _lastShownError) {
             _lastShownError = state.error;
-            if (!_isGoalModalOpen) {
-              AppSnackBar.showError(context, state.error!.description);
-            }
+            AppSnackBar.showError(context, state.error!.description);
           }
         },
         child: BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
@@ -118,6 +149,13 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
                   sliver: SliverMainAxisGroup(
                     slivers: [
                       SliverToBoxAdapter(
+                        child: UnpublishedEditors(
+                          key: ValueKey(_draftListKey),
+                          kinds: const ['macro_goal'],
+                          onSelect: _openDraft,
+                        ),
+                      ),
+                      SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.only(bottom: sizes.doubleSpacing),
                           child: ActiveMacroGoal(
@@ -125,9 +163,9 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
                             isLoading: state.isLoadingActiveGoal,
                             hasLoaded: state.hasLoadedActiveGoal,
                             hasError: state.activeGoalError != null,
-                            onCreateGoal: _openGoalModal,
+                            onCreateGoal: _openGoalEditor,
                             onEditGoal: (goal) =>
-                                _openGoalModal(existingGoal: goal),
+                                _openGoalEditor(existingGoal: goal),
                             onRetry: () => context
                                 .read<MacroTrackingCubit>()
                                 .getActiveMacroGoal(),
@@ -160,7 +198,7 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
       floatingActionButton: AppFab(
         key: const ValueKey('macro-goal-add-fab'),
         tooltip: 'Add Macro Goal',
-        onPressed: _openGoalModal,
+        onPressed: _openGoalEditor,
       ),
     );
   }
