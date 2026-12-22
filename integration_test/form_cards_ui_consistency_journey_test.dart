@@ -337,39 +337,35 @@ void main() {
       );
 
       // Open EntityHeaderEditCard via header edit icon
-      final headerEditButton = find.byTooltip('Edit details');
-      if (headerEditButton.evaluate().isNotEmpty) {
-        await tester.tap(headerEditButton.first);
-        await harness.pumpUntilFound(tester, find.byType(EntityHeaderEditCard));
-        final headerCard = tester.widget<AppCard>(
-          find.descendant(
-            of: find.byType(EntityHeaderEditCard),
-            matching: find.byType(AppCard),
-          ),
-        );
-        expect(headerCard.elevation ?? 0, 0);
-        expect(headerCard.borderColor, isNull);
-        expect(
-          find.descendant(
-            of: find.byType(EntityHeaderEditCard),
-            matching: find.byIcon(Icons.edit_note),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byType(EntityHeaderEditCard),
-            matching: find.text('Details'),
-          ),
-          findsOneWidget,
-        );
-        _expectNoNestedAppCards(tester);
-        await tester.tap(find.byTooltip('Close editor'));
-        await harness.pumpUntilAbsent(
-          tester,
-          find.byType(EntityHeaderEditCard),
-        );
-      }
+      final headerEditButton = find.byTooltip('Edit workout details');
+      expect(headerEditButton, findsOneWidget);
+      await tester.tap(headerEditButton);
+      await harness.pumpUntilFound(tester, find.byType(EntityHeaderEditCard));
+      final headerCard = tester.widget<AppCard>(
+        find.descendant(
+          of: find.byType(EntityHeaderEditCard),
+          matching: find.byType(AppCard),
+        ),
+      );
+      expect(headerCard.elevation ?? 0, 0);
+      expect(headerCard.borderColor, isNull);
+      expect(
+        find.descendant(
+          of: find.byType(EntityHeaderEditCard),
+          matching: find.byIcon(Icons.edit_note),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(EntityHeaderEditCard),
+          matching: find.text('Details'),
+        ),
+        findsOneWidget,
+      );
+      _expectNoNestedAppCards(tester);
+      await tester.tap(find.byTooltip('Close editor'));
+      await harness.pumpUntilAbsent(tester, find.byType(EntityHeaderEditCard));
       expect(tester.takeException(), isNull);
 
       await _goHome(harness, tester);
