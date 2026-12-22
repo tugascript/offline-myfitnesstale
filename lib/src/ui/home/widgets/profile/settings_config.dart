@@ -24,6 +24,7 @@ import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
 import 'app_settings_config.dart';
 import 'backup_settings_config.dart';
+import 'crash_logs_section.dart';
 import 'data_export.dart';
 import 'reminders_settings_config.dart';
 import 'seed_packs_settings_config.dart';
@@ -73,6 +74,8 @@ class SettingsConfig extends StatelessWidget {
           BackupSettingsConfig(isLoading: isBusy),
           SizedBox(height: sizes.spacing),
           DataExport(isLoading: isBusy),
+          SizedBox(height: sizes.spacing),
+          CrashLogsSection(isLoading: isBusy),
         ],
       ),
     );

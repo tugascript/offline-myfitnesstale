@@ -25,6 +25,7 @@ import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.d
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/home/screens/profile/profile_screen.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/view_models/crash_logs_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/profile_edit_form.dart';
 
@@ -75,6 +76,7 @@ void main() {
           providers: [
             BlocProvider<ProfileCubit>.value(value: cubit),
             BlocProvider<BackupCubit>.value(value: backupCubit),
+            BlocProvider<CrashLogsCubit>(create: (_) => CrashLogsCubit()),
           ],
           child: MaterialApp.router(routerConfig: router),
         ),
