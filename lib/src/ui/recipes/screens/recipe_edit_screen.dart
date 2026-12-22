@@ -66,6 +66,12 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   RecipeDto? _pendingCreatedRecipe;
   bool _pendingEditPop = false;
   RecipeDto? _loadedRecipe;
+  bool _isLoadingEntity = false;
+
+  void _completeSave(bool value) {
+    _saveCompleter?.complete(value);
+    _saveCompleter = null;
+  }
 
   @override
   void initState() {
@@ -83,12 +89,19 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         _loadedRecipe = existing;
         _baseSnapshot = RecipeDraftSnapshot.fromRecipe(existing);
       } else {
+        _isLoadingEntity = true;
         _baseSnapshot = RecipeDraftSnapshot.empty();
       }
       _currentSnapshot = _baseSnapshot;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        context.read<RecipeCubit>().getRecipe(widget.recipeId!);
+        context.read<RecipeCubit>().getRecipe(widget.recipeId!).whenComplete(
+          () {
+            if (mounted && _isLoadingEntity) {
+              setState(() => _isLoadingEntity = false);
+            }
+          },
+        );
       });
     }
   }
@@ -96,6 +109,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   void _syncLoadedRecipe(RecipeDto recipe) {
     if (_loadedRecipe != null) return;
     _loadedRecipe = recipe;
+    _isLoadingEntity = false;
     _baseSnapshot = RecipeDraftSnapshot.fromRecipe(recipe);
     if (!_isDirty) {
       _currentSnapshot = _baseSnapshot;
@@ -228,6 +242,12 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   }
 
   @override
+  void dispose() {
+    _completeSave(false);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return BlocConsumer<RecipeCubit, RecipeState>(
       listener: (context, state) {
@@ -240,30 +260,23 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         }
       },
       builder: (context, state) {
-        if (!widget.isNew) {
-          final match = state.selectedRecipe?.id == widget.recipeId
-              ? state.selectedRecipe
-              : _loadedRecipe;
-          if (match != null) {
-            _syncLoadedRecipe(match);
-          } else {
-            if (state.isLoading) {
-              return AppScaffold(
-                title: 'Edit Recipe',
-                showBackButton: true,
-                scrollable: true,
-                body: Padding(
-                  padding: EdgeInsets.all(context.appSizes.viewPadding),
-                  child: AppSkeleton.detailPlaceholder(),
-                ),
-              );
-            }
-            return AppEntityErrorScreen(
-              entityName: 'Recipe',
-              title: 'Recipe Not Found',
-              errorDescription: state.error?.description,
+        if (!widget.isNew && _loadedRecipe == null) {
+          if (_isLoadingEntity || state.isLoading) {
+            return AppScaffold(
+              title: 'Edit Recipe',
+              showBackButton: true,
+              scrollable: true,
+              body: Padding(
+                padding: EdgeInsets.all(context.appSizes.viewPadding),
+                child: AppSkeleton.detailPlaceholder(),
+              ),
             );
           }
+          return AppEntityErrorScreen(
+            entityName: 'Recipe',
+            title: 'Recipe Not Found',
+            errorDescription: state.error?.description,
+          );
         }
 
         final isBusy = _isSubmitting || state.isLoading;

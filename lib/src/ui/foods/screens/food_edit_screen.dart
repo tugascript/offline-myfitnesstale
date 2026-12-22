@@ -66,6 +66,12 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
   FoodDto? _pendingCreatedFood;
   bool _pendingEditPop = false;
   FoodDto? _loadedFood;
+  bool _isLoadingEntity = false;
+
+  void _completeSave(bool value) {
+    _saveCompleter?.complete(value);
+    _saveCompleter = null;
+  }
 
   @override
   void initState() {
@@ -83,12 +89,17 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
         _loadedFood = existing;
         _baseSnapshot = FoodDraftSnapshot.fromFood(existing);
       } else {
+        _isLoadingEntity = true;
         _baseSnapshot = FoodDraftSnapshot.empty();
       }
       _currentSnapshot = _baseSnapshot;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        context.read<FoodCubit>().getFood(widget.foodId!);
+        context.read<FoodCubit>().getFood(widget.foodId!).whenComplete(() {
+          if (mounted && _isLoadingEntity) {
+            setState(() => _isLoadingEntity = false);
+          }
+        });
       });
     }
   }
@@ -96,6 +107,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
   void _syncLoadedFood(FoodDto food) {
     if (_loadedFood != null) return;
     _loadedFood = food;
+    _isLoadingEntity = false;
     _baseSnapshot = FoodDraftSnapshot.fromFood(food);
     if (!_isDirty) {
       _currentSnapshot = _baseSnapshot;
@@ -226,6 +238,12 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
   }
 
   @override
+  void dispose() {
+    _completeSave(false);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return BlocConsumer<FoodCubit, FoodState>(
       listener: (context, state) {
@@ -238,30 +256,23 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
         }
       },
       builder: (context, state) {
-        if (!widget.isNew) {
-          final match = state.selectedFood?.id == widget.foodId
-              ? state.selectedFood
-              : _loadedFood;
-          if (match != null) {
-            _syncLoadedFood(match);
-          } else {
-            if (state.isLoading) {
-              return AppScaffold(
-                title: 'Edit Food',
-                showBackButton: true,
-                scrollable: true,
-                body: Padding(
-                  padding: EdgeInsets.all(context.appSizes.viewPadding),
-                  child: AppSkeleton.detailPlaceholder(),
-                ),
-              );
-            }
-            return AppEntityErrorScreen(
-              entityName: 'Food',
-              title: 'Food Not Found',
-              errorDescription: state.error?.description,
+        if (!widget.isNew && _loadedFood == null) {
+          if (_isLoadingEntity || state.isLoading) {
+            return AppScaffold(
+              title: 'Edit Food',
+              showBackButton: true,
+              scrollable: true,
+              body: Padding(
+                padding: EdgeInsets.all(context.appSizes.viewPadding),
+                child: AppSkeleton.detailPlaceholder(),
+              ),
             );
           }
+          return AppEntityErrorScreen(
+            entityName: 'Food',
+            title: 'Food Not Found',
+            errorDescription: state.error?.description,
+          );
         }
 
         final isBusy = _isSubmitting || state.isLoading;

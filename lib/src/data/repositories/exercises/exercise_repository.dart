@@ -601,7 +601,7 @@ final class ExerciseRepository implements Repository {
           failureDescription: 'Failed to create exercise',
         );
         if (detailsInsertResult.isErr()) {
-          return err(detailsInsertResult.error);
+          throw detailsInsertResult.error;
         }
 
         if (input.equipmentIds.isNotEmpty) {
@@ -627,6 +627,8 @@ final class ExerciseRepository implements Repository {
           ),
         );
       });
+    } on ServiceError<SingleErrorTypes> catch (error) {
+      return err(error);
     } catch (e) {
       _logger.severe("Failed to create exercise", e);
       return err(
@@ -716,7 +718,7 @@ final class ExerciseRepository implements Repository {
           failureDescription: 'Failed to duplicate exercise',
         );
         if (detailsInsertResult.isErr()) {
-          return err(detailsInsertResult.error);
+          throw detailsInsertResult.error;
         }
 
         if (equipments.isNotEmpty) {
@@ -741,6 +743,8 @@ final class ExerciseRepository implements Repository {
           ),
         );
       });
+    } on ServiceError<SingleErrorTypes> catch (error) {
+      return err(error);
     } catch (e, stackTrace) {
       _logger.severe(
         'Failed to duplicate exercise with id: $id',

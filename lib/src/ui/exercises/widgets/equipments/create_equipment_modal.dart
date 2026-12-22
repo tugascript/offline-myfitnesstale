@@ -107,7 +107,7 @@ class _CreateEquipmentModalState extends State<CreateEquipmentModal> {
                 ],
                 EquipmentForm(
                   initialName: '',
-                  isLoading: state.isLoading,
+                  isLoading: isBusy,
                   submitLabel: 'CREATE EQUIPMENT',
                   storageService: resolvedStorage,
                   pickImageBytes: widget.pickImageBytes,
