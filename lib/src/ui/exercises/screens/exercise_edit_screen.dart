@@ -1,0 +1,418 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../data/repositories/exercises/dtos/exercise_dto.dart';
+import '../../../data/repositories/exercises/inputs/exercise_input.dart';
+import '../../../data/utils/enums.dart';
+import '../../../data/utils/exercise_details.dart';
+import '../../../data/utils/json_data.dart';
+import '../../../utils/nullable.dart';
+import '../../common/common.dart';
+import '../../core/design_system/design_system.dart';
+import '../view_models/exercise_cubit.dart';
+import '../view_models/states/exercise_state.dart';
+import '../widgets/details/exercise_draft_codec.dart';
+import '../widgets/details/exercise_form.dart';
+import 'exercise_detail_screen.dart';
+
+class ExerciseEditScreen extends StatefulWidget {
+  final int? exerciseId;
+  final ExerciseType initialType;
+  final String? draftScope;
+
+  const ExerciseEditScreen._({
+    super.key,
+    required this.exerciseId,
+    required this.initialType,
+    required this.draftScope,
+  });
+
+  const ExerciseEditScreen.create({
+    Key? key,
+    ExerciseType initialType = ExerciseType.strength,
+    String? draftScope,
+  }) : this._(
+         key: key,
+         exerciseId: null,
+         initialType: initialType,
+         draftScope: draftScope,
+       );
+
+  const ExerciseEditScreen.edit({Key? key, required int exerciseId})
+    : this._(
+        key: key,
+        exerciseId: exerciseId,
+        initialType: ExerciseType.strength,
+        draftScope: null,
+      );
+
+  bool get isNew => exerciseId == null;
+
+  @override
+  State<ExerciseEditScreen> createState() => _ExerciseEditScreenState();
+}
+
+class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
+  final _formKey = GlobalKey<ExerciseFormState>();
+  late final String _scope;
+  late ExerciseDraftSnapshot _baseSnapshot;
+  late ExerciseDraftSnapshot _currentSnapshot;
+  int _formVersion = 0;
+  bool _isDirty = false;
+  bool _isSubmitting = false;
+  String? _errorMessage;
+  Completer<bool>? _saveCompleter;
+  ExerciseDto? _pendingCreatedExercise;
+  bool _pendingEditPop = false;
+  ExerciseDto? _loadedExercise;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.isNew) {
+      _scope =
+          widget.draftScope ??
+          'exercise:new:${DateTime.now().microsecondsSinceEpoch}';
+      _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
+      _currentSnapshot = _baseSnapshot;
+    } else {
+      _scope = 'exercise:edit:${widget.exerciseId}';
+      final existing = context.read<ExerciseCubit>().state.selectedExercise;
+      if (existing != null && existing.id == widget.exerciseId) {
+        _loadedExercise = existing;
+        _baseSnapshot = ExerciseDraftSnapshot.fromExercise(existing);
+      } else {
+        _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
+      }
+      _currentSnapshot = _baseSnapshot;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        context.read<ExerciseCubit>().getExercise(widget.exerciseId!);
+      });
+    }
+  }
+
+  void _syncLoadedExercise(ExerciseDto exercise) {
+    if (_loadedExercise != null) return;
+    _loadedExercise = exercise;
+    _baseSnapshot = ExerciseDraftSnapshot.fromExercise(exercise);
+    if (!_isDirty) {
+      _currentSnapshot = _baseSnapshot;
+    }
+  }
+
+  void _onSnapshotChanged(ExerciseDraftSnapshot snapshot) {
+    if (!mounted) return;
+    setState(() {
+      _currentSnapshot = snapshot;
+      _formVersion++;
+      _isDirty = snapshot != _baseSnapshot;
+      if (_errorMessage != null) {
+        _errorMessage = null;
+      }
+    });
+  }
+
+  bool _onRestoreDraft(Map<String, dynamic> formJson) {
+    final restored = ExerciseDraftSnapshot.fromJson(formJson);
+    if (restored == null) return false;
+    final adjusted = widget.isNew || _loadedExercise == null
+        ? restored
+        : ExerciseDraftSnapshot(
+            type: _loadedExercise!.type,
+            name: restored.name,
+            description: restored.description,
+            videoUrl: restored.videoUrl,
+            muscleGroup: restored.muscleGroup,
+            primaryMuscles: restored.primaryMuscles,
+            secondaryMuscles: restored.secondaryMuscles,
+            equipmentIds: restored.equipmentIds,
+            difficulty: restored.difficulty,
+            weightProgress: restored.weightProgress,
+            cardioBaseMode: restored.cardioBaseMode,
+            cardioUnitType: _loadedExercise!.isCardioUnitLocked
+                ? _baseSnapshot.cardioUnitType
+                : restored.cardioUnitType,
+            cardioUnit: _loadedExercise!.isCardioUnitLocked
+                ? _baseSnapshot.cardioUnit
+                : restored.cardioUnit,
+            isFavorite: restored.isFavorite,
+          );
+    setState(() {
+      _currentSnapshot = adjusted;
+      _formVersion++;
+      _isDirty = adjusted != _baseSnapshot;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _formKey.currentState?.applySnapshot(adjusted);
+    });
+    return true;
+  }
+
+  Future<bool> _triggerSave() async {
+    final formState = _formKey.currentState;
+    if (formState == null) return false;
+
+    final completer = Completer<bool>();
+    _saveCompleter = completer;
+    final didValidateAndSubmit = formState.submit();
+    if (!didValidateAndSubmit) {
+      _saveCompleter = null;
+      return false;
+    }
+    return completer.future;
+  }
+
+  Future<void> _handleFormSubmit({
+    required String name,
+    required String? description,
+    required String? videoUrl,
+    required ExerciseDetails details,
+    required Set<int> equipmentIds,
+    required Difficulty? difficulty,
+    required bool isFavorite,
+  }) async {
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = null;
+    });
+
+    final cubit = context.read<ExerciseCubit>();
+    if (widget.isNew) {
+      final created = await cubit.createExercise(
+        ExerciseInput(
+          name: name,
+          description: Nullable(description),
+          video: Nullable(
+            videoUrl != null
+                ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
+                : null,
+          ),
+          details: details,
+          equipmentIds: equipmentIds,
+          difficulty: Nullable(difficulty),
+          isFavorite: isFavorite,
+        ),
+      );
+      if (!mounted) return;
+      if (created != null) {
+        _pendingCreatedExercise = created;
+        setState(() => _isSubmitting = false);
+        _saveCompleter?.complete(true);
+        _saveCompleter = null;
+        return;
+      }
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage =
+            cubit.state.error?.description ?? 'Failed to create exercise';
+      });
+      _saveCompleter?.complete(false);
+      _saveCompleter = null;
+      return;
+    }
+
+    final currentExercise = _loadedExercise ?? cubit.state.selectedExercise;
+    if (currentExercise == null || currentExercise.id != widget.exerciseId) {
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Exercise not found';
+      });
+      _saveCompleter?.complete(false);
+      _saveCompleter = null;
+      return;
+    }
+
+    final existingPicture = currentExercise.picture;
+    final existingVideo = currentExercise.video;
+    final updated = await cubit.updateExercise(
+      currentExercise.id,
+      ExerciseInput(
+        name: name,
+        description: Nullable(description),
+        details: details,
+        picture: Nullable(
+          existingPicture != null
+              ? PictureData(
+                  uri: existingPicture.uri,
+                  storage: existingPicture.storage,
+                )
+              : null,
+        ),
+        video: Nullable(
+          videoUrl != null
+              ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
+              : (existingVideo != null &&
+                        existingVideo.platform != VideoPlatform.youtube
+                    ? VideoData(
+                        uri: existingVideo.uri,
+                        platform: existingVideo.platform,
+                      )
+                    : null),
+        ),
+        equipmentIds: equipmentIds,
+        difficulty: Nullable(difficulty),
+        isFavorite: isFavorite,
+      ),
+    );
+    if (!mounted) return;
+    if (updated) {
+      _pendingEditPop = true;
+      setState(() => _isSubmitting = false);
+      _saveCompleter?.complete(true);
+      _saveCompleter = null;
+      return;
+    }
+    setState(() {
+      _isSubmitting = false;
+      _errorMessage =
+          cubit.state.error?.description ?? 'Failed to update exercise';
+    });
+    _saveCompleter?.complete(false);
+    _saveCompleter = null;
+  }
+
+  void _onDraftCleared() {
+    final created = _pendingCreatedExercise;
+    if (created != null) {
+      _pendingCreatedExercise = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final router = GoRouter.maybeOf(context);
+        if (router != null) {
+          router.pushReplacement(
+            ExerciseDetailScreen.location(created.id, type: created.type),
+          );
+        } else {
+          Navigator.of(context).pop(created);
+        }
+      });
+      return;
+    }
+    if (_pendingEditPop) {
+      _pendingEditPop = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+      });
+      return;
+    }
+    setState(() {
+      _isDirty = false;
+      _currentSnapshot = _baseSnapshot;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<ExerciseCubit, ExerciseState>(
+      listener: (context, state) {
+        if (!widget.isNew &&
+            _loadedExercise == null &&
+            state.selectedExercise?.id == widget.exerciseId) {
+          setState(() {
+            _syncLoadedExercise(state.selectedExercise!);
+          });
+        }
+      },
+      builder: (context, state) {
+        if (!widget.isNew) {
+          final match = state.selectedExercise?.id == widget.exerciseId
+              ? state.selectedExercise
+              : _loadedExercise;
+          if (match != null) {
+            _syncLoadedExercise(match);
+          } else {
+            if (state.isLoading) {
+              return AppScaffold(
+                title: 'Edit Exercise',
+                showBackButton: true,
+                scrollable: true,
+                body: Padding(
+                  padding: EdgeInsets.all(context.appSizes.viewPadding),
+                  child: AppSkeleton.detailPlaceholder(),
+                ),
+              );
+            }
+            return AppEntityErrorScreen(
+              entityName: 'Exercise',
+              title: 'Exercise Not Found',
+              errorDescription: state.error?.description,
+            );
+          }
+        }
+
+        final exercise = _loadedExercise;
+        final isBusy = _isSubmitting || state.isLoading;
+
+        return DraftFormScaffold(
+          title: widget.isNew ? 'Create Exercise' : 'Edit Exercise',
+          scope: _scope,
+          isNew: widget.isNew,
+          baseFingerprint: _baseSnapshot.baseFingerprint(),
+          formVersion: _formVersion,
+          isBusy: isBusy,
+          isDirty: _isDirty,
+          errorMessage: _errorMessage,
+          encodeDraft: () => _currentSnapshot.encodeDraftEnvelope(
+            base: _baseSnapshot.baseFingerprint(),
+          ),
+          onRestoreDraft: _onRestoreDraft,
+          onSave: _triggerSave,
+          onDraftCleared: _onDraftCleared,
+          child: ExerciseForm(
+            key: _formKey,
+            isLoading: isBusy,
+            showSubmitButton: false,
+            submitLabel: widget.isNew ? 'CREATE EXERCISE' : 'UPDATE EXERCISE',
+            submitIcon: widget.isNew ? Icons.add : Icons.save,
+            initialType: _currentSnapshot.type,
+            allowTypeSelection: widget.isNew,
+            allowCardioUnitEditing: widget.isNew
+                ? true
+                : !(exercise?.isCardioUnitLocked ?? false),
+            initialName: _currentSnapshot.name,
+            initialDescription: _currentSnapshot.description.isEmpty
+                ? null
+                : _currentSnapshot.description,
+            initialVideoUrl: _currentSnapshot.videoUrl.isEmpty
+                ? null
+                : _currentSnapshot.videoUrl,
+            initialMuscleGroup: _currentSnapshot.muscleGroup,
+            initialPrimaryMuscles: _currentSnapshot.primaryMuscles,
+            initialSecondaryMuscles: _currentSnapshot.secondaryMuscles,
+            initialEquipmentIds: _currentSnapshot.equipmentIds,
+            initialDifficulty: _currentSnapshot.difficulty,
+            initialWeightProgress: _currentSnapshot.weightProgress,
+            initialCardioBaseMode: _currentSnapshot.cardioBaseMode,
+            initialCardioUnitType: _currentSnapshot.cardioUnitType,
+            initialCardioUnit: _currentSnapshot.cardioUnit,
+            initialIsFavorite: _currentSnapshot.isFavorite,
+            onSnapshotChanged: _onSnapshotChanged,
+            onSubmit: _handleFormSubmit,
+          ),
+        );
+      },
+    );
+  }
+}

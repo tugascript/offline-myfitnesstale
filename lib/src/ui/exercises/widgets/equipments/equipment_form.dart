@@ -47,6 +47,8 @@ class EquipmentForm extends StatefulWidget {
   final LocalFileStorageService? storageService;
   final EquipmentImagePicker? pickImageBytes;
   final EquipmentPictureEditor? editPictureBytes;
+  final ValueChanged<bool>? onDirtyChanged;
+  final ValueChanged<bool>? onBusyChanged;
   final FutureOr<void> Function({
     required String name,
     required EquipmentRarity rarity,
@@ -66,6 +68,8 @@ class EquipmentForm extends StatefulWidget {
     this.storageService,
     this.pickImageBytes,
     this.editPictureBytes,
+    this.onDirtyChanged,
+    this.onBusyChanged,
     required this.onSubmit,
   });
 
@@ -88,8 +92,39 @@ class _EquipmentFormState extends State<EquipmentForm> {
   String? _uploadError;
   bool _isPickingOrEditing = false;
   bool _isSubmitting = false;
+  bool _lastNotifiedDirty = false;
+  bool _lastNotifiedBusy = false;
 
   bool get _isBusy => widget.isLoading || _isPickingOrEditing || _isSubmitting;
+
+  bool get _isDirty {
+    if (_nameController.text != widget.initialName) return true;
+    if (_rarity != widget.initialRarity) return true;
+    if (_uploadedBytes != null) return true;
+    final initialPic = widget.initialPicture;
+    if (initialPic == null) {
+      return _sourceMode != _PictureSourceMode.none;
+    }
+    if (initialPic.storage == PictureStorage.network) {
+      return _sourceMode != _PictureSourceMode.url ||
+          _urlController.text.trim() != initialPic.uri;
+    }
+    return _sourceMode != _PictureSourceMode.upload ||
+        _existingLocalPicture == null;
+  }
+
+  void _notifyStateChanges() {
+    final dirty = _isDirty;
+    if (dirty != _lastNotifiedDirty) {
+      _lastNotifiedDirty = dirty;
+      widget.onDirtyChanged?.call(dirty);
+    }
+    final busy = _isBusy;
+    if (busy != _lastNotifiedBusy) {
+      _lastNotifiedBusy = busy;
+      widget.onBusyChanged?.call(busy);
+    }
+  }
 
   LocalFileStorageService get _storageService =>
       widget.storageService ?? const LocalFileStorageService();
@@ -141,6 +176,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
       _isPickingOrEditing = true;
       _uploadError = null;
     });
+    _notifyStateChanges();
 
     try {
       final picker = widget.pickImageBytes ?? _defaultPickImage;
@@ -166,12 +202,14 @@ class _EquipmentFormState extends State<EquipmentForm> {
           _uploadError = null;
         }
       });
+      _notifyStateChanges();
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isPickingOrEditing = false;
         _uploadError = 'Unable to pick or process that photo.';
       });
+      _notifyStateChanges();
     }
   }
 
@@ -202,6 +240,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
       _isPickingOrEditing = true;
       _uploadError = null;
     });
+    _notifyStateChanges();
 
     try {
       final editor = widget.editPictureBytes ?? _defaultEditPicture;
@@ -233,6 +272,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
       _uploadError = null;
       _sourceMode = _PictureSourceMode.none;
     });
+    _notifyStateChanges();
   }
 
   Future<void> _handleSubmit() async {
@@ -283,6 +323,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
     setState(() {
       _isSubmitting = true;
     });
+    _notifyStateChanges();
 
     try {
       await widget.onSubmit(
@@ -296,6 +337,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
         setState(() {
           _isSubmitting = false;
         });
+        _notifyStateChanges();
       }
     }
   }
@@ -325,6 +367,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
               setState(() {
                 _name = value;
               });
+              _notifyStateChanges();
             },
             onSaved: (value) {
               if (value != null) {
@@ -355,6 +398,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
                 setState(() {
                   _rarity = value;
                 });
+                _notifyStateChanges();
               }
             },
             onSaved: (value) {
@@ -416,6 +460,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
                 _sourceMode = selected.first;
                 _uploadError = null;
               });
+              _notifyStateChanges();
             },
           ),
           if (_sourceMode == _PictureSourceMode.url) ...[
@@ -430,6 +475,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
               hintText: 'https://example.com/equipment.jpg',
               onChanged: (_) {
                 setState(() {});
+                _notifyStateChanges();
               },
               validator: PictureUtils.validateRequiredUrl,
             ),
@@ -450,30 +496,25 @@ class _EquipmentFormState extends State<EquipmentForm> {
           ],
           if (_sourceMode == _PictureSourceMode.upload) ...[
             SizedBox(height: sizes.spacing),
-            Row(
+            AppButtonRow(
               children: [
-                Expanded(
-                  child: AppOutlinedButton(
-                    key: const ValueKey('equipment-photo-camera'),
-                    isLoading: isBusy,
-                    isDense: true,
-                    uppercase: false,
-                    onPressed: () => _pickAndEdit(ImageSource.camera),
-                    icon: Icons.camera_alt_outlined,
-                    label: 'Camera',
-                  ),
+                AppOutlinedButton(
+                  key: const ValueKey('equipment-photo-camera'),
+                  isLoading: isBusy,
+                  isDense: true,
+                  uppercase: false,
+                  onPressed: () => _pickAndEdit(ImageSource.camera),
+                  icon: Icons.camera_alt_outlined,
+                  label: 'Camera',
                 ),
-                SizedBox(width: sizes.spacing),
-                Expanded(
-                  child: AppOutlinedButton(
-                    key: const ValueKey('equipment-photo-gallery'),
-                    isLoading: isBusy,
-                    isDense: true,
-                    uppercase: false,
-                    onPressed: () => _pickAndEdit(ImageSource.gallery),
-                    icon: Icons.photo_library_outlined,
-                    label: 'Gallery',
-                  ),
+                AppOutlinedButton(
+                  key: const ValueKey('equipment-photo-gallery'),
+                  isLoading: isBusy,
+                  isDense: true,
+                  uppercase: false,
+                  onPressed: () => _pickAndEdit(ImageSource.gallery),
+                  icon: Icons.photo_library_outlined,
+                  label: 'Gallery',
                 ),
               ],
             ),

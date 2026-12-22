@@ -16,16 +16,18 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
+import '../../../routing/routes.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
 import '../widgets/cardio_exercise_search_form.dart';
-import '../widgets/details/create_exercise_modal.dart';
 import '../widgets/exercises_list.dart';
+import 'exercise_edit_screen.dart';
 
 class ExercisesListScreen extends StatefulWidget {
   static const name = "exercises";
@@ -39,6 +41,7 @@ class ExercisesListScreen extends StatefulWidget {
 class _ExercisesListScreenState extends State<ExercisesListScreen> {
   final ScrollController _scrollController = ScrollController();
   late final _SharedSearchDraft _draft;
+  int _draftsRefreshKey = 0;
 
   @override
   void initState() {
@@ -83,26 +86,30 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
     super.dispose();
   }
 
+  void _loadMore() {
+    final cubit = context.read<ExerciseCubit>();
+    if (!cubit.state.isLoading &&
+        cubit.state.exercisePagination.total > cubit.state.exercises.length) {
+      final pagination = cubit.state.exercisePagination;
+      cubit.getExercises(
+        name: pagination.name,
+        type: pagination.type,
+        difficulty: pagination.difficulty,
+        muscleGroup: pagination.muscleGroup,
+        cardioBaseMode: pagination.cardioBaseMode,
+        cardioUnitType: pagination.cardioUnitType,
+        equipmentId: pagination.equipmentId,
+        isFavourite: pagination.isFavorite,
+        createdBy: pagination.createdBy,
+        offset: cubit.state.exercises.length,
+        limit: 20,
+      );
+    }
+  }
+
   void _onScroll() {
     if (_isBottom) {
-      final cubit = context.read<ExerciseCubit>();
-      if (!cubit.state.isLoading &&
-          cubit.state.exercisePagination.total > cubit.state.exercises.length) {
-        final pagination = cubit.state.exercisePagination;
-        cubit.getExercises(
-          name: pagination.name,
-          type: pagination.type,
-          difficulty: pagination.difficulty,
-          muscleGroup: pagination.muscleGroup,
-          cardioBaseMode: pagination.cardioBaseMode,
-          cardioUnitType: pagination.cardioUnitType,
-          equipmentId: pagination.equipmentId,
-          isFavourite: pagination.isFavorite,
-          createdBy: pagination.createdBy,
-          offset: cubit.state.exercises.length,
-          limit: 20,
-        );
-      }
+      _loadMore();
     }
   }
 
@@ -141,6 +148,32 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
     );
   }
 
+  Future<void> _openCreate({
+    required ExerciseType initialType,
+    String? draftScope,
+  }) async {
+    final router = GoRouter.maybeOf(context);
+    if (router != null) {
+      final query = <String, String>{'type': initialType.value};
+      if (draftScope != null) {
+        query['draftScope'] = draftScope;
+      }
+      final uri = Uri(path: Routes.exerciseCreate.name, queryParameters: query);
+      await router.push(uri.toString());
+    } else {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ExerciseEditScreen.create(
+            initialType: initialType,
+            draftScope: draftScope,
+          ),
+        ),
+      );
+    }
+    if (!mounted) return;
+    setState(() => _draftsRefreshKey++);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -152,7 +185,9 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<ExerciseCubit, ExerciseState>(
           listenWhen: (previous, current) =>
-              previous.error != current.error && current.error != null,
+              (ModalRoute.of(context)?.isCurrent ?? true) &&
+              previous.error != current.error &&
+              current.error != null,
           listener: (context, state) {
             if (state.error == null) {
               return;
@@ -170,6 +205,17 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
+                UnpublishedEditors(
+                  key: ValueKey(_draftsRefreshKey),
+                  kinds: const ['exercise'],
+                  onSelect: (entry) {
+                    final rawType = entry.details['exerciseType'];
+                    final type = rawType == ExerciseType.cardio.name
+                        ? ExerciseType.cardio
+                        : ExerciseType.strength;
+                    _openCreate(initialType: type, draftScope: entry.scope);
+                  },
+                ),
                 ExerciseTypeToggle(
                   key: const ValueKey('exercise-search-type-toggle'),
                   selectedType: activeType,
@@ -235,6 +281,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                     initialIsFavorite: _draft.isFavorite,
                     initialCreatedBy: _draft.createdBy,
                     showCreatedBy: true,
+                    collapsibleFilters: true,
                     onSharedFiltersChanged: _updateDraft,
                     onSubmit:
                         ({
@@ -273,6 +320,8 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                     skeletonType: activeType,
                     exercises: state.exercises,
                     scrollController: _scrollController,
+                    hasMore: pagination.total > state.exercises.length,
+                    onLoadMore: _loadMore,
                   ),
                 ),
               ],
@@ -288,10 +337,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
           final initialType =
               state.pendingExercisesQuery?.type ??
               state.exercisePagination.type;
-          showAppModal(
-            context: context,
-            builder: (_) => CreateExerciseModal(initialType: initialType),
-          );
+          _openCreate(initialType: initialType);
         },
       ),
     );

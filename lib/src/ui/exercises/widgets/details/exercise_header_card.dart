@@ -57,8 +57,13 @@ class ExerciseHeaderCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              CreatedByIcon(createdBy: exerciseDto.createdBy),
+              SizedBox(width: sizes.halfSpacing),
               Expanded(
-                child: DifficultyBadge(difficulty: exerciseDto.difficulty),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: DifficultyBadge(difficulty: exerciseDto.difficulty),
+                ),
               ),
               FavoriteIconButton(
                 isFavorite: exerciseDto.isFavorite,

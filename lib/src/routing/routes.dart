@@ -24,6 +24,8 @@ enum Routes {
   equipments('/equipments'),
   equipmentDetails('/equipments/:id'),
   exercises('/exercises'),
+  exerciseCreate('/exercises/create'),
+  exerciseEdit('/exercises/:id/edit'),
   exerciseProgress('/exercises/progress'),
   exerciseDetail('/exercises/:id'),
   workouts('/workouts'),

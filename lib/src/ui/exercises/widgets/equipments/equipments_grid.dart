@@ -51,29 +51,27 @@ class EquipmentsGrid extends StatelessWidget {
     this.scrollController,
   });
 
-  static const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: 2,
-    childAspectRatio: 3.25,
-  );
-
   @override
   Widget build(BuildContext context) {
-    return AppPaginatedGrid<EquipmentDto>(
+    final sizes = context.appSizes;
+
+    return AppPaginatedList<EquipmentDto>(
       items: equipments,
-      gridDelegate: _gridDelegate,
       padding: EdgeInsets.zero,
+      separatorSpacing: sizes.halfSpacing,
       controller: scrollController,
       isLoading: isLoading && equipments.isEmpty,
       isLoadingMore: isLoadingMore || (isLoading && equipments.isNotEmpty),
       hasMore: hasMore,
       onLoadMore: onLoadMore,
-      emptyState: AppEmptyState.list(entityName: 'equipments'),
+      emptyState: AppEmptyState.list(entityName: 'equipment'),
       loadingPlaceholder: AppSkeleton(
         enabled: true,
-        child: GridView.builder(
+        child: ListView.separated(
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: _gridDelegate,
-          itemCount: 6,
+          itemCount: 4,
+          separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
           itemBuilder: (_, _) => const EquipmentCard(
             equipment: _skeletonEquipment,
             onTap: _noopTap,

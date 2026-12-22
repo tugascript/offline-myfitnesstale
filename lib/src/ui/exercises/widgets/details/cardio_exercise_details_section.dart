@@ -44,7 +44,7 @@ class CardioExerciseDetailsSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(Icons.directions_run, size: sizes.subtitleFontSize),
+            Icon(Icons.directions_run, size: sizes.subtitleIconSize),
             SizedBox(width: sizes.quarterSpacing),
             Flexible(
               child: Text(
@@ -83,7 +83,7 @@ class CardioExerciseDetailsSection extends StatelessWidget {
           SizedBox(height: sizes.spacing),
           Row(
             children: [
-              Icon(Icons.fitness_center, size: sizes.subtitleFontSize),
+              Icon(Icons.fitness_center, size: sizes.subtitleIconSize),
               SizedBox(width: sizes.quarterSpacing),
               Flexible(
                 child: Text(

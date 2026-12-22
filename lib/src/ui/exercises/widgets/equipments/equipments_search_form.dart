@@ -55,6 +55,11 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
   final _nameController = TextEditingController();
   late final _FormData _data;
 
+  int get _activeFilterCount =>
+      (_data.isFavorite ? 1 : 0) +
+      (_data.createdBy != null ? 1 : 0) +
+      (_data.rarity != null ? 1 : 0);
+
   @override
   void initState() {
     super.initState();
@@ -104,80 +109,99 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
       key: _formKey,
       child: Column(
         children: [
-          AppTextFormField(
-            controller: _nameController,
-            hintText: 'Search Equipments...',
-            showClearButton: _data.name.isNotEmpty,
-            onClear: () {
-              setState(() {
-                _data.name = '';
-              });
-              _nameController.clear();
-            },
-            onChanged: (value) {
-              setState(() {
-                _data.name = value;
-              });
-            },
-            onSaved: (value) {
-              if (value != null) {
-                setState(() {
-                  _data.name = value;
-                });
-              }
-            },
-            onFieldSubmitted: (_) => _submit(),
-            prefixIcon: Icon(Icons.search, size: iconSize),
-            isLoading: widget.isLoading,
-          ),
-          SizedBox(height: sizes.inputSpacing),
           Row(
             children: [
-              FavoriteCheckbox(
-                value: _data.isFavorite,
-                onChanged: (value) {
-                  setState(() {
-                    _data.isFavorite = value;
-                  });
-                },
-              ),
-              SizedBox(width: sizes.inputSpacing),
-              CreatedByCheckbox(
-                value: _data.createdBy,
-                onChanged: (value) {
-                  setState(() {
-                    _data.createdBy = value;
-                  });
-                },
-              ),
-              SizedBox(width: sizes.inputSpacing),
               Expanded(
-                child: AppDropdown<EquipmentRarity>(
-                  isLoading: widget.isLoading,
-                  value: _data.rarity,
-                  emptyLabel: 'All Rarities',
-                  items: EquipmentRarity.values,
-                  labelBuilder: EnumDisplayNames.getEquipmentRarityDisplayName,
+                child: AppTextFormField(
+                  controller: _nameController,
+                  hintText: 'Search Equipment...',
+                  showClearButton: _data.name.isNotEmpty,
+                  onClear: () {
+                    setState(() {
+                      _data.name = '';
+                    });
+                    _nameController.clear();
+                  },
                   onChanged: (value) {
                     setState(() {
-                      _data.rarity = value;
+                      _data.name = value;
                     });
                   },
                   onSaved: (value) {
-                    setState(() {
-                      _data.rarity = value;
-                    });
+                    if (value != null) {
+                      _data.name = value;
+                    }
                   },
-                  prefixIcon: Icon(Icons.diamond_outlined, size: iconSize),
+                  onFieldSubmitted: (_) => _submit(),
+                  prefixIcon: Icon(Icons.search, size: iconSize),
+                  isLoading: widget.isLoading,
                 ),
               ),
-              SizedBox(width: sizes.inputSpacing),
+              SizedBox(width: sizes.halfSpacing),
               AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
             ],
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppCollapsibleFilters(
+            toggleKey: const ValueKey('equipment-filters-toggle'),
+            initiallyExpanded: _activeFilterCount > 0,
+            activeFilterCount: _activeFilterCount,
+            onClearAll: _clearSecondaryFilters,
+            child: Row(
+              children: [
+                FavoriteCheckbox(
+                  value: _data.isFavorite,
+                  onChanged: (value) {
+                    setState(() {
+                      _data.isFavorite = value;
+                    });
+                  },
+                ),
+                SizedBox(width: sizes.halfSpacing),
+                CreatedByCheckbox(
+                  value: _data.createdBy,
+                  onChanged: (value) {
+                    setState(() {
+                      _data.createdBy = value;
+                    });
+                  },
+                ),
+                SizedBox(width: sizes.halfSpacing),
+                Expanded(
+                  child: AppDropdown<EquipmentRarity>(
+                    isLoading: widget.isLoading,
+                    value: _data.rarity,
+                    emptyLabel: 'All Rarities',
+                    items: EquipmentRarity.values,
+                    labelBuilder:
+                        EnumDisplayNames.getEquipmentRarityDisplayName,
+                    onChanged: (value) {
+                      setState(() {
+                        _data.rarity = value;
+                      });
+                    },
+                    onSaved: (value) {
+                      _data.rarity = value;
+                    },
+                    prefixIcon: Icon(Icons.diamond_outlined, size: iconSize),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
+  }
+
+  void _clearSecondaryFilters() {
+    if (widget.isLoading) return;
+    setState(() {
+      _data.rarity = null;
+      _data.isFavorite = false;
+      _data.createdBy = null;
+    });
+    _submit();
   }
 
   void _submit() {

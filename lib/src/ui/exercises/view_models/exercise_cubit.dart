@@ -21,6 +21,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
 import '../../../data/repositories/exercises/dtos/equipment_dto.dart';
+import '../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../data/repositories/exercises/exercise_repository.dart';
 import '../../../data/repositories/exercises/inputs/equipment_input.dart';
 import '../../../data/repositories/exercises/inputs/exercise_input.dart';
@@ -213,7 +214,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
     );
   }
 
-  Future<void> createExercise(
+  Future<ExerciseDto?> createExercise(
     ExerciseInput input, [
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
@@ -238,7 +239,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return null;
         case SingleErrorTypes.operationFailure:
           emit(
             state.copyWith(
@@ -251,22 +252,24 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return null;
       }
     }
 
     _logger.info('Exercise created successfully');
-    if (isClosed) return;
+    final created = result.value;
+    if (isClosed) return created;
     await _refreshExercises(
       state.copyWith(
-        selectedExercise: Nullable(result.value),
+        selectedExercise: Nullable(created),
         isLoading: false,
         error: const Nullable(null),
       ),
     );
+    return created;
   }
 
-  Future<void> updateExercise(int id, ExerciseInput input) async {
+  Future<bool> updateExercise(int id, ExerciseInput input) async {
     _logger.info('updateExercise: updating exercise by id: $id');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     final result = await _exerciseService.updateExercise(id, input);
@@ -288,7 +291,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return false;
         case SingleErrorTypes.operationFailure:
           emit(
             state.copyWith(
@@ -301,10 +304,10 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return false;
       }
     }
-    if (isClosed) return;
+    if (isClosed) return true;
     await _refreshExercises(
       state.copyWith(
         selectedExercise: Nullable(result.value),
@@ -312,6 +315,32 @@ class ExerciseCubit extends Cubit<ExerciseState>
         error: const Nullable(null),
       ),
     );
+    return true;
+  }
+
+  Future<DuplicateEntityOutcome<ExerciseDto>> duplicateExercise(
+    int id, {
+    String? name,
+  }) async {
+    _logger.info('duplicateExercise: duplicating exercise id: $id');
+    final result = await _exerciseService.duplicateExercise(id, name: name);
+    if (result.isErr()) {
+      _logger.warning('Failed to duplicate exercise', result.error);
+      return (value: null, errorMessage: result.error.description);
+    }
+
+    final duplicated = result.value;
+    _logger.info('Exercise duplicated successfully');
+    if (!isClosed) {
+      await _refreshExercises(
+        state.copyWith(
+          selectedExercise: Nullable(duplicated),
+          isLoading: false,
+          error: const Nullable(null),
+        ),
+      );
+    }
+    return (value: duplicated, errorMessage: null);
   }
 
   Future<void> updateExerciseFavorite(int id, bool isFavorite) {
@@ -373,7 +402,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
     });
   }
 
-  Future<void> deleteExercise(int id) async {
+  Future<bool> deleteExercise(int id) async {
     _logger.info('deleteExercise: deleting exercise by id: $id');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
     final result = await _exerciseService.deleteExercise(id);
@@ -394,7 +423,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return false;
         case SingleErrorTypes.operationFailure:
           emit(
             state.copyWith(
@@ -407,11 +436,11 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return false;
       }
     }
 
-    if (isClosed) return;
+    if (isClosed) return true;
     await _refreshExercises(
       state.copyWith(
         selectedExercise: state.selectedExercise?.id == id
@@ -421,6 +450,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
         error: const Nullable(null),
       ),
     );
+    return true;
   }
 
   Future<void> getEquipments({
@@ -641,7 +671,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
     return true;
   }
 
-  Future<void> deleteEquipment(int id) async {
+  Future<bool> deleteEquipment(int id) async {
     _logger.info('deleteEquipment: deleting equipment');
     final targetPicture = state.selectedEquipment?.equipment.id == id
         ? state.selectedEquipment?.equipment.picture
@@ -665,7 +695,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return false;
         case SingleErrorTypes.invalidInput:
         case SingleErrorTypes.operationFailure:
           emit(
@@ -679,7 +709,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
               isLoading: false,
             ),
           );
-          return;
+          return false;
       }
     }
 
@@ -704,6 +734,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
         error: const Nullable(null),
       ),
     );
+    return true;
   }
 
   Future<void> updateEquipmentFavorite(int id, bool isFavorite) {

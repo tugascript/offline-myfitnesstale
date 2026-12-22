@@ -46,9 +46,13 @@ class ExerciseCard extends StatelessWidget {
     return AppCard.listItem(
       onTap: onTap,
       children: [
-        ModalSearchEntityName(
-          name: exercise.name,
-          isFavorite: exercise.isFavorite,
+        Text(
+          exercise.name,
+          style: TextStyle(
+            fontSize: sizes.subtitleFontSize,
+            fontWeight: FontWeight.bold,
+          ),
+          overflow: TextOverflow.ellipsis,
         ),
         SizedBox(height: sizes.spacing),
         Row(
@@ -61,7 +65,10 @@ class ExerciseCard extends StatelessWidget {
                 spacing: sizes.spacing,
                 runSpacing: sizes.halfSpacing,
                 children: [
-                  DifficultyBadge(difficulty: exercise.difficulty),
+                  DifficultyBadge(
+                    difficulty: exercise.difficulty,
+                    isCompact: true,
+                  ),
                   detailBadge,
                 ],
               ),

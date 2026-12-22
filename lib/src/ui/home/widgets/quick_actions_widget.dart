@@ -106,7 +106,7 @@ class QuickActionsWidget extends StatelessWidget {
         ),
         QuickActionDestination(
           'equipments',
-          'Equipments',
+          'Equipment',
           Icons.build_outlined,
           Routes.equipments.name,
         ),

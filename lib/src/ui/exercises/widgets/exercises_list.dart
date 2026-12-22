@@ -66,6 +66,8 @@ class ExercisesList extends StatelessWidget {
   final bool asSliver;
   final ScrollPhysics? physics;
   final double? emptyHeight;
+  final bool hasMore;
+  final VoidCallback? onLoadMore;
 
   const ExercisesList({
     super.key,
@@ -78,6 +80,8 @@ class ExercisesList extends StatelessWidget {
     this.asSliver = false,
     this.physics,
     this.emptyHeight,
+    this.hasMore = false,
+    this.onLoadMore,
   });
 
   @override
@@ -113,15 +117,15 @@ class ExercisesList extends StatelessWidget {
       );
     }
 
-    if (!showSkeletonList && exercises.isEmpty) {
-      final emptyWidget = AppEmptyState.list(
-        entityName: 'exercises',
-        height: emptyHeight,
-      );
-      return asSliver ? SliverToBoxAdapter(child: emptyWidget) : emptyWidget;
-    }
-
     if (asSliver) {
+      if (!showSkeletonList && exercises.isEmpty) {
+        return SliverToBoxAdapter(
+          child: AppEmptyState.list(
+            entityName: 'exercises',
+            height: emptyHeight,
+          ),
+        );
+      }
       final sliverList = SliverList.builder(
         itemCount: itemCount,
         itemBuilder: buildItem,
@@ -132,18 +136,39 @@ class ExercisesList extends StatelessWidget {
       return sliverList;
     }
 
-    final listView = ListView.builder(
+    if (showSkeletonList) {
+      return AppSkeleton(
+        enabled: true,
+        child: ListView.builder(
+          controller: scrollController,
+          shrinkWrap: shrinkWrap,
+          physics: physics ?? const NeverScrollableScrollPhysics(),
+          itemCount: 3,
+          itemBuilder: (_, _) =>
+              ExerciseCard(exercise: skeletonExercise, onTap: _noopTap),
+        ),
+      );
+    }
+
+    return AppPaginatedList<ExerciseDto>(
+      items: exercises,
+      isLoading: false,
+      isLoadingMore: isLoading && exercises.isNotEmpty,
+      hasMore: hasMore,
+      onLoadMore: onLoadMore,
+      emptyState: AppEmptyState.list(
+        entityName: 'exercises',
+        height: emptyHeight,
+      ),
       controller: scrollController,
       shrinkWrap: shrinkWrap,
       physics: physics,
-      itemCount: itemCount,
-      itemBuilder: buildItem,
+      itemBuilder: (context, exercise, index) => ExerciseCard(
+        exercise: exercise,
+        onTap: () => context.push(
+          ExerciseDetailScreen.location(exercise.id, type: exercise.type),
+        ),
+      ),
     );
-
-    if (showSkeletonList) {
-      return AppSkeleton(enabled: true, child: listView);
-    }
-
-    return listView;
   }
 }

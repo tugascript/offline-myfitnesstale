@@ -76,13 +76,15 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
     final sizes = context.appSizes;
 
     return AppScaffold(
-      title: "Equipments",
+      title: 'Equipment',
       showBackButton: true,
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<ExerciseCubit, ExerciseState>(
           listenWhen: (previous, current) =>
-              previous.error != current.error && current.error != null,
+              (ModalRoute.of(context)?.isCurrent ?? true) &&
+              previous.error != current.error &&
+              current.error != null,
           listener: (context, state) {
             if (state.isLoading || state.error == null) {
               return;

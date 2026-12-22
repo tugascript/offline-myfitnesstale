@@ -18,7 +18,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
+import 'equipment_rarity_badge.dart';
 
 class EquipmentCard extends StatelessWidget {
   final EquipmentDto equipment;
@@ -35,34 +37,40 @@ class EquipmentCard extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: sizes.margins / 2),
-      child: AppCard.listItem(
-        onTap: onTap,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              Expanded(
-                child: Text(
-                  equipment.name,
-                  softWrap: true,
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.bold,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.arrow_forward_ios,
-                size: sizes.iconSm,
-                color: colors.textSubtle,
-              ),
-            ],
+    return AppCard.listItem(
+      onTap: onTap,
+      children: [
+        Text(
+          equipment.name,
+          softWrap: true,
+          style: TextStyle(
+            fontSize: sizes.subtitleFontSize,
+            fontWeight: FontWeight.bold,
           ),
-        ],
-      ),
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        Row(
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: sizes.halfSpacing,
+                runSpacing: sizes.quarterSpacing,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  CreatedByIcon(createdBy: equipment.createdBy),
+                  EquipmentRarityBadge(rarity: equipment.rarity),
+                ],
+              ),
+            ),
+            SizedBox(width: sizes.halfSpacing),
+            Icon(
+              Icons.arrow_forward_ios,
+              size: sizes.iconSm,
+              color: colors.textSubtle,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -39,7 +39,6 @@ class EquipmentHeaderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.appTheme;
     final sizes = context.appSizes;
 
     return AppCard(
@@ -50,24 +49,22 @@ class EquipmentHeaderCard extends StatelessWidget {
           Row(
             children: [
               CreatedByIcon(createdBy: equipment.createdBy),
-              Expanded(child: EquipmentRarityBadge(rarity: equipment.rarity)),
-              SizedBox(width: sizes.spacing),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    '$relatedExercisesCount ',
-                    style: TextStyle(
-                      fontSize: sizes.fontSize,
-                      fontWeight: FontWeight.w600,
-                      color: theme.colorScheme.onSurfaceVariant,
+              SizedBox(width: sizes.halfSpacing),
+              Expanded(
+                child: Wrap(
+                  spacing: sizes.halfSpacing,
+                  runSpacing: sizes.halfSpacing,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    EquipmentRarityBadge(rarity: equipment.rarity),
+                    AppMetricTile(
+                      icon: Icons.sports_gymnastics,
+                      label: 'Exercises',
+                      value: '$relatedExercisesCount',
                     ),
-                  ),
-                  Icon(Icons.sports_gymnastics, size: sizes.bodyIconSize),
-                ],
+                  ],
+                ),
               ),
-              SizedBox(width: sizes.spacing),
               FavoriteIconButton(
                 isFavorite: equipment.isFavorite,
                 onFavoriteToggle: onFavoriteToggle,

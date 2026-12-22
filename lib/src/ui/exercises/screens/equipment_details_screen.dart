@@ -100,16 +100,51 @@ class EquipmentDetailsScreen extends StatefulWidget {
 }
 
 class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
+  bool _isDeleting = false;
+
   @override
   void initState() {
     super.initState();
     context.read<ExerciseCubit>().getEquipment(widget.equipmentId);
   }
 
+  @override
+  void didUpdateWidget(covariant EquipmentDetailsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.equipmentId != widget.equipmentId) {
+      context.read<ExerciseCubit>().getEquipment(widget.equipmentId);
+    }
+  }
+
   void _toggleFavorite(bool isFavorite) {
     final cubit = context.read<ExerciseCubit>();
-    if (cubit.state.isLoading) return;
+    if (cubit.state.isLoading || _isDeleting) return;
     cubit.updateEquipmentFavorite(widget.equipmentId, !isFavorite);
+  }
+
+  void _confirmDelete(EquipmentDto equipment) {
+    showAppConfirmationDialog(
+      context: context,
+      title: 'Delete ${equipment.name}',
+      icon: Icons.delete,
+      confirmLabel: 'Delete',
+      isDestructive: true,
+      content: 'Are you sure you want to delete this equipment? This action cannot be undone.',
+      onConfirm: () async {
+        if (_isDeleting) return;
+        setState(() => _isDeleting = true);
+        final cubit = context.read<ExerciseCubit>();
+        final deleted = await cubit.deleteEquipment(equipment.id);
+        if (!mounted) return;
+        setState(() => _isDeleting = false);
+        if (!deleted) return;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(Routes.equipments.name);
+        }
+      },
+    );
   }
 
   @override
@@ -119,17 +154,14 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
 
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listenWhen: (previous, current) =>
-          (previous.selectedEquipment != current.selectedEquipment &&
-              previous.isLoading != current.isLoading) ||
-          (previous.error != current.error && current.error != null),
+          (ModalRoute.of(context)?.isCurrent ?? true) &&
+          previous.error != current.error &&
+          current.error != null,
       listener: (context, state) {
-        if (state.isLoading) {
+        if (state.error == null) {
           return;
         }
-
-        if (state.error != null) {
-          AppSnackBar.showError(context, state.error!.description);
-        }
+        AppSnackBar.showError(context, state.error!.description);
       },
       builder: (context, state) {
         final isSkeletonLoading =
@@ -138,6 +170,7 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                 state.selectedEquipment!.equipment.id != widget.equipmentId);
 
         if (!isSkeletonLoading &&
+            !_isDeleting &&
             (state.selectedEquipment == null ||
                 state.selectedEquipment!.equipment.id != widget.equipmentId)) {
           return AppEntityErrorScreen(
@@ -146,92 +179,80 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
           );
         }
 
-        final selectedEquipment = isSkeletonLoading
+        final selectedEquipment = isSkeletonLoading || _isDeleting
             ? _skeletonSelectedEquipment
             : state.selectedEquipment!;
         final equipment = selectedEquipment.equipment;
         final relatedExercises = selectedEquipment.relatedExercises;
         return AppScaffold(
-          title: isSkeletonLoading ? "Equipment details" : equipment.name,
+          title: isSkeletonLoading ? 'Equipment details' : equipment.name,
           isEntity: !isSkeletonLoading,
           body: AppSkeleton(
             enabled: isSkeletonLoading,
-            child: Padding(
-              padding: EdgeInsets.all(sizes.viewPadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: CustomScrollView(
-                      slivers: [
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.all(sizes.viewPadding),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            EquipmentHeaderCard(
+                              equipment: equipment,
+                              relatedExercisesCount: relatedExercises.length,
+                              onFavoriteToggle: () =>
+                                  _toggleFavorite(equipment.isFavorite),
+                            ),
+                            SizedBox(height: sizes.betweenSpacing),
+                            Text(
+                              'Related Exercises',
+                              style: TextStyle(
+                                fontSize: sizes.titleFontSize,
+                                fontWeight: FontWeight.bold,
+                                color: colors.textMuted,
+                              ),
+                            ),
+                            SizedBox(height: sizes.spacing),
+                          ],
+                        ),
+                      ),
+                      ExercisesList(
+                        isLoading: isSkeletonLoading ? false : state.isLoading,
+                        exercises: relatedExercises,
+                        asSliver: true,
+                        emptyHeight: sizes.buttonSize * 3,
+                      ),
+                      if (equipment.createdBy == CreatedBy.user)
                         SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              EquipmentHeaderCard(
-                                equipment: equipment,
-                                relatedExercisesCount: relatedExercises.length,
-                                onFavoriteToggle: () =>
-                                    _toggleFavorite(equipment.isFavorite),
-                              ),
-                              SizedBox(height: sizes.betweenSpacing),
-                              Text(
-                                'Related Exercises',
-                                style: TextStyle(
-                                  fontSize: sizes.titleFontSize,
-                                  fontWeight: FontWeight.bold,
-                                  color: colors.textMuted,
-                                ),
-                              ),
-                              SizedBox(height: sizes.spacing),
-                            ],
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              top: sizes.spacing,
+                              bottom: sizes.doubleSpacing,
+                            ),
+                            child: AppMutationButtons(
+                              horizontalPadding: 0,
+                              isLoading: state.isLoading || _isDeleting,
+                              onEdit: () {
+                                showAppModal(
+                                  context: context,
+                                  builder: (_) =>
+                                      EditEquipmentModal(equipment: equipment),
+                                );
+                              },
+                              onDelete: () => _confirmDelete(equipment),
+                            ),
                           ),
+                        )
+                      else
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: sizes.doubleSpacing),
                         ),
-                        ExercisesList(
-                          isLoading: isSkeletonLoading
-                              ? false
-                              : state.isLoading,
-                          exercises: relatedExercises,
-                          asSliver: true,
-                          emptyHeight: sizes.buttonSize * 3,
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                  if (equipment.createdBy == CreatedBy.user) ...[
-                    SizedBox(height: sizes.spacing),
-                    AppMutationButtons(
-                      isLoading: state.isLoading,
-                      onEdit: () {
-                        showAppModal(
-                          context: context,
-                          builder: (_) =>
-                              EditEquipmentModal(equipment: equipment),
-                        );
-                      },
-                      onDelete: () {
-                        showAppConfirmationDialog(
-                          context: context,
-                          title: 'Delete ${equipment.name}',
-                          icon: Icons.delete,
-                          isDestructive: true,
-                          content: 'Are you sure you want to delete this equipment? This action cannot be undone.',
-                          onConfirm: () {
-                            context.read<ExerciseCubit>().deleteEquipment(
-                              equipment.id,
-                            );
-                            if (context.canPop()) {
-                              context.pop();
-                            } else {
-                              context.go(Routes.equipments.name);
-                            }
-                          },
-                        );
-                      },
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
