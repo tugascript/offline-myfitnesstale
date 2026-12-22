@@ -152,6 +152,7 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
   }
 
   void _clearFilters() {
+    if (widget.isLoading) return;
     setState(() {
       _isFavourite = false;
       _createdBy = null;
@@ -162,6 +163,63 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
     _notifySharedFiltersChanged();
     _submit();
   }
+
+  Widget _buildFavoriteCheckbox() => FavoriteCheckbox(
+    value: _isFavourite,
+    onChanged: (value) {
+      setState(() => _isFavourite = value);
+      _notifySharedFiltersChanged();
+    },
+  );
+
+  Widget _buildCreatedByCheckbox() => CreatedByCheckbox(
+    value: _createdBy,
+    onChanged: (value) {
+      setState(() => _createdBy = value);
+      _notifySharedFiltersChanged();
+    },
+  );
+
+  Widget _buildDifficultyDropdown(AppSizes sizes) => AppDropdown<Difficulty>(
+    isLoading: widget.isLoading,
+    value: _difficulty,
+    emptyLabel: 'All Difficulties',
+    items: Difficulty.values,
+    labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
+    onChanged: (value) {
+      setState(() => _difficulty = value);
+      _notifySharedFiltersChanged();
+    },
+    onSaved: (value) => _difficulty = value,
+    prefixIcon: Icon(Icons.bolt, size: sizes.bodyIconSize),
+  );
+
+  Widget _buildMuscleGroupDropdown(AppSizes sizes) => AppDropdown<MuscleGroup>(
+    isLoading: widget.isLoading,
+    value: _muscleGroup,
+    emptyLabel: 'All Muscle Groups',
+    items: MuscleGroup.values,
+    labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
+    onChanged: (value) => setState(() => _muscleGroup = value),
+    onSaved: (value) => _muscleGroup = value,
+    prefixIcon: Icon(Icons.accessibility_new, size: sizes.bodyIconSize),
+  );
+
+  Widget _buildEquipmentDropdown(AppSizes sizes) => AppDropdown<int>(
+    isLoading: widget.isLoading,
+    value: widget.equipmentSelection!.containsKey(_equipmentId)
+        ? _equipmentId
+        : null,
+    emptyLabel: 'All Equipment',
+    items: widget.equipmentSelection!.keys.toList(),
+    labelBuilder: (id) => widget.equipmentSelection![id]!,
+    onChanged: (value) {
+      setState(() => _equipmentId = value);
+      _notifySharedFiltersChanged();
+    },
+    onSaved: (value) => _equipmentId = value,
+    prefixIcon: Icon(Icons.build_outlined, size: sizes.bodyIconSize),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -220,43 +278,13 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
                 children: [
                   Row(
                     children: [
-                      FavoriteCheckbox(
-                        value: _isFavourite,
-                        onChanged: (value) {
-                          setState(() => _isFavourite = value);
-                          _notifySharedFiltersChanged();
-                        },
-                      ),
+                      _buildFavoriteCheckbox(),
                       if (widget.showCreatedBy) ...[
                         SizedBox(width: sizes.halfSpacing),
-                        CreatedByCheckbox(
-                          value: _createdBy,
-                          onChanged: (value) {
-                            setState(() => _createdBy = value);
-                            _notifySharedFiltersChanged();
-                          },
-                        ),
+                        _buildCreatedByCheckbox(),
                       ],
                       SizedBox(width: sizes.halfSpacing),
-                      Expanded(
-                        child: AppDropdown<Difficulty>(
-                          isLoading: widget.isLoading,
-                          value: _difficulty,
-                          emptyLabel: 'All Difficulties',
-                          items: Difficulty.values,
-                          labelBuilder:
-                              EnumDisplayNames.getDifficultyDisplayName,
-                          onChanged: (value) {
-                            setState(() => _difficulty = value);
-                            _notifySharedFiltersChanged();
-                          },
-                          onSaved: (value) => _difficulty = value,
-                          prefixIcon: Icon(
-                            Icons.bolt,
-                            size: sizes.bodyIconSize,
-                          ),
-                        ),
-                      ),
+                      Expanded(child: _buildDifficultyDropdown(sizes)),
                     ],
                   ),
                   if (widget.showMuscleGroup ||
@@ -265,51 +293,12 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
                     Row(
                       children: [
                         if (widget.showMuscleGroup)
-                          Expanded(
-                            child: AppDropdown<MuscleGroup>(
-                              isLoading: widget.isLoading,
-                              value: _muscleGroup,
-                              emptyLabel: 'All Muscle Groups',
-                              items: MuscleGroup.values,
-                              labelBuilder:
-                                  EnumDisplayNames.getMuscleGroupDisplayName,
-                              onChanged: (value) =>
-                                  setState(() => _muscleGroup = value),
-                              onSaved: (value) => _muscleGroup = value,
-                              prefixIcon: Icon(
-                                Icons.accessibility_new,
-                                size: sizes.bodyIconSize,
-                              ),
-                            ),
-                          ),
+                          Expanded(child: _buildMuscleGroupDropdown(sizes)),
                         if (widget.showMuscleGroup &&
                             widget.equipmentSelection != null)
                           SizedBox(width: sizes.halfSpacing),
                         if (widget.equipmentSelection != null)
-                          Expanded(
-                            child: AppDropdown<int>(
-                              isLoading: widget.isLoading,
-                              value:
-                                  widget.equipmentSelection!.containsKey(
-                                    _equipmentId,
-                                  )
-                                  ? _equipmentId
-                                  : null,
-                              emptyLabel: 'All Equipment',
-                              items: widget.equipmentSelection!.keys.toList(),
-                              labelBuilder: (id) =>
-                                  widget.equipmentSelection![id]!,
-                              onChanged: (value) {
-                                setState(() => _equipmentId = value);
-                                _notifySharedFiltersChanged();
-                              },
-                              onSaved: (value) => _equipmentId = value,
-                              prefixIcon: Icon(
-                                Icons.build_outlined,
-                                size: sizes.bodyIconSize,
-                              ),
-                            ),
-                          ),
+                          Expanded(child: _buildEquipmentDropdown(sizes)),
                       ],
                     ),
                   ],
@@ -329,56 +318,16 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
           SizedBox(height: sizes.spacing),
           Row(
             children: [
-              FavoriteCheckbox(
-                value: _isFavourite,
-                onChanged: (value) {
-                  setState(() => _isFavourite = value);
-                  _notifySharedFiltersChanged();
-                },
-              ),
+              _buildFavoriteCheckbox(),
               if (widget.showCreatedBy) ...[
                 SizedBox(width: sizes.halfSpacing),
-                CreatedByCheckbox(
-                  value: _createdBy,
-                  onChanged: (value) {
-                    setState(() => _createdBy = value);
-                    _notifySharedFiltersChanged();
-                  },
-                ),
+                _buildCreatedByCheckbox(),
               ],
               SizedBox(width: sizes.halfSpacing),
-              Expanded(
-                child: AppDropdown<Difficulty>(
-                  isLoading: widget.isLoading,
-                  value: _difficulty,
-                  emptyLabel: 'All Difficulties',
-                  items: Difficulty.values,
-                  labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
-                  onChanged: (value) {
-                    setState(() => _difficulty = value);
-                    _notifySharedFiltersChanged();
-                  },
-                  onSaved: (value) => _difficulty = value,
-                  prefixIcon: Icon(Icons.bolt, size: sizes.bodyIconSize),
-                ),
-              ),
+              Expanded(child: _buildDifficultyDropdown(sizes)),
               if (widget.showMuscleGroup) ...[
                 SizedBox(width: sizes.halfSpacing),
-                Expanded(
-                  child: AppDropdown<MuscleGroup>(
-                    isLoading: widget.isLoading,
-                    value: _muscleGroup,
-                    emptyLabel: 'All Muscle Groups',
-                    items: MuscleGroup.values,
-                    labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
-                    onChanged: (value) => setState(() => _muscleGroup = value),
-                    onSaved: (value) => _muscleGroup = value,
-                    prefixIcon: Icon(
-                      Icons.accessibility_new,
-                      size: sizes.bodyIconSize,
-                    ),
-                  ),
-                ),
+                Expanded(child: _buildMuscleGroupDropdown(sizes)),
               ],
               if (widget.equipmentSelection == null) ...[
                 SizedBox(width: sizes.halfSpacing),
@@ -393,26 +342,7 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
             SizedBox(height: sizes.spacing),
             Row(
               children: [
-                Expanded(
-                  child: AppDropdown<int>(
-                    isLoading: widget.isLoading,
-                    value: widget.equipmentSelection!.containsKey(_equipmentId)
-                        ? _equipmentId
-                        : null,
-                    emptyLabel: 'All Equipment',
-                    items: widget.equipmentSelection!.keys.toList(),
-                    labelBuilder: (id) => widget.equipmentSelection![id]!,
-                    onChanged: (value) {
-                      setState(() => _equipmentId = value);
-                      _notifySharedFiltersChanged();
-                    },
-                    onSaved: (value) => _equipmentId = value,
-                    prefixIcon: Icon(
-                      Icons.build_outlined,
-                      size: sizes.bodyIconSize,
-                    ),
-                  ),
-                ),
+                Expanded(child: _buildEquipmentDropdown(sizes)),
                 SizedBox(width: sizes.halfSpacing),
                 AppSearchButton(
                   isLoading: widget.isLoading,

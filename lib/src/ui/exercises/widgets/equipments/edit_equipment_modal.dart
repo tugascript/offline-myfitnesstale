@@ -112,7 +112,7 @@ class _EditEquipmentModalState extends State<EditEquipmentModal> {
                   initialName: widget.equipment.name,
                   initialRarity: widget.equipment.rarity,
                   initialPicture: widget.equipment.picture,
-                  isLoading: state.isLoading,
+                  isLoading: isBusy,
                   submitLabel: 'UPDATE EQUIPMENT',
                   submitIcon: Icons.save,
                   storageService: resolvedStorage,

@@ -85,6 +85,12 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   ExerciseDto? _pendingCreatedExercise;
   bool _pendingEditPop = false;
   ExerciseDto? _loadedExercise;
+  bool _isLoadingEntity = false;
+
+  void _completeSave(bool value) {
+    _saveCompleter?.complete(value);
+    _saveCompleter = null;
+  }
 
   @override
   void initState() {
@@ -102,12 +108,20 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         _loadedExercise = existing;
         _baseSnapshot = ExerciseDraftSnapshot.fromExercise(existing);
       } else {
+        _isLoadingEntity = true;
         _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
       }
       _currentSnapshot = _baseSnapshot;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        context.read<ExerciseCubit>().getExercise(widget.exerciseId!);
+        context
+            .read<ExerciseCubit>()
+            .getExercise(widget.exerciseId!)
+            .whenComplete(() {
+              if (mounted && _isLoadingEntity) {
+                setState(() => _isLoadingEntity = false);
+              }
+            });
       });
     }
   }
@@ -115,6 +129,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   void _syncLoadedExercise(ExerciseDto exercise) {
     if (_loadedExercise != null) return;
     _loadedExercise = exercise;
+    _isLoadingEntity = false;
     _baseSnapshot = ExerciseDraftSnapshot.fromExercise(exercise);
     if (!_isDirty) {
       _currentSnapshot = _baseSnapshot;
@@ -324,6 +339,12 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   }
 
   @override
+  void dispose() {
+    _completeSave(false);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listener: (context, state) {
@@ -336,30 +357,23 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         }
       },
       builder: (context, state) {
-        if (!widget.isNew) {
-          final match = state.selectedExercise?.id == widget.exerciseId
-              ? state.selectedExercise
-              : _loadedExercise;
-          if (match != null) {
-            _syncLoadedExercise(match);
-          } else {
-            if (state.isLoading) {
-              return AppScaffold(
-                title: 'Edit Exercise',
-                showBackButton: true,
-                scrollable: true,
-                body: Padding(
-                  padding: EdgeInsets.all(context.appSizes.viewPadding),
-                  child: AppSkeleton.detailPlaceholder(),
-                ),
-              );
-            }
-            return AppEntityErrorScreen(
-              entityName: 'Exercise',
-              title: 'Exercise Not Found',
-              errorDescription: state.error?.description,
+        if (!widget.isNew && _loadedExercise == null) {
+          if (_isLoadingEntity || state.isLoading) {
+            return AppScaffold(
+              title: 'Edit Exercise',
+              showBackButton: true,
+              scrollable: true,
+              body: Padding(
+                padding: EdgeInsets.all(context.appSizes.viewPadding),
+                child: AppSkeleton.detailPlaceholder(),
+              ),
             );
           }
+          return AppEntityErrorScreen(
+            entityName: 'Exercise',
+            title: 'Exercise Not Found',
+            errorDescription: state.error?.description,
+          );
         }
 
         final exercise = _loadedExercise;
