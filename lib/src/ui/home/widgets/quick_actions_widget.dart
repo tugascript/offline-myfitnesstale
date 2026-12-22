@@ -58,6 +58,12 @@ class QuickActionsWidget extends StatelessWidget {
           Icons.event_note_outlined,
           Routes.workoutPlanHistory.name,
         ),
+        QuickActionDestination(
+          'training-analytics',
+          'Training Analytics',
+          Icons.analytics_outlined,
+          Routes.trainingAnalytics.name,
+        ),
       ],
     ),
     QuickActionCategory(

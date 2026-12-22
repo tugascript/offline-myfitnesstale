@@ -50,6 +50,7 @@ import '../ui/workout_plans/screens/workout_plans_list_screen.dart';
 import '../ui/workouts/screens/active_workout_screen.dart';
 import '../ui/workouts/screens/create_workout_record_screen.dart';
 import '../ui/workouts/screens/update_workout_record_screen.dart';
+import '../ui/workouts/screens/training_analytics_screen.dart';
 import '../ui/workouts/screens/workout_detail_screen.dart';
 import '../ui/workouts/screens/workout_edit_screen.dart';
 import '../ui/workouts/screens/workout_targets_screen.dart';
@@ -124,7 +125,13 @@ sealed class AppRouter {
     ),
     GoRoute(
       path: Routes.exerciseProgress.name,
-      builder: (context, state) => const ExerciseProgressScreen(),
+      builder: (context, state) {
+        final initialType = switch (state.uri.queryParameters['type']) {
+          'cardio' => ExerciseType.cardio,
+          _ => ExerciseType.strength,
+        };
+        return ExerciseProgressScreen(initialType: initialType);
+      },
     ),
     GoRoute(
       path: Routes.exerciseDetail.name,
@@ -164,6 +171,10 @@ sealed class AppRouter {
         }
         return WorkoutTargetsScreen(workoutId: id);
       },
+    ),
+    GoRoute(
+      path: Routes.trainingAnalytics.name,
+      builder: (context, state) => const TrainingAnalyticsScreen(),
     ),
     GoRoute(
       path: Routes.workoutHistory.name,

@@ -15,16 +15,50 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
+import '../constants/welcome_quotes.dart';
 import '../view_models/profile_cubit.dart';
 import '../view_models/states/profile_state.dart';
 
-// TODO: add random welcome motivational message
-class WelcomeSection extends StatelessWidget {
-  const WelcomeSection({super.key});
+class WelcomeSection extends StatefulWidget {
+  final Random? random;
+
+  const WelcomeSection({super.key, this.random});
+
+  @override
+  State<WelcomeSection> createState() => _WelcomeSectionState();
+}
+
+class _WelcomeSectionState extends State<WelcomeSection> {
+  static String? _sessionQuote;
+
+  late String _quote;
+
+  String _resolveQuote(Random? random) {
+    if (random != null) {
+      return pickWelcomeQuote(random);
+    }
+    return _sessionQuote ??= pickWelcomeQuote();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _quote = _resolveQuote(widget.random);
+  }
+
+  @override
+  void didUpdateWidget(covariant WelcomeSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.random != widget.random) {
+      _quote = _resolveQuote(widget.random);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,20 +75,25 @@ class WelcomeSection extends StatelessWidget {
             builder: (context, state) {
               return Text(
                 "Welcome back ${state.profile?.name ?? "to My Fitness Tale"}!",
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: sizes.titleFontSize * 1.15,
                   fontWeight: FontWeight.bold,
                 ),
                 softWrap: true,
                 overflow: TextOverflow.ellipsis,
+                maxLines: 2,
               );
             },
           ),
           SizedBox(height: sizes.spacing),
           Text(
-            "Let's continue your fitness tale!",
+            _quote,
+            key: const ValueKey('home-welcome-quote'),
+            textAlign: TextAlign.center,
+            softWrap: true,
             style: TextStyle(
-              fontSize: sizes.subtitleFontSize * 1.15,
+              fontSize: sizes.subtitleFontSize * 1.05,
               color: colors.textSubtle,
             ),
           ),

@@ -41,12 +41,14 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
 import '../../utils/json_data.dart';
+import '../../utils/training_analytics_calculator.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../exercises/dtos/exercise_dto.dart';
 import '../exercises/exercise_details_loader.dart';
+import './dtos/training_analytics_dto.dart';
 import './dtos/workout_cardio_set_exercise_record_dto.dart';
 import './dtos/workout_cardio_set_record_dto.dart';
 import './dtos/workout_dto.dart';
@@ -2985,6 +2987,171 @@ final class WorkoutRecordRepository implements Repository {
         const ServiceError(
           type: OperationErrorTypes.operationFailure,
           description: 'Failed to update cardio rest duration',
+        ),
+      );
+    }
+  }
+
+  Future<Result<TrainingAnalyticsDto, ServiceError<SingleErrorTypes>>>
+  getTrainingAnalytics({required int weeks, DateTime? now}) async {
+    final safeWeeks = weeks <= 0 ? 4 : weeks;
+    final referenceNow = now ?? DateTime.now();
+    final windowStart = TrainingAnalyticsCalculator.windowStartFor(
+      referenceNow,
+      safeWeeks,
+    );
+    final windowEndExclusive =
+        TrainingAnalyticsCalculator.windowEndExclusiveFor(referenceNow);
+    final windowStartUnix = DateUtilities.getDateUnix(windowStart);
+    final windowEndUnix = DateUtilities.getDateUnix(windowEndExclusive);
+
+    try {
+      // 1. Completed sessions joined with originating workout template so
+      // cardio workouts with 0 logged child rows are still classified accurately.
+      final sessionRows = await _workoutRecordDao.rawQuery(
+        'SELECT '
+        'wr.${WorkoutRecordColumns.id.value} AS id, '
+        'wr.${WorkoutRecordColumns.completedAt.value} AS completed_at, '
+        'w.${WorkoutColumns.editorType.value} AS editor_type '
+        'FROM ${WorkoutRecord.table} wr '
+        'LEFT JOIN ${Workout.table} w '
+        'ON w.${WorkoutColumns.id.value} = wr.${WorkoutRecordColumns.workoutId.value} '
+        'AND w.${WorkoutColumns.version.value} = wr.${WorkoutRecordColumns.version.value} '
+        'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
+        'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
+        'AND wr.${WorkoutRecordColumns.completedAt.value} < ?',
+        arguments: [
+          ProgressStatus.completed.value,
+          windowStartUnix,
+          windowEndUnix,
+        ],
+      );
+      if (sessionRows.isEmpty) {
+        return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
+      }
+
+      final sessions = <AnalyticsWorkoutSession>[
+        for (final row in sessionRows)
+          if (row['id'] is int && row['completed_at'] is int)
+            AnalyticsWorkoutSession(
+              id: row['id'] as int,
+              completedAt: DateUtilities.getDateFromUnix(
+                row['completed_at'] as int,
+              ),
+              isCardio: row['editor_type'] == EditorType.cardio.value,
+            ),
+      ];
+      if (sessions.isEmpty) {
+        return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
+      }
+
+      // 2. Lean projection for strength sets; decode muscles JSON once per exercise.
+      final strengthRows = await _workoutRecordDao.rawQuery(
+        'SELECT '
+        'ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
+        'ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} AS exercise_id, '
+        'ser.${WorkoutSetExerciseRecordColumns.weightGrams.value} AS weight_grams, '
+        'ser.${WorkoutSetExerciseRecordColumns.reps.value} AS reps, '
+        'se.${StrengthExerciseColumns.muscleGroup.value} AS muscle_group, '
+        'se.${StrengthExerciseColumns.muscles.value} AS muscles '
+        'FROM ${WorkoutSetExerciseRecord.table} ser '
+        'INNER JOIN ${WorkoutRecord.table} wr '
+        'ON wr.${WorkoutRecordColumns.id.value} = ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} '
+        'LEFT JOIN ${StrengthExercise.table} se '
+        'ON se.${StrengthExerciseColumns.exerciseId.value} = ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} '
+        'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
+        'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
+        'AND wr.${WorkoutRecordColumns.completedAt.value} < ?',
+        arguments: [
+          ProgressStatus.completed.value,
+          windowStartUnix,
+          windowEndUnix,
+        ],
+      );
+
+      final muscleGroupCache = <int, MuscleGroup>{};
+      final targetMusclesCache = <int, TargetMuscles>{};
+      final analyticsStrengthSets = <AnalyticsStrengthSetEntry>[];
+      for (final row in strengthRows) {
+        final workoutRecordId = row['workout_record_id'];
+        final exerciseId = row['exercise_id'];
+        final weightGrams = row['weight_grams'];
+        final reps = row['reps'];
+        if (workoutRecordId is! int ||
+            exerciseId is! int ||
+            weightGrams is! int ||
+            reps is! int) {
+          continue;
+        }
+        MuscleGroup? group = muscleGroupCache[exerciseId];
+        TargetMuscles? muscles = targetMusclesCache[exerciseId];
+        if (group == null && row['muscle_group'] is String) {
+          group = MuscleGroup.fromValue(row['muscle_group'] as String);
+          muscleGroupCache[exerciseId] = group;
+        }
+        if (muscles == null && row['muscles'] is String) {
+          try {
+            muscles = TargetMuscles.fromJson(row['muscles'] as String);
+            targetMusclesCache[exerciseId] = muscles;
+          } catch (_) {
+            muscles = null;
+          }
+        }
+        analyticsStrengthSets.add(
+          AnalyticsStrengthSetEntry(
+            workoutRecordId: workoutRecordId,
+            weightGrams: weightGrams,
+            reps: reps,
+            muscleGroup: group,
+            muscles: muscles,
+          ),
+        );
+      }
+
+      // 3. Cardio duration pre-aggregated in SQL per workout record.
+      final cardioRows = await _workoutRecordDao.rawQuery(
+        'SELECT '
+        'cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
+        'SUM(CASE WHEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} > 0 '
+        'THEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} ELSE 0 END) AS total_duration_secs '
+        'FROM ${WorkoutCardioSetExerciseRecord.table} cser '
+        'INNER JOIN ${WorkoutRecord.table} wr '
+        'ON wr.${WorkoutRecordColumns.id.value} = cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} '
+        'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
+        'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
+        'AND wr.${WorkoutRecordColumns.completedAt.value} < ? '
+        'GROUP BY cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value}',
+        arguments: [
+          ProgressStatus.completed.value,
+          windowStartUnix,
+          windowEndUnix,
+        ],
+      );
+      final analyticsCardioSets = <AnalyticsCardioSetEntry>[
+        for (final row in cardioRows)
+          if (row['workout_record_id'] is int &&
+              row['total_duration_secs'] is num)
+            AnalyticsCardioSetEntry(
+              workoutRecordId: row['workout_record_id'] as int,
+              durationSecs: (row['total_duration_secs'] as num).toInt(),
+            ),
+      ];
+
+      return ok(
+        TrainingAnalyticsCalculator.calculate(
+          weeks: safeWeeks,
+          now: referenceNow,
+          sessions: sessions,
+          strengthSets: analyticsStrengthSets,
+          cardioSets: analyticsCardioSets,
+        ),
+      );
+    } catch (e, st) {
+      _logger.severe('Failed to load training analytics', e, st);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to load training analytics',
         ),
       );
     }

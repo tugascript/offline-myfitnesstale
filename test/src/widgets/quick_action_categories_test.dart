@@ -29,6 +29,7 @@ const _groups = {
     'Workout Plans': '/workout-plans',
     'Workout History': '/workouts/history',
     'Workout Plan History': '/workout-plans/history',
+    'Training Analytics': '/workouts/analytics',
   },
   'weight': {
     'Weight Records': '/weight-records',

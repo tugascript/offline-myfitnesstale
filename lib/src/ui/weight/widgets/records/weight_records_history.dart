@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
@@ -51,6 +52,16 @@ class WeightRecordsHistory extends StatefulWidget {
 class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
   bool _showChart = true;
   late DateTimeRange _dateRange;
+  List<WeightRecordDto>? _cachedSourceRecords;
+  List<WeightRecordDto> _cachedReversedRecords = const [];
+
+  List<WeightRecordDto> _reversedFor(List<WeightRecordDto> source) {
+    if (!identical(_cachedSourceRecords, source)) {
+      _cachedSourceRecords = source;
+      _cachedReversedRecords = source.reversed.toList(growable: false);
+    }
+    return _cachedReversedRecords;
+  }
 
   @override
   void initState() {
@@ -162,26 +173,24 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
           }
 
           if (_showChart) {
-            return SizedBox(
-              height: (breakPoint.height / 2.5).clamp(240.0, 380.0),
-              width: double.infinity,
-              child: AppCard(
-                fullWidth: true,
-                padding: EdgeInsets.symmetric(
-                  horizontal: sizes.padding,
-                  vertical: sizes.doublePadding,
-                ),
-                child: AppSkeleton(
-                  enabled: state.isLoadingRecords,
-                  child: state.isLoadingRecords
-                      ? SizedBox.expand(
-                          child: ColoredBox(color: colors.surfaceVariant),
-                        )
-                      : WeightRecordsChart(
-                          records: state.weightRecords.reversed.toList(),
-                          units: widget.units,
-                        ),
-                ),
+            return AppCard(
+              fullWidth: true,
+              padding: EdgeInsets.symmetric(
+                horizontal: sizes.padding,
+                vertical: sizes.doublePadding,
+              ),
+              child: AppSkeleton(
+                enabled: state.isLoadingRecords,
+                child: state.isLoadingRecords
+                    ? SizedBox(
+                        height: (breakPoint.height / 2.5).clamp(240.0, 380.0),
+                        width: double.infinity,
+                        child: ColoredBox(color: colors.surfaceVariant),
+                      )
+                    : WeightRecordsChart(
+                        records: _reversedFor(state.weightRecords),
+                        units: widget.units,
+                      ),
               ),
             );
           }

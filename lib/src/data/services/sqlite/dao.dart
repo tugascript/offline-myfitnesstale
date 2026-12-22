@@ -149,6 +149,16 @@ final class Dao<T extends Model> {
     return rows.map((row) => row[column] as String).toList(growable: false);
   }
 
+  Future<List<Map<String, Object?>>> rawQuery(
+    String query, {
+    List<Object?>? arguments,
+    Transaction? trx,
+  }) async {
+    _logger.info(() => "rawQuery: $query, $arguments");
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
+    return await db.rawQuery(query, arguments);
+  }
+
   Future<List<T>> rawSelect(
     String query, {
     List<Object?>? arguments,
