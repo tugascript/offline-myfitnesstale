@@ -38,6 +38,7 @@ class EditWeightGoalModal extends StatefulWidget {
 }
 
 class _EditWeightGoalModalState extends State<EditWeightGoalModal> {
+  bool _isDirty = false;
   String? _errorMessage;
 
   @override
@@ -54,6 +55,7 @@ class _EditWeightGoalModalState extends State<EditWeightGoalModal> {
           title: 'Edit Weight Goal',
           icon: Icons.flag_outlined,
           isBusy: isMutating,
+          isDirty: _isDirty,
           errorMessage: _errorMessage,
           child: WeightGoalForm(
             units: units,
@@ -63,6 +65,11 @@ class _EditWeightGoalModalState extends State<EditWeightGoalModal> {
             initialWeight: widget.weightGoal.targetWeight,
             initialPhase: widget.weightGoal.phase,
             initialFatPercentage: widget.weightGoal.targetFatPercentage,
+            onDirtyChanged: (dirty) {
+              if (_isDirty != dirty) {
+                setState(() => _isDirty = dirty);
+              }
+            },
             onSubmit: ({required weight, required phase, fatPercentage}) async {
               if (_errorMessage != null) {
                 setState(() => _errorMessage = null);

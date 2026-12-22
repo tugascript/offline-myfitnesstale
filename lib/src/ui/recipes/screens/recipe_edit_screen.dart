@@ -328,6 +328,17 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           );
         }
 
+        final recipe = _loadedRecipe;
+        if (!widget.isNew &&
+            recipe != null &&
+            recipe.createdBy == CreatedBy.system) {
+          return const AppEntityErrorScreen(
+            entityName: 'Recipe',
+            title: 'Cannot Edit Recipe',
+            errorDescription: 'Built-in recipes cannot be edited. Duplicate it to create an editable copy.',
+          );
+        }
+
         final isBusy = _isSubmitting || _isHydratingFoods || state.isLoading;
 
         return DraftFormScaffold(

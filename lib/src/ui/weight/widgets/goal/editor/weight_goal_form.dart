@@ -33,6 +33,8 @@ class WeightGoalForm extends StatefulWidget {
   final int? initialWeight;
   final int? initialFatPercentage;
 
+  final ValueChanged<bool>? onDirtyChanged;
+
   final void Function({
     required int weight,
     required WeightGoalPhase phase,
@@ -50,6 +52,7 @@ class WeightGoalForm extends StatefulWidget {
     required this.onSubmit,
     this.initialFatPercentage,
     this.submitIcon,
+    this.onDirtyChanged,
   });
 
   @override
@@ -61,6 +64,21 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
   final _weightController = TextEditingController();
   final _fatPercentageController = TextEditingController();
   late final _FormData _data;
+  late final WeightGoalPhase _initialPhase;
+  late final String _initialWeightText;
+  late final String _initialFatPercentageText;
+  bool _isDirty = false;
+
+  void _notifyDirty() {
+    final dirty =
+        _data.phase != _initialPhase ||
+        _weightController.text != _initialWeightText ||
+        _fatPercentageController.text != _initialFatPercentageText;
+    if (dirty != _isDirty) {
+      _isDirty = dirty;
+      widget.onDirtyChanged?.call(dirty);
+    }
+  }
 
   @override
   void initState() {
@@ -81,6 +99,9 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
     );
     _weightController.text = weight?.toStringAsFixed(2) ?? '';
     _fatPercentageController.text = fatPercentage?.toStringAsFixed(2) ?? '';
+    _initialPhase = widget.initialPhase;
+    _initialWeightText = _weightController.text;
+    _initialFatPercentageText = _fatPercentageController.text;
   }
 
   @override
@@ -121,6 +142,7 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
               setState(() {
                 _data.phase = phase;
               });
+              _notifyDirty();
             },
             onSaved: (phase) {
               if (widget.isLoading || phase == null) {
@@ -168,6 +190,7 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
 
               return null;
             },
+            onChanged: (_) => _notifyDirty(),
             onSaved: (value) {
               final trimmed = value?.trim() ?? '';
               _data.weight = trimmed.isEmpty ? null : double.tryParse(trimmed);
@@ -202,6 +225,7 @@ class _WeightGoalFormState extends State<WeightGoalForm> {
 
               return null;
             },
+            onChanged: (_) => _notifyDirty(),
             onSaved: (value) {
               final trimmed = value?.trim() ?? '';
               _data.fatPercentage = trimmed.isEmpty

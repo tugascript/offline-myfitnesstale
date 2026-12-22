@@ -33,6 +33,8 @@ class WeightRecordForm extends StatefulWidget {
   final int? initialWeight;
   final int? initialBodyFatPercentage;
 
+  final ValueChanged<bool>? onDirtyChanged;
+
   final void Function({
     required int weight,
     int? bodyFat,
@@ -49,6 +51,7 @@ class WeightRecordForm extends StatefulWidget {
     required this.initialDate,
     this.initialWeight,
     this.initialBodyFatPercentage,
+    this.onDirtyChanged,
     required this.onSubmit,
   });
 
@@ -62,7 +65,25 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
   final _bodyFatController = TextEditingController();
   final _dateController = TextEditingController();
   late final _FormData _data;
+  late String _initialWeightText;
+  late final String _initialBodyFatText;
+  late final DateTime _initialDate;
   bool _hasUserEditedWeight = false;
+  bool _isDirty = false;
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  void _notifyDirty() {
+    final dirty =
+        _weightController.text != _initialWeightText ||
+        _bodyFatController.text != _initialBodyFatText ||
+        !_isSameDay(_data.date, _initialDate);
+    if (dirty != _isDirty) {
+      _isDirty = dirty;
+      widget.onDirtyChanged?.call(dirty);
+    }
+  }
 
   @override
   void initState() {
@@ -83,6 +104,9 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
     );
     _weightController.text = weight?.toStringAsFixed(2) ?? '';
     _bodyFatController.text = bodyFatPercentage?.toStringAsFixed(2) ?? '';
+    _initialWeightText = _weightController.text;
+    _initialBodyFatText = _bodyFatController.text;
+    _initialDate = widget.initialDate;
     _dateController.text = Formatters.formatDate(
       widget.units,
       widget.initialDate,
@@ -102,6 +126,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
             : Converters.gramsToKg(initialWeight);
         _data.weight = weight;
         _weightController.text = weight.toStringAsFixed(2);
+        _initialWeightText = _weightController.text;
       }
     }
   }
@@ -161,7 +186,10 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
 
               return null;
             },
-            onChanged: (_) => _hasUserEditedWeight = true,
+            onChanged: (_) {
+              _hasUserEditedWeight = true;
+              _notifyDirty();
+            },
             onSaved: (value) {
               final trimmed = value?.trim() ?? '';
               _data.weight = trimmed.isEmpty ? null : double.tryParse(trimmed);
@@ -196,6 +224,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
 
               return null;
             },
+            onChanged: (_) => _notifyDirty(),
             onSaved: (value) {
               final trimmed = value?.trim() ?? '';
               _data.bodyFatPercentage = trimmed.isEmpty
@@ -224,6 +253,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
                 widget.units,
                 pickedDate,
               );
+              _notifyDirty();
             },
           ),
           SizedBox(height: sizes.inputSpacing),

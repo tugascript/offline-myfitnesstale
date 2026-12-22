@@ -325,6 +325,17 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
           );
         }
 
+        final food = _loadedFood;
+        if (!widget.isNew &&
+            food != null &&
+            food.createdBy == CreatedBy.system) {
+          return const AppEntityErrorScreen(
+            entityName: 'Food',
+            title: 'Cannot Edit Food',
+            errorDescription: 'Built-in foods cannot be edited. Duplicate it to create an editable copy.',
+          );
+        }
+
         final isBusy = _isSubmitting || state.isLoading;
 
         return DraftFormScaffold(

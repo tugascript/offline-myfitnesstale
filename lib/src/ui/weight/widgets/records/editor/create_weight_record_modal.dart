@@ -37,6 +37,7 @@ class CreateWeightRecordModal extends StatefulWidget {
 
 class _CreateWeightRecordModalState extends State<CreateWeightRecordModal> {
   late final DateTime _initialDate = DateTime.now();
+  bool _isDirty = false;
   String? _errorMessage;
 
   @override
@@ -53,6 +54,7 @@ class _CreateWeightRecordModalState extends State<CreateWeightRecordModal> {
           title: 'Log Weight',
           icon: Icons.monitor_weight_outlined,
           isBusy: isMutating,
+          isDirty: _isDirty,
           errorMessage: _errorMessage,
           child: WeightRecordForm(
             isLoading: isMutating,
@@ -60,6 +62,11 @@ class _CreateWeightRecordModalState extends State<CreateWeightRecordModal> {
             initialDate: _initialDate,
             initialWeight: weightRecordState.latestWeightRecord?.weight,
             units: units,
+            onDirtyChanged: (dirty) {
+              if (_isDirty != dirty) {
+                setState(() => _isDirty = dirty);
+              }
+            },
             onSubmit:
                 ({
                   int? bodyFat,
