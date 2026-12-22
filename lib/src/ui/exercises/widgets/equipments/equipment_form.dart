@@ -95,7 +95,9 @@ class _EquipmentFormState extends State<EquipmentForm> {
   bool _lastNotifiedDirty = false;
   bool _lastNotifiedBusy = false;
 
-  bool get _isBusy => widget.isLoading || _isPickingOrEditing || _isSubmitting;
+  bool get _isInternalBusy => _isPickingOrEditing || _isSubmitting;
+
+  bool get _isBusy => widget.isLoading || _isInternalBusy;
 
   bool get _isDirty {
     if (_nameController.text != widget.initialName) return true;
@@ -119,7 +121,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
       _lastNotifiedDirty = dirty;
       widget.onDirtyChanged?.call(dirty);
     }
-    final busy = _isBusy;
+    final busy = _isInternalBusy;
     if (busy != _lastNotifiedBusy) {
       _lastNotifiedBusy = busy;
       widget.onBusyChanged?.call(busy);
@@ -186,6 +188,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
           setState(() {
             _isPickingOrEditing = false;
           });
+          _notifyStateChanges();
         }
         return;
       }
@@ -255,12 +258,14 @@ class _EquipmentFormState extends State<EquipmentForm> {
           _uploadError = null;
         }
       });
+      _notifyStateChanges();
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isPickingOrEditing = false;
         _uploadError = 'Unable to edit photo.';
       });
+      _notifyStateChanges();
     }
   }
 

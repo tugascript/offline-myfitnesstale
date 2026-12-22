@@ -88,9 +88,15 @@ class _FoodDetailsScreenState extends State<FoodDetailsScreen> {
       successMessage: 'Food deleted successfully',
       onDelete: () async {
         setState(() => _isDeleting = true);
-        final deleted = await cubit.deleteFood(food.id);
-        if (mounted) setState(() => _isDeleting = false);
-        return deleted;
+        var deleted = false;
+        try {
+          deleted = await cubit.deleteFood(food.id);
+          return deleted;
+        } finally {
+          if (!deleted && mounted) {
+            setState(() => _isDeleting = false);
+          }
+        }
       },
     );
   }
@@ -111,7 +117,7 @@ class _FoodDetailsScreenState extends State<FoodDetailsScreen> {
       },
       builder: (context, state) {
         final isMatchingSelected = state.selectedFood?.id == widget.foodId;
-        if (state.isLoading && !isMatchingSelected) {
+        if ((state.isLoading || _isDeleting) && !isMatchingSelected) {
           return AppScaffold(
             title: 'Food Details',
             body: AppSkeleton.detailPlaceholder(),

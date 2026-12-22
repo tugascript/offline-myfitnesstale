@@ -167,19 +167,25 @@ class MacroGoalFormState extends State<MacroGoalForm> {
     fat: _fatController.text,
     water: _waterController.text,
     calculateCaloriesFromMacros: _data.calculateCaloriesFromMacros,
-    dayGroups: [
-      for (final g in _data.dayGroups)
-        MacroGoalDayGroupDraftSnapshot(
-          days: List<DayOfWeek>.from(g.selectedDays)
-            ..sort((a, b) => a.value.compareTo(b.value)),
-          calories: g.caloriesController.text,
-          protein: g.proteinController.text,
-          carbs: g.carbsController.text,
-          fat: g.fatController.text,
-          water: g.waterController.text,
-          calculateCaloriesFromMacros: g.calculateCaloriesFromMacros,
-        ),
-    ],
+    dayGroups: _data.goalType == MacroGoalType.calorieCycling
+        ? [
+            for (final g in _data.dayGroups)
+              MacroGoalDayGroupDraftSnapshot(
+                days: g.selectedDays.toSet().toList()
+                  ..sort((a, b) => a.value.compareTo(b.value)),
+                calories: g.caloriesController.text,
+                protein: g.proteinController.text,
+                carbs: g.carbsController.text,
+                fat: g.fatController.text,
+                water: g.waterController.text,
+                calculateCaloriesFromMacros: g.calculateCaloriesFromMacros,
+                preservedName: g.preservedName,
+                preservedFiber: g.preservedFiber,
+                preservedSodium: g.preservedSodium,
+                preservedPhase: g.preservedPhase,
+              ),
+          ]
+        : const [],
   );
 
   void _emitSnapshot() {
@@ -223,7 +229,10 @@ class MacroGoalFormState extends State<MacroGoalForm> {
                 fat: g.fat,
                 water: g.water,
                 days: g.days,
-                preservedPhase: snapshot.phase,
+                preservedName: g.preservedName,
+                preservedFiber: g.preservedFiber,
+                preservedSodium: g.preservedSodium,
+                preservedPhase: g.preservedPhase ?? snapshot.phase,
                 calculateCaloriesFromMacros: g.calculateCaloriesFromMacros,
                 onChanged: _onDayGroupChanged,
               ),

@@ -789,7 +789,9 @@ class ExerciseFormState extends State<ExerciseForm> {
                 itemBuilder: (context, index, item) {
                   return AppDropdown<int>(
                     isLoading: widget.isLoading,
-                    value: item,
+                    value: state.equipmentSelection.containsKey(item)
+                        ? item
+                        : null,
                     filled: true,
                     emptyLabel: 'Equipment',
                     items: equipmentIds,

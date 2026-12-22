@@ -70,49 +70,57 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
   bool _isLoadingEntity = false;
 
   void _completeSave(bool value) {
-    _saveCompleter?.complete(value);
+    final completer = _saveCompleter;
     _saveCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(value);
+    }
   }
 
   @override
   void initState() {
     super.initState();
     if (widget.isNew) {
-      _scope =
-          widget.draftScope ??
-          'recipe:new:${DateTime.now().microsecondsSinceEpoch}';
+      _scope = resolveNewDraftScope(
+        kind: 'recipe',
+        requestedScope: widget.draftScope,
+      );
       _baseSnapshot = RecipeDraftSnapshot.empty();
       _currentSnapshot = _baseSnapshot;
       _baseFingerprint = _baseSnapshot.baseFingerprint();
     } else {
       _scope = 'recipe:edit:${widget.recipeId}';
-      final existing = context.read<RecipeCubit>().state.selectedRecipe;
-      if (existing != null && existing.id == widget.recipeId) {
-        _loadedRecipe = existing;
-        _baseSnapshot = RecipeDraftSnapshot.fromRecipe(existing);
-      } else {
-        _isLoadingEntity = true;
-        _baseSnapshot = RecipeDraftSnapshot.empty();
-      }
+      _isLoadingEntity = true;
+      _baseSnapshot = RecipeDraftSnapshot.empty();
       _currentSnapshot = _baseSnapshot;
       _baseFingerprint = _baseSnapshot.baseFingerprint();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        context.read<RecipeCubit>().getRecipe(widget.recipeId!).whenComplete(
-          () {
-            if (mounted && _isLoadingEntity) {
-              setState(() => _isLoadingEntity = false);
-            }
-          },
-        );
+        unawaited(_loadEntity());
       });
     }
   }
 
+  Future<void> _loadEntity() async {
+    final cubit = context.read<RecipeCubit>();
+    try {
+      await cubit.getRecipe(widget.recipeId!);
+    } finally {
+      if (mounted) {
+        final latest = cubit.state.selectedRecipe;
+        setState(() {
+          _isLoadingEntity = false;
+          if (latest != null && latest.id == widget.recipeId) {
+            _syncLoadedRecipe(latest);
+          }
+        });
+      }
+    }
+  }
+
   void _syncLoadedRecipe(RecipeDto recipe) {
-    if (_loadedRecipe != null) return;
+    if (_loadedRecipe == recipe) return;
     _loadedRecipe = recipe;
-    _isLoadingEntity = false;
     _baseSnapshot = RecipeDraftSnapshot.fromRecipe(recipe);
     _baseFingerprint = _baseSnapshot.baseFingerprint();
     if (!_isDirty) {
@@ -168,13 +176,27 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
 
     final cubit = context.read<RecipeCubit>();
     if (widget.isNew) {
-      final success = await cubit.createRecipe(input);
-      if (!mounted) return;
+      final bool success;
+      try {
+        success = await cubit.createRecipe(input);
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+            _errorMessage = 'Failed to save recipe';
+          });
+        }
+        _completeSave(false);
+        return;
+      }
+      if (!mounted) {
+        _completeSave(false);
+        return;
+      }
       if (success) {
         _pendingCreatedRecipe = cubit.state.selectedRecipe;
         setState(() => _isSubmitting = false);
-        _saveCompleter?.complete(true);
-        _saveCompleter = null;
+        _completeSave(true);
         return;
       }
       setState(() {
@@ -182,8 +204,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         _errorMessage =
             cubit.state.error?.description ?? 'Failed to save recipe';
       });
-      _saveCompleter?.complete(false);
-      _saveCompleter = null;
+      _completeSave(false);
       return;
     }
 
@@ -193,18 +214,31 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
         _isSubmitting = false;
         _errorMessage = 'Recipe not found';
       });
-      _saveCompleter?.complete(false);
-      _saveCompleter = null;
+      _completeSave(false);
       return;
     }
 
-    final success = await cubit.updateRecipe(currentRecipe.id, input);
-    if (!mounted) return;
+    final bool success;
+    try {
+      success = await cubit.updateRecipe(currentRecipe.id, input);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = 'Failed to update recipe';
+        });
+      }
+      _completeSave(false);
+      return;
+    }
+    if (!mounted) {
+      _completeSave(false);
+      return;
+    }
     if (success) {
       _pendingEditPop = true;
       setState(() => _isSubmitting = false);
-      _saveCompleter?.complete(true);
-      _saveCompleter = null;
+      _completeSave(true);
       return;
     }
     setState(() {
@@ -212,11 +246,11 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       _errorMessage =
           cubit.state.error?.description ?? 'Failed to update recipe';
     });
-    _saveCompleter?.complete(false);
-    _saveCompleter = null;
+    _completeSave(false);
   }
 
   void _onDraftCleared() {
+    if (!mounted) return;
     final created = _pendingCreatedRecipe;
     if (created != null) {
       _pendingCreatedRecipe = null;
@@ -257,13 +291,12 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
       buildWhen: (previous, current) =>
           previous.isLoading != current.isLoading ||
           previous.error?.description != current.error?.description ||
-          (!widget.isNew &&
-              _loadedRecipe == null &&
-              previous.selectedRecipe?.id != current.selectedRecipe?.id),
+          (!widget.isNew && previous.selectedRecipe != current.selectedRecipe),
       listener: (context, state) {
         if (!widget.isNew &&
-            _loadedRecipe == null &&
-            state.selectedRecipe?.id == widget.recipeId) {
+            !_isLoadingEntity &&
+            state.selectedRecipe?.id == widget.recipeId &&
+            state.selectedRecipe != _loadedRecipe) {
           setState(() {
             _syncLoadedRecipe(state.selectedRecipe!);
           });

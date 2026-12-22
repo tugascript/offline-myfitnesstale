@@ -67,7 +67,11 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     ),
   );
 
-  Future<void> _loadFoods(FoodPagination query, {FoodState? afterWrite}) async {
+  Future<void> _loadFoods(
+    FoodPagination query, {
+    FoodState? afterWrite,
+    bool silent = false,
+  }) async {
     final refresh = afterWrite != null;
     _logger.info('Getting foods');
     final requestId = state.foodsRequestId + 1;
@@ -77,7 +81,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
       (afterWrite ?? state).copyWith(
         foodsRequestId: requestId,
         pendingFoodsQuery: Nullable(query),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
 
@@ -93,6 +97,10 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     if (result.isErr()) {
       final error = result.error;
       _logger.warning('Failed to get foods', error);
+      if (silent) {
+        emit(state.copyWith(pendingFoodsQuery: const Nullable(null)));
+        return;
+      }
       emit(
         state.copyWith(
           error: Nullable(
@@ -114,19 +122,19 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
         foods: offset > 0 ? [...state.foods, ...page.data] : page.data,
         foodPagination: query.copyWith(offset: page.offset, total: page.total),
         pendingFoodsQuery: const Nullable(null),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
   }
 
-  Future<void> _refreshFoods(FoodState afterWrite) {
+  Future<void> _refreshFoods(FoodState afterWrite, {bool silent = false}) {
     // A write can shift page boundaries. Reload the prefix for the latest query.
     final query =
         state.pendingFoodsQuery ??
         state.foodPagination.copyWith(
           offset: max(0, state.foods.length - state.foodPagination.limit),
         );
-    return _loadFoods(query, afterWrite: afterWrite);
+    return _loadFoods(query, afterWrite: afterWrite, silent: silent);
   }
 
   Future<void> getFood(int id) async {
@@ -312,13 +320,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
 
     final duplicated = result.value;
     if (!isClosed) {
-      await _refreshFoods(
-        state.copyWith(
-          selectedFood: Nullable(duplicated),
-          isLoading: false,
-          error: const Nullable(null),
-        ),
-      );
+      await _refreshFoods(state, silent: true);
     }
     return (value: duplicated, errorMessage: null);
   }

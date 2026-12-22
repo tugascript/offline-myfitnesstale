@@ -134,9 +134,15 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
       fallbackRoute: Routes.equipments.name,
       onDelete: () async {
         setState(() => _isDeleting = true);
-        final deleted = await cubit.deleteEquipment(equipment.id);
-        if (mounted) setState(() => _isDeleting = false);
-        return deleted;
+        var deleted = false;
+        try {
+          deleted = await cubit.deleteEquipment(equipment.id);
+          return deleted;
+        } finally {
+          if (!deleted && mounted) {
+            setState(() => _isDeleting = false);
+          }
+        }
       },
     );
   }
@@ -158,22 +164,20 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
         AppSnackBar.showError(context, state.error!.description);
       },
       builder: (context, state) {
+        final hasMatchingEquipment =
+            state.selectedEquipment != null &&
+            state.selectedEquipment!.equipment.id == widget.equipmentId;
         final isSkeletonLoading =
-            state.isLoading &&
-            (state.selectedEquipment == null ||
-                state.selectedEquipment!.equipment.id != widget.equipmentId);
+            (state.isLoading || _isDeleting) && !hasMatchingEquipment;
 
-        if (!isSkeletonLoading &&
-            !_isDeleting &&
-            (state.selectedEquipment == null ||
-                state.selectedEquipment!.equipment.id != widget.equipmentId)) {
+        if (!isSkeletonLoading && !hasMatchingEquipment) {
           return AppEntityErrorScreen(
             entityName: 'Equipment',
             errorDescription: state.error?.description,
           );
         }
 
-        final selectedEquipment = isSkeletonLoading || _isDeleting
+        final selectedEquipment = isSkeletonLoading
             ? _skeletonSelectedEquipment
             : state.selectedEquipment!;
         final equipment = selectedEquipment.equipment;

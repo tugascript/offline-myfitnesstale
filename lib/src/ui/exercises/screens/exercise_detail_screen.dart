@@ -143,9 +143,15 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       successMessage: 'Exercise deleted successfully',
       onDelete: () async {
         setState(() => _isDeleting = true);
-        final deleted = await cubit.deleteExercise(widget.exerciseId);
-        if (mounted) setState(() => _isDeleting = false);
-        return deleted;
+        var deleted = false;
+        try {
+          deleted = await cubit.deleteExercise(widget.exerciseId);
+          return deleted;
+        } finally {
+          if (!deleted && mounted) {
+            setState(() => _isDeleting = false);
+          }
+        }
       },
     );
   }
@@ -187,14 +193,13 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
         AppSnackBar.showError(context, state.error!.description);
       },
       builder: (context, exerciseState) {
+        final hasMatchingExercise =
+            exerciseState.selectedExercise != null &&
+            exerciseState.selectedExercise!.id == widget.exerciseId;
         final isSkeletonLoading =
-            exerciseState.isLoading &&
-            (exerciseState.selectedExercise == null ||
-                exerciseState.selectedExercise!.id != widget.exerciseId);
+            (exerciseState.isLoading || _isDeleting) && !hasMatchingExercise;
 
-        if (!isSkeletonLoading &&
-            (exerciseState.selectedExercise == null ||
-                exerciseState.selectedExercise!.id != widget.exerciseId)) {
+        if (!isSkeletonLoading && !hasMatchingExercise) {
           return AppEntityErrorScreen(
             entityName: 'Exercise',
             title: 'Exercise Not Found',

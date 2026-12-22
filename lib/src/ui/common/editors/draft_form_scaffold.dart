@@ -207,6 +207,9 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
 
     if (widget.isNew) {
       final restored = widget.onRestoreDraft(envelope.formJson);
+      if (!restored) {
+        await _draft.flush(null, retryOnFailure: false);
+      }
       if (!mounted || _disposed) return;
       setState(() {
         _isCheckingDraft = false;
@@ -222,14 +225,18 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     switch (choice) {
       case _DraftReentryChoice.resume:
         final restored = widget.onRestoreDraft(envelope.formJson);
+        if (!restored) {
+          await _draft.flush(null, retryOnFailure: false);
+          if (!mounted || _disposed) return;
+        }
         setState(() {
           _isCheckingDraft = false;
           _draftRecovered = restored;
         });
       case _DraftReentryChoice.discard:
         await _draft.flush(null, retryOnFailure: false);
-        widget.onDraftCleared?.call();
         if (!mounted || _disposed) return;
+        widget.onDraftCleared?.call();
         setState(() => _isCheckingDraft = false);
       case _DraftReentryChoice.leave:
       case null:
@@ -250,10 +257,9 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       if (saved) {
         _draft.cancelPending();
         await _draft.flush(null, retryOnFailure: false);
+        if (!mounted || _disposed) return;
         widget.onDraftCleared?.call();
-        if (mounted && !_disposed) {
-          setState(() => _allowPop = true);
-        }
+        setState(() => _allowPop = true);
       }
     } finally {
       if (mounted && !_disposed) {
@@ -309,8 +315,8 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
         case _DraftLeaveChoice.discard:
           _draft.cancelPending();
           await _draft.flush(null, retryOnFailure: false);
-          widget.onDraftCleared?.call();
           if (!mounted || _disposed) return;
+          widget.onDraftCleared?.call();
           setState(() => _allowPop = true);
           Navigator.of(context).pop();
         case _DraftLeaveChoice.continueEditing:

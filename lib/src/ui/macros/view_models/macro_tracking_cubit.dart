@@ -57,13 +57,6 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     if (result.isErr()) {
       final error = result.error;
       _logger.warning('Failed to get macro goal $id', error);
-      emit(
-        state.copyWith(
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
       return null;
     }
     return result.value;

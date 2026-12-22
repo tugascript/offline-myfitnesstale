@@ -75,15 +75,31 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
   String? _errorMessage;
   Completer<bool>? _saveCompleter;
   bool _pendingPop = false;
+  String? _pendingSavedRefreshFailureMessage;
   MacroGoalDto? _loadedGoal;
+
+  void _completeSave(bool value) {
+    final completer = _saveCompleter;
+    _saveCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _completeSave(false);
+    super.dispose();
+  }
 
   @override
   void initState() {
     super.initState();
     if (widget.isNew) {
-      _scope =
-          widget.draftScope ??
-          'macro_goal:new:${DateTime.now().microsecondsSinceEpoch}';
+      _scope = resolveNewDraftScope(
+        kind: 'macro_goal',
+        requestedScope: widget.draftScope,
+      );
       _baseSnapshot = MacroGoalDraftSnapshot.empty(defaults: widget.defaults);
       _baseFingerprint = _baseSnapshot.baseFingerprint();
       _currentSnapshot = _baseSnapshot;
@@ -174,7 +190,10 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
   }
 
   Future<void> _handleFormSubmit(WeekMacroGoalInput input) async {
-    if (_isSubmitting || _savedPendingRefresh) return;
+    if (_isSubmitting || _savedPendingRefresh) {
+      _completeSave(false);
+      return;
+    }
     setState(() {
       _isSubmitting = true;
       _errorMessage = null;
@@ -187,34 +206,39 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
       status = existingGoal != null
           ? await cubit.updateMacroGoal(existingGoal.id, input)
           : await cubit.createMacroGoal(input);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Failed to save macro goal';
+        });
+      }
+      _completeSave(false);
+      return;
     } finally {
       if (mounted) {
         setState(() => _isSubmitting = false);
       }
     }
 
-    if (!mounted) return;
+    if (!mounted) {
+      _completeSave(false);
+      return;
+    }
     switch (status) {
       case MacroGoalSaveStatus.saved:
         _pendingPop = true;
-        _saveCompleter?.complete(true);
-        _saveCompleter = null;
+        _completeSave(true);
       case MacroGoalSaveStatus.savedRefreshFailed:
-        setState(() {
-          _savedPendingRefresh = true;
-          _errorMessage =
-              'Macro goal saved, but failed to refresh goals: '
-              '${cubit.state.error?.description ?? 'Unknown error'}';
-        });
-        _saveCompleter?.complete(true);
-        _saveCompleter = null;
+        _pendingSavedRefreshFailureMessage =
+            'Macro goal saved, but failed to refresh goals: '
+            '${cubit.state.error?.description ?? 'Unknown error'}';
+        _completeSave(true);
       case MacroGoalSaveStatus.failed:
         setState(() {
           _errorMessage =
               cubit.state.error?.description ?? 'Failed to save macro goal';
         });
-        _saveCompleter?.complete(false);
-        _saveCompleter = null;
+        _completeSave(false);
     }
   }
 
@@ -249,6 +273,18 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
   }
 
   void _onDraftCleared() {
+    if (!mounted) return;
+    final refreshError = _pendingSavedRefreshFailureMessage;
+    if (refreshError != null) {
+      _pendingSavedRefreshFailureMessage = null;
+      setState(() {
+        _savedPendingRefresh = true;
+        _isDirty = false;
+        _currentSnapshot = _baseSnapshot;
+        _errorMessage = refreshError;
+      });
+      return;
+    }
     if (_pendingPop) {
       _pendingPop = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -70,47 +70,57 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
   bool _isLoadingEntity = false;
 
   void _completeSave(bool value) {
-    _saveCompleter?.complete(value);
+    final completer = _saveCompleter;
     _saveCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(value);
+    }
   }
 
   @override
   void initState() {
     super.initState();
     if (widget.isNew) {
-      _scope =
-          widget.draftScope ??
-          'food:new:${DateTime.now().microsecondsSinceEpoch}';
+      _scope = resolveNewDraftScope(
+        kind: 'food',
+        requestedScope: widget.draftScope,
+      );
       _baseSnapshot = FoodDraftSnapshot.empty();
       _currentSnapshot = _baseSnapshot;
       _baseFingerprint = _baseSnapshot.baseFingerprint();
     } else {
       _scope = 'food:edit:${widget.foodId}';
-      final existing = context.read<FoodCubit>().state.selectedFood;
-      if (existing != null && existing.id == widget.foodId) {
-        _loadedFood = existing;
-        _baseSnapshot = FoodDraftSnapshot.fromFood(existing);
-      } else {
-        _isLoadingEntity = true;
-        _baseSnapshot = FoodDraftSnapshot.empty();
-      }
+      _isLoadingEntity = true;
+      _baseSnapshot = FoodDraftSnapshot.empty();
       _currentSnapshot = _baseSnapshot;
       _baseFingerprint = _baseSnapshot.baseFingerprint();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        context.read<FoodCubit>().getFood(widget.foodId!).whenComplete(() {
-          if (mounted && _isLoadingEntity) {
-            setState(() => _isLoadingEntity = false);
-          }
-        });
+        unawaited(_loadEntity());
       });
     }
   }
 
+  Future<void> _loadEntity() async {
+    final cubit = context.read<FoodCubit>();
+    try {
+      await cubit.getFood(widget.foodId!);
+    } finally {
+      if (mounted) {
+        final latest = cubit.state.selectedFood;
+        setState(() {
+          _isLoadingEntity = false;
+          if (latest != null && latest.id == widget.foodId) {
+            _syncLoadedFood(latest);
+          }
+        });
+      }
+    }
+  }
+
   void _syncLoadedFood(FoodDto food) {
-    if (_loadedFood != null) return;
+    if (_loadedFood == food) return;
     _loadedFood = food;
-    _isLoadingEntity = false;
     _baseSnapshot = FoodDraftSnapshot.fromFood(food);
     _baseFingerprint = _baseSnapshot.baseFingerprint();
     if (!_isDirty) {
@@ -166,21 +176,34 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
 
     final cubit = context.read<FoodCubit>();
     if (widget.isNew) {
-      final success = await cubit.createFood(input);
-      if (!mounted) return;
+      final bool success;
+      try {
+        success = await cubit.createFood(input);
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+            _errorMessage = 'Failed to save food';
+          });
+        }
+        _completeSave(false);
+        return;
+      }
+      if (!mounted) {
+        _completeSave(false);
+        return;
+      }
       if (success) {
         _pendingCreatedFood = cubit.state.selectedFood;
         setState(() => _isSubmitting = false);
-        _saveCompleter?.complete(true);
-        _saveCompleter = null;
+        _completeSave(true);
         return;
       }
       setState(() {
         _isSubmitting = false;
         _errorMessage = cubit.state.error?.description ?? 'Failed to save food';
       });
-      _saveCompleter?.complete(false);
-      _saveCompleter = null;
+      _completeSave(false);
       return;
     }
 
@@ -190,29 +213,42 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
         _isSubmitting = false;
         _errorMessage = 'Food not found';
       });
-      _saveCompleter?.complete(false);
-      _saveCompleter = null;
+      _completeSave(false);
       return;
     }
 
-    final success = await cubit.updateFood(currentFood.id, input);
-    if (!mounted) return;
+    final bool success;
+    try {
+      success = await cubit.updateFood(currentFood.id, input);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = 'Failed to update food';
+        });
+      }
+      _completeSave(false);
+      return;
+    }
+    if (!mounted) {
+      _completeSave(false);
+      return;
+    }
     if (success) {
       _pendingEditPop = true;
       setState(() => _isSubmitting = false);
-      _saveCompleter?.complete(true);
-      _saveCompleter = null;
+      _completeSave(true);
       return;
     }
     setState(() {
       _isSubmitting = false;
       _errorMessage = cubit.state.error?.description ?? 'Failed to update food';
     });
-    _saveCompleter?.complete(false);
-    _saveCompleter = null;
+    _completeSave(false);
   }
 
   void _onDraftCleared() {
+    if (!mounted) return;
     final created = _pendingCreatedFood;
     if (created != null) {
       _pendingCreatedFood = null;
@@ -253,13 +289,12 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
       buildWhen: (previous, current) =>
           previous.isLoading != current.isLoading ||
           previous.error?.description != current.error?.description ||
-          (!widget.isNew &&
-              _loadedFood == null &&
-              previous.selectedFood?.id != current.selectedFood?.id),
+          (!widget.isNew && previous.selectedFood != current.selectedFood),
       listener: (context, state) {
         if (!widget.isNew &&
-            _loadedFood == null &&
-            state.selectedFood?.id == widget.foodId) {
+            !_isLoadingEntity &&
+            state.selectedFood?.id == widget.foodId &&
+            state.selectedFood != _loadedFood) {
           setState(() {
             _syncLoadedFood(state.selectedFood!);
           });

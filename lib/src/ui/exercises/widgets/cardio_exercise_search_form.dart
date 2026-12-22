@@ -149,6 +149,7 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
   }
 
   void _clearFilters() {
+    if (widget.isLoading) return;
     setState(() {
       _data
         ..isFavourite = false
@@ -255,11 +256,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                           });
                           _notifySharedFiltersChanged();
                         },
-                        onSaved: (value) {
-                          setState(() {
-                            _data.difficulty = value;
-                          });
-                        },
                         prefixIcon: Icon(Icons.bolt, size: iconSize),
                       ),
                     ),
@@ -282,11 +278,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                             _data.cardioBaseMode = value;
                           });
                         },
-                        onSaved: (value) {
-                          setState(() {
-                            _data.cardioBaseMode = value;
-                          });
-                        },
                         prefixIcon: Icon(Icons.timer_outlined, size: iconSize),
                       ),
                     ),
@@ -301,11 +292,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                         labelBuilder:
                             EnumDisplayNames.getCardioUnitTypeDisplayName,
                         onChanged: (value) {
-                          setState(() {
-                            _data.cardioUnitType = value;
-                          });
-                        },
-                        onSaved: (value) {
                           setState(() {
                             _data.cardioUnitType = value;
                           });
@@ -333,9 +319,6 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                         _data.equipmentId = value;
                       });
                       _notifySharedFiltersChanged();
-                    },
-                    onSaved: (value) {
-                      _data.equipmentId = value;
                     },
                     prefixIcon: Icon(Icons.build_outlined, size: iconSize),
                   ),

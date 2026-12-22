@@ -66,7 +66,7 @@ class _CreateEquipmentModalState extends State<CreateEquipmentModal> {
           errorMessage: _errorMessage,
           child: EquipmentForm(
             initialName: '',
-            isLoading: isBusy,
+            isLoading: state.isLoading,
             submitLabel: 'CREATE EQUIPMENT',
             storageService: resolvedStorage,
             pickImageBytes: widget.pickImageBytes,
@@ -96,10 +96,19 @@ class _CreateEquipmentModalState extends State<CreateEquipmentModal> {
                   var resolvedPicture = picture;
 
                   if (uploadedPictureBytes != null) {
-                    newlySavedUri = await resolvedStorage.savePictureBytes(
-                      uploadedPictureBytes,
-                      prefix: 'equipment',
-                    );
+                    try {
+                      newlySavedUri = await resolvedStorage.savePictureBytes(
+                        uploadedPictureBytes,
+                        prefix: 'equipment',
+                      );
+                    } catch (_) {
+                      if (mounted) {
+                        setState(() {
+                          _errorMessage = 'Failed to save equipment photo';
+                        });
+                      }
+                      return;
+                    }
                     resolvedPicture = PictureData(
                       storage: PictureStorage.files,
                       uri: newlySavedUri,

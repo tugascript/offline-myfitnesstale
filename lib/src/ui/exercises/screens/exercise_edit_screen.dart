@@ -89,50 +89,57 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   bool _isLoadingEntity = false;
 
   void _completeSave(bool value) {
-    _saveCompleter?.complete(value);
+    final completer = _saveCompleter;
     _saveCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(value);
+    }
   }
 
   @override
   void initState() {
     super.initState();
     if (widget.isNew) {
-      _scope =
-          widget.draftScope ??
-          'exercise:new:${DateTime.now().microsecondsSinceEpoch}';
+      _scope = resolveNewDraftScope(
+        kind: 'exercise',
+        requestedScope: widget.draftScope,
+      );
       _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
       _currentSnapshot = _baseSnapshot;
       _baseFingerprint = _baseSnapshot.baseFingerprint();
     } else {
       _scope = 'exercise:edit:${widget.exerciseId}';
-      final existing = context.read<ExerciseCubit>().state.selectedExercise;
-      if (existing != null && existing.id == widget.exerciseId) {
-        _loadedExercise = existing;
-        _baseSnapshot = ExerciseDraftSnapshot.fromExercise(existing);
-      } else {
-        _isLoadingEntity = true;
-        _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
-      }
+      _isLoadingEntity = true;
+      _baseSnapshot = ExerciseDraftSnapshot.empty(type: widget.initialType);
       _currentSnapshot = _baseSnapshot;
       _baseFingerprint = _baseSnapshot.baseFingerprint();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        context
-            .read<ExerciseCubit>()
-            .getExercise(widget.exerciseId!)
-            .whenComplete(() {
-              if (mounted && _isLoadingEntity) {
-                setState(() => _isLoadingEntity = false);
-              }
-            });
+        unawaited(_loadEntity());
       });
     }
   }
 
+  Future<void> _loadEntity() async {
+    final cubit = context.read<ExerciseCubit>();
+    try {
+      await cubit.getExercise(widget.exerciseId!);
+    } finally {
+      if (mounted) {
+        final latest = cubit.state.selectedExercise;
+        setState(() {
+          _isLoadingEntity = false;
+          if (latest != null && latest.id == widget.exerciseId) {
+            _syncLoadedExercise(latest);
+          }
+        });
+      }
+    }
+  }
+
   void _syncLoadedExercise(ExerciseDto exercise) {
-    if (_loadedExercise != null) return;
+    if (_loadedExercise == exercise) return;
     _loadedExercise = exercise;
-    _isLoadingEntity = false;
     _baseSnapshot = ExerciseDraftSnapshot.fromExercise(exercise);
     _baseFingerprint = _baseSnapshot.baseFingerprint();
     if (!_isDirty) {
@@ -218,27 +225,41 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
 
     final cubit = context.read<ExerciseCubit>();
     if (widget.isNew) {
-      final created = await cubit.createExercise(
-        ExerciseInput(
-          name: name,
-          description: Nullable(description),
-          video: Nullable(
-            videoUrl != null
-                ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
-                : null,
+      final ExerciseDto? created;
+      try {
+        created = await cubit.createExercise(
+          ExerciseInput(
+            name: name,
+            description: Nullable(description),
+            video: Nullable(
+              videoUrl != null
+                  ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
+                  : null,
+            ),
+            details: details,
+            equipmentIds: equipmentIds,
+            difficulty: Nullable(difficulty),
+            isFavorite: isFavorite,
           ),
-          details: details,
-          equipmentIds: equipmentIds,
-          difficulty: Nullable(difficulty),
-          isFavorite: isFavorite,
-        ),
-      );
-      if (!mounted) return;
+        );
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+            _errorMessage = 'Failed to create exercise';
+          });
+        }
+        _completeSave(false);
+        return;
+      }
+      if (!mounted) {
+        _completeSave(false);
+        return;
+      }
       if (created != null) {
         _pendingCreatedExercise = created;
         setState(() => _isSubmitting = false);
-        _saveCompleter?.complete(true);
-        _saveCompleter = null;
+        _completeSave(true);
         return;
       }
       setState(() {
@@ -246,8 +267,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         _errorMessage =
             cubit.state.error?.description ?? 'Failed to create exercise';
       });
-      _saveCompleter?.complete(false);
-      _saveCompleter = null;
+      _completeSave(false);
       return;
     }
 
@@ -257,49 +277,62 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         _isSubmitting = false;
         _errorMessage = 'Exercise not found';
       });
-      _saveCompleter?.complete(false);
-      _saveCompleter = null;
+      _completeSave(false);
       return;
     }
 
     final existingPicture = currentExercise.picture;
     final existingVideo = currentExercise.video;
-    final updated = await cubit.updateExercise(
-      currentExercise.id,
-      ExerciseInput(
-        name: name,
-        description: Nullable(description),
-        details: details,
-        picture: Nullable(
-          existingPicture != null
-              ? PictureData(
-                  uri: existingPicture.uri,
-                  storage: existingPicture.storage,
-                )
-              : null,
+    final bool updated;
+    try {
+      updated = await cubit.updateExercise(
+        currentExercise.id,
+        ExerciseInput(
+          name: name,
+          description: Nullable(description),
+          details: details,
+          picture: Nullable(
+            existingPicture != null
+                ? PictureData(
+                    uri: existingPicture.uri,
+                    storage: existingPicture.storage,
+                  )
+                : null,
+          ),
+          video: Nullable(
+            videoUrl != null
+                ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
+                : (existingVideo != null &&
+                          existingVideo.platform != VideoPlatform.youtube
+                      ? VideoData(
+                          uri: existingVideo.uri,
+                          platform: existingVideo.platform,
+                        )
+                      : null),
+          ),
+          equipmentIds: equipmentIds,
+          difficulty: Nullable(difficulty),
+          isFavorite: isFavorite,
         ),
-        video: Nullable(
-          videoUrl != null
-              ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
-              : (existingVideo != null &&
-                        existingVideo.platform != VideoPlatform.youtube
-                    ? VideoData(
-                        uri: existingVideo.uri,
-                        platform: existingVideo.platform,
-                      )
-                    : null),
-        ),
-        equipmentIds: equipmentIds,
-        difficulty: Nullable(difficulty),
-        isFavorite: isFavorite,
-      ),
-    );
-    if (!mounted) return;
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _errorMessage = 'Failed to update exercise';
+        });
+      }
+      _completeSave(false);
+      return;
+    }
+    if (!mounted) {
+      _completeSave(false);
+      return;
+    }
     if (updated) {
       _pendingEditPop = true;
       setState(() => _isSubmitting = false);
-      _saveCompleter?.complete(true);
-      _saveCompleter = null;
+      _completeSave(true);
       return;
     }
     setState(() {
@@ -307,11 +340,11 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
       _errorMessage =
           cubit.state.error?.description ?? 'Failed to update exercise';
     });
-    _saveCompleter?.complete(false);
-    _saveCompleter = null;
+    _completeSave(false);
   }
 
   void _onDraftCleared() {
+    if (!mounted) return;
     final created = _pendingCreatedExercise;
     if (created != null) {
       _pendingCreatedExercise = null;
@@ -355,12 +388,12 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           previous.isLoading != current.isLoading ||
           previous.error?.description != current.error?.description ||
           (!widget.isNew &&
-              _loadedExercise == null &&
-              previous.selectedExercise?.id != current.selectedExercise?.id),
+              previous.selectedExercise != current.selectedExercise),
       listener: (context, state) {
         if (!widget.isNew &&
-            _loadedExercise == null &&
-            state.selectedExercise?.id == widget.exerciseId) {
+            !_isLoadingEntity &&
+            state.selectedExercise?.id == widget.exerciseId &&
+            state.selectedExercise != _loadedExercise) {
           setState(() {
             _syncLoadedExercise(state.selectedExercise!);
           });

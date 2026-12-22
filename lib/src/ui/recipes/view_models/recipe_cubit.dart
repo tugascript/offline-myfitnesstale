@@ -67,6 +67,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
   Future<void> _loadRecipes(
     RecipePagination query, {
     RecipeState? afterWrite,
+    bool silent = false,
   }) async {
     final refresh = afterWrite != null;
     _logger.info('Getting recipes');
@@ -77,7 +78,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
       (afterWrite ?? state).copyWith(
         recipesRequestId: requestId,
         pendingRecipesQuery: Nullable(query),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
 
@@ -92,6 +93,10 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
     if (result.isErr()) {
       final error = result.error;
       _logger.warning('Failed to get recipes', error);
+      if (silent) {
+        emit(state.copyWith(pendingRecipesQuery: const Nullable(null)));
+        return;
+      }
       emit(
         state.copyWith(
           error: Nullable(
@@ -116,19 +121,19 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
           total: page.total,
         ),
         pendingRecipesQuery: const Nullable(null),
-        error: const Nullable(null),
+        error: silent ? null : const Nullable(null),
       ),
     );
   }
 
-  Future<void> _refreshRecipes(RecipeState afterWrite) {
+  Future<void> _refreshRecipes(RecipeState afterWrite, {bool silent = false}) {
     // A write can shift page boundaries. Reload the prefix for the latest query.
     final query =
         state.pendingRecipesQuery ??
         state.recipePagination.copyWith(
           offset: max(0, state.recipes.length - state.recipePagination.limit),
         );
-    return _loadRecipes(query, afterWrite: afterWrite);
+    return _loadRecipes(query, afterWrite: afterWrite, silent: silent);
   }
 
   Future<void> getRecipe(int id) async {
@@ -275,13 +280,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
 
     final duplicated = result.value;
     if (!isClosed) {
-      await _refreshRecipes(
-        state.copyWith(
-          selectedRecipe: Nullable(duplicated),
-          isLoading: false,
-          error: const Nullable(null),
-        ),
-      );
+      await _refreshRecipes(state, silent: true);
     }
     return (value: duplicated, errorMessage: null);
   }

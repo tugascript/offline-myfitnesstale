@@ -91,9 +91,15 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
       successMessage: 'Recipe deleted successfully',
       onDelete: () async {
         setState(() => _isDeleting = true);
-        final deleted = await cubit.deleteRecipe(recipe.id);
-        if (mounted) setState(() => _isDeleting = false);
-        return deleted;
+        var deleted = false;
+        try {
+          deleted = await cubit.deleteRecipe(recipe.id);
+          return deleted;
+        } finally {
+          if (!deleted && mounted) {
+            setState(() => _isDeleting = false);
+          }
+        }
       },
     );
   }
@@ -114,7 +120,7 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
       },
       builder: (context, state) {
         final isMatchingSelected = state.selectedRecipe?.id == widget.recipeId;
-        if (state.isLoading && !isMatchingSelected) {
+        if ((state.isLoading || _isDeleting) && !isMatchingSelected) {
           return AppScaffold(
             title: 'Recipe Details',
             body: AppSkeleton.detailPlaceholder(),
