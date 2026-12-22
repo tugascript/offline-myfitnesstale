@@ -59,7 +59,8 @@ import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tacker_scope.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tracker_body_states.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/states/macro_tracking_state.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_form_modal.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
+import 'package:myfitnesstale/src/ui/macros/utils/macro_goal_form_defaults.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_date_navigator.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
@@ -607,6 +608,21 @@ void main() {
           path: Routes.workoutPlanList.name,
           builder: (context, state) => Scaffold(
             appBar: AppBar(title: const Text('Workout Plan Library')),
+          ),
+        ),
+        GoRoute(
+          path: Routes.macroGoalCreate.name,
+          builder: (context, state) => MacroGoalEditScreen.create(
+            draftScope: state.uri.queryParameters['draftScope'],
+            defaults: state.uri.queryParameters['recommended'] == 'true'
+                ? MacroGoalFormDefaults.recommended2000Kcal
+                : null,
+          ),
+        ),
+        GoRoute(
+          path: Routes.macroGoalEdit.name,
+          builder: (context, state) => MacroGoalEditScreen.edit(
+            goalId: int.parse(state.pathParameters['id']!),
           ),
         ),
       ],
@@ -2603,7 +2619,7 @@ void main() {
     );
 
     testWidgets(
-      'MainNavigationScreen Macros tab without active goal shows placeholder and auto-opens 2000 kcal modal',
+      'MainNavigationScreen Macros tab without active goal shows placeholder and auto-opens 2000 kcal editor',
       (tester) async {
         final macroCubit = _TestMacroTrackingCubit(
           emitOnActiveGoalCall: true,
@@ -2619,8 +2635,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Offscreen warm-up does not open the modal while on Home.
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        // Offscreen warm-up does not open the editor while on Home.
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
 
         final macrosTab = find.descendant(
           of: find.byType(BottomNavigationBar),
@@ -2629,8 +2645,8 @@ void main() {
         await tester.tap(macrosTab);
         await tester.pumpAndSettle();
 
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
-        expect(find.text('Create Macro Goal'), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
+        expect(find.textContaining('Create Macro Goal'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('macro-goal-recommended-note')),
           findsOneWidget,
@@ -2661,18 +2677,12 @@ void main() {
           tester.widget<TextFormField>(goalField('water')).controller?.text,
           '2500',
         );
-
-        expect(find.byType(MacroTrackerPlaceholder), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('macro-tracker-log-food-fab')),
-          findsNothing,
-        );
         expect(macroCubit.dailyLogCalls, 0);
       },
     );
 
     testWidgets(
-      'MainNavigationScreen Macros tab modal dismissal keeps placeholder and reopens via button or tab re-tap',
+      'MainNavigationScreen Macros tab editor dismissal keeps placeholder and reopens via button or tab re-tap',
       (tester) async {
         final macroCubit = _TestMacroTrackingCubit(
           hasLoadedActiveGoal: true,
@@ -2694,15 +2704,13 @@ void main() {
         );
         await tester.tap(macrosTab);
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
 
-        // Dismiss via close button: placeholder stays visible without looping.
-        await tester.tap(
-          find.byKey(const ValueKey('macro-goal-modal-close-btn')),
-        );
+        // Dismiss via back button: placeholder stays visible without looping.
+        await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
 
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
         expect(find.text('No Active Macro Goal'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('macro-tracker-set-goal-btn')),
@@ -2718,27 +2726,25 @@ void main() {
           find.byKey(const ValueKey('macro-tracker-set-goal-btn')),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
         expect(
           find.byKey(const ValueKey('macro-goal-recommended-note')),
           findsOneWidget,
         );
 
-        await tester.tap(
-          find.byKey(const ValueKey('macro-goal-modal-close-btn')),
-        );
+        await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
 
-        // Re-tapping Macros bottom nav item while already on Macros tab reopens modal.
+        // Re-tapping Macros bottom nav item while already on Macros tab reopens editor.
         await tester.tap(macrosTab);
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       },
     );
 
     testWidgets(
-      'MainNavigationScreen Macros tab modal submission creates 2000 kcal goal and transitions to tracker',
+      'MainNavigationScreen Macros tab editor submission creates 2000 kcal goal and transitions to tracker',
       (tester) async {
         final macroCubit = _TestMacroTrackingCubit(
           hasLoadedActiveGoal: true,
@@ -2761,16 +2767,14 @@ void main() {
         );
         await tester.tap(macrosTab);
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
 
-        final createButton = find.byKey(
-          const ValueKey('macro-goal-submit-button'),
-        );
+        final createButton = find.byKey(const ValueKey('draft-form-save'));
         await tester.ensureVisible(createButton);
         await tester.tap(createButton);
         await tester.pumpAndSettle();
 
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
         expect(macroCubit.createdGoals, hasLength(1));
         final createdDay = macroCubit.createdGoals.single.days.single;
         expect(createdDay.targetCalories, 2000);
@@ -2790,7 +2794,7 @@ void main() {
     );
 
     testWidgets(
-      'MainNavigationScreen switching away from Macros before in-flight active goal completes does not pop modal',
+      'MainNavigationScreen switching away from Macros before in-flight active goal completes does not push editor',
       (tester) async {
         final goalCompleter = Completer<void>();
         final macroCubit = _TestMacroTrackingCubit(
@@ -2817,7 +2821,7 @@ void main() {
           find.descendant(of: bottomNav, matching: find.text('Macros')),
         );
         await tester.pump();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
         expect(
           find.descendant(
             of: find.byType(MacroTrackerScreen),
@@ -2844,8 +2848,8 @@ void main() {
         goalCompleter.complete();
         await tester.pumpAndSettle();
 
-        // Modal must not pop up over Home.
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        // Editor must not open over Home.
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
       },
     );
 
@@ -2883,39 +2887,37 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
 
         // Hide screen while active-goal load is still in flight.
         setHostState(() => isVisible = false);
         await tester.pump();
 
-        // Active-goal load finishes while hidden: modal must not open.
+        // Active-goal load finishes while hidden: editor must not open.
         goalCompleter.complete();
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
 
-        // Returning with the same trigger should still open the modal once.
+        // Returning with the same trigger should still open the editor once.
         setHostState(() => isVisible = true);
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
 
         // Dismissing consumes the trigger so toggling visibility does not reopen.
-        await tester.tap(
-          find.byKey(const ValueKey('macro-goal-modal-close-btn')),
-        );
+        await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
 
         setHostState(() => isVisible = false);
         await tester.pump();
         setHostState(() => isVisible = true);
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
       },
     );
 
     testWidgets(
-      'MacroTrackerScreen does not show duplicate SnackBar when MacroGoalFormModal submit fails',
+      'MacroTrackerScreen does not show duplicate SnackBar when MacroGoalEditScreen submit fails',
       (tester) async {
         final macroCubit = _TestMacroTrackingCubit(
           hasLoadedActiveGoal: true,
@@ -2930,18 +2932,14 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
 
-        final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+        final submit = find.byKey(const ValueKey('draft-form-save'));
         await tester.ensureVisible(submit);
         await tester.tap(submit);
         await tester.pumpAndSettle();
 
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('macro-goal-submit-error')),
-          findsOneWidget,
-        );
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
         expect(find.text('Failed to persist goal'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
       },
@@ -2966,7 +2964,7 @@ void main() {
           ),
         );
         await tester.pump();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
         final setGoalButton = tester.widget<TextButton>(
           find.descendant(
             of: find.byKey(const ValueKey('macro-tracker-set-goal-btn')),
@@ -2978,12 +2976,12 @@ void main() {
         // Once the unrelated call completes, the pending prompt should open.
         macroCubit.emit(macroCubit.state.copyWith(isLoading: false));
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
       },
     );
 
     testWidgets(
-      'MacroGoalsScreen suppresses duplicate SnackBar when MacroGoalFormModal fails on create or edit',
+      'MacroGoalsScreen suppresses duplicate SnackBar when MacroGoalEditScreen fails on create or edit',
       (tester) async {
         final macroCubit =
             _TestMacroTrackingCubit(
@@ -3002,44 +3000,39 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Open edit modal from ActiveMacroGoal and submit a failing update.
+        // Open edit screen from ActiveMacroGoal and submit a failing update.
         await tester.tap(find.byKey(const ValueKey('macro-goal-edit-btn')));
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
 
-        final submit = find.byKey(const ValueKey('macro-goal-submit-button'));
+        final submit = find.byKey(const ValueKey('draft-form-save'));
         await tester.ensureVisible(submit);
         await tester.tap(submit);
         await tester.pumpAndSettle();
 
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
         expect(find.text('Update failed'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
 
-        // Close edit modal, then open create modal from FAB and submit a failing create.
-        final closeModalBtn = find.byKey(
-          const ValueKey('macro-goal-modal-close-btn'),
-        );
-        await tester.ensureVisible(closeModalBtn);
-        await tester.tap(closeModalBtn);
+        // Close edit screen, then open create screen from FAB and submit a failing create.
+        await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsNothing);
+        expect(find.byType(MacroGoalEditScreen), findsNothing);
 
         await tester.tap(find.byKey(const ValueKey('macro-goal-add-fab')));
         await tester.pumpAndSettle();
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
 
         await tester.ensureVisible(submit);
         await tester.tap(submit);
         await tester.pumpAndSettle();
 
-        expect(find.byType(MacroGoalFormModal), findsOneWidget);
+        expect(find.byType(MacroGoalEditScreen), findsOneWidget);
         expect(find.text('Create failed'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
 
-        // Close modal and emit a non-modal error -> SnackBar still appears.
-        await tester.ensureVisible(closeModalBtn);
-        await tester.tap(closeModalBtn);
+        // Close screen and emit a non-editor error -> SnackBar still appears.
+        await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
 
         macroCubit.emit(
@@ -3498,8 +3491,7 @@ void main() {
             ),
           ),
         );
-        expect(find.byType(AppEmptyState), findsOneWidget);
-        expect(find.text('⚠️'), findsOneWidget);
+        expect(find.byType(AppErrorState), findsOneWidget);
         expect(find.text('Could not load macro goal'), findsOneWidget);
         expect(find.text('Database unavailable'), findsOneWidget);
         await tester.tap(
@@ -3516,7 +3508,7 @@ void main() {
           ),
         );
         expect(find.byType(AppEmptyState), findsOneWidget);
-        expect(find.text('🥗'), findsOneWidget);
+        expect(find.byIcon(Icons.pie_chart_outline), findsOneWidget);
         expect(find.text('No Active Macro Goal'), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey('macro-tracker-set-goal-btn')),
@@ -3581,17 +3573,33 @@ void main() {
         expect(find.text('Could not persist logged food'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
 
-        // Close modal via close button.
+        // Close modal via close button (confirm discard because a food is selected).
         await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+        expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+        await tester.tap(find.text('DISCARD'));
         await tester.pumpAndSettle();
         expect(find.byType(LogFoodModal), findsNothing);
 
-        // Open LogFoodModal via timeline hour-8 '+' action -> pre-fills 08:00 and suppresses SnackBar.
-        final hourAddBtn = find.byKey(const ValueKey('nutrition-add-8'));
+        // Expand all 24h on the timeline before tapping hour 8 '+'.
         final dayScrollable = find.descendant(
           of: find.byType(MacroTrackerDayWidget),
           matching: find.byType(Scrollable),
         );
+        final toggleHours = find.byKey(
+          const ValueKey('nutrition-timeline-toggle-hours'),
+        );
+        await tester.scrollUntilVisible(
+          toggleHours,
+          200,
+          scrollable: dayScrollable,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(toggleHours);
+        await tester.pumpAndSettle();
+
+        // Open LogFoodModal via timeline hour-8 '+' action -> pre-fills 08:00 and suppresses SnackBar.
+        final hourAddBtn = find.byKey(const ValueKey('nutrition-add-8'));
         await tester.scrollUntilVisible(
           hourAddBtn,
           200,
@@ -3653,10 +3661,11 @@ void main() {
         expect(loadingDay.isLoading, isTrue);
         expect(loadingDay.onAddHour, isNotNull);
 
-        final hourZeroButton = tester.widget<AppIconButton>(
-          find.byKey(const ValueKey('nutrition-add-0')),
+        final currentHour = DateTime.now().hour;
+        final currentHourButton = tester.widget<AppIconButton>(
+          find.byKey(ValueKey('nutrition-add-$currentHour')),
         );
-        expect(hourZeroButton.onPressed, isNull);
+        expect(currentHourButton.onPressed, isNull);
         expect(find.byType(LogFoodModal), findsNothing);
 
         goalCompleter.complete();

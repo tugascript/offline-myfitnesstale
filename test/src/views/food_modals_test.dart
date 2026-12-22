@@ -26,13 +26,13 @@ import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
-import 'package:myfitnesstale/src/ui/foods/widgets/create_food_modal.dart';
-import 'package:myfitnesstale/src/ui/foods/widgets/edit_food_modal.dart';
+import 'package:myfitnesstale/src/ui/foods/screens/food_edit_screen.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 class _FakeFoodCubit extends FoodCubit {
@@ -226,7 +226,27 @@ Widget _buildApp(FoodCubit cubit, Widget home) {
     value: cubit,
     child: MaterialApp.router(
       routerConfig: GoRouter(
-        routes: [GoRoute(path: '/', builder: (_, _) => home)],
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => home),
+          GoRoute(
+            path: Routes.foodCreate.name,
+            builder: (_, state) => FoodEditScreen.create(
+              draftScope: state.uri.queryParameters['draftScope'],
+            ),
+          ),
+          GoRoute(
+            path: Routes.foodEdit.name,
+            builder: (_, state) => FoodEditScreen.edit(
+              foodId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
+          GoRoute(
+            path: Routes.foodDetails.name,
+            builder: (_, state) => FoodDetailsScreen(
+              foodId: int.parse(state.pathParameters['id']!),
+            ),
+          ),
+        ],
       ),
     ),
   );
@@ -234,7 +254,7 @@ Widget _buildApp(FoodCubit cubit, Widget home) {
 
 void main() {
   testWidgets(
-    'FoodsScreen FAB opens CreateFoodModal, creates food, and closes modal',
+    'FoodsScreen FAB opens FoodEditScreen, creates food, and closes screen',
     (tester) async {
       final cubit = _FakeFoodCubit();
       addTearDown(cubit.close);
@@ -245,7 +265,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('foods-add-fab')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CreateFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey('food-form-name-input')),
@@ -260,7 +280,7 @@ void main() {
         '15',
       );
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
@@ -269,12 +289,12 @@ void main() {
       expect(cubit.createdInputs.first.name, 'Greek Yogurt');
       expect(cubit.createdInputs.first.caloriesBase, 120);
       expect(cubit.createdInputs.first.proteinBase, 15);
-      expect(find.byType(CreateFoodModal), findsNothing);
+      expect(find.byType(FoodEditScreen), findsNothing);
     },
   );
 
   testWidgets(
-    'Failed food creation keeps CreateFoodModal open and displays error',
+    'Failed food creation keeps FoodEditScreen open and displays error',
     (tester) async {
       final cubit = _FakeFoodCubit(shouldFail: true);
       addTearDown(cubit.close);
@@ -285,30 +305,23 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('foods-add-fab')));
       await tester.pumpAndSettle();
 
-      expect(find.byType(CreateFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey('food-form-name-input')),
         'Duplicate Food',
       );
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
       expect(cubit.createdInputs, hasLength(1));
-      expect(find.byType(CreateFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(CreateFoodModal),
-          matching: find.byKey(const ValueKey('create-food-submit-error')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(CreateFoodModal),
+          of: find.byType(FoodEditScreen),
           matching: find.text('Failed to create food'),
         ),
         findsOneWidget,
@@ -317,7 +330,7 @@ void main() {
   );
 
   testWidgets(
-    'FoodDetailsScreen edit button opens EditFoodModal, updates food preserving metadata, and closes modal',
+    'FoodDetailsScreen edit button opens FoodEditScreen, updates food preserving metadata, and closes screen',
     (tester) async {
       final food = _buildFood(id: 7, name: 'Rolled Oats');
       final cubit = _FakeFoodCubit(initialFood: food);
@@ -332,18 +345,19 @@ void main() {
         of: find.byType(AppMutationButtons),
         matching: find.text('EDIT'),
       );
+      await tester.scrollUntilVisible(editButton, 200);
       await tester.ensureVisible(editButton);
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(find.byType(EditFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey('food-form-name-input')),
         'Steel Cut Oats',
       );
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
@@ -356,13 +370,13 @@ void main() {
       expect(input.micros.value?.potassiumMg, 140);
       expect(input.isFavorite, isTrue);
       expect(input.portions, hasLength(1));
-      expect(find.byType(EditFoodModal), findsNothing);
+      expect(find.byType(FoodEditScreen), findsNothing);
       expect(find.textContaining('STEEL CUT OATS'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Failed food update keeps EditFoodModal open and displays error',
+    'Failed food update keeps FoodEditScreen open and displays error',
     (tester) async {
       final food = _buildFood(id: 8, name: 'Almond Butter');
       final cubit = _FakeFoodCubit(shouldFail: true, initialFood: food);
@@ -377,34 +391,28 @@ void main() {
         of: find.byType(AppMutationButtons),
         matching: find.text('EDIT'),
       );
+      await tester.scrollUntilVisible(editButton, 200);
       await tester.ensureVisible(editButton);
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      expect(find.byType(EditFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
 
       await tester.enterText(
         find.byKey(const ValueKey('food-form-name-input')),
         'Crunchy Almond Butter',
       );
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
       expect(cubit.updatedCalls, hasLength(1));
-      expect(find.byType(EditFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
       expect(
         find.descendant(
-          of: find.byType(EditFoodModal),
-          matching: find.byKey(const ValueKey('edit-food-submit-error')),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(EditFoodModal),
+          of: find.byType(FoodEditScreen),
           matching: find.text('Failed to update food'),
         ),
         findsOneWidget,
@@ -428,13 +436,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(AppMutationButtons), findsNothing);
-      expect(
-        find.text(
-          'This is a system-provided food. It cannot be edited or deleted.',
-        ),
-        findsOneWidget,
+      final systemCallout = find.text(
+        'This is a system-provided food. It cannot be edited or deleted.',
       );
+      await tester.scrollUntilVisible(systemCallout, 200);
+      expect(find.byType(AppMutationButtons), findsNothing);
+      expect(systemCallout, findsOneWidget);
       expect(
         find.byKey(const ValueKey('food-details-micros-section')),
         findsOneWidget,
@@ -443,7 +450,7 @@ void main() {
   );
 
   testWidgets(
-    'CreateFoodModal expands micronutrients section and submits optional nutrients',
+    'FoodEditScreen expands micronutrients section and submits optional nutrients',
     (tester) async {
       final cubit = _FakeFoodCubit();
       addTearDown(cubit.close);
@@ -478,7 +485,7 @@ void main() {
       await tester.ensureVisible(vitDField);
       await tester.enterText(vitDField, '100');
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
@@ -486,12 +493,12 @@ void main() {
       expect(cubit.createdInputs, hasLength(1));
       expect(cubit.createdInputs.first.micros.value?.calciumMg, 300);
       expect(cubit.createdInputs.first.micros.value?.vitaminDIu, 100);
-      expect(find.byType(CreateFoodModal), findsNothing);
+      expect(find.byType(FoodEditScreen), findsNothing);
     },
   );
 
   testWidgets(
-    'FoodDetailsScreen expands micronutrients and EditFoodModal updates them',
+    'FoodDetailsScreen expands micronutrients and FoodEditScreen updates them',
     (tester) async {
       final food = _buildFood(id: 11, name: 'Rolled Oats');
       final cubit = _FakeFoodCubit(initialFood: food);
@@ -532,7 +539,7 @@ void main() {
       await tester.ensureVisible(ironField);
       await tester.enterText(ironField, '4');
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
@@ -540,14 +547,14 @@ void main() {
       expect(cubit.updatedCalls, hasLength(1));
       expect(cubit.updatedCalls.first.$2.micros.value?.potassiumMg, 140);
       expect(cubit.updatedCalls.first.$2.micros.value?.ironMg, 4);
-      expect(find.byType(EditFoodModal), findsNothing);
+      expect(find.byType(FoodEditScreen), findsNothing);
       expect(find.text('Iron'), findsOneWidget);
       expect(find.text('4 mg'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Retrying failed food creation with same error displays snackbar again',
+    'Retrying failed food creation keeps FoodEditScreen open with inline error',
     (tester) async {
       final cubit = _FakeFoodCubit(shouldFail: true);
       addTearDown(cubit.close);
@@ -563,56 +570,26 @@ void main() {
         'Duplicate Food',
       );
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(
-        find.descendant(
-          of: find.byType(SnackBar),
-          matching: find.textContaining('Failed to create food'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(CreateFoodModal),
-          matching: find.byKey(const ValueKey('create-food-submit-error')),
-        ),
-        findsOneWidget,
-      );
-
-      ScaffoldMessenger.of(tester.element(find.byType(FoodsScreen)))
-          .removeCurrentSnackBar();
-      await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
+      expect(find.text('Failed to create food'), findsOneWidget);
 
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
       expect(cubit.createdInputs, hasLength(2));
-      expect(find.byType(CreateFoodModal), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(SnackBar),
-          matching: find.textContaining('Failed to create food'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(CreateFoodModal),
-          matching: find.byKey(const ValueKey('create-food-submit-error')),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byType(FoodEditScreen), findsOneWidget);
+      expect(find.text('Failed to create food'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Retrying failed food update with same error displays snackbar again',
+    'Retrying failed food update keeps FoodEditScreen open with inline error',
     (tester) async {
       final food = _buildFood(id: 12, name: 'Almond Butter');
       final cubit = _FakeFoodCubit(shouldFail: true, initialFood: food);
@@ -627,108 +604,62 @@ void main() {
         of: find.byType(AppMutationButtons),
         matching: find.text('EDIT'),
       );
+      await tester.scrollUntilVisible(editButton, 200);
       await tester.ensureVisible(editButton);
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
-      expect(
-        find.descendant(
-          of: find.byType(SnackBar),
-          matching: find.text('Failed to update food'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(EditFoodModal),
-          matching: find.byKey(const ValueKey('edit-food-submit-error')),
-        ),
-        findsOneWidget,
-      );
-
-      ScaffoldMessenger.of(tester.element(find.byType(FoodDetailsScreen)))
-          .removeCurrentSnackBar();
-      await tester.pumpAndSettle();
-      expect(find.byType(SnackBar), findsNothing);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
+      expect(find.text('Failed to update food'), findsOneWidget);
 
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pumpAndSettle();
 
       expect(cubit.updatedCalls, hasLength(2));
-      expect(find.byType(EditFoodModal), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(SnackBar),
-          matching: find.text('Failed to update food'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(EditFoodModal),
-          matching: find.byKey(const ValueKey('edit-food-submit-error')),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byType(FoodEditScreen), findsOneWidget);
+      expect(find.text('Failed to update food'), findsOneWidget);
     },
   );
 
-  testWidgets(
-    'CreateFoodModal locks close button, barrier tap, and back navigation while saving',
-    (tester) async {
-      final completer = Completer<bool>();
-      final cubit = _FakeFoodCubit(submitCompleter: completer);
-      addTearDown(cubit.close);
+  testWidgets('FoodEditScreen locks back navigation while saving', (
+    tester,
+  ) async {
+    final completer = Completer<bool>();
+    final cubit = _FakeFoodCubit(submitCompleter: completer);
+    addTearDown(cubit.close);
 
-      await tester.pumpWidget(_buildApp(cubit, const FoodsScreen()));
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(_buildApp(cubit, const FoodsScreen()));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('foods-add-fab')));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('foods-add-fab')));
+    await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const ValueKey('food-form-name-input')),
-        'Slow Food',
-      );
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
-      await tester.ensureVisible(saveBtn);
-      await tester.tap(saveBtn);
-      await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey('food-form-name-input')),
+      'Slow Food',
+    );
+    final saveBtn = find.byKey(const ValueKey('draft-form-save'));
+    await tester.ensureVisible(saveBtn);
+    await tester.tap(saveBtn);
+    await tester.pump();
 
-      final closeBtn = find
-          .descendant(
-            of: find.byType(AppModal),
-            matching: find.byIcon(Icons.close),
-          )
-          .first;
-      await tester.ensureVisible(closeBtn);
-      await tester.tap(closeBtn);
-      await tester.pump();
-      expect(find.byType(CreateFoodModal), findsOneWidget);
+    await Navigator.of(tester.element(find.byType(FoodEditScreen))).maybePop();
+    await tester.pump();
+    expect(find.byType(FoodEditScreen), findsOneWidget);
 
-      await Navigator.of(tester.element(find.byType(CreateFoodModal)))
-          .maybePop();
-      await tester.pump();
-      expect(find.byType(CreateFoodModal), findsOneWidget);
-
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pump();
-      expect(find.byType(CreateFoodModal), findsOneWidget);
-
-      completer.complete(true);
-      await tester.pumpAndSettle();
-      expect(find.byType(CreateFoodModal), findsNothing);
-    },
-  );
+    completer.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(FoodEditScreen), findsNothing);
+  });
 
   testWidgets(
-    'EditFoodModal locks dismissal while saving and unlocks on failure',
+    'Edit FoodEditScreen locks back navigation while saving and unlocks on failure',
     (tester) async {
       final completer = Completer<bool>();
       final cubit = _FakeFoodCubit(
@@ -746,42 +677,28 @@ void main() {
         of: find.byType(AppMutationButtons),
         matching: find.text('EDIT'),
       );
+      await tester.scrollUntilVisible(editButton, 200);
       await tester.ensureVisible(editButton);
       await tester.tap(editButton);
       await tester.pumpAndSettle();
 
-      final saveBtn = find.byKey(const ValueKey('food-form-save-btn'));
+      final saveBtn = find.byKey(const ValueKey('draft-form-save'));
       await tester.ensureVisible(saveBtn);
       await tester.tap(saveBtn);
       await tester.pump();
 
-      final closeBtn = find
-          .descendant(
-            of: find.byType(AppModal),
-            matching: find.byIcon(Icons.close),
-          )
-          .first;
-      await tester.ensureVisible(closeBtn);
-      await tester.tap(closeBtn);
+      await Navigator.of(tester.element(find.byType(FoodEditScreen)))
+          .maybePop();
       await tester.pump();
-      expect(find.byType(EditFoodModal), findsOneWidget);
-
-      await Navigator.of(tester.element(find.byType(EditFoodModal))).maybePop();
-      await tester.pump();
-      expect(find.byType(EditFoodModal), findsOneWidget);
-
-      await tester.tapAt(const Offset(5, 5));
-      await tester.pump();
-      expect(find.byType(EditFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
 
       completer.complete(false);
       await tester.pumpAndSettle();
-      expect(find.byType(EditFoodModal), findsOneWidget);
+      expect(find.byType(FoodEditScreen), findsOneWidget);
 
-      await tester.ensureVisible(closeBtn);
-      await tester.tap(closeBtn);
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
-      expect(find.byType(EditFoodModal), findsNothing);
+      expect(find.byType(FoodEditScreen), findsNothing);
     },
   );
 }

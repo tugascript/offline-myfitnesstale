@@ -57,8 +57,19 @@ void main() {
 
     expect(find.byType(TextField), findsOneWidget);
     expect(find.text('Search recipes...'), findsOneWidget);
-    expect(find.byType(FavoriteCheckbox), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('search-favorite-filters-toggle')),
+      findsOneWidget,
+    );
+    expect(find.byType(FavoriteCheckbox), findsNothing);
     expect(find.byType(AppSearchButton), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('search-favorite-filters-toggle')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FavoriteCheckbox), findsOneWidget);
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
     expect(find.byTooltip('Filter favorite recipes'), findsOneWidget);
   });
@@ -92,6 +103,11 @@ void main() {
       ),
     );
     await tester.pump();
+
+    await tester.tap(
+      find.byKey(const ValueKey('search-favorite-filters-toggle')),
+    );
+    await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.favorite_border), findsOneWidget);
 

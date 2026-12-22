@@ -130,7 +130,12 @@ void main() {
       expect(find.byType(SearchFavoriteForm), findsOneWidget);
       expect(find.text('Protein Oatmeal'), findsOneWidget);
 
-      // Toggle favorite filter in SearchFavoriteForm
+      // Expand collapsible filters and toggle favorite filter
+      await tester.tap(
+        find.byKey(const ValueKey('search-favorite-filters-toggle')),
+      );
+      await tester.pumpAndSettle();
+
       await tester.tap(find.byType(FavoriteCheckbox));
       await tester.pumpAndSettle();
 
@@ -142,7 +147,7 @@ void main() {
     },
   );
 
-  testWidgets('RecipesScreen allows toggling favorite from list item', (
+  testWidgets('RecipesScreen omits inline favorite button on list items', (
     tester,
   ) async {
     final cubit = _FakeRecipeCubit([testRecipe]);
@@ -167,18 +172,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // List item favorite button
     final itemHeart = find.descendant(
       of: find.byKey(const ValueKey('recipe-item-42')),
-      matching: find.byType(IconButton),
+      matching: find.byType(FavoriteIconButton),
     );
-    expect(itemHeart, findsOneWidget);
-
-    await tester.tap(itemHeart);
-    await tester.pumpAndSettle();
-
-    expect(cubit.toggledRecipeId, 42);
-    expect(cubit.state.recipes.first.isFavorite, isTrue);
+    expect(itemHeart, findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('recipe-item-42')),
+        matching: find.byIcon(Icons.arrow_forward_ios),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('RecipeDetailsScreen allows toggling favorite', (tester) async {
