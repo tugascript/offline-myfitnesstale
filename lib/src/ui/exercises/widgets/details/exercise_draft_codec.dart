@@ -129,20 +129,15 @@ final class ExerciseDraftSnapshot extends Equatable {
 
   String baseFingerprint() => jsonEncode(toJson());
 
-  String encodeDraftEnvelope({required String base}) {
-    return jsonEncode({
-      'v': 1,
-      'base': base,
-      'items': {
-        'details': {
-          'name': name.trim(),
-          'difficulty': difficulty?.name,
-          'exerciseType': type.name,
-        },
-        'form': toJson(),
-      },
-    });
-  }
+  String encodeDraftEnvelope({required String base}) => encodeDraftEnvelopeJson(
+    base: base,
+    details: {
+      'name': name.trim(),
+      'difficulty': difficulty?.name,
+      'exerciseType': type.name,
+    },
+    form: toJson(),
+  );
 
   static ExerciseDraftSnapshot? fromJson(Map<String, dynamic> json) {
     final type = enumByName(ExerciseType.values, json['type']);
@@ -150,35 +145,22 @@ final class ExerciseDraftSnapshot extends Equatable {
       return null;
     }
 
-    Set<Muscle> parseMuscles(Object? raw) {
-      if (raw is! List) return const {};
-      final result = <Muscle>{};
-      for (final item in raw) {
-        final parsed = enumByName(Muscle.values, item);
-        if (parsed != null) result.add(parsed);
-      }
-      return result;
-    }
-
     Set<int> parseIds(Object? raw) {
       if (raw is! List) return const {};
-      final result = <int>{};
-      for (final item in raw) {
-        if (item is int) result.add(item);
-      }
-      return result;
+      return {
+        for (final item in raw)
+          if (item is int) item,
+      };
     }
 
     return ExerciseDraftSnapshot(
       type: type,
-      name: json['name'] is String ? json['name'] as String : '',
-      description: json['description'] is String
-          ? json['description'] as String
-          : '',
-      videoUrl: json['videoUrl'] is String ? json['videoUrl'] as String : '',
+      name: jsonString(json, 'name'),
+      description: jsonString(json, 'description'),
+      videoUrl: jsonString(json, 'videoUrl'),
       muscleGroup: enumByName(MuscleGroup.values, json['muscleGroup']),
-      primaryMuscles: parseMuscles(json['primaryMuscles']),
-      secondaryMuscles: parseMuscles(json['secondaryMuscles']),
+      primaryMuscles: jsonEnumSet(Muscle.values, json['primaryMuscles']),
+      secondaryMuscles: jsonEnumSet(Muscle.values, json['secondaryMuscles']),
       equipmentIds: parseIds(json['equipmentIds']),
       difficulty: enumByName(Difficulty.values, json['difficulty']),
       weightProgress:
@@ -190,12 +172,8 @@ final class ExerciseDraftSnapshot extends Equatable {
       cardioUnitType:
           enumByName(CardioUnitType.values, json['cardioUnitType']) ??
           CardioUnitType.distance,
-      cardioUnit: json['cardioUnit'] is String
-          ? json['cardioUnit'] as String
-          : '',
-      isFavorite: json['isFavorite'] is bool
-          ? json['isFavorite'] as bool
-          : false,
+      cardioUnit: jsonString(json, 'cardioUnit'),
+      isFavorite: jsonBool(json, 'isFavorite'),
     );
   }
 

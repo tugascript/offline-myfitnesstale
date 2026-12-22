@@ -143,16 +143,11 @@ final class FoodDraftSnapshot extends Equatable {
 
   String baseFingerprint() => jsonEncode(toJson());
 
-  String encodeDraftEnvelope({required String base}) {
-    return jsonEncode({
-      'v': 1,
-      'base': base,
-      'items': {
-        'details': {'name': name.trim(), 'foodCategory': category.name},
-        'form': toJson(),
-      },
-    });
-  }
+  String encodeDraftEnvelope({required String base}) => encodeDraftEnvelopeJson(
+    base: base,
+    details: {'name': name.trim(), 'foodCategory': category.name},
+    form: toJson(),
+  );
 
   static FoodDraftSnapshot? fromJson(Map<String, dynamic> json) {
     final category =
@@ -160,9 +155,7 @@ final class FoodDraftSnapshot extends Equatable {
     final rawMicros = json['micros'];
     final parsedMicros = <String, String>{
       for (final spec in micronutrientFieldSpecs)
-        spec.key: rawMicros is Map && rawMicros[spec.key] is String
-            ? rawMicros[spec.key] as String
-            : '',
+        spec.key: rawMicros is Map ? jsonString(rawMicros, spec.key) : '',
     };
     final rawPortions = json['portions'];
     final parsedPortions = <FoodPortionDraftSnapshot>[
@@ -172,31 +165,19 @@ final class FoodDraftSnapshot extends Equatable {
     ];
 
     return FoodDraftSnapshot(
-      name: json['name'] is String ? json['name'] as String : '',
-      brand: json['brand'] is String ? json['brand'] as String : '',
+      name: jsonString(json, 'name'),
+      brand: jsonString(json, 'brand'),
       category: category,
-      servingSizeBaseGrams: json['servingSizeBaseGrams'] is String
-          ? json['servingSizeBaseGrams'] as String
-          : '100',
-      caloriesBase: json['caloriesBase'] is String
-          ? json['caloriesBase'] as String
-          : '0',
-      proteinBase: json['proteinBase'] is String
-          ? json['proteinBase'] as String
-          : '0',
-      carbsBase: json['carbsBase'] is String
-          ? json['carbsBase'] as String
-          : '0',
-      fatBase: json['fatBase'] is String ? json['fatBase'] as String : '0',
-      fiberBase: json['fiberBase'] is String ? json['fiberBase'] as String : '',
-      sodiumBase: json['sodiumBase'] is String
-          ? json['sodiumBase'] as String
-          : '',
+      servingSizeBaseGrams: jsonString(json, 'servingSizeBaseGrams', '100'),
+      caloriesBase: jsonString(json, 'caloriesBase', '0'),
+      proteinBase: jsonString(json, 'proteinBase', '0'),
+      carbsBase: jsonString(json, 'carbsBase', '0'),
+      fatBase: jsonString(json, 'fatBase', '0'),
+      fiberBase: jsonString(json, 'fiberBase'),
+      sodiumBase: jsonString(json, 'sodiumBase'),
       micros: parsedMicros,
       portions: parsedPortions,
-      isFavorite: json['isFavorite'] is bool
-          ? json['isFavorite'] as bool
-          : false,
+      isFavorite: jsonBool(json, 'isFavorite'),
     );
   }
 

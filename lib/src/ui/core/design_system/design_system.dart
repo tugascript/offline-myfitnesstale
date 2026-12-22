@@ -47,6 +47,7 @@ export 'widgets/feedback/app_confirmation_dialog.dart';
 export 'widgets/feedback/app_empty_state.dart';
 export 'widgets/feedback/app_entity_error_screen.dart';
 export 'widgets/feedback/app_error_state.dart';
+export 'widgets/feedback/app_guarded_modal.dart';
 export 'widgets/feedback/app_modal.dart';
 export 'widgets/feedback/app_not_found_screen.dart';
 export 'widgets/feedback/app_skeleton.dart';

@@ -16,7 +16,6 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
@@ -60,63 +59,38 @@ class _FoodDetailsScreenState extends State<FoodDetailsScreen> {
     }
   }
 
-  Future<void> _openEdit(FoodDto food) async {
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      await router.push(
-        Routes.foodEdit.name.replaceFirst(':id', food.id.toString()),
-      );
-    } else {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => FoodEditScreen.edit(foodId: food.id),
-        ),
-      );
-    }
-  }
+  Future<void> _openEdit(FoodDto food) => openEntityEditRoute(
+    context,
+    routeLocation: Routes.foodEdit.name.replaceFirst(':id', food.id.toString()),
+    fallbackBuilder: () => FoodEditScreen.edit(foodId: food.id),
+  );
 
-  Future<void> _duplicateFood(FoodDto food) async {
+  Future<void> _duplicateFood(FoodDto food) {
     final cubit = context.read<FoodCubit>();
-    final duplicated = await showDuplicateEntityModal<FoodDto>(
-      context: context,
+    return duplicateEntityAndNavigate<FoodDto>(
+      context,
       title: 'Duplicate Food',
       originalName: food.name,
       onDuplicate: (name) => cubit.duplicateFood(food.id, name: name),
+      nameOf: (f) => f.name,
+      locationOf: (f) => FoodDetailsScreen.location(f.id),
     );
-    if (duplicated == null || !mounted) return;
-    AppSnackBar.showSuccess(context, 'Duplicated as "${duplicated.name}"');
-    final router = GoRouter.maybeOf(context);
-    if (router != null) {
-      router.pushReplacement(FoodDetailsScreen.location(duplicated.id));
-    }
   }
 
-  void _deleteFood(FoodDto food) {
-    showAppConfirmationDialog(
-      context: context,
+  Future<void> _deleteFood(FoodDto food) async {
+    if (_isDeleting) return;
+    final cubit = context.read<FoodCubit>();
+    await confirmDeleteEntityAndPop(
+      context,
       title: 'Delete ${food.name}',
-      icon: Icons.delete,
-      isDestructive: true,
       content: 'Are you sure you want to delete this food item? This action cannot be undone.',
-      onConfirm: () async {
-        if (_isDeleting) return;
+      fallbackRoute: Routes.foods.name,
+      successMessage: 'Food deleted successfully',
+      onDelete: () async {
         setState(() => _isDeleting = true);
-        final cubit = context.read<FoodCubit>();
         final deleted = await cubit.deleteFood(food.id);
-        if (!mounted) return;
-        setState(() => _isDeleting = false);
-        if (!deleted) return;
-        final router = GoRouter.maybeOf(context);
-        if (router != null) {
-          if (router.canPop()) {
-            router.pop();
-          } else {
-            router.go(Routes.foods.name);
-          }
-        } else {
-          Navigator.of(context).pop();
-        }
-        AppSnackBar.showSuccess(context, 'Food deleted successfully');
+        if (mounted) setState(() => _isDeleting = false);
+        return deleted;
       },
     );
   }

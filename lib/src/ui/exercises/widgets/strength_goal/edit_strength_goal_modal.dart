@@ -40,29 +40,7 @@ class EditStrengthGoalModal extends StatefulWidget {
 
 class _EditStrengthGoalModalState extends State<EditStrengthGoalModal> {
   bool _isDirty = false;
-  bool _allowPop = false;
-  bool _isConfirmingDiscard = false;
   String? _errorMessage;
-
-  Future<void> _confirmDiscardAndPop() async {
-    if (_isConfirmingDiscard || !mounted) return;
-    _isConfirmingDiscard = true;
-    try {
-      final discard = await showAppConfirmationDialog(
-        context: context,
-        title: 'Discard changes?',
-        content: 'You have unsaved changes. Discard them?',
-        confirmLabel: 'Discard',
-        isDestructive: true,
-      );
-      if (discard == true && mounted) {
-        setState(() => _allowPop = true);
-        Navigator.of(context).pop();
-      }
-    } finally {
-      _isConfirmingDiscard = false;
-    }
-  }
 
   Future<void> _onSubmit({
     String? name,
@@ -95,7 +73,6 @@ class _EditStrengthGoalModalState extends State<EditStrengthGoalModal> {
 
     if (!mounted) return;
     if (success) {
-      setState(() => _allowPop = true);
       Navigator.of(context).pop(true);
       return;
     }
@@ -108,7 +85,6 @@ class _EditStrengthGoalModalState extends State<EditStrengthGoalModal> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
     final profileUnits =
         context.watch<ProfileCubit>().state.system?.units ?? Units.metric;
     final weightVal = profileUnits == Units.imperial
@@ -118,49 +94,28 @@ class _EditStrengthGoalModalState extends State<EditStrengthGoalModal> {
     return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
       builder: (context, state) {
         final isBusy = state.isLoading;
-        return PopScope(
-          canPop: _allowPop || (!isBusy && !_isDirty),
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop || isBusy) return;
-            if (_isDirty) {
-              _confirmDiscardAndPop();
-            }
-          },
-          child: AppModal(
-            title: 'Edit Strength Goal',
-            icon: Icons.emoji_events_outlined,
-            canClose: !isBusy,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_errorMessage case final errorMessage?) ...[
-                  AppCallout(
-                    tone: AppCalloutTone.danger,
-                    icon: Icons.error_outline,
-                    message: errorMessage,
-                  ),
-                  SizedBox(height: sizes.spacing),
-                ],
-                StrengthGoalForm(
-                  initialName: widget.existingGoal.name,
-                  initialWeight: weightVal.toStringAsFixed(1),
-                  initialReps: widget.existingGoal.targetReps.toString(),
-                  initialExerciseId: widget.existingGoal.exerciseId,
-                  isLoading: isBusy,
-                  submitLabel: 'UPDATE STRENGTH GOAL',
-                  submitIcon: Icons.save,
-                  units: profileUnits,
-                  onDirtyChanged: (dirty) {
-                    setState(() {
-                      _isDirty = dirty;
-                      if (_errorMessage != null) _errorMessage = null;
-                    });
-                  },
-                  onSubmit: _onSubmit,
-                ),
-              ],
-            ),
+        return AppGuardedModal(
+          title: 'Edit Strength Goal',
+          icon: Icons.emoji_events_outlined,
+          isBusy: isBusy,
+          isDirty: _isDirty,
+          errorMessage: _errorMessage,
+          child: StrengthGoalForm(
+            initialName: widget.existingGoal.name,
+            initialWeight: weightVal.toStringAsFixed(1),
+            initialReps: widget.existingGoal.targetReps.toString(),
+            initialExerciseId: widget.existingGoal.exerciseId,
+            isLoading: isBusy,
+            submitLabel: 'UPDATE STRENGTH GOAL',
+            submitIcon: Icons.save,
+            units: profileUnits,
+            onDirtyChanged: (dirty) {
+              setState(() {
+                _isDirty = dirty;
+                if (_errorMessage != null) _errorMessage = null;
+              });
+            },
+            onSubmit: _onSubmit,
           ),
         );
       },

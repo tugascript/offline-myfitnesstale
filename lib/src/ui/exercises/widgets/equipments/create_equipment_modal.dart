@@ -47,33 +47,10 @@ class CreateEquipmentModal extends StatefulWidget {
 class _CreateEquipmentModalState extends State<CreateEquipmentModal> {
   bool _isDirty = false;
   bool _isFormBusy = false;
-  bool _allowPop = false;
-  bool _isConfirmingDiscard = false;
   String? _errorMessage;
-
-  Future<void> _confirmDiscardAndPop() async {
-    if (_isConfirmingDiscard) return;
-    _isConfirmingDiscard = true;
-    try {
-      final discard = await showAppConfirmationDialog(
-        context: context,
-        title: 'Discard changes?',
-        content: 'You have unsaved changes. Discard them?',
-        confirmLabel: 'Discard',
-        isDestructive: true,
-      );
-      if (discard == true && mounted) {
-        setState(() => _allowPop = true);
-        Navigator.of(context).pop();
-      }
-    } finally {
-      _isConfirmingDiscard = false;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
     final resolvedStorage =
         widget.storageService ?? const LocalFileStorageService();
 
@@ -81,103 +58,80 @@ class _CreateEquipmentModalState extends State<CreateEquipmentModal> {
       builder: (context, state) {
         final isBusy = state.isLoading || _isFormBusy;
 
-        return PopScope(
-          canPop: _allowPop || (!isBusy && !_isDirty),
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop || isBusy) return;
-            if (_isDirty) {
-              _confirmDiscardAndPop();
-            }
-          },
-          child: AppModal(
-            title: 'Create Equipment',
-            icon: Icons.build_outlined,
-            canClose: !isBusy,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_errorMessage case final errorMessage?) ...[
-                  AppCallout(
-                    tone: AppCalloutTone.danger,
-                    icon: Icons.error_outline,
-                    message: errorMessage,
-                  ),
-                  SizedBox(height: sizes.spacing),
-                ],
-                EquipmentForm(
-                  initialName: '',
-                  isLoading: isBusy,
-                  submitLabel: 'CREATE EQUIPMENT',
-                  storageService: resolvedStorage,
-                  pickImageBytes: widget.pickImageBytes,
-                  editPictureBytes: widget.editPictureBytes,
-                  onDirtyChanged: (dirty) {
-                    if (mounted && _isDirty != dirty) {
-                      setState(() => _isDirty = dirty);
+        return AppGuardedModal(
+          title: 'Create Equipment',
+          icon: Icons.build_outlined,
+          isBusy: isBusy,
+          isDirty: _isDirty,
+          errorMessage: _errorMessage,
+          child: EquipmentForm(
+            initialName: '',
+            isLoading: isBusy,
+            submitLabel: 'CREATE EQUIPMENT',
+            storageService: resolvedStorage,
+            pickImageBytes: widget.pickImageBytes,
+            editPictureBytes: widget.editPictureBytes,
+            onDirtyChanged: (dirty) {
+              if (mounted && _isDirty != dirty) {
+                setState(() => _isDirty = dirty);
+              }
+            },
+            onBusyChanged: (busy) {
+              if (mounted && _isFormBusy != busy) {
+                setState(() => _isFormBusy = busy);
+              }
+            },
+            onSubmit:
+                ({
+                  required name,
+                  required rarity,
+                  required picture,
+                  required uploadedPictureBytes,
+                }) async {
+                  if (_errorMessage != null) {
+                    setState(() => _errorMessage = null);
+                  }
+                  final cubit = context.read<ExerciseCubit>();
+                  String? newlySavedUri;
+                  var resolvedPicture = picture;
+
+                  if (uploadedPictureBytes != null) {
+                    newlySavedUri = await resolvedStorage.savePictureBytes(
+                      uploadedPictureBytes,
+                      prefix: 'equipment',
+                    );
+                    resolvedPicture = PictureData(
+                      storage: PictureStorage.files,
+                      uri: newlySavedUri,
+                    );
+                  }
+
+                  final created = await cubit.createEquipment(
+                    EquipmentInput(
+                      name: name,
+                      rarity: rarity,
+                      picture: Nullable(resolvedPicture),
+                    ),
+                  );
+
+                  if (!created) {
+                    if (newlySavedUri != null) {
+                      await resolvedStorage.deletePicture(newlySavedUri);
                     }
-                  },
-                  onBusyChanged: (busy) {
-                    if (mounted && _isFormBusy != busy) {
-                      setState(() => _isFormBusy = busy);
+                    if (mounted) {
+                      setState(() {
+                        _errorMessage =
+                            cubit.state.error?.description ??
+                            'Failed to create equipment';
+                      });
                     }
-                  },
-                  onSubmit:
-                      ({
-                        required name,
-                        required rarity,
-                        required picture,
-                        required uploadedPictureBytes,
-                      }) async {
-                        if (_errorMessage != null) {
-                          setState(() => _errorMessage = null);
-                        }
-                        final cubit = context.read<ExerciseCubit>();
-                        String? newlySavedUri;
-                        var resolvedPicture = picture;
+                    return;
+                  }
 
-                        if (uploadedPictureBytes != null) {
-                          newlySavedUri = await resolvedStorage
-                              .savePictureBytes(
-                                uploadedPictureBytes,
-                                prefix: 'equipment',
-                              );
-                          resolvedPicture = PictureData(
-                            storage: PictureStorage.files,
-                            uri: newlySavedUri,
-                          );
-                        }
-
-                        final created = await cubit.createEquipment(
-                          EquipmentInput(
-                            name: name,
-                            rarity: rarity,
-                            picture: Nullable(resolvedPicture),
-                          ),
-                        );
-
-                        if (!created) {
-                          if (newlySavedUri != null) {
-                            await resolvedStorage.deletePicture(newlySavedUri);
-                          }
-                          if (mounted) {
-                            setState(() {
-                              _errorMessage =
-                                  cubit.state.error?.description ??
-                                  'Failed to create equipment';
-                            });
-                          }
-                          return;
-                        }
-
-                        if (context.mounted) {
-                          setState(() => _allowPop = true);
-                          Navigator.of(context).pop();
-                        }
-                      },
-                ),
-              ],
-            ),
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                },
           ),
         );
       },

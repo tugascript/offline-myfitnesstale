@@ -16,7 +16,9 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
+
+import '../../common/common.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/exercises/dtos/equipment_dto.dart';
@@ -122,27 +124,19 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
     cubit.updateEquipmentFavorite(widget.equipmentId, !isFavorite);
   }
 
-  void _confirmDelete(EquipmentDto equipment) {
-    showAppConfirmationDialog(
-      context: context,
+  Future<void> _confirmDelete(EquipmentDto equipment) async {
+    if (_isDeleting) return;
+    final cubit = context.read<ExerciseCubit>();
+    await confirmDeleteEntityAndPop(
+      context,
       title: 'Delete ${equipment.name}',
-      icon: Icons.delete,
-      confirmLabel: 'Delete',
-      isDestructive: true,
       content: 'Are you sure you want to delete this equipment? This action cannot be undone.',
-      onConfirm: () async {
-        if (_isDeleting) return;
+      fallbackRoute: Routes.equipments.name,
+      onDelete: () async {
         setState(() => _isDeleting = true);
-        final cubit = context.read<ExerciseCubit>();
         final deleted = await cubit.deleteEquipment(equipment.id);
-        if (!mounted) return;
-        setState(() => _isDeleting = false);
-        if (!deleted) return;
-        if (context.canPop()) {
-          context.pop();
-        } else {
-          context.go(Routes.equipments.name);
-        }
+        if (mounted) setState(() => _isDeleting = false);
+        return deleted;
       },
     );
   }

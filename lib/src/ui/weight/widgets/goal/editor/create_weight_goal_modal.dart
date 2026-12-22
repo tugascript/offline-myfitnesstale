@@ -23,7 +23,6 @@ import '../../../../../data/utils/enums.dart';
 import '../../../../../utils/nullable.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../home/view_models/profile_cubit.dart';
-import '../../../../home/view_models/states/profile_state.dart';
 import '../../../view_models/states/weight_record_state.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import './weight_goal_form.dart';
@@ -40,75 +39,50 @@ class _CreateWeightGoalModalState extends State<CreateWeightGoalModal> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
+    final units = context.select(
+      (ProfileCubit c) => c.state.system?.units ?? Units.metric,
+    );
 
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, profileState) {
-        return BlocBuilder<WeightRecordCubit, WeightRecordState>(
-          builder: (context, weightRecordState) {
-            final isMutating = weightRecordState.isMutating;
+    return BlocBuilder<WeightRecordCubit, WeightRecordState>(
+      builder: (context, weightRecordState) {
+        final isMutating = weightRecordState.isMutating;
 
-            return PopScope(
-              canPop: !isMutating,
-              child: AppModal(
-                title: 'Create Weight Goal',
-                icon: Icons.flag_outlined,
-                canClose: !isMutating,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_errorMessage case final errorMessage?) ...[
-                      AppCallout(
-                        tone: AppCalloutTone.danger,
-                        icon: Icons.error_outline,
-                        message: errorMessage,
-                      ),
-                      SizedBox(height: sizes.spacing),
-                    ],
-                    WeightGoalForm(
-                      isLoading: isMutating,
-                      submitLabel: 'CREATE WEIGHT GOAL',
-                      initialWeight: null,
-                      initialPhase: WeightGoalPhase.cut,
-                      onSubmit:
-                          ({
-                            required phase,
-                            required weight,
-                            fatPercentage,
-                          }) async {
-                            if (_errorMessage != null) {
-                              setState(() {
-                                _errorMessage = null;
-                              });
-                            }
-                            final cubit = context.read<WeightRecordCubit>();
-                            final ok = await cubit.createWeightGoal(
-                              WeightGoalInput(
-                                targetWeight: weight,
-                                targetFatPercentage: Nullable(fatPercentage),
-                                startDate: DateTime.now(),
-                                phase: phase,
-                              ),
-                            );
-                            if (!context.mounted) return;
-                            if (ok) {
-                              Navigator.of(context).pop();
-                            } else {
-                              setState(() {
-                                _errorMessage =
-                                    cubit.state.error?.description ??
-                                    'Failed to create weight goal';
-                              });
-                            }
-                          },
-                      units: profileState.system?.units ?? Units.metric,
-                    ),
-                  ],
+        return AppGuardedModal(
+          title: 'Create Weight Goal',
+          icon: Icons.flag_outlined,
+          isBusy: isMutating,
+          errorMessage: _errorMessage,
+          child: WeightGoalForm(
+            isLoading: isMutating,
+            submitLabel: 'CREATE WEIGHT GOAL',
+            initialWeight: null,
+            initialPhase: WeightGoalPhase.cut,
+            units: units,
+            onSubmit: ({required phase, required weight, fatPercentage}) async {
+              if (_errorMessage != null) {
+                setState(() => _errorMessage = null);
+              }
+              final cubit = context.read<WeightRecordCubit>();
+              final ok = await cubit.createWeightGoal(
+                WeightGoalInput(
+                  targetWeight: weight,
+                  targetFatPercentage: Nullable(fatPercentage),
+                  startDate: DateTime.now(),
+                  phase: phase,
                 ),
-              ),
-            );
-          },
+              );
+              if (!context.mounted) return;
+              if (ok) {
+                Navigator.of(context).pop();
+              } else {
+                setState(() {
+                  _errorMessage =
+                      cubit.state.error?.description ??
+                      'Failed to create weight goal';
+                });
+              }
+            },
+          ),
         );
       },
     );

@@ -197,16 +197,11 @@ final class MacroGoalDraftSnapshot extends Equatable {
 
   String baseFingerprint() => jsonEncode(toJson());
 
-  String encodeDraftEnvelope({required String base}) {
-    return jsonEncode({
-      'v': 1,
-      'base': base,
-      'items': {
-        'details': {'name': name.trim(), 'macroGoalType': goalType.name},
-        'form': toJson(),
-      },
-    });
-  }
+  String encodeDraftEnvelope({required String base}) => encodeDraftEnvelopeJson(
+    base: base,
+    details: {'name': name.trim(), 'macroGoalType': goalType.name},
+    form: toJson(),
+  );
 
   static MacroGoalDraftSnapshot? fromJson(Map<String, dynamic> json) {
     final goalType =
@@ -224,17 +219,17 @@ final class MacroGoalDraftSnapshot extends Equatable {
     return MacroGoalDraftSnapshot(
       goalType: goalType,
       phase: phase,
-      name: json['name'] is String ? json['name'] as String : 'Daily Target',
-      calories: json['calories'] is String
-          ? json['calories'] as String
-          : '2000',
-      protein: json['protein'] is String ? json['protein'] as String : '150',
-      carbs: json['carbs'] is String ? json['carbs'] as String : '200',
-      fat: json['fat'] is String ? json['fat'] as String : '65',
-      water: json['water'] is String ? json['water'] as String : '2500',
-      calculateCaloriesFromMacros: json['calculateCaloriesFromMacros'] is bool
-          ? json['calculateCaloriesFromMacros'] as bool
-          : true,
+      name: jsonString(json, 'name', 'Daily Target'),
+      calories: jsonString(json, 'calories', '2000'),
+      protein: jsonString(json, 'protein', '150'),
+      carbs: jsonString(json, 'carbs', '200'),
+      fat: jsonString(json, 'fat', '65'),
+      water: jsonString(json, 'water', '2500'),
+      calculateCaloriesFromMacros: jsonBool(
+        json,
+        'calculateCaloriesFromMacros',
+        true,
+      ),
       dayGroups: parsedGroups,
     );
   }

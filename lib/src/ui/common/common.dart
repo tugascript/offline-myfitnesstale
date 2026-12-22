@@ -55,6 +55,7 @@ export 'media/app_video_player.dart';
 export 'media/youtube_video_player.dart';
 
 export 'modals/duplicate_entity_modal.dart';
+export 'modals/entity_detail_actions.dart';
 
 export 'muscles/muscles_carousel.dart';
 export 'muscles/muscles_data.dart';

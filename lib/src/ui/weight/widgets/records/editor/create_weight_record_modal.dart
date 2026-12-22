@@ -23,7 +23,6 @@ import '../../../../../data/utils/enums.dart';
 import '../../../../../utils/nullable.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../home/view_models/profile_cubit.dart';
-import '../../../../home/view_models/states/profile_state.dart';
 import '../../../view_models/states/weight_record_state.dart';
 import '../../../view_models/weight_record_cubit.dart';
 import './weight_record_form.dart';
@@ -41,76 +40,56 @@ class _CreateWeightRecordModalState extends State<CreateWeightRecordModal> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
+    final units = context.select(
+      (ProfileCubit c) => c.state.system?.units ?? Units.metric,
+    );
 
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, profileState) =>
-          BlocBuilder<WeightRecordCubit, WeightRecordState>(
-            builder: (context, weightRecordState) {
-              final isMutating = weightRecordState.isMutating;
+    return BlocBuilder<WeightRecordCubit, WeightRecordState>(
+      builder: (context, weightRecordState) {
+        final isMutating = weightRecordState.isMutating;
 
-              return PopScope(
-                canPop: !isMutating,
-                child: AppModal(
-                  title: 'Log Weight',
-                  icon: Icons.monitor_weight_outlined,
-                  canClose: !isMutating,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_errorMessage case final errorMessage?) ...[
-                        AppCallout(
-                          tone: AppCalloutTone.danger,
-                          icon: Icons.error_outline,
-                          message: errorMessage,
-                        ),
-                        SizedBox(height: sizes.spacing),
-                      ],
-                      WeightRecordForm(
-                        isLoading: isMutating,
-                        submitLabel: 'LOG WEIGHT',
-                        initialDate: DateTime.now(),
-                        initialWeight:
-                            weightRecordState.latestWeightRecord?.weight,
-                        units: profileState.system?.units ?? Units.metric,
-                        onSubmit:
-                            ({
-                              int? bodyFat,
-                              required DateTime date,
-                              required int weight,
-                            }) async {
-                              if (_errorMessage != null) {
-                                setState(() {
-                                  _errorMessage = null;
-                                });
-                              }
-                              final cubit = context.read<WeightRecordCubit>();
-                              final ok = await cubit.createWeightRecord(
-                                WeightRecordInput(
-                                  weight: weight,
-                                  recordDate: date,
-                                  fatPercentage: Nullable(bodyFat),
-                                ),
-                              );
-                              if (!context.mounted) return;
-                              if (ok) {
-                                Navigator.of(context).pop();
-                              } else {
-                                setState(() {
-                                  _errorMessage =
-                                      cubit.state.error?.description ??
-                                      'Failed to create weight record';
-                                });
-                              }
-                            },
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+        return AppGuardedModal(
+          title: 'Log Weight',
+          icon: Icons.monitor_weight_outlined,
+          isBusy: isMutating,
+          errorMessage: _errorMessage,
+          child: WeightRecordForm(
+            isLoading: isMutating,
+            submitLabel: 'LOG WEIGHT',
+            initialDate: DateTime.now(),
+            initialWeight: weightRecordState.latestWeightRecord?.weight,
+            units: units,
+            onSubmit:
+                ({
+                  int? bodyFat,
+                  required DateTime date,
+                  required int weight,
+                }) async {
+                  if (_errorMessage != null) {
+                    setState(() => _errorMessage = null);
+                  }
+                  final cubit = context.read<WeightRecordCubit>();
+                  final ok = await cubit.createWeightRecord(
+                    WeightRecordInput(
+                      weight: weight,
+                      recordDate: date,
+                      fatPercentage: Nullable(bodyFat),
+                    ),
+                  );
+                  if (!context.mounted) return;
+                  if (ok) {
+                    Navigator.of(context).pop();
+                  } else {
+                    setState(() {
+                      _errorMessage =
+                          cubit.state.error?.description ??
+                          'Failed to create weight record';
+                    });
+                  }
+                },
           ),
+        );
+      },
     );
   }
 }

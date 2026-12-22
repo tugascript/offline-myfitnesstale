@@ -68,8 +68,6 @@ class _LogFoodModalState extends State<LogFoodModal>
   );
 
   bool _isQuickAddDirty = false;
-  bool _allowPop = false;
-  bool _isConfirmingDiscard = false;
   bool _isSubmitting = false;
   String? _error;
 
@@ -115,26 +113,6 @@ class _LogFoodModalState extends State<LogFoodModal>
   void _onFieldChanged() {
     if (mounted) {
       setState(() {});
-    }
-  }
-
-  Future<void> _confirmDiscardAndPop() async {
-    if (_isConfirmingDiscard || !mounted) return;
-    _isConfirmingDiscard = true;
-    try {
-      final discard = await showAppConfirmationDialog(
-        context: context,
-        title: 'Discard changes?',
-        content: 'You have unsaved changes. Discard them?',
-        confirmLabel: 'Discard',
-        isDestructive: true,
-      );
-      if (discard == true && mounted) {
-        setState(() => _allowPop = true);
-        Navigator.of(context).pop();
-      }
-    } finally {
-      _isConfirmingDiscard = false;
     }
   }
 
@@ -186,7 +164,6 @@ class _LogFoodModalState extends State<LogFoodModal>
     final success = await _runSubmission(() => action(cubit));
     if (!mounted) return;
     if (success) {
-      setState(() => _allowPop = true);
       Navigator.of(context).pop();
       return;
     }
@@ -251,7 +228,6 @@ class _LogFoodModalState extends State<LogFoodModal>
       ),
     );
     if (success && mounted) {
-      setState(() => _allowPop = true);
       Navigator.of(context).pop();
     }
     return success;
@@ -516,77 +492,69 @@ class _LogFoodModalState extends State<LogFoodModal>
         ? _selectedRecipeId
         : null;
 
-    return PopScope(
-      canPop: _allowPop || (!_isSubmitting && !_isDirty),
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop || _isSubmitting) return;
-        if (_isDirty) {
-          _confirmDiscardAndPop();
-        }
-      },
-      child: AppModal(
-        title: 'Log Nutrition',
-        icon: Icons.restaurant_menu,
-        canClose: !_isSubmitting,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              _dateFormat.format(_logDateTime),
-              style: TextStyle(
-                fontSize: sizes.fontSize,
-                color: colors.textSubtle,
-              ),
+    return AppGuardedModal(
+      title: 'Log Nutrition',
+      icon: Icons.restaurant_menu,
+      isBusy: _isSubmitting,
+      isDirty: _isDirty,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _dateFormat.format(_logDateTime),
+            style: TextStyle(
+              fontSize: sizes.fontSize,
+              color: colors.textSubtle,
             ),
-            SizedBox(height: sizes.halfSpacing),
-            AppTimePickerField(
-              key: const ValueKey('log-food-time-btn'),
-              labelText: 'Time',
-              displayValue: _timeFormat.format(_logDateTime),
-              initialTime: TimeOfDay.fromDateTime(_logDateTime),
-              isLoading: _isSubmitting,
-              onTimeSelected: _onTimeSelected,
-            ),
-            SizedBox(height: sizes.spacing),
-            _buildTabBar(context),
-            SizedBox(height: sizes.spacing),
-            AnimatedBuilder(
-              animation: _tabController,
-              builder: (context, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Visibility(
-                    visible: _tabController.index == 2,
-                    maintainState: true,
-                    child: QuickAddFoodForm(
-                      onSubmit: _logQuickFood,
-                      onDirtyChanged: (dirty) {
-                        if (_isQuickAddDirty != dirty && mounted) {
-                          setState(() => _isQuickAddDirty = dirty);
-                        }
-                      },
-                    ),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppTimePickerField(
+            key: const ValueKey('log-food-time-btn'),
+            labelText: 'Time',
+            displayValue: _timeFormat.format(_logDateTime),
+            initialTime: TimeOfDay.fromDateTime(_logDateTime),
+            isLoading: _isSubmitting,
+            onTimeSelected: _onTimeSelected,
+          ),
+          SizedBox(height: sizes.spacing),
+          _buildTabBar(context),
+          SizedBox(height: sizes.spacing),
+          AnimatedBuilder(
+            animation: _tabController,
+            builder: (context, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Visibility(
+                  visible: _tabController.index == 2,
+                  maintainState: true,
+                  child: QuickAddFoodForm(
+                    onSubmit: _logQuickFood,
+                    onDirtyChanged: (dirty) {
+                      if (_isQuickAddDirty != dirty && mounted) {
+                        setState(() => _isQuickAddDirty = dirty);
+                      }
+                    },
                   ),
-                  if (_tabController.index == 0)
-                    _buildFoodTab(
-                      context,
-                      foods: foods,
-                      currentFood: currentFood,
-                      validPortionId: validPortionId,
-                    )
-                  else if (_tabController.index == 1)
-                    _buildRecipeTab(
-                      context,
-                      recipes: recipes,
-                      validRecipeId: validRecipeId,
-                    ),
-                ],
-              ),
+                ),
+                if (_tabController.index == 0)
+                  _buildFoodTab(
+                    context,
+                    foods: foods,
+                    currentFood: currentFood,
+                    validPortionId: validPortionId,
+                  )
+                else if (_tabController.index == 1)
+                  _buildRecipeTab(
+                    context,
+                    recipes: recipes,
+                    validRecipeId: validRecipeId,
+                  ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

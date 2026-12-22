@@ -20,6 +20,7 @@ import 'dart:convert';
 import 'package:equatable/equatable.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
+import '../../common/editors/editor_draft_metadata_helpers.dart';
 
 final class RecipeItemDraftSnapshot extends Equatable {
   final int? foodId;
@@ -98,16 +99,11 @@ final class RecipeDraftSnapshot extends Equatable {
 
   String baseFingerprint() => jsonEncode(toJson());
 
-  String encodeDraftEnvelope({required String base}) {
-    return jsonEncode({
-      'v': 1,
-      'base': base,
-      'items': {
-        'details': {'name': name.trim(), 'ingredientCount': items.length},
-        'form': toJson(),
-      },
-    });
-  }
+  String encodeDraftEnvelope({required String base}) => encodeDraftEnvelopeJson(
+    base: base,
+    details: {'name': name.trim(), 'ingredientCount': items.length},
+    form: toJson(),
+  );
 
   static RecipeDraftSnapshot? fromJson(Map<String, dynamic> json) {
     final rawItems = json['items'];
@@ -116,13 +112,9 @@ final class RecipeDraftSnapshot extends Equatable {
         for (final item in rawItems) ?RecipeItemDraftSnapshot.fromJson(item),
     ];
     return RecipeDraftSnapshot(
-      name: json['name'] is String ? json['name'] as String : '',
-      description: json['description'] is String
-          ? json['description'] as String
-          : '',
-      servingsYield: json['servingsYield'] is String
-          ? json['servingsYield'] as String
-          : '1',
+      name: jsonString(json, 'name'),
+      description: jsonString(json, 'description'),
+      servingsYield: jsonString(json, 'servingsYield', '1'),
       items: parsedItems,
     );
   }

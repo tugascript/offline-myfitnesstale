@@ -50,29 +50,7 @@ class EditExerciseRecordModal extends StatefulWidget {
 
 class _EditExerciseRecordModalState extends State<EditExerciseRecordModal> {
   bool _isDirty = false;
-  bool _allowPop = false;
-  bool _isConfirmingDiscard = false;
   String? _errorMessage;
-
-  Future<void> _confirmDiscardAndPop() async {
-    if (_isConfirmingDiscard || !mounted) return;
-    _isConfirmingDiscard = true;
-    try {
-      final discard = await showAppConfirmationDialog(
-        context: context,
-        title: 'Discard changes?',
-        content: 'You have unsaved changes. Discard them?',
-        confirmLabel: 'Discard',
-        isDestructive: true,
-      );
-      if (discard == true && mounted) {
-        setState(() => _allowPop = true);
-        Navigator.of(context).pop();
-      }
-    } finally {
-      _isConfirmingDiscard = false;
-    }
-  }
 
   Future<void> _onSubmit({
     required int exerciseId,
@@ -111,7 +89,6 @@ class _EditExerciseRecordModalState extends State<EditExerciseRecordModal> {
     );
     if (!mounted) return;
     if (updated) {
-      setState(() => _allowPop = true);
       Navigator.of(context).pop(true);
       return;
     }
@@ -123,54 +100,31 @@ class _EditExerciseRecordModalState extends State<EditExerciseRecordModal> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
     return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
       builder: (context, state) {
         final isBusy = widget.isLoading || state.isLoading;
-        return PopScope(
-          canPop: _allowPop || (!isBusy && !_isDirty),
-          onPopInvokedWithResult: (didPop, _) {
-            if (didPop || isBusy) return;
-            if (_isDirty) {
-              _confirmDiscardAndPop();
-            }
-          },
-          child: AppModal(
-            title: 'Edit ${widget.exercise.name} Record',
-            icon: Icons.trending_up,
-            canClose: !isBusy,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_errorMessage case final errorMessage?) ...[
-                  AppCallout(
-                    tone: AppCalloutTone.danger,
-                    icon: Icons.error_outline,
-                    message: errorMessage,
-                  ),
-                  SizedBox(height: sizes.spacing),
-                ],
-                ExerciseRecordForm(
-                  isLoading: isBusy,
-                  submitLabel: 'UPDATE EXERCISE RECORD',
-                  submitIcon: Icons.save,
-                  units: widget.units,
-                  exerciseId: widget.exercise.id,
-                  initialDate: widget.record.recordDate,
-                  initialWeight: widget.record.weight,
-                  initialReps: widget.record.reps,
-                  onDirtyChanged: (dirty) {
-                    setState(() {
-                      _isDirty = dirty;
-                      if (_errorMessage != null) _errorMessage = null;
-                    });
-                  },
-                  onSubmit: _onSubmit,
-                ),
-              ],
-            ),
+        return AppGuardedModal(
+          title: 'Edit ${widget.exercise.name} Record',
+          icon: Icons.trending_up,
+          isBusy: isBusy,
+          isDirty: _isDirty,
+          errorMessage: _errorMessage,
+          child: ExerciseRecordForm(
+            isLoading: isBusy,
+            submitLabel: 'UPDATE EXERCISE RECORD',
+            submitIcon: Icons.save,
+            units: widget.units,
+            exerciseId: widget.exercise.id,
+            initialDate: widget.record.recordDate,
+            initialWeight: widget.record.weight,
+            initialReps: widget.record.reps,
+            onDirtyChanged: (dirty) {
+              setState(() {
+                _isDirty = dirty;
+                if (_errorMessage != null) _errorMessage = null;
+              });
+            },
+            onSubmit: _onSubmit,
           ),
         );
       },

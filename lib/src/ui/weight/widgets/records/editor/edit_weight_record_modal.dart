@@ -46,73 +46,53 @@ class _EditWeightRecordModalState extends State<EditWeightRecordModal> {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
     return BlocBuilder<WeightRecordCubit, WeightRecordState>(
       builder: (context, state) {
         final isMutating = state.isMutating;
 
-        return PopScope(
-          canPop: !isMutating,
-          child: AppModal(
-            title: 'Edit Weight Record',
-            icon: Icons.monitor_weight_outlined,
-            canClose: !isMutating,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_errorMessage case final errorMessage?) ...[
-                  AppCallout(
-                    tone: AppCalloutTone.danger,
-                    icon: Icons.error_outline,
-                    message: errorMessage,
-                  ),
-                  SizedBox(height: sizes.spacing),
-                ],
-                WeightRecordForm(
-                  isLoading: isMutating,
-                  submitLabel: 'UPDATE WEIGHT RECORD',
-                  submitIcon: Icons.save,
-                  initialDate: widget.record.recordDate,
-                  initialWeight: widget.record.weight,
-                  initialBodyFatPercentage: widget.record.fatPercentage,
-                  units: widget.units,
-                  onSubmit:
-                      ({
-                        int? bodyFat,
-                        required DateTime date,
-                        required int weight,
-                      }) async {
-                        if (_errorMessage != null) {
-                          setState(() {
-                            _errorMessage = null;
-                          });
-                        }
-                        final cubit = context.read<WeightRecordCubit>();
-                        final ok = await cubit.updateWeightRecord(
-                          widget.record.id,
-                          WeightRecordInput(
-                            weight: weight,
-                            recordDate: date,
-                            fatPercentage: Nullable(bodyFat),
-                            pictureUri: Nullable(widget.record.pictureUri),
-                          ),
-                        );
-                        if (!context.mounted) return;
-                        if (ok) {
-                          Navigator.of(context).pop();
-                        } else {
-                          setState(() {
-                            _errorMessage =
-                                cubit.state.error?.description ??
-                                'Failed to update weight record';
-                          });
-                        }
-                      },
-                ),
-              ],
-            ),
+        return AppGuardedModal(
+          title: 'Edit Weight Record',
+          icon: Icons.monitor_weight_outlined,
+          isBusy: isMutating,
+          errorMessage: _errorMessage,
+          child: WeightRecordForm(
+            isLoading: isMutating,
+            submitLabel: 'UPDATE WEIGHT RECORD',
+            submitIcon: Icons.save,
+            initialDate: widget.record.recordDate,
+            initialWeight: widget.record.weight,
+            initialBodyFatPercentage: widget.record.fatPercentage,
+            units: widget.units,
+            onSubmit:
+                ({
+                  int? bodyFat,
+                  required DateTime date,
+                  required int weight,
+                }) async {
+                  if (_errorMessage != null) {
+                    setState(() => _errorMessage = null);
+                  }
+                  final cubit = context.read<WeightRecordCubit>();
+                  final ok = await cubit.updateWeightRecord(
+                    widget.record.id,
+                    WeightRecordInput(
+                      weight: weight,
+                      recordDate: date,
+                      fatPercentage: Nullable(bodyFat),
+                      pictureUri: Nullable(widget.record.pictureUri),
+                    ),
+                  );
+                  if (!context.mounted) return;
+                  if (ok) {
+                    Navigator.of(context).pop();
+                  } else {
+                    setState(() {
+                      _errorMessage =
+                          cubit.state.error?.description ??
+                          'Failed to update weight record';
+                    });
+                  }
+                },
           ),
         );
       },
