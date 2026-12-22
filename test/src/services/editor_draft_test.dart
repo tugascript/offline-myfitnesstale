@@ -247,4 +247,26 @@ void main() {
     );
     expect(orGrouped.args, ['a:new:', 'a:new;', 'b:new:', 'b:new;']);
   });
+
+  test('EditorDraftCubit.revision notifies only for unpublished (:new:) scopes with matching kind', () async {
+    final cubit = EditorDraftCubit(repository);
+    addTearDown(cubit.close);
+
+    final events = <({int seq, String? kind})>[];
+    void listener() => events.add(cubit.revision.value);
+    cubit.revision.addListener(listener);
+    addTearDown(() => cubit.revision.removeListener(listener));
+
+    expect(await cubit.writeScope('exercise:edit:1', '{"v":1}'), isTrue);
+    expect(events, isEmpty);
+
+    expect(await cubit.writeScope('food:new:abc', '{"v":1}'), isTrue);
+    expect(events, [(seq: 1, kind: 'food')]);
+
+    expect(await cubit.deleteScope('food:new:abc'), isTrue);
+    expect(events, [(seq: 1, kind: 'food'), (seq: 2, kind: 'food')]);
+
+    expect(await cubit.deleteScope('exercise:edit:1'), isTrue);
+    expect(events, hasLength(2));
+  });
 }
