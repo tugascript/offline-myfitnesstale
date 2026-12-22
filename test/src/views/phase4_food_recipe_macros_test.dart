@@ -31,6 +31,7 @@ import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_reposi
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/routing/routes.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
@@ -215,6 +216,9 @@ class _FakeFoodCubit extends FoodCubit {
         ),
       );
       return false;
+    }
+    if (draftScope != null && draftScope.isNotEmpty) {
+      await EditorDraftDao().delete(draftScope);
     }
     final created = _sampleFood(id: 99, name: input.name);
     emit(

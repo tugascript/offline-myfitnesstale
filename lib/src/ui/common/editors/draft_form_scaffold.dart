@@ -60,6 +60,7 @@ class DraftFormScaffold extends StatefulWidget {
   final bool Function(Map<String, dynamic> formJson) onRestoreDraft;
   final Future<bool> Function() onSave;
   final VoidCallback? onDraftCleared;
+  final bool consumesDraftInSave;
   final Widget child;
 
   const DraftFormScaffold({
@@ -76,6 +77,7 @@ class DraftFormScaffold extends StatefulWidget {
     required this.onRestoreDraft,
     required this.onSave,
     this.onDraftCleared,
+    this.consumesDraftInSave = false,
     required this.child,
   });
 
@@ -477,9 +479,21 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       if (saved) {
         _needsInitialDirtySync = false;
         _draft.cancelPending();
+        if (widget.consumesDraftInSave) {
+          _draft.notifyScopeCommitted();
+        }
       }
       if (!mounted || _disposed) return;
       if (saved) {
+        if (widget.consumesDraftInSave) {
+          setState(() {
+            _lifecycle = _DraftLifecycle.completed;
+            _draftErrorMessage = null;
+            _allowPop = true;
+          });
+          widget.onDraftCleared?.call();
+          return;
+        }
         await _runPostSaveCleanup();
         return;
       }

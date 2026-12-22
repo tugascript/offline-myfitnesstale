@@ -344,6 +344,7 @@ class _RecipeEditScreenState extends State<RecipeEditScreen> {
           onRestoreDraft: _onRestoreDraft,
           onSave: _triggerSave,
           onDraftCleared: _onDraftCleared,
+          consumesDraftInSave: true,
           child: RecipeFormWidget(
             key: _formKey,
             initialRecipe: widget.isNew ? null : _loadedRecipe,

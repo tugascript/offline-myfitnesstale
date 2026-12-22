@@ -272,11 +272,13 @@ records.
   rearms pending drafts if validation or save fails (showing `'Saving draft...'`
   until durably written). `ExerciseRepository`, `FoodRepository`,
   `RecipeRepository`, and `MacroTrackingRepository` delete `draftScope`
-  atomically inside the same SQLite transaction as entity create/update (with
-  durable published-tombstone cleanup recovery in `DraftFormScaffold` for
-  standalone callers). `DraftFormScaffold` clears persisted drafts when returned
-  to pristine and refuses to pop on "Keep draft and leave" if persistence
-  fails. `UnpublishedEditors` refreshes automatically via scoped
+  atomically inside the same SQLite transaction as entity create/update, and
+  their edit screens set `consumesDraftInSave: true` to emit
+  `EditorDraftCubit.notifyScopeCommitted` without a redundant post-commit
+  `DELETE` (standalone `DraftFormScaffold` callers retain post-save cleanup and
+  durable published-tombstone recovery). `DraftFormScaffold` clears persisted
+  drafts when returned to pristine and refuses to pop on "Keep draft and leave"
+  if persistence fails. `UnpublishedEditors` refreshes automatically via scoped
   `EditorDraftCubit.revision` notifications filtered by kind. Drafts are local
   and excluded from JSON export.
 - The overview supports reordering, accessible move actions and duplication. Basic

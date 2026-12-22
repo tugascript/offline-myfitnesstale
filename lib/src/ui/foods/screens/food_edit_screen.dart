@@ -341,6 +341,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
           onRestoreDraft: _onRestoreDraft,
           onSave: _triggerSave,
           onDraftCleared: _onDraftCleared,
+          consumesDraftInSave: true,
           child: FoodFormWidget(
             key: _formKey,
             initialFood: widget.isNew ? null : _loadedFood,
