@@ -469,6 +469,7 @@ class FoodFormWidgetState extends State<FoodFormWidget> {
               children: [
                 AppCard(
                   padding: EdgeInsets.zero,
+                  borderColor: _microsError != null ? colors.danger : null,
                   child: AppExpandingSection(
                     key: const ValueKey('food-form-micros-section'),
                     controller: _microsController,

@@ -32,6 +32,7 @@ import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
@@ -176,6 +177,62 @@ void main() {
 
       expect(setData.setType, CardioSetType.interval);
       expect(find.text('Interval'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CardioSetEditor with wrapInCard false stays un-carded when switching Constant and Interval',
+    (tester) async {
+      var setData = CardioSetEditorData(
+        position: 1,
+        setType: CardioSetType.constant,
+        restSecs: 60,
+        rounds: 1,
+        exercises: [
+          CardioSetExerciseEditorData(
+            position: 1,
+            exerciseId: 1,
+            exerciseName: 'Rowing',
+            mode: CardioBaseMode.time,
+            quantity: 60,
+          ),
+        ],
+      );
+
+      await pumpScrollable(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) => CardioSetEditor(
+            setData: setData,
+            isLoading: false,
+            wrapInCard: false,
+            onChanged: (next) => setState(() => setData = next),
+          ),
+        ),
+      );
+
+      expect(find.byType(AppCard), findsNothing);
+
+      await tester.tap(find.text('Constant'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Interval').last);
+      await tester.pumpAndSettle();
+
+      expect(setData.setType, CardioSetType.interval);
+      expect(find.byType(AppCard), findsNothing);
+
+      await tester.tap(find.text('Interval'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Constant').last);
+      await tester.pumpAndSettle();
+      final switchButton = find.text('SWITCH');
+      if (switchButton.evaluate().isNotEmpty) {
+        await tester.tap(switchButton);
+        await tester.pumpAndSettle();
+      }
+
+      expect(setData.setType, CardioSetType.constant);
+      expect(find.byType(AppCard), findsNothing);
     },
   );
 
