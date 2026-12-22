@@ -230,6 +230,10 @@ void main() {
           disabledColor,
         );
         expect(textField.decoration?.hintStyle?.color, disabledColor);
+        final prefixIconTheme = IconTheme.of(
+          tester.element(find.byIcon(Icons.calculate_outlined)),
+        );
+        expect(prefixIconTheme.color, disabledColor);
       });
     }
 
@@ -406,6 +410,41 @@ void main() {
       final titleRect = tester.getRect(find.text('Nutrition'));
       final trailingRect = tester.getRect(find.text('12 added'));
       expect(trailingRect.top, greaterThanOrEqualTo(titleRect.bottom));
+    });
+
+    testWidgets('renders under unbounded horizontal constraints', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: testTheme,
+          home: const Scaffold(
+            body: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppFormSectionHeader(
+                    title: 'Unbounded Title',
+                    icon: Icons.tune,
+                  ),
+                  AppFormSectionHeader(
+                    title: 'Unbounded With Trailing',
+                    icon: Icons.edit_note,
+                    trailing: Text('2'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Unbounded Title'), findsOneWidget);
+      expect(find.text('Unbounded With Trailing'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
     });
   });
 }

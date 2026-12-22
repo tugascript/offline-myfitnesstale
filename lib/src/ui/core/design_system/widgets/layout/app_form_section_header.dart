@@ -38,44 +38,50 @@ class AppFormSectionHeader extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final titleRow = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        if (icon != null) ...[
-          Icon(
-            icon,
-            size: sizes.sectionTitleIconSize,
+
+    Widget buildTitleRow({required bool boundedWidth}) {
+      final heading = Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: TextStyle(
+            fontSize: sizes.sectionTitleFontSize,
+            fontWeight: FontWeight.bold,
             color: colors.textPrimary,
           ),
-          SizedBox(width: sizes.halfSpacing),
-        ],
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: sizes.sectionTitleFontSize,
-                fontWeight: FontWeight.bold,
-                color: colors.textPrimary,
-              ),
-            ),
-          ),
         ),
-      ],
-    );
-
-    if (trailing == null) {
-      return titleRow;
+      );
+      return Row(
+        mainAxisSize: boundedWidth ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (icon != null) ...[
+            Icon(
+              icon,
+              size: sizes.sectionTitleIconSize,
+              color: colors.textPrimary,
+            ),
+            SizedBox(width: sizes.halfSpacing),
+          ],
+          if (boundedWidth) Expanded(child: heading) else heading,
+        ],
+      );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final hasBoundedWidth = constraints.hasBoundedWidth;
+        final titleRow = buildTitleRow(boundedWidth: hasBoundedWidth);
+
+        if (trailing == null) {
+          return titleRow;
+        }
+
         final shouldStack =
-            textScale >= 1.5 ||
-            (constraints.hasBoundedWidth && constraints.maxWidth < 280);
+            textScale >= 1.5 || (hasBoundedWidth && constraints.maxWidth < 280);
         if (shouldStack) {
           return Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               titleRow,
@@ -84,16 +90,26 @@ class AppFormSectionHeader extends StatelessWidget {
             ],
           );
         }
-        final maxTrailingWidth = constraints.hasBoundedWidth
-            ? constraints.maxWidth * 0.45
-            : double.infinity;
+        if (!hasBoundedWidth) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              titleRow,
+              SizedBox(width: sizes.halfSpacing),
+              trailing!,
+            ],
+          );
+        }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(child: titleRow),
             SizedBox(width: sizes.halfSpacing),
             ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: maxTrailingWidth),
+              constraints: BoxConstraints(
+                maxWidth: constraints.maxWidth * 0.45,
+              ),
               child: trailing!,
             ),
           ],

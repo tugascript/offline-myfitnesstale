@@ -312,6 +312,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       title: EnumDisplayNames.getSetTypeDisplayName(type),
       initialValue: initial,
       style: EditorFormStyle.page,
+      isNew: true,
       builder: (_, draft, replace) => AdvancedSetEditor(
         setData: draft,
         units: widget.units,

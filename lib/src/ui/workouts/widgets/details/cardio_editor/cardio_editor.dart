@@ -265,6 +265,7 @@ class _CardioEditorState extends State<CardioEditor>
       style: type == CardioSetType.constant
           ? EditorFormStyle.sheet
           : EditorFormStyle.page,
+      isNew: true,
       builder: (_, draft, replace) => CardioSetEditor(
         setData: draft,
         isLoading: false,
