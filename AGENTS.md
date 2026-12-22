@@ -80,13 +80,12 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
   behavior.
 - **Versioning**: Workouts and workout plans are versioned; historical records reference the originating template
   version.
-- **Database Policy**: Pre-release schema version 1. Development data may be reset under current policy. Migrations and
-  upgrade validation are required only after the first external beta (see `PROJECT_STATE.md`).
+- **Database Policy**: Schema version 1 is frozen at **49 tables** (`migrations` + 48 create-schema tables; 44 exported user/app tables, including `cardio_exercise_records`). App version is `0.1.0+1` with bundle/application ID `com.kiwiscript.myfitnesstale`. Future schema increments after the first external beta require ordered migrations and upgrade validation (see `PROJECT_STATE.md` and `docs/BACKUP_FORMAT.md`).
+- **Diagnostics**: Uncaught Dart/Flutter errors are written locally to sanitized rotating files under OS-backup-excluded `<appDocs>/crash_logs/` via `LocalCrashLogService` (zero third-party telemetry/crash SDKs).
 
 ## Guardrails on Incomplete Features
 
-- **Reminders**: Switches persist preferences only; no background notification scheduling engine exists yet. Do not
-  assume notifications fire or add external notification services without being tasked.
+- **Reminders**: Recurring daily/weekly OS notifications (workouts, macro tracking, weight records) are delivered on Android and iOS via `LocalNotificationsService` (`flutter_local_notifications` + `timezone` + `flutter_timezone`), reconciled on startup and after backup restores. Always request permission before enabling a reminder switch and roll back SQLite if OS scheduling fails.
 - **Meals & Macros**: Food, recipe, macro-goal, and daily nutrition tracking flows are
   implemented for offline use. Keep cloud and AI capabilities deferred to Phase 2/3, and describe any remaining roadmap
   work as incomplete.

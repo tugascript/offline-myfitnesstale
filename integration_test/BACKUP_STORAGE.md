@@ -55,10 +55,10 @@ remove the extracted Flutter assets from the dedicated test installation
 before retrying backup. The restore test builds a fresh APK with those assets.
 
 ```sh
-adb -s <device-id> shell run-as com.example.myfitnesstale rm -rf app_flutter/flutter_assets
+adb -s <device-id> shell run-as com.kiwiscript.myfitnesstale rm -rf app_flutter/flutter_assets
 ```
 
-Confirm `bmgr backupnow com.example.myfitnesstale` reports package success.
+Confirm `bmgr backupnow com.kiwiscript.myfitnesstale` reports package success.
 Save the installed APK, uninstall the fixture app to remove its KeyStore keys,
 and reinstall the same APK to trigger OS restore. Wait for restore to finish
 before launching the app. Then run:
