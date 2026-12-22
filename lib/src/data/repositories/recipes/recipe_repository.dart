@@ -30,6 +30,7 @@ import '../../models/sqlite/recipe_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
+import '../../services/sqlite/editor_draft_dao.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
@@ -57,6 +58,7 @@ final class RecipeRepository implements Repository {
   final Dao<RecipeItem> _itemDao;
   final Dao<Food> _foodDao;
   final Dao<FoodPortion> _portionDao;
+  final EditorDraftDao _editorDraftDao;
 
   final Logger _logger = Logger('Recipe Repository');
 
@@ -65,7 +67,8 @@ final class RecipeRepository implements Repository {
     required this._itemDao,
     required this._foodDao,
     required this._portionDao,
-  });
+    EditorDraftDao? editorDraftDao,
+  }) : _editorDraftDao = editorDraftDao ?? EditorDraftDao();
 
   factory RecipeRepository.create([DatabaseHelper? databaseHelper]) {
     final helper = databaseHelper ?? DatabaseHelper();
@@ -90,6 +93,7 @@ final class RecipeRepository implements Repository {
         tableName: FoodPortion.table,
         fromMap: FoodPortion.fromMap,
       ),
+      editorDraftDao: EditorDraftDao(helper),
     );
   }
 
@@ -268,6 +272,7 @@ final class RecipeRepository implements Repository {
   Future<Result<RecipeDto, ServiceError<SingleErrorTypes>>> createRecipe(
     RecipeInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     final name = input.name;
     final description = input.description.value;
@@ -313,6 +318,9 @@ final class RecipeRepository implements Repository {
             );
             // Throw inside the transaction to roll back earlier writes.
             if (savedChildren.isErr()) throw savedChildren.error;
+            if (draftScope != null && draftScope.isNotEmpty) {
+              await _editorDraftDao.delete(draftScope, txn);
+            }
             final itemDtos = savedChildren.value;
 
             _logger.info('Created recipe with id $recipeId');
@@ -423,8 +431,9 @@ final class RecipeRepository implements Repository {
 
   Future<Result<RecipeDto, ServiceError<SingleErrorTypes>>> updateRecipe(
     int id,
-    RecipeInput input,
-  ) async {
+    RecipeInput input, {
+    String? draftScope,
+  }) async {
     final name = input.name;
     final servingsYield = input.servingsYield;
     final items = input.items;
@@ -495,6 +504,9 @@ final class RecipeRepository implements Repository {
             );
 
             await _recipeDao.update(updated, txn);
+            if (draftScope != null && draftScope.isNotEmpty) {
+              await _editorDraftDao.delete(draftScope, txn);
+            }
             _logger.info('Updated recipe with id $id');
             return ok(RecipeDto.fromModel(updated, items: itemDtos));
           });

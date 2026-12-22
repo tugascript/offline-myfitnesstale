@@ -204,11 +204,17 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     );
   }
 
-  Future<MacroGoalSaveStatus> createMacroGoal(WeekMacroGoalInput input) async {
+  Future<MacroGoalSaveStatus> createMacroGoal(
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     _logger.info('Creating macro goal: ${input.name}');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
-    final result = await _macroService.createMacroGoal(input);
+    final result = await _macroService.createMacroGoal(
+      input,
+      draftScope: draftScope,
+    );
     if (isClosed) return MacroGoalSaveStatus.failed;
 
     if (result.isErr()) {
@@ -233,12 +239,17 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
 
   Future<MacroGoalSaveStatus> updateMacroGoal(
     int id,
-    WeekMacroGoalInput input,
-  ) async {
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     _logger.info('Updating macro goal $id');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
-    final result = await _macroService.updateMacroGoal(id, input);
+    final result = await _macroService.updateMacroGoal(
+      id,
+      input,
+      draftScope: draftScope,
+    );
     if (isClosed) return MacroGoalSaveStatus.failed;
 
     if (result.isErr()) {

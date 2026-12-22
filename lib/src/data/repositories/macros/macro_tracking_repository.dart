@@ -32,6 +32,7 @@ import '../../models/sqlite/week_macro_goal_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
+import '../../services/sqlite/editor_draft_dao.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
@@ -53,6 +54,7 @@ final class MacroTrackingRepository implements Repository {
   final Dao<DailyNutritionLog> _dailyLogDao;
   final Dao<MealLog> _mealLogDao;
   final Dao<MealLogItem> _mealLogItemDao;
+  final EditorDraftDao _editorDraftDao;
 
   final Logger _logger = Logger('Macro Tracking Repository');
 
@@ -65,7 +67,8 @@ final class MacroTrackingRepository implements Repository {
     required this._dailyLogDao,
     required this._mealLogDao,
     required this._mealLogItemDao,
-  });
+    EditorDraftDao? editorDraftDao,
+  }) : _editorDraftDao = editorDraftDao ?? EditorDraftDao();
 
   factory MacroTrackingRepository.create([DatabaseHelper? databaseHelper]) {
     final helper = databaseHelper ?? DatabaseHelper();
@@ -110,6 +113,7 @@ final class MacroTrackingRepository implements Repository {
         tableName: MealLogItem.table,
         fromMap: MealLogItem.fromMap,
       ),
+      editorDraftDao: EditorDraftDao(helper),
     );
   }
 
@@ -365,8 +369,9 @@ final class MacroTrackingRepository implements Repository {
   }
 
   Future<Result<MacroGoalDto, ServiceError<SingleErrorTypes>>> createMacroGoal(
-    WeekMacroGoalInput input,
-  ) async {
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     _logger.info('Creating macro goal: ${input.name}');
     try {
       final dayInputsResult = _resolveAndValidateDayInputs(input);
@@ -409,6 +414,9 @@ final class MacroTrackingRepository implements Repository {
         );
         // Roll back the parent write and any changes to existing goals.
         if (daysResult.isErr()) throw daysResult.error;
+        if (draftScope != null && draftScope.isNotEmpty) {
+          await _editorDraftDao.delete(draftScope, txn);
+        }
 
         return MacroGoalDto.fromWeekModel(
           weekGoal.copyWith(id: Nullable(weekId)),
@@ -433,8 +441,9 @@ final class MacroTrackingRepository implements Repository {
 
   Future<Result<MacroGoalDto, ServiceError<SingleErrorTypes>>> updateMacroGoal(
     int id,
-    WeekMacroGoalInput input,
-  ) async {
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     _logger.info('Updating macro goal: $id');
     try {
       final existing = await _weekMacroGoalDao.selectOne(id);
@@ -496,6 +505,9 @@ final class MacroTrackingRepository implements Repository {
         );
         // Roll back the parent write and any changes to existing goals.
         if (daysResult.isErr()) throw daysResult.error;
+        if (draftScope != null && draftScope.isNotEmpty) {
+          await _editorDraftDao.delete(draftScope, txn);
+        }
 
         return ok(MacroGoalDto.fromWeekModel(updated, daysResult.value));
       });

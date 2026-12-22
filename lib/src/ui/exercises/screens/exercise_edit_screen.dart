@@ -241,6 +241,8 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
             difficulty: Nullable(difficulty),
             isFavorite: isFavorite,
           ),
+          CreatedBy.user,
+          _scope,
         );
       } catch (_) {
         if (mounted) {
@@ -314,6 +316,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           difficulty: Nullable(difficulty),
           isFavorite: isFavorite,
         ),
+        draftScope: _scope,
       );
     } catch (_) {
       if (mounted) {

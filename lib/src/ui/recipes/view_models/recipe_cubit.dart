@@ -167,11 +167,16 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
   Future<bool> createRecipe(
     RecipeInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     _logger.info('Creating recipe ${input.name}');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
-    final result = await _recipeService.createRecipe(input, createdBy);
+    final result = await _recipeService.createRecipe(
+      input,
+      createdBy,
+      draftScope,
+    );
 
     if (result.isErr()) {
       final error = result.error;
@@ -199,11 +204,19 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
     return true;
   }
 
-  Future<bool> updateRecipe(int id, RecipeInput input) async {
+  Future<bool> updateRecipe(
+    int id,
+    RecipeInput input, {
+    String? draftScope,
+  }) async {
     _logger.info('Updating recipe $id');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
-    final result = await _recipeService.updateRecipe(id, input);
+    final result = await _recipeService.updateRecipe(
+      id,
+      input,
+      draftScope: draftScope,
+    );
 
     if (result.isErr()) {
       final error = result.error;

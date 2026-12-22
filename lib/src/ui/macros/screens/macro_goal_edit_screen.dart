@@ -203,8 +203,12 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
     final MacroGoalSaveStatus status;
     try {
       status = existingGoal != null
-          ? await cubit.updateMacroGoal(existingGoal.id, input)
-          : await cubit.createMacroGoal(input);
+          ? await cubit.updateMacroGoal(
+              existingGoal.id,
+              input,
+              draftScope: _scope,
+            )
+          : await cubit.createMacroGoal(input, draftScope: _scope);
     } catch (_) {
       if (mounted) {
         setState(() {

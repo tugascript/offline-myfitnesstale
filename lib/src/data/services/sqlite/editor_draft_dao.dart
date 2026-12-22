@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:sqflite/sqflite.dart';
+
 import '../../models/sqlite/editor_draft_model.dart';
 import '../../utils/dates.dart';
 import '../../utils/where_builder.dart';
@@ -62,12 +64,21 @@ class EditorDraftDao {
     return [for (final row in rows) (scope: row.scope, payload: row.payload)];
   }
 
-  Future<void> write(String scope, String? payload) async {
+  Future<void> delete(String scope, [Transaction? trx]) async {
     final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
+    await _dao.deleteMany(
+      where: where.where!,
+      whereArgs: where.args!,
+      trx: trx,
+    );
+  }
+
+  Future<void> write(String scope, String? payload) async {
     if (payload == null) {
-      await _dao.deleteMany(where: where.where!, whereArgs: where.args!);
+      await delete(scope);
       return;
     }
+    final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
     final now = DateUtilities.getNowUtcUnix();
     await _dao.startTransaction((txn) async {
       final updated = await txn.update(

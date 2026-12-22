@@ -268,7 +268,10 @@ class _TestMacroTrackingCubit extends MacroTrackingCubit {
   String? dailyLogError;
 
   @override
-  Future<MacroGoalSaveStatus> createMacroGoal(WeekMacroGoalInput input) async {
+  Future<MacroGoalSaveStatus> createMacroGoal(
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     if (createGoalError != null) {
       if (!isClosed) {
         emit(
@@ -316,8 +319,9 @@ class _TestMacroTrackingCubit extends MacroTrackingCubit {
   @override
   Future<MacroGoalSaveStatus> updateMacroGoal(
     int id,
-    WeekMacroGoalInput input,
-  ) async {
+    WeekMacroGoalInput input, {
+    String? draftScope,
+  }) async {
     if (updateGoalError != null) {
       if (!isClosed) {
         emit(

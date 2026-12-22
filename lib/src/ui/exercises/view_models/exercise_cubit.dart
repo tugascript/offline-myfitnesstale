@@ -225,10 +225,15 @@ class ExerciseCubit extends Cubit<ExerciseState>
   Future<ExerciseDto?> createExercise(
     ExerciseInput input, [
     CreatedBy createdBy = CreatedBy.user,
+    String? draftScope,
   ]) async {
     _logger.info('createExercise: creating exercise');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
-    final result = await _exerciseService.createExercise(input, createdBy);
+    final result = await _exerciseService.createExercise(
+      input,
+      createdBy,
+      draftScope,
+    );
 
     if (result.isErr()) {
       final error = result.error;
@@ -277,10 +282,18 @@ class ExerciseCubit extends Cubit<ExerciseState>
     return created;
   }
 
-  Future<bool> updateExercise(int id, ExerciseInput input) async {
+  Future<bool> updateExercise(
+    int id,
+    ExerciseInput input, {
+    String? draftScope,
+  }) async {
     _logger.info('updateExercise: updating exercise by id: $id');
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
-    final result = await _exerciseService.updateExercise(id, input);
+    final result = await _exerciseService.updateExercise(
+      id,
+      input,
+      draftScope: draftScope,
+    );
 
     if (result.isErr()) {
       final error = result.error;

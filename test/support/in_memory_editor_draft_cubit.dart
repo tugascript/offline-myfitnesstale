@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:sqflite/sqflite.dart';
+
 import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
@@ -36,6 +38,11 @@ class InMemoryEditorDraftDao implements EditorDraftDao {
       }
     }
     return result;
+  }
+
+  @override
+  Future<void> delete(String scope, [Transaction? trx]) async {
+    _store.remove(scope);
   }
 
   @override
