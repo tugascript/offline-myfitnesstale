@@ -47,6 +47,7 @@ import '../../utils/where_builder.dart';
 import '../core/repository.dart';
 import 'backup_binary_codec.dart';
 import 'backup_config_store.dart';
+import 'backup_db_snapshot_reader.dart';
 import 'backup_json_codec.dart';
 import 'backup_snapshot_store.dart';
 import 'dtos/backup_config_dto.dart';
@@ -582,9 +583,11 @@ final class BackupRepository implements Repository {
       await _databaseHelper.exportSnapshotTo(destinationPath);
       final snapshotDb = await openDatabase(
         destinationPath,
+        singleInstance: false,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
       );
       try {
+        await snapshotDb.execute('PRAGMA journal_mode = DELETE');
         await snapshotDb.execute('PRAGMA secure_delete = ON');
         await snapshotDb.delete(BackupPasskeys.table);
       } finally {
@@ -719,9 +722,10 @@ final class BackupRepository implements Repository {
     }
   }
 
-  /// Picks and stages a backup file (`.emftbackup`, `.umftbackup`, or `.json`)
-  /// and strictly validates both the original file extension and the file/GZIP
-  /// headers. On validation failure, deletes the staged file immediately.
+  /// Picks and stages a backup file (`.emftbackup`, `.umftbackup`, `.json`, or
+  /// `.db`) and strictly validates both the original file extension and the
+  /// file/GZIP/SQLite headers. On validation failure, deletes the staged file
+  /// immediately.
   Future<Result<StagedImportDto?, ServiceError<OperationErrorTypes>>>
   pickImportBackup() async {
     _logger.info('Picking backup file for import...');
@@ -797,7 +801,7 @@ final class BackupRepository implements Repository {
     _logger.info(
       'Importing staged ${staged.format.name} backup (${staged.originalFileName})...',
     );
-    final importsDir = File(staged.filePath).parent;
+    final stagedFile = File(staged.filePath);
     var shouldCleanup = true;
     var acquiredLock = false;
     try {
@@ -818,6 +822,15 @@ final class BackupRepository implements Repository {
             type: BackupImportErrorTypes.backupInProgress,
             description: 'A backup is currently in progress. Please try again in a moment.',
           ),
+        );
+      }
+      final inspectedFormat = await BackupBinaryCodec.inspectFileFormat(
+        filePath: staged.filePath,
+        originalFileName: staged.originalFileName,
+      );
+      if (inspectedFormat != staged.format) {
+        throw const BackupImportValidationException(
+          'Selected backup file format does not match file contents',
         );
       }
       final migrationResult = await _selectLatestAppliedMigration(
@@ -873,6 +886,11 @@ final class BackupRepository implements Repository {
           decoded = await BackupJsonCodec.decodeImportFileInIsolate(
             staged.filePath,
             currentMigrationVersion,
+          );
+        case BackupFileFormat.sqliteSnapshot:
+          decoded = await BackupDbSnapshotReader.readAndValidate(
+            filePath: staged.filePath,
+            expectedMigrationVersion: currentMigrationVersion,
           );
       }
 
@@ -930,17 +948,35 @@ final class BackupRepository implements Repository {
         await _schedulerService.releaseExecutionLock();
       }
       if (shouldCleanup) {
-        await _fileStorageService.cleanupImportFiles(directory: importsDir);
+        await _deleteContainedStagedImport(stagedFile);
       }
+    }
+  }
+
+  Future<void> _deleteContainedStagedImport(File stagedFile) async {
+    try {
+      final importsDir = await _fileStorageService.getImportsDirectory();
+      final canonicalImports = p.canonicalize(importsDir.path);
+      final canonicalTarget = p.canonicalize(stagedFile.path);
+      if (!p.isWithin(canonicalImports, canonicalTarget)) {
+        _logger.warning(
+          'Refused to delete staged import path outside imports directory',
+        );
+        return;
+      }
+      await _fileStorageService.deleteFileQuietly(
+        File(canonicalTarget),
+        'staged import file',
+      );
+    } catch (e, st) {
+      _logger.warning('Failed to delete staged import file', e, st);
     }
   }
 
   Future<Result<void, ServiceError<OperationErrorTypes>>> cancelStagedImport(
     StagedImportDto staged,
   ) => _guardOp('Failed to clean up staged backup import', () async {
-    await _fileStorageService.cleanupImportFiles(
-      directory: File(staged.filePath).parent,
-    );
+    await _deleteContainedStagedImport(File(staged.filePath));
     return ok(null);
   });
 

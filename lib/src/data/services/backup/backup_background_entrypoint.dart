@@ -21,6 +21,7 @@ import 'package:logging/logging.dart';
 
 import '../../repositories/backup/backup_repository.dart';
 import '../../utils/enums.dart';
+import '../diagnostics/local_crash_log_service.dart';
 import '../sqlite/database_helper.dart';
 
 const MethodChannel _workerCallbackChannel = MethodChannel(
@@ -53,6 +54,7 @@ Future<void> runScheduledBackupEntrypoint() async {
     });
   }
   final logger = Logger('ScheduledBackupEntrypoint');
+  final crashLogService = LocalCrashLogService.create();
   var outcome = 'failure';
   BackupRepository? repository;
 
@@ -80,6 +82,7 @@ Future<void> runScheduledBackupEntrypoint() async {
     }
   } catch (e, st) {
     logger.severe('Scheduled backup background entrypoint failed', e, st);
+    await crashLogService.recordError(e, st, source: 'scheduled_backup');
     outcome = 'retry';
   } finally {
     repository?.dispose();

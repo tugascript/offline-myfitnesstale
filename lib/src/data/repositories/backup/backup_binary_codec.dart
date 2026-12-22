@@ -25,9 +25,15 @@ import 'package:sodium/sodium_sumo.dart';
 
 import '../../services/backup/backup_crypto.dart';
 import '../../services/backup/backup_destination.dart';
+import 'backup_db_snapshot_reader.dart';
 import 'backup_json_codec.dart';
 
-enum BackupFileFormat { encryptedBackup, unencryptedBackup, plainJson }
+enum BackupFileFormat {
+  encryptedBackup,
+  unencryptedBackup,
+  plainJson,
+  sqliteSnapshot,
+}
 
 final class BackupBinaryEncodedExport {
   final Uint8List bytes;
@@ -135,7 +141,7 @@ sealed class BackupBinaryCodec {
   static Future<BackupFileFormat> inspectFileFormat({
     required String filePath,
     required String originalFileName,
-    int maxFileBytes = maxCompressedFileBytes,
+    int? maxFileBytes,
   }) async {
     final ext = p.extension(originalFileName).toLowerCase();
     final file = File(filePath);
@@ -150,7 +156,12 @@ sealed class BackupBinaryCodec {
         'Selected backup file is empty',
       );
     }
-    if (fileLength > maxFileBytes) {
+    final effectiveMaxBytes =
+        maxFileBytes ??
+        (ext == '.db'
+            ? BackupDbSnapshotReader.maxSnapshotFileBytes
+            : maxCompressedFileBytes);
+    if (fileLength > effectiveMaxBytes) {
       throw const BackupImportValidationException(
         'Backup file exceeds maximum supported size',
       );
@@ -246,9 +257,20 @@ sealed class BackupBinaryCodec {
         }
         return BackupFileFormat.plainJson;
 
+      case '.db':
+        final isSqlite =
+            totalLength >= 100 &&
+            BackupDbSnapshotReader.hasSqliteMagic(prefixBytes);
+        if (!isSqlite) {
+          throw const BackupImportValidationException(
+            'File header does not match .db SQLite database format',
+          );
+        }
+        return BackupFileFormat.sqliteSnapshot;
+
       default:
         throw const BackupImportValidationException(
-          'Unsupported backup file extension. Expected .emftbackup, .umftbackup, or .json',
+          'Unsupported backup file extension. Expected .emftbackup, .umftbackup, .json, or .db',
         );
     }
   }

@@ -21,8 +21,10 @@ import 'package:sqflite/sqflite.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../models/sqlite/cardio_exercise_model.dart';
+import '../../models/sqlite/cardio_exercise_record_model.dart';
 import '../../models/sqlite/cardio_goal_model.dart';
 import '../../models/sqlite/exercise_model.dart';
+import '../../models/sqlite/exercise_record_model.dart';
 import '../../models/sqlite/migration_model.dart';
 import '../../models/sqlite/strength_exercise_model.dart';
 import '../../models/sqlite/strength_goal_model.dart';
@@ -38,7 +40,7 @@ import '../../utils/enums.dart';
 import 'backup_json_codec.dart';
 
 /// Encapsulates single-batch raw multi-table snapshot reads and single-query
-/// post-restore exercise integrity validation across all 43 exported tables.
+/// post-restore exercise integrity validation across all 44 exported tables.
 final class BackupSnapshotStore {
   final Logger _logger = Logger('Backup Snapshot Store');
 
@@ -160,6 +162,11 @@ final class BackupSnapshotStore {
 
       for (final (tableName, exCol, exType) in [
         (
+          ExerciseRecord.table,
+          ExerciseRecordColumns.exerciseId.value,
+          ExerciseType.strength,
+        ),
+        (
           StrengthGoal.table,
           StrengthGoalColumns.exerciseId.value,
           ExerciseType.strength,
@@ -187,6 +194,11 @@ final class BackupSnapshotStore {
         (
           CardioGoal.table,
           CardioGoalColumns.exerciseId.value,
+          ExerciseType.cardio,
+        ),
+        (
+          CardioExerciseRecord.table,
+          CardioExerciseRecordColumns.exerciseId.value,
           ExerciseType.cardio,
         ),
         (

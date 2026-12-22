@@ -31,6 +31,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/backup_config_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/backup_passkeys_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/day_macro_goal_model.dart';
@@ -111,6 +112,7 @@ void main() {
     CardioExercise.table,
     ExerciseEquipment.table,
     ExerciseRecord.table,
+    CardioExerciseRecord.table,
     StrengthGoal.table,
     CardioGoal.table,
     Workout.table,
@@ -163,7 +165,7 @@ void main() {
     }
   });
 
-  test('exportDataToJson writes expected schema, all 43 tables, and excludes backup/migration tables', () async {
+  test('exportDataToJson writes expected schema, all 44 tables, and excludes backup/migration tables', () async {
     final result = await repository.exportDataToJson();
 
     expect(result.isOk(), isTrue);
@@ -171,7 +173,7 @@ void main() {
     expect(dto.migrationVersion, 1);
     expect(dto.totalRows, 0);
     expect(dto.tableCounts.keys, containsAll(expectedTableKeys));
-    expect(dto.tableCounts.length, 43);
+    expect(dto.tableCounts.length, 44);
 
     final exportedFile = File(dto.filePath!);
     expect(await exportedFile.exists(), isTrue);
