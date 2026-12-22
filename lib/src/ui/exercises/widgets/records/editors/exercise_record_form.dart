@@ -72,13 +72,17 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
   late DateTime _initialDate;
   late final _FormData _data;
   bool _isDirty = false;
-  bool _hasUserEdited = false;
+  bool _hasUserEditedWeight = false;
+  bool _hasUserEditedReps = false;
+
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   void _notifyDirtyIfChanged() {
     final isDirty =
         _weightController.text != _initialWeightText ||
         _data.reps != _initialReps ||
-        _data.date != _initialDate;
+        !_isSameDay(_data.date, _initialDate);
     if (isDirty != _isDirty) {
       _isDirty = isDirty;
       widget.onDirtyChanged?.call(isDirty);
@@ -109,9 +113,8 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
   @override
   void didUpdateWidget(covariant ExerciseRecordForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!_hasUserEdited &&
+    if (!_hasUserEditedWeight &&
         (oldWidget.initialWeight != widget.initialWeight ||
-            oldWidget.initialReps != widget.initialReps ||
             oldWidget.units != widget.units)) {
       final double? weight = widget.initialWeight == null
           ? null
@@ -119,10 +122,12 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                 ? Converters.gramsToLbs(widget.initialWeight!)
                 : Converters.gramsToKg(widget.initialWeight!));
       _initialWeightText = weight == null ? '' : weight.toStringAsFixed(2);
-      _initialReps = widget.initialReps;
       _data.weight = weight ?? 0;
-      _data.reps = widget.initialReps;
       _weightController.text = _initialWeightText;
+    }
+    if (!_hasUserEditedReps && oldWidget.initialReps != widget.initialReps) {
+      _initialReps = widget.initialReps;
+      _data.reps = widget.initialReps;
     }
   }
 
@@ -159,7 +164,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                     ),
                   ],
                   onSelected: (values) {
-                    _hasUserEdited = true;
+                    _hasUserEditedReps = true;
                     setState(() {
                       _data.reps = values.first;
                     });
@@ -222,7 +227,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
                     return null;
                   },
                   onChanged: (value) {
-                    _hasUserEdited = true;
+                    _hasUserEditedWeight = true;
                     final parsed = double.tryParse(value.trim());
                     _data.weight = parsed ?? 0;
                   },
@@ -250,9 +255,10 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
             filled: true,
             isLoading: widget.isLoading,
             onDateSelected: (pickedDate) {
-              _hasUserEdited = true;
               setState(() {
-                _data.date = pickedDate;
+                _data.date = _isSameDay(pickedDate, _initialDate)
+                    ? _initialDate
+                    : pickedDate;
               });
               _notifyDirtyIfChanged();
             },
