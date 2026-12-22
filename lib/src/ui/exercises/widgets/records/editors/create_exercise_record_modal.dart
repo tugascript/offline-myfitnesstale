@@ -15,9 +15,12 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../core/design_system/design_system.dart';
@@ -42,8 +45,28 @@ class CreateExerciseRecordModal extends StatefulWidget {
 
 class _CreateExerciseRecordModalState extends State<CreateExerciseRecordModal> {
   late final DateTime _initialDate = DateTime.now();
+  ExerciseRecordDto? _fetchedLatest;
   bool _isDirty = false;
   String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    final cubit = context.read<ExerciseRecordCubit>();
+    final state = cubit.state;
+    final alreadyMatches =
+        state.latestExerciseRecord?.exerciseId == widget.exerciseId ||
+        (state.latestExerciseId == widget.exerciseId && !state.isLoadingLatest);
+    if (!alreadyMatches) {
+      unawaited(_loadLatestRecord(cubit));
+    }
+  }
+
+  Future<void> _loadLatestRecord(ExerciseRecordCubit cubit) async {
+    final fetched = await cubit.fetchLatestExerciseRecord(widget.exerciseId);
+    if (!mounted || fetched == null) return;
+    setState(() => _fetchedLatest = fetched);
+  }
 
   Future<void> _onSubmit({
     required int exerciseId,
@@ -80,7 +103,7 @@ class _CreateExerciseRecordModalState extends State<CreateExerciseRecordModal> {
         final latest =
             state.latestExerciseRecord?.exerciseId == widget.exerciseId
             ? state.latestExerciseRecord
-            : null;
+            : _fetchedLatest;
 
         return AppGuardedModal(
           title: 'Create Exercise Record',

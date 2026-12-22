@@ -70,6 +70,7 @@ import 'package:myfitnesstale/src/ui/recipes/screens/recipe_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_draft_codec.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_form_widget.dart';
+import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 import 'package:sqflite/sqflite.dart';
@@ -2597,6 +2598,88 @@ void main() {
       expect(cubit.state.isLoading, isFalse);
       expect(cubit.state.selectedEquipment, isNull);
     });
+
+    test('updateExercise rejects CreatedBy.system exercises', () async {
+      final exRepo = ExerciseRepository.create();
+      final createdRes = await exRepo.createExercise(
+        const ExerciseInput(
+          name: 'Built-in Bench',
+          details: StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        ),
+        CreatedBy.system,
+      );
+      expect(createdRes.isOk(), isTrue);
+      final id = createdRes.value.id;
+
+      final updateRes = await exRepo.updateExercise(
+        id,
+        const ExerciseInput(
+          name: 'Hacked Bench',
+          details: StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        ),
+      );
+      expect(updateRes.isErr(), isTrue);
+      expect(updateRes.error.type, SingleErrorTypes.invalidInput);
+      expect(
+        updateRes.error.description,
+        'Cannot modify machine-authored exercise',
+      );
+
+      final loaded = await exRepo.getExercise(id);
+      expect(loaded.isOk(), isTrue);
+      expect(loaded.value.name, 'Built-in Bench');
+    });
+
+    testWidgets(
+      'ExerciseEditScreen.edit blocks editing CreatedBy.system exercises',
+      (tester) async {
+        const systemExercise = ExerciseDto(
+          id: 42,
+          name: 'Built-in Squat',
+          description: '',
+          details: StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.legs,
+            muscles: TargetMuscles(primary: {Muscle.quadriceps}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+          createdBy: CreatedBy.system,
+        );
+        final exerciseCubit = _StubExerciseCubit(
+          refreshedExercise: systemExercise,
+        );
+        final draftCubit = createInMemoryEditorDraftCubit();
+        addTearDown(exerciseCubit.close);
+        addTearDown(draftCubit.close);
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+              BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+            ],
+            child: _wrapApp(const ExerciseEditScreen.edit(exerciseId: 42)),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppEntityErrorScreen), findsOneWidget);
+        expect(
+          find.text(
+            'Built-in exercises cannot be edited. Duplicate it to create an editable copy.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(ExerciseForm), findsNothing);
+      },
+    );
   });
 }
 

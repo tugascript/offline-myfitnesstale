@@ -171,6 +171,14 @@ class _FakeExerciseRecordCubit extends Cubit<ExerciseRecordState>
     implements ExerciseRecordCubit {
   bool shouldFail = false;
   int updateRecordCalls = 0;
+  ExerciseRecordDto? fetchedLatest;
+  final List<int> fetchedLatestExerciseIds = [];
+
+  @override
+  Future<ExerciseRecordDto?> fetchLatestExerciseRecord(int exerciseId) async {
+    fetchedLatestExerciseIds.add(exerciseId);
+    return fetchedLatest;
+  }
 
   _FakeExerciseRecordCubit({
     ExerciseRecordDto? latestRecord,
@@ -571,6 +579,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('92.50'), findsOneWidget);
       expect(find.text('100.00'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'CreateExerciseRecordModal fetches latest record on open when not cached without clobbering cubit state',
+    (tester) async {
+      final cubit = _FakeExerciseRecordCubit()..fetchedLatest = _exerciseRecord;
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        wrapProviders(
+          recordCubit: cubit,
+          child: const Scaffold(
+            body: CreateExerciseRecordModal(units: Units.metric, exerciseId: 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(cubit.fetchedLatestExerciseIds, [1]);
+      expect(find.text('80.00'), findsOneWidget);
+      expect(find.text('5'), findsOneWidget);
+      expect(cubit.state.latestExerciseRecord, isNull);
     },
   );
 
