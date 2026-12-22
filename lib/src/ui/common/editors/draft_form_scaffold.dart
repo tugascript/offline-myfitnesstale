@@ -596,6 +596,8 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final colors = context.appColors;
+    final emphasizeSave = widget.isDirty || widget.isNew;
     final isBusy = _isBusy;
     final canSave = _isEditable && !isBusy;
     final isSavingAction =
@@ -625,27 +627,21 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
         actions: _lifecycle == _DraftLifecycle.cleanupPending
             ? const []
             : [
-                Builder(
-                  builder: (context) {
-                    final emphasizeSave = widget.isDirty || widget.isNew;
-                    final colors = context.appColors;
-                    return Padding(
-                      padding: EdgeInsets.only(right: sizes.halfPadding),
-                      child: AppTextButton(
-                        key: const ValueKey('draft-form-save'),
-                        label: 'Save',
-                        isDense: true,
-                        isLoading: isSavingAction,
-                        fontWeight: emphasizeSave
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: emphasizeSave
-                            ? colors.primaryEmphasis
-                            : colors.textSubtle,
-                        onPressed: canSave ? _handleSave : null,
-                      ),
-                    );
-                  },
+                Padding(
+                  padding: EdgeInsets.only(right: sizes.halfPadding),
+                  child: AppTextButton(
+                    key: const ValueKey('draft-form-save'),
+                    label: 'Save',
+                    isDense: true,
+                    isLoading: isSavingAction,
+                    fontWeight: emphasizeSave
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                    color: emphasizeSave
+                        ? colors.primaryEmphasis
+                        : colors.textPrimary,
+                    onPressed: canSave ? _handleSave : null,
+                  ),
                 ),
               ],
         body: Padding(
