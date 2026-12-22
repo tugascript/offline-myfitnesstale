@@ -67,6 +67,8 @@ export 'widgets/inputs/app_text_form_field.dart';
 export 'widgets/layout/app_divider.dart';
 export 'widgets/layout/app_expanding_input_section.dart';
 export 'widgets/layout/app_expanding_section.dart';
+export 'widgets/layout/app_form_section.dart';
+export 'widgets/layout/app_form_section_header.dart';
 export 'widgets/layout/app_icon.dart';
 export 'widgets/layout/app_responsive_fields.dart';
 export 'widgets/layout/app_scaffold.dart';

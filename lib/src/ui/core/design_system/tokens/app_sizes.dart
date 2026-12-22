@@ -162,6 +162,7 @@ final class AppSizes {
 
   // Typography scale
   double get mediumSmallFontSize => smallFontSize * 1.2;
+  double get sectionTitleFontSize => fontSize * 1.3125;
   double get mainTitleFontSize => titleFontSize * 1.25;
   double get doubleTitleFontSize => titleFontSize * 2;
 
@@ -175,6 +176,7 @@ final class AppSizes {
 
   // Complementary text-paired icon sizes (preserve exact visual proportions)
   double get titleIconSize => titleFontSize * 1.15;
+  double get sectionTitleIconSize => sectionTitleFontSize * 1.15;
   double get subtitleIconSize => subtitleFontSize * 1.15;
   double get bodyIconSize => fontSize * 1.15;
   double get compactIconSize => buttonIconSize * 0.75;
