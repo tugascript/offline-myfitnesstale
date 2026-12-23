@@ -522,6 +522,37 @@ void main() {
       expect(find.text('Something failed'), findsOneWidget);
     });
 
+    testWidgets('AppSnackBar keeps action snackbars persistent by default', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => AppElevatedButton(
+                label: 'Remove',
+                onPressed: () => AppSnackBar.showInfo(
+                  context,
+                  'Item removed',
+                  duration: const Duration(seconds: 2),
+                  action: SnackBarAction(label: 'Undo', onPressed: () {}),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('REMOVE'));
+      await tester.pumpAndSettle();
+      expect(find.text('Item removed'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Item removed'), findsOneWidget);
+    });
+
     testWidgets(
       'AppSnackBar and destructive AppElevatedButton use dark-mode onDanger/onSuccess',
       (tester) async {

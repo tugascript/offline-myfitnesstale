@@ -27,7 +27,7 @@ typedef AppSnackBarReporter = void Function(
   Duration duration,
   SnackBarAction? action,
   bool showCloseIcon,
-  bool persist,
+  bool? persist,
 });
 
 /// Centralized toast/snackbar feedback helper replacing raw `ScaffoldMessenger`
@@ -41,7 +41,7 @@ sealed class AppSnackBar {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
     bool showCloseIcon = false,
-    bool persist = false,
+    bool? persist,
   }) {
     final backgroundColor = switch (tone) {
       AppSnackBarTone.info => null,
@@ -82,7 +82,7 @@ sealed class AppSnackBar {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
     bool showCloseIcon = false,
-    bool persist = false,
+    bool? persist,
   }) {
     if (messenger == null || !messenger.mounted) return;
     _showOnMessenger(
@@ -108,7 +108,7 @@ sealed class AppSnackBar {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
     bool showCloseIcon = false,
-    bool persist = false,
+    bool? persist,
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) {
@@ -133,7 +133,7 @@ sealed class AppSnackBar {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
     bool showCloseIcon = false,
-    bool persist = false,
+    bool? persist,
   }) {
     show(
       context,
@@ -152,7 +152,7 @@ sealed class AppSnackBar {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
     bool showCloseIcon = false,
-    bool persist = false,
+    bool? persist,
   }) {
     show(
       context,
@@ -171,7 +171,7 @@ sealed class AppSnackBar {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
     bool showCloseIcon = false,
-    bool persist = false,
+    bool? persist,
   }) {
     show(
       context,
@@ -195,7 +195,7 @@ sealed class AppSnackBar {
         Duration duration = const Duration(seconds: 4),
         SnackBarAction? action,
         bool showCloseIcon = false,
-        bool persist = false,
+        bool? persist,
       }) {};
     }
     final colors = context.appColors;
@@ -204,7 +204,7 @@ sealed class AppSnackBar {
       Duration duration = const Duration(seconds: 4),
       SnackBarAction? action,
       bool showCloseIcon = false,
-      bool persist = false,
+      bool? persist,
     }) {
       if (!messenger.mounted) return;
       _showOnMessenger(
