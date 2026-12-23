@@ -880,35 +880,45 @@ final class MacroTrackingRepository implements Repository {
     });
   }
 
-  Future<MealLog> _updateMealLogTotals(
+  Future<Result<MealLog, ServiceError<SingleErrorTypes>>> _updateMealLogTotals(
     Transaction txn,
     MealLog mealLog,
     List<MealLogItem> items, {
     DateTime? logTime,
   }) async {
-    int sumCals = 0;
-    int sumProtein = 0;
-    int sumCarbs = 0;
-    int sumFat = 0;
-    for (final it in items) {
-      sumCals += it.loggedCalories;
-      sumProtein += it.loggedProtein;
-      sumCarbs += it.loggedCarbs;
-      sumFat += it.loggedFat;
-    }
+    try {
+      int sumCals = 0;
+      int sumProtein = 0;
+      int sumCarbs = 0;
+      int sumFat = 0;
+      for (final it in items) {
+        sumCals += it.loggedCalories;
+        sumProtein += it.loggedProtein;
+        sumCarbs += it.loggedCarbs;
+        sumFat += it.loggedFat;
+      }
 
-    final updatedMeal = mealLog.copyWith(
-      logTime: logTime != null
-          ? DateUtilities.getDateUnix(logTime.toLocal())
-          : mealLog.logTime,
-      totalCalories: sumCals,
-      totalProtein: sumProtein,
-      totalCarbs: sumCarbs,
-      totalFat: sumFat,
-      updatedAt: DateUtilities.getNowUtcUnix(),
-    );
-    await _mealLogDao.update(updatedMeal, txn);
-    return updatedMeal;
+      final updatedMeal = mealLog.copyWith(
+        logTime: logTime != null
+            ? DateUtilities.getDateUnix(logTime.toLocal())
+            : mealLog.logTime,
+        totalCalories: sumCals,
+        totalProtein: sumProtein,
+        totalCarbs: sumCarbs,
+        totalFat: sumFat,
+        updatedAt: DateUtilities.getNowUtcUnix(),
+      );
+      await _mealLogDao.update(updatedMeal, txn);
+      return ok(updatedMeal);
+    } catch (e) {
+      _logger.severe('Failed to update meal log totals for ${mealLog.id}', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update meal log totals',
+        ),
+      );
+    }
   }
 
   Future<Result<Map<int, List<MealLogDto>>, ServiceError<E>>>
@@ -1512,26 +1522,31 @@ final class MacroTrackingRepository implements Repository {
       // Recompute the original parent's totals without moving sibling times,
       // and clear its shared recipeId because attribution across the legacy
       // group is no longer trustworthy once split.
-      await _updateMealLogTotals(
+      final originalMealResult = await _updateMealLogTotals(
         txn,
         mealLog.copyWith(recipeId: const Nullable(null)),
         siblingItems,
       );
+      if (originalMealResult.isErr()) return err(originalMealResult.error);
       targetItems = [updatedMovedItem];
-      targetMeal = await _updateMealLogTotals(
+      final targetMealResult = await _updateMealLogTotals(
         txn,
         newMeal.copyWith(id: Nullable(newMealId)),
         targetItems,
         logTime: logTime,
       );
+      if (targetMealResult.isErr()) return err(targetMealResult.error);
+      targetMeal = targetMealResult.value;
     } else {
       targetItems = remainingItems;
-      targetMeal = await _updateMealLogTotals(
+      final targetMealResult = await _updateMealLogTotals(
         txn,
         mealLog,
         remainingItems,
         logTime: logTime,
       );
+      if (targetMealResult.isErr()) return err(targetMealResult.error);
+      targetMeal = targetMealResult.value;
     }
 
     final unresolvedItems = knownPortionNames == null
@@ -1933,11 +1948,14 @@ final class MacroTrackingRepository implements Repository {
               if (mealLog != null) {
                 // Clear shared recipeId when a legacy grouped meal shrinks so
                 // a surviving item cannot inherit an unrelated parent recipe.
-                await _updateMealLogTotals(
+                final updatedMealResult = await _updateMealLogTotals(
                   txn,
                   mealLog.copyWith(recipeId: const Nullable(null)),
                   remainingItems,
                 );
+                if (updatedMealResult.isErr()) {
+                  return err(updatedMealResult.error);
+                }
               }
             }
 
