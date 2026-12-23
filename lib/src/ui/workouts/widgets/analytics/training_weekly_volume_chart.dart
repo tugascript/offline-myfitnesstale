@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/workouts/dtos/training_analytics_dto.dart';
@@ -43,6 +44,40 @@ class TrainingWeeklyVolumeChart extends StatefulWidget {
 
 class _TrainingWeeklyVolumeChartState extends State<TrainingWeeklyVolumeChart> {
   _WeeklyVolumeMetric _metric = _WeeklyVolumeMetric.tonnage;
+  List<AppLineChartPoint<WeeklyTrainingVolumeDto>> _points = const [];
+
+  void _rebuildPoints() {
+    final isMetric = widget.units == Units.metric;
+    _points = widget.buckets
+        .map(
+          (b) => AppLineChartPoint<WeeklyTrainingVolumeDto>(
+            date: b.weekStart,
+            value: _metric == _WeeklyVolumeMetric.tonnage
+                ? (isMetric
+                      ? Converters.gramsToKg(b.tonnageGrams)
+                      : Converters.gramsToLbs(b.tonnageGrams))
+                : b.strengthSets.toDouble(),
+            payload: b,
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuildPoints();
+  }
+
+  @override
+  void didUpdateWidget(covariant TrainingWeeklyVolumeChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.units != widget.units ||
+        (!identical(oldWidget.buckets, widget.buckets) &&
+            !listEquals(oldWidget.buckets, widget.buckets))) {
+      _rebuildPoints();
+    }
+  }
 
   String _formatYTick(double value) {
     if (_metric == _WeeklyVolumeMetric.tonnage && value >= 999.5) {
@@ -57,20 +92,7 @@ class _TrainingWeeklyVolumeChartState extends State<TrainingWeeklyVolumeChart> {
     final theme = context.appTheme;
     final colors = context.appColors;
     final isMetric = widget.units == Units.metric;
-
-    final points = widget.buckets
-        .map(
-          (b) => AppLineChartPoint<WeeklyTrainingVolumeDto>(
-            date: b.weekStart,
-            value: _metric == _WeeklyVolumeMetric.tonnage
-                ? (isMetric
-                      ? Converters.gramsToKg(b.tonnageGrams)
-                      : Converters.gramsToLbs(b.tonnageGrams))
-                : b.strengthSets.toDouble(),
-            payload: b,
-          ),
-        )
-        .toList();
+    final points = _points;
 
     return AppSection(
       title: 'Weekly Volume',
@@ -104,7 +126,10 @@ class _TrainingWeeklyVolumeChartState extends State<TrainingWeeklyVolumeChart> {
             selected: {_metric},
             onSelectionChanged: (selection) {
               if (selection.isNotEmpty) {
-                setState(() => _metric = selection.first);
+                setState(() {
+                  _metric = selection.first;
+                  _rebuildPoints();
+                });
               }
             },
           ),

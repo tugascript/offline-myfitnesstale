@@ -614,42 +614,46 @@ final class ExerciseRecordRepository implements Repository {
     }
   }
 
-  Result<void, ServiceError<SingleErrorTypes>> _validateCardioRecordInput(
-    CardioExerciseRecordInput input,
-  ) {
-    if (input.quantity < 0) {
+  Result<void, ServiceError<SingleErrorTypes>> _validateCardioMetrics({
+    required CardioBaseMode mode,
+    required int quantity,
+    required int durationSecs,
+    int? rpe,
+    String quantityLabel = 'Quantity',
+    String durationLabel = 'Duration',
+  }) {
+    if (quantity < 0) {
       return err(
-        const ServiceError(
+        ServiceError(
           type: SingleErrorTypes.invalidInput,
-          description: 'Quantity cannot be negative',
+          description: '$quantityLabel cannot be negative',
         ),
       );
     }
-    if (input.durationSecs < 0) {
+    if (durationSecs < 0) {
       return err(
-        const ServiceError(
+        ServiceError(
           type: SingleErrorTypes.invalidInput,
-          description: 'Duration cannot be negative',
+          description: '$durationLabel cannot be negative',
         ),
       );
     }
-    if (input.mode == CardioBaseMode.units && input.quantity <= 0) {
+    if (mode == CardioBaseMode.units && quantity <= 0) {
       return err(
-        const ServiceError(
+        ServiceError(
           type: SingleErrorTypes.invalidInput,
-          description: 'Quantity must be greater than 0 for units mode',
+          description: '$quantityLabel must be greater than 0 for units mode',
         ),
       );
     }
-    if (input.mode == CardioBaseMode.time && input.durationSecs <= 0) {
+    if (mode == CardioBaseMode.time && durationSecs <= 0) {
       return err(
-        const ServiceError(
+        ServiceError(
           type: SingleErrorTypes.invalidInput,
-          description: 'Duration must be greater than 0 for time mode',
+          description: '$durationLabel must be greater than 0 for time mode',
         ),
       );
     }
-    final rpe = input.rpe.value;
     if (rpe != null && (rpe < 1 || rpe > 10)) {
       return err(
         const ServiceError(
@@ -660,6 +664,15 @@ final class ExerciseRecordRepository implements Repository {
     }
     return ok(null);
   }
+
+  Result<void, ServiceError<SingleErrorTypes>> _validateCardioRecordInput(
+    CardioExerciseRecordInput input,
+  ) => _validateCardioMetrics(
+    mode: input.mode,
+    quantity: input.quantity,
+    durationSecs: input.durationSecs,
+    rpe: input.rpe.value,
+  );
 
   Future<Result<CardioExerciseRecordDto, ServiceError<SingleErrorTypes>>>
   createCardioExerciseRecord(CardioExerciseRecordInput input) async {
@@ -1019,7 +1032,10 @@ final class ExerciseRecordRepository implements Repository {
   }
 
   Future<Result<CardioExerciseRecordDto?, ServiceError<SingleErrorTypes>>>
-  getLatestCardioExerciseRecord({int? exerciseId}) async {
+  getLatestCardioExerciseRecord({
+    int? exerciseId,
+    bool includeExercise = true,
+  }) async {
     _logger.info('Getting latest cardio exercise record');
     try {
       final WhereBuilder query = WhereBuilder();
@@ -1039,6 +1055,9 @@ final class ExerciseRecordRepository implements Repository {
         return ok(null);
       }
       final record = records.first;
+      if (!includeExercise) {
+        return ok(CardioExerciseRecordDto.fromModel(record));
+      }
       final Exercise? exercise = await _exerciseDao.selectOne(
         record.exerciseId,
       );
@@ -1363,41 +1382,13 @@ final class ExerciseRecordRepository implements Repository {
 
   Result<void, ServiceError<SingleErrorTypes>> _validateCardioGoalInput(
     CardioGoalInput input,
-  ) {
-    if (input.targetQuantity < 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Target quantity cannot be negative',
-        ),
-      );
-    }
-    if (input.targetDurationSecs < 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Target duration cannot be negative',
-        ),
-      );
-    }
-    if (input.mode == CardioBaseMode.units && input.targetQuantity <= 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Target quantity must be greater than 0 for units mode',
-        ),
-      );
-    }
-    if (input.mode == CardioBaseMode.time && input.targetDurationSecs <= 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Target duration must be greater than 0 for time mode',
-        ),
-      );
-    }
-    return ok(null);
-  }
+  ) => _validateCardioMetrics(
+    mode: input.mode,
+    quantity: input.targetQuantity,
+    durationSecs: input.targetDurationSecs,
+    quantityLabel: 'Target quantity',
+    durationLabel: 'Target duration',
+  );
 
   bool _matchesCardioGoal(
     CardioGoal goal, {

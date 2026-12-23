@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/cardio_exercise_record_dto.dart';
@@ -53,6 +54,7 @@ class CardioExerciseRecordsChart extends StatefulWidget {
 class _CardioExerciseRecordsChartState
     extends State<CardioExerciseRecordsChart> {
   late CardioChartMetric _metric;
+  List<AppLineChartPoint<CardioExerciseRecordDto>> _points = const [];
 
   CardioChartMetric _defaultMetricFor(ExerciseDto exercise) {
     final details = exercise.details as CardioExerciseDetails;
@@ -61,27 +63,7 @@ class _CardioExerciseRecordsChartState
         : CardioChartMetric.duration;
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _metric = _defaultMetricFor(widget.exercise);
-  }
-
-  @override
-  void didUpdateWidget(covariant CardioExerciseRecordsChart oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.exercise.id != widget.exercise.id) {
-      _metric = _defaultMetricFor(widget.exercise);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final theme = context.appTheme;
-    final details = widget.exercise.details as CardioExerciseDetails;
-    final unit = details.unit.trim().isEmpty ? 'units' : details.unit.trim();
-
+  void _rebuildPoints() {
     final points = <AppLineChartPoint<CardioExerciseRecordDto>>[];
     for (final record in widget.records) {
       final double? value = switch (_metric) {
@@ -101,6 +83,38 @@ class _CardioExerciseRecordsChartState
         );
       }
     }
+    _points = points;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _metric = _defaultMetricFor(widget.exercise);
+    _rebuildPoints();
+  }
+
+  @override
+  void didUpdateWidget(covariant CardioExerciseRecordsChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    var metricChanged = false;
+    if (oldWidget.exercise.id != widget.exercise.id) {
+      _metric = _defaultMetricFor(widget.exercise);
+      metricChanged = true;
+    }
+    if (metricChanged ||
+        (!identical(oldWidget.records, widget.records) &&
+            !listEquals(oldWidget.records, widget.records))) {
+      _rebuildPoints();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final theme = context.appTheme;
+    final details = widget.exercise.details as CardioExerciseDetails;
+    final unit = details.unit.trim().isEmpty ? 'units' : details.unit.trim();
+    final points = _points;
 
     final yLabelText = switch (_metric) {
       CardioChartMetric.quantity => 'Quantity ($unit)',
@@ -152,7 +166,10 @@ class _CardioExerciseRecordsChartState
           selected: {_metric},
           onSelectionChanged: (selection) {
             if (selection.isNotEmpty) {
-              setState(() => _metric = selection.first);
+              setState(() {
+                _metric = selection.first;
+                _rebuildPoints();
+              });
             }
           },
         ),

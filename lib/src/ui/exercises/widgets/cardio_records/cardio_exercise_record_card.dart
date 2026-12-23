@@ -23,6 +23,7 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
+import 'cardio_metrics_wrap.dart';
 
 class CardioExerciseRecordCard extends StatelessWidget {
   final CardioExerciseRecordDto record;
@@ -53,7 +54,6 @@ class CardioExerciseRecordCard extends StatelessWidget {
         : (record.exercise?.details is CardioExerciseDetails
               ? (record.exercise!.details as CardioExerciseDetails).unit
               : 'units');
-    final rate = record.ratePerMinute;
 
     return AppCard(
       onTap: onTap,
@@ -118,44 +118,7 @@ class CardioExerciseRecordCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: sizes.halfSpacing),
-          Wrap(
-            spacing: sizes.spacing,
-            runSpacing: sizes.halfSpacing,
-            children: [
-              if (record.quantity > 0)
-                Text(
-                  '${record.quantity} $resolvedUnit',
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              if (record.durationSecs > 0)
-                Text(
-                  Formatters.formatDuration(record.durationSecs),
-                  style: TextStyle(
-                    fontSize: sizes.fontSize,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              if (rate != null)
-                Text(
-                  '${rate.toStringAsFixed(1)} $resolvedUnit/min',
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    color: colors.textMuted,
-                  ),
-                ),
-              if (record.rpe != null)
-                Text(
-                  'RPE ${record.rpe}/10',
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    color: colors.textMuted,
-                  ),
-                ),
-            ],
-          ),
+          CardioMetricsWrap(record: record, unit: resolvedUnit),
         ],
       ),
     );

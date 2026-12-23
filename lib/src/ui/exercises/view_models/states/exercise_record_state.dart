@@ -121,11 +121,9 @@ final class ExerciseRecordState extends Equatable {
   final StrengthGoalDto? activeStrengthGoal;
   final List<StrengthGoalDto> strengthGoals;
   final StrengthGoalPagination strengthGoalPagination;
-  final StrengthGoalDto? selectedStrengthGoal;
   final CardioGoalDto? activeCardioGoal;
   final List<CardioGoalDto> cardioGoals;
   final CardioGoalPagination cardioGoalPagination;
-  final CardioGoalDto? selectedCardioGoal;
   final bool _isLoading;
   final bool isLoadingLatest;
   final bool isLoadingRecords;
@@ -191,11 +189,9 @@ final class ExerciseRecordState extends Equatable {
     this.activeStrengthGoal,
     this.strengthGoals = const [],
     this.strengthGoalPagination = const StrengthGoalPagination(),
-    this.selectedStrengthGoal,
     this.activeCardioGoal,
     this.cardioGoals = const [],
     this.cardioGoalPagination = const CardioGoalPagination(),
-    this.selectedCardioGoal,
     required this._isLoading,
     this.isLoadingLatest = false,
     this.isLoadingRecords = false,
@@ -252,11 +248,9 @@ final class ExerciseRecordState extends Equatable {
     Nullable<StrengthGoalDto>? activeStrengthGoal,
     List<StrengthGoalDto>? strengthGoals,
     StrengthGoalPagination? strengthGoalPagination,
-    Nullable<StrengthGoalDto>? selectedStrengthGoal,
     Nullable<CardioGoalDto>? activeCardioGoal,
     List<CardioGoalDto>? cardioGoals,
     CardioGoalPagination? cardioGoalPagination,
-    Nullable<CardioGoalDto>? selectedCardioGoal,
     bool? isLoading,
     bool? isLoadingLatest,
     bool? isLoadingRecords,
@@ -317,17 +311,11 @@ final class ExerciseRecordState extends Equatable {
       strengthGoals: strengthGoals ?? this.strengthGoals,
       strengthGoalPagination:
           strengthGoalPagination ?? this.strengthGoalPagination,
-      selectedStrengthGoal: selectedStrengthGoal != null
-          ? selectedStrengthGoal.value
-          : this.selectedStrengthGoal,
       activeCardioGoal: activeCardioGoal != null
           ? activeCardioGoal.value
           : this.activeCardioGoal,
       cardioGoals: cardioGoals ?? this.cardioGoals,
       cardioGoalPagination: cardioGoalPagination ?? this.cardioGoalPagination,
-      selectedCardioGoal: selectedCardioGoal != null
-          ? selectedCardioGoal.value
-          : this.selectedCardioGoal,
       isLoading: isLoading ?? _isLoading,
       isLoadingLatest: isLoadingLatest ?? this.isLoadingLatest,
       isLoadingRecords: isLoadingRecords ?? this.isLoadingRecords,
@@ -392,11 +380,9 @@ final class ExerciseRecordState extends Equatable {
     activeStrengthGoal,
     strengthGoals,
     strengthGoalPagination,
-    selectedStrengthGoal,
     activeCardioGoal,
     cardioGoals,
     cardioGoalPagination,
-    selectedCardioGoal,
     _isLoading,
     isLoadingLatest,
     isLoadingRecords,

@@ -91,6 +91,8 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
         }
 
         return BlocBuilder<ProfileCubit, ProfileState>(
+          buildWhen: (previous, current) =>
+              previous.system?.units != current.system?.units,
           builder: (context, profileState) {
             final units = profileState.system?.units ?? Units.metric;
             return AppScaffold(

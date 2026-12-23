@@ -78,16 +78,6 @@ abstract final class TrainingAnalyticsCalculator {
     );
   }
 
-  /// Returns local calendar-day midnight immediately after the current week.
-  static DateTime windowEndExclusiveFor(DateTime now) {
-    final currentWeekStart = startOfWeek(now);
-    return DateTime(
-      currentWeekStart.year,
-      currentWeekStart.month,
-      currentWeekStart.day + 7,
-    );
-  }
-
   static int _calendarDayDiff(DateTime a, DateTime b) {
     final utcA = DateTime.utc(a.year, a.month, a.day);
     final utcB = DateTime.utc(b.year, b.month, b.day);

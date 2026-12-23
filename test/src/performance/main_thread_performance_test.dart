@@ -43,6 +43,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_
 import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_set_record_batch_input.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/services/notifications/local_notifications_service.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/dates.dart';
@@ -616,7 +617,10 @@ void main() {
         ),
       );
       final tempDir = await Directory.systemTemp.createTemp('mft_backup_perf_');
-      final importsDir = Directory('${tempDir.path}/imports')..createSync();
+      final fileStorage = LocalFileStorageService.create(
+        directoryProvider: () async => tempDir,
+      );
+      final importsDir = await fileStorage.getImportsDirectory();
       addTearDown(() async {
         if (tempDir.existsSync()) {
           await tempDir.delete(recursive: true);
@@ -626,7 +630,7 @@ void main() {
         ..writeAsStringSync(encoded.jsonContent);
 
       await db.delete(Equipment.table);
-      final repo = BackupRepository.create();
+      final repo = BackupRepository.create(fileStorageService: fileStorage);
       final res = await repo.importBackupFromStagedFile(
         staged: StagedImportDto(
           filePath: file.path,

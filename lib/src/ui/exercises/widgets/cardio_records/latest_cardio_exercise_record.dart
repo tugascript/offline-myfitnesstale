@@ -28,6 +28,7 @@ import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
+import 'cardio_metrics_wrap.dart';
 import 'create_cardio_exercise_record_modal.dart';
 import 'edit_cardio_exercise_record_modal.dart';
 
@@ -72,6 +73,11 @@ class _LatestCardioExerciseRecordState
     final sizes = context.appSizes;
 
     return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isLoadingLatestCardio != current.isLoadingLatestCardio ||
+          previous.latestCardioRecord != current.latestCardioRecord ||
+          previous.latestCardioError != current.latestCardioError ||
+          previous.isMutating != current.isMutating,
       builder: (context, state) {
         final isLoading = state.isLoadingLatestCardio;
         final record =
@@ -118,10 +124,6 @@ class _LatestCardioExerciseRecordState
           return AppSkeleton.listPlaceholder(itemCount: 1);
         }
 
-        final resolvedUnit = details.unit.trim().isNotEmpty
-            ? details.unit.trim()
-            : 'units';
-        final rate = record!.ratePerMinute;
         final colors = context.appColors;
 
         return AppSkeleton(
@@ -135,7 +137,7 @@ class _LatestCardioExerciseRecordState
                       context: context,
                       builder: (_) => EditCardioExerciseRecordModal(
                         exercise: widget.exercise,
-                        record: record,
+                        record: record!,
                         units: widget.units,
                       ),
                     );
@@ -149,7 +151,7 @@ class _LatestCardioExerciseRecordState
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      Formatters.formatDate(widget.units, record.recordDate),
+                      Formatters.formatDate(widget.units, record!.recordDate),
                       style: TextStyle(
                         fontSize: sizes.smallFontSize,
                         color: colors.textSubtle,
@@ -165,44 +167,7 @@ class _LatestCardioExerciseRecordState
                   ],
                 ),
                 SizedBox(height: sizes.halfSpacing),
-                Wrap(
-                  spacing: sizes.spacing,
-                  runSpacing: sizes.halfSpacing,
-                  children: [
-                    if (record.quantity > 0)
-                      Text(
-                        '${record.quantity} $resolvedUnit',
-                        style: TextStyle(
-                          fontSize: sizes.fontSize,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    if (record.durationSecs > 0)
-                      Text(
-                        Formatters.formatDuration(record.durationSecs),
-                        style: TextStyle(
-                          fontSize: sizes.fontSize,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    if (rate != null)
-                      Text(
-                        '${rate.toStringAsFixed(1)} $resolvedUnit/min',
-                        style: TextStyle(
-                          fontSize: sizes.smallFontSize,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                    if (record.rpe != null)
-                      Text(
-                        'RPE ${record.rpe}/10',
-                        style: TextStyle(
-                          fontSize: sizes.smallFontSize,
-                          color: colors.textMuted,
-                        ),
-                      ),
-                  ],
-                ),
+                CardioMetricsWrap(record: record, unit: details.unit),
               ],
             ),
           ),

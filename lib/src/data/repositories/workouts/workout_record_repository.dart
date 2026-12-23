@@ -3092,30 +3092,25 @@ final class WorkoutRecordRepository implements Repository {
               reps is! int) {
             continue;
           }
-          final MuscleGroup? group;
-          if (muscleGroupCache.containsKey(exerciseId)) {
-            group = muscleGroupCache[exerciseId];
-          } else {
-            group = row['muscle_group'] is String
+          final MuscleGroup? group = muscleGroupCache.putIfAbsent(
+            exerciseId,
+            () => row['muscle_group'] is String
                 ? MuscleGroup.fromValue(row['muscle_group'] as String)
-                : null;
-            muscleGroupCache[exerciseId] = group;
-          }
-          final TargetMuscles? muscles;
-          if (targetMusclesCache.containsKey(exerciseId)) {
-            muscles = targetMusclesCache[exerciseId];
-          } else {
-            TargetMuscles? parsed;
-            if (row['muscles'] is String) {
-              try {
-                parsed = TargetMuscles.fromJson(row['muscles'] as String);
-              } catch (_) {
-                parsed = null;
+                : null,
+          );
+          final TargetMuscles? muscles = targetMusclesCache.putIfAbsent(
+            exerciseId,
+            () {
+              if (row['muscles'] is String) {
+                try {
+                  return TargetMuscles.fromJson(row['muscles'] as String);
+                } catch (_) {
+                  return null;
+                }
               }
-            }
-            targetMusclesCache[exerciseId] = parsed;
-            muscles = parsed;
-          }
+              return null;
+            },
+          );
           analyticsStrengthSets.add(
             AnalyticsStrengthSetEntry(
               workoutRecordId: workoutRecordId,
