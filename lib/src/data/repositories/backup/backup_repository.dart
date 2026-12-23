@@ -812,10 +812,7 @@ final class BackupRepository implements Repository {
             staged.format == BackupFileFormat.encryptedBackup &&
             !cleanupOnDecryptionError;
         if (!keepForPasswordRetry) {
-          await _fileStorageService.deleteFileQuietly(
-            File(staged.filePath),
-            'staged import file',
-          );
+          await _deleteContainedStagedImport(stagedFile);
         }
         return err(
           const ServiceError(

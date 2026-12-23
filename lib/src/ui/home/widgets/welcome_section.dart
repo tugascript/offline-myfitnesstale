@@ -30,6 +30,9 @@ class WelcomeSection extends StatefulWidget {
 
   const WelcomeSection({super.key, this.random});
 
+  @visibleForTesting
+  static void resetSessionQuote() => _WelcomeSectionState._sessionQuote = null;
+
   @override
   State<WelcomeSection> createState() => _WelcomeSectionState();
 }

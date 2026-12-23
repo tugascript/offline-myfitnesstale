@@ -100,7 +100,6 @@ class MusclesDiagram extends StatelessWidget {
                 loader,
                 key: ValueKey(loader),
                 fit: BoxFit.contain,
-                semanticsLabel: 'Target muscles diagram',
               ),
             ),
           ),

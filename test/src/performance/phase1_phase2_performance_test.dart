@@ -450,24 +450,26 @@ void main() {
     await DatabaseHelper().exportSnapshotTo(snapshotPath);
     final fileBytes = await File(snapshotPath).length();
 
-    // Warm up once
-    final warmup = await BackupDbSnapshotReader.readAndValidate(
+    final swCold = Stopwatch()..start();
+    final coldDecoded = await BackupDbSnapshotReader.readAndValidate(
       filePath: snapshotPath,
       expectedMigrationVersion: 1,
     );
+    swCold.stop();
 
-    final sw = Stopwatch()..start();
+    final swWarm = Stopwatch()..start();
     final decoded = await BackupDbSnapshotReader.readAndValidate(
       filePath: snapshotPath,
       expectedMigrationVersion: 1,
     );
-    sw.stop();
+    swWarm.stop();
 
     expect(decoded.totalRows, greaterThan(4500));
-    expect(warmup.totalRows, decoded.totalRows);
+    expect(coldDecoded.totalRows, decoded.totalRows);
     // ignore: avoid_print
     print(
-      'BENCH DB_SNAPSHOT_READ_5000: elapsed_us=${sw.elapsedMicroseconds} '
+      'BENCH DB_SNAPSHOT_READ_5000: cold_us=${swCold.elapsedMicroseconds} '
+      'warm_us=${swWarm.elapsedMicroseconds} '
       'total_rows=${decoded.totalRows} file_bytes=$fileBytes',
     );
   });
@@ -478,15 +480,43 @@ void main() {
     final repo = WorkoutRecordRepository.create();
     final now = DateTime(2026, 12, 20, 12, 0);
 
+    // Seed historical completed workouts outside the 12W window for selectivity.
+    final sampleWr = (await db.query(WorkoutRecord.table, limit: 1)).single;
+    final oldUnix = DateTime(2025, 1, 1).millisecondsSinceEpoch ~/ 1000;
+    final oldBatch = db.batch();
+    for (var i = 0; i < 60; i++) {
+      final copy = Map<String, Object?>.from(sampleWr)
+        ..remove('id')
+        ..['started_at'] = oldUnix + i * 3600
+        ..['completed_at'] = oldUnix + i * 3600 + 1800
+        ..['created_at'] = oldUnix + i * 3600
+        ..['updated_at'] = oldUnix + i * 3600;
+      oldBatch.insert(WorkoutRecord.table, copy);
+    }
+    await oldBatch.commit(noResult: true);
+
     final plan = await db.rawQuery(
-      "EXPLAIN QUERY PLAN SELECT * FROM workout_records WHERE status = 'completed' AND completed_at >= 1700000000",
+      "EXPLAIN QUERY PLAN SELECT wr.id, wr.completed_at, w.editor_type "
+      "FROM workout_records wr "
+      "LEFT JOIN workouts w ON w.id = wr.workout_id AND w.version = wr.version "
+      "WHERE wr.status = 'completed' AND wr.completed_at >= 1700000000 AND wr.completed_at < 1800000000",
     );
     // ignore: avoid_print
     print('EQP TRAINING_ANALYTICS_12W: $plan');
+    expect(
+      plan.any(
+        (row) => row.values.any(
+          (v) =>
+              v.toString().contains('idx_workout_records_status_completed_at'),
+        ),
+      ),
+      isTrue,
+    );
 
-    // Warm up
-    final warmup = await repo.getTrainingAnalytics(weeks: 12, now: now);
-    expect(warmup.isOk(), isTrue);
+    final swCold = Stopwatch()..start();
+    final coldResult = await repo.getTrainingAnalytics(weeks: 12, now: now);
+    swCold.stop();
+    expect(coldResult.isOk(), isTrue);
 
     final sw = Stopwatch()..start();
     final result = await repo.getTrainingAnalytics(weeks: 12, now: now);
@@ -496,7 +526,8 @@ void main() {
     expect(result.value.totalSessions, 60);
     // ignore: avoid_print
     print(
-      'BENCH TRAINING_ANALYTICS_12W: elapsed_us=${sw.elapsedMicroseconds} '
+      'BENCH TRAINING_ANALYTICS_12W: cold_us=${swCold.elapsedMicroseconds} '
+      'warm_us=${sw.elapsedMicroseconds} '
       'sessions=${result.value.totalSessions} sets=${result.value.totalStrengthSets}',
     );
   });
@@ -551,7 +582,9 @@ void main() {
     });
 
     VoidCallback? triggerRebuild;
+    VoidCallback? toggleUnits;
     var counter = 0;
+    var units = Units.metric;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -565,10 +598,15 @@ void main() {
             body: StatefulBuilder(
               builder: (context, setState) {
                 triggerRebuild = () => setState(() => counter++);
+                toggleUnits = () => setState(
+                  () => units = units == Units.metric
+                      ? Units.imperial
+                      : Units.metric,
+                );
                 return Column(
                   children: [
                     Text('$counter'),
-                    WeightRecordsChart(units: Units.metric, records: records),
+                    WeightRecordsChart(units: units, records: records),
                   ],
                 );
               },
@@ -579,16 +617,25 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final sw = Stopwatch()..start();
+    final swMemoized = Stopwatch()..start();
     for (var i = 0; i < 50; i++) {
       triggerRebuild!();
       await tester.pump();
     }
-    sw.stop();
+    swMemoized.stop();
 
+    final swRecompute = Stopwatch()..start();
+    for (var i = 0; i < 10; i++) {
+      toggleUnits!();
+      await tester.pump();
+    }
+    swRecompute.stop();
+
+    expect(find.byType(WeightRecordsChart), findsOneWidget);
     // ignore: avoid_print
     print(
-      'BENCH WEIGHT_CHART_REBUILD_365: rebuilds_50_us=${sw.elapsedMicroseconds}',
+      'BENCH WEIGHT_CHART_REBUILD_365: memoized_50_us=${swMemoized.elapsedMicroseconds} '
+      'recompute_10_us=${swRecompute.elapsedMicroseconds}',
     );
   });
 }

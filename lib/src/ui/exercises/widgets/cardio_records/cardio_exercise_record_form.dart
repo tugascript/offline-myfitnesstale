@@ -79,6 +79,7 @@ class _CardioExerciseRecordFormState extends State<CardioExerciseRecordForm> {
   bool _hasUserEditedQuantity = false;
   bool _hasUserEditedDuration = false;
   bool _hasUserEditedRpe = false;
+  bool _hasUserEditedDate = false;
   bool _isDirty = false;
 
   void _notifyDirtyIfChanged() {
@@ -129,6 +130,14 @@ class _CardioExerciseRecordFormState extends State<CardioExerciseRecordForm> {
     }
     if (!_hasUserEditedRpe && oldWidget.initialRpe != widget.initialRpe) {
       _rpe = widget.initialRpe;
+    }
+    if (!_hasUserEditedDate &&
+        !DateUtils.isSameDay(
+          oldWidget.initialRecordDate,
+          widget.initialRecordDate,
+        )) {
+      _initialRecordDate = widget.initialRecordDate;
+      _recordDate = _initialRecordDate;
     }
   }
 
@@ -284,6 +293,7 @@ class _CardioExerciseRecordFormState extends State<CardioExerciseRecordForm> {
                 ? _recordDate
                 : DateTime.now(),
             onDateSelected: (picked) {
+              _hasUserEditedDate = true;
               setState(
                 () => _recordDate =
                     DateUtils.isSameDay(picked, _initialRecordDate)

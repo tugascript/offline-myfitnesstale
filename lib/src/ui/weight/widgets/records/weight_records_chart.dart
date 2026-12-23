@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
@@ -57,7 +58,8 @@ class _WeightRecordsChartState extends State<WeightRecordsChart> {
   @override
   void didUpdateWidget(covariant WeightRecordsChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.records, widget.records) ||
+    if ((!identical(oldWidget.records, widget.records) &&
+            !listEquals(oldWidget.records, widget.records)) ||
         oldWidget.units != widget.units) {
       _recomputeSeries();
     }

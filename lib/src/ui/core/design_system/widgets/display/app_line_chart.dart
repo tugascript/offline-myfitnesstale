@@ -294,12 +294,26 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
 
   _ChartBounds _computeBounds(List<AppLineChartPoint<T>> sorted) {
     final spots = <FlSpot>[];
-    var minY = sorted.first.value;
-    var maxY = sorted.first.value;
-    var minX = sorted.first.date.millisecondsSinceEpoch.toDouble();
+    final finitePrimary = sorted.where((p) => p.value.isFinite).toList();
+    if (finitePrimary.isEmpty) {
+      return (
+        spots: const <FlSpot>[],
+        overlaySpots: const <FlSpot>[],
+        minX: 0,
+        maxX: AppLineChart._fallbackXAxisPaddingMs,
+        minY: 0,
+        maxY: AppLineChart._fallbackYBuffer,
+        xInterval: AppLineChart._fallbackXAxisIntervalMs,
+        yInterval: AppLineChart._fallbackYAxisInterval,
+      );
+    }
+
+    var minY = finitePrimary.first.value;
+    var maxY = finitePrimary.first.value;
+    var minX = finitePrimary.first.date.millisecondsSinceEpoch.toDouble();
     var maxX = minX;
 
-    for (final p in sorted) {
+    for (final p in finitePrimary) {
       final x = p.date.millisecondsSinceEpoch.toDouble();
       spots.add(FlSpot(x, p.value));
       if (x < minX) minX = x;
@@ -311,24 +325,29 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     final overlay = widget.overlayPoints;
     final overlaySpots = <FlSpot>[];
     if (overlay != null && overlay.length >= 2) {
-      final sortedOverlay = List<({DateTime date, double value})>.from(overlay)
+      final sortedOverlay = overlay.where((p) => p.value.isFinite).toList()
         ..sort((a, b) => a.date.compareTo(b.date));
-      for (final p in sortedOverlay) {
-        final x = p.date.millisecondsSinceEpoch.toDouble();
-        overlaySpots.add(FlSpot(x, p.value));
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (p.value < minY) minY = p.value;
-        if (p.value > maxY) maxY = p.value;
+      if (sortedOverlay.length >= 2) {
+        for (final p in sortedOverlay) {
+          final x = p.date.millisecondsSinceEpoch.toDouble();
+          overlaySpots.add(FlSpot(x, p.value));
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (p.value < minY) minY = p.value;
+          if (p.value > maxY) maxY = p.value;
+        }
       }
     }
 
     final yRange = maxY - minY;
     final yBuffer = yRange == 0 ? AppLineChart._fallbackYBuffer : yRange * 0.1;
-    final resolvedMinY = widget.minY != null
+    final resolvedMinY = widget.minY != null && widget.minY!.isFinite
         ? (minY - yBuffer < widget.minY! ? widget.minY! : minY - yBuffer)
         : minY - yBuffer;
-    final resolvedMaxY = maxY + yBuffer;
+    final candidateMaxY = maxY + yBuffer;
+    final resolvedMaxY = candidateMaxY <= resolvedMinY
+        ? resolvedMinY + AppLineChart._fallbackYBuffer
+        : candidateMaxY;
     final hasSingleXValue = minX == maxX;
     final chartMinX = hasSingleXValue
         ? minX - AppLineChart._fallbackXAxisPaddingMs

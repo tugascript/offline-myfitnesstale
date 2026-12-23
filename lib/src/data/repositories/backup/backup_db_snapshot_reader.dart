@@ -49,8 +49,10 @@ abstract final class BackupDbSnapshotReader {
     return headerBytes[18] == 2 || headerBytes[19] == 2;
   }
 
-  /// Validates the staged `.db` file and decodes all 44 domain tables directly
-  /// into a [BackupDecodedImport] inside a background isolate.
+  /// Validates the staged `.db` file read-only on `sqflite`'s native
+  /// background executor (mobile `sqflite` relies on platform channels) and
+  /// decodes/validates all 44 domain tables into a [BackupDecodedImport] via
+  /// [BackupJsonCodec.decodeRawSnapshotInIsolate].
   ///
   /// Throws [BackupImportValidationException] if the file is missing, too large,
   /// corrupt, WAL-mode, fails integrity/FK/column checks, has an incompatible
@@ -105,8 +107,31 @@ abstract final class BackupDbSnapshotReader {
         singleInstance: false,
       );
 
-      // 1. Structural integrity check.
-      final integrityRows = await snapshotDb.rawQuery('PRAGMA integrity_check');
+      // 0. Reject views, triggers, and virtual tables before running pragmas.
+      final schemaRows = await snapshotDb.rawQuery(
+        'SELECT type, name, sql FROM sqlite_master',
+      );
+      final presentTables = <String>{};
+      for (final row in schemaRows) {
+        final type = row['type'];
+        final name = row['name'];
+        final sql = row['sql'];
+        if (type == 'view' ||
+            type == 'trigger' ||
+            (sql is String && sql.toUpperCase().contains('VIRTUAL TABLE'))) {
+          throw const BackupImportValidationException(
+            'Database snapshot contains unsupported SQLite objects',
+          );
+        }
+        if (type == 'table' && name is String) {
+          presentTables.add(name);
+        }
+      }
+
+      // 1. Structural integrity check (stop at first error).
+      final integrityRows = await snapshotDb.rawQuery(
+        'PRAGMA integrity_check(1)',
+      );
       final integrityValue = integrityRows.isNotEmpty
           ? integrityRows.first.values.first?.toString()
           : null;
@@ -136,13 +161,6 @@ abstract final class BackupDbSnapshotReader {
       }
 
       // 4. Verify all required tables and columns exist.
-      final tableRows = await snapshotDb.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type = 'table'",
-      );
-      final presentTables = <String>{
-        for (final row in tableRows)
-          if (row['name'] is String) row['name'] as String,
-      };
       if (!presentTables.contains(Migration.table)) {
         throw const BackupImportValidationException(
           'Database snapshot is missing migrations metadata',

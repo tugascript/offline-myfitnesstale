@@ -743,10 +743,9 @@ final class ExerciseRecordRepository implements Repository {
       }
       _logger.severe('Failed to create cardio exercise record', e);
       return err(
-        ServiceError(
+        const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description:
-              'Failed to create cardio exercise record with error ${e.toString()}',
+          description: 'Failed to create cardio exercise record',
         ),
       );
     }
@@ -845,10 +844,9 @@ final class ExerciseRecordRepository implements Repository {
       }
       _logger.severe('Failed to update cardio exercise record with id $id', e);
       return err(
-        ServiceError(
+        const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description:
-              'Failed to update cardio exercise record with error ${e.toString()}',
+          description: 'Failed to update cardio exercise record',
         ),
       );
     }
@@ -987,25 +985,14 @@ final class ExerciseRecordRepository implements Repository {
           values: exerciseIds,
         );
         if (exercisesResult.isErr()) return err(exercisesResult.error);
-        final exercisesById = <int, Exercise>{
-          for (final e in exercisesResult.value) e.id!: e,
-        };
-        final detailsMapResult = await loadExerciseDetailsMap(
+        final exerciseMapResult = await hydrateExerciseDtoMap(
           failureType: SingleErrorTypes.operationFailure,
           exercises: exercisesResult.value,
           strengthExerciseDao: _strengthExerciseDao,
           cardioExerciseDao: _cardioExerciseDao,
         );
-        if (detailsMapResult.isErr()) return err(detailsMapResult.error);
-        final detailsById = detailsMapResult.value;
-        exerciseDtosById = <int, ExerciseDto>{
-          for (final entry in exercisesById.entries)
-            if (detailsById[entry.key] != null)
-              entry.key: ExerciseDto.fromModel(
-                entry.value,
-                details: detailsById[entry.key]!,
-              ),
-        };
+        if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
+        exerciseDtosById = exerciseMapResult.value;
       }
 
       return ok(
@@ -1023,10 +1010,9 @@ final class ExerciseRecordRepository implements Repository {
     } catch (e) {
       _logger.severe('Failed to get cardio exercise records', e);
       return err(
-        ServiceError(
+        const ServiceError(
           type: SingleErrorTypes.operationFailure,
-          description:
-              'Failed to get cardio exercise records with error ${e.toString()}',
+          description: 'Failed to get cardio exercise records',
         ),
       );
     }
@@ -1084,22 +1070,6 @@ final class ExerciseRecordRepository implements Repository {
         ),
       );
     }
-  }
-
-  Future<Result<List<CardioExerciseRecordDto>, ServiceError<SingleErrorTypes>>>
-  getCardioExerciseRecordsForChart({
-    required int exerciseId,
-    (DateTime start, DateTime end)? dateRange,
-    int limit = 1000,
-  }) async {
-    final result = await getCardioExerciseRecords(
-      exerciseId: exerciseId,
-      dateRange: dateRange,
-      limit: limit,
-      offset: 0,
-    );
-    if (result.isErr()) return err(result.error);
-    return ok(result.value.data);
   }
 
   Future<Result<StrengthGoalDto, ServiceError<SingleErrorTypes>>>

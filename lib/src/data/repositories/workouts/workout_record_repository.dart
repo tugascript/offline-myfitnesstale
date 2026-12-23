@@ -3006,146 +3006,169 @@ final class WorkoutRecordRepository implements Repository {
     final windowEndUnix = DateUtilities.getDateUnix(windowEndExclusive);
 
     try {
-      // 1. Completed sessions joined with originating workout template so
-      // cardio workouts with 0 logged child rows are still classified accurately.
-      final sessionRows = await _workoutRecordDao.rawQuery(
-        'SELECT '
-        'wr.${WorkoutRecordColumns.id.value} AS id, '
-        'wr.${WorkoutRecordColumns.completedAt.value} AS completed_at, '
-        'w.${WorkoutColumns.editorType.value} AS editor_type '
-        'FROM ${WorkoutRecord.table} wr '
-        'LEFT JOIN ${Workout.table} w '
-        'ON w.${WorkoutColumns.id.value} = wr.${WorkoutRecordColumns.workoutId.value} '
-        'AND w.${WorkoutColumns.version.value} = wr.${WorkoutRecordColumns.version.value} '
-        'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
-        'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
-        'AND wr.${WorkoutRecordColumns.completedAt.value} < ?',
-        arguments: [
-          ProgressStatus.completed.value,
-          windowStartUnix,
-          windowEndUnix,
-        ],
-      );
-      if (sessionRows.isEmpty) {
-        return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
-      }
+      return await _workoutRecordDao.startTransaction((txn) async {
+        // 1. Completed sessions joined with originating workout template; if
+        // template version lookup misses, fall back to cardio set records.
+        final sessionRows = await _workoutRecordDao.rawQuery(
+          'SELECT '
+          'wr.${WorkoutRecordColumns.id.value} AS id, '
+          'wr.${WorkoutRecordColumns.completedAt.value} AS completed_at, '
+          'CASE '
+          'WHEN w.${WorkoutColumns.editorType.value} IS NOT NULL '
+          'THEN (w.${WorkoutColumns.editorType.value} = ?) '
+          'ELSE EXISTS ('
+          'SELECT 1 FROM ${WorkoutCardioSetExerciseRecord.table} cser '
+          'WHERE cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} = wr.${WorkoutRecordColumns.id.value}'
+          ') END AS is_cardio '
+          'FROM ${WorkoutRecord.table} wr '
+          'LEFT JOIN ${Workout.table} w '
+          'ON w.${WorkoutColumns.id.value} = wr.${WorkoutRecordColumns.workoutId.value} '
+          'AND w.${WorkoutColumns.version.value} = wr.${WorkoutRecordColumns.version.value} '
+          'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
+          'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
+          'AND wr.${WorkoutRecordColumns.completedAt.value} < ?',
+          arguments: [
+            EditorType.cardio.value,
+            ProgressStatus.completed.value,
+            windowStartUnix,
+            windowEndUnix,
+          ],
+          trx: txn,
+        );
+        if (sessionRows.isEmpty) {
+          return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
+        }
 
-      final sessions = <AnalyticsWorkoutSession>[
-        for (final row in sessionRows)
-          if (row['id'] is int && row['completed_at'] is int)
-            AnalyticsWorkoutSession(
-              id: row['id'] as int,
-              completedAt: DateUtilities.getDateFromUnix(
-                row['completed_at'] as int,
+        final sessions = <AnalyticsWorkoutSession>[
+          for (final row in sessionRows)
+            if (row['id'] is int && row['completed_at'] is int)
+              AnalyticsWorkoutSession(
+                id: row['id'] as int,
+                completedAt: DateUtilities.getDateFromUnix(
+                  row['completed_at'] as int,
+                ),
+                isCardio: row['is_cardio'] == 1,
               ),
-              isCardio: row['editor_type'] == EditorType.cardio.value,
-            ),
-      ];
-      if (sessions.isEmpty) {
-        return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
-      }
-
-      // 2. Lean projection for strength sets; decode muscles JSON once per exercise.
-      final strengthRows = await _workoutRecordDao.rawQuery(
-        'SELECT '
-        'ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
-        'ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} AS exercise_id, '
-        'ser.${WorkoutSetExerciseRecordColumns.weightGrams.value} AS weight_grams, '
-        'ser.${WorkoutSetExerciseRecordColumns.reps.value} AS reps, '
-        'se.${StrengthExerciseColumns.muscleGroup.value} AS muscle_group, '
-        'se.${StrengthExerciseColumns.muscles.value} AS muscles '
-        'FROM ${WorkoutSetExerciseRecord.table} ser '
-        'INNER JOIN ${WorkoutRecord.table} wr '
-        'ON wr.${WorkoutRecordColumns.id.value} = ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} '
-        'LEFT JOIN ${StrengthExercise.table} se '
-        'ON se.${StrengthExerciseColumns.exerciseId.value} = ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} '
-        'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
-        'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
-        'AND wr.${WorkoutRecordColumns.completedAt.value} < ?',
-        arguments: [
-          ProgressStatus.completed.value,
-          windowStartUnix,
-          windowEndUnix,
-        ],
-      );
-
-      final muscleGroupCache = <int, MuscleGroup>{};
-      final targetMusclesCache = <int, TargetMuscles>{};
-      final analyticsStrengthSets = <AnalyticsStrengthSetEntry>[];
-      for (final row in strengthRows) {
-        final workoutRecordId = row['workout_record_id'];
-        final exerciseId = row['exercise_id'];
-        final weightGrams = row['weight_grams'];
-        final reps = row['reps'];
-        if (workoutRecordId is! int ||
-            exerciseId is! int ||
-            weightGrams is! int ||
-            reps is! int) {
-          continue;
+        ];
+        if (sessions.isEmpty) {
+          return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
         }
-        MuscleGroup? group = muscleGroupCache[exerciseId];
-        TargetMuscles? muscles = targetMusclesCache[exerciseId];
-        if (group == null && row['muscle_group'] is String) {
-          group = MuscleGroup.fromValue(row['muscle_group'] as String);
-          muscleGroupCache[exerciseId] = group;
-        }
-        if (muscles == null && row['muscles'] is String) {
-          try {
-            muscles = TargetMuscles.fromJson(row['muscles'] as String);
-            targetMusclesCache[exerciseId] = muscles;
-          } catch (_) {
-            muscles = null;
+
+        // 2. Lean projection for strength sets; decode muscles JSON once per
+        // exercise (including corrupt/missing entries).
+        final strengthRows = await _workoutRecordDao.rawQuery(
+          'SELECT '
+          'ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
+          'ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} AS exercise_id, '
+          'ser.${WorkoutSetExerciseRecordColumns.weightGrams.value} AS weight_grams, '
+          'ser.${WorkoutSetExerciseRecordColumns.reps.value} AS reps, '
+          'se.${StrengthExerciseColumns.muscleGroup.value} AS muscle_group, '
+          'se.${StrengthExerciseColumns.muscles.value} AS muscles '
+          'FROM ${WorkoutSetExerciseRecord.table} ser '
+          'INNER JOIN ${WorkoutRecord.table} wr '
+          'ON wr.${WorkoutRecordColumns.id.value} = ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} '
+          'LEFT JOIN ${StrengthExercise.table} se '
+          'ON se.${StrengthExerciseColumns.exerciseId.value} = ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} '
+          'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
+          'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
+          'AND wr.${WorkoutRecordColumns.completedAt.value} < ?',
+          arguments: [
+            ProgressStatus.completed.value,
+            windowStartUnix,
+            windowEndUnix,
+          ],
+          trx: txn,
+        );
+
+        final muscleGroupCache = <int, MuscleGroup?>{};
+        final targetMusclesCache = <int, TargetMuscles?>{};
+        final analyticsStrengthSets = <AnalyticsStrengthSetEntry>[];
+        for (final row in strengthRows) {
+          final workoutRecordId = row['workout_record_id'];
+          final exerciseId = row['exercise_id'];
+          final weightGrams = row['weight_grams'];
+          final reps = row['reps'];
+          if (workoutRecordId is! int ||
+              exerciseId is! int ||
+              weightGrams is! int ||
+              reps is! int) {
+            continue;
           }
+          final MuscleGroup? group;
+          if (muscleGroupCache.containsKey(exerciseId)) {
+            group = muscleGroupCache[exerciseId];
+          } else {
+            group = row['muscle_group'] is String
+                ? MuscleGroup.fromValue(row['muscle_group'] as String)
+                : null;
+            muscleGroupCache[exerciseId] = group;
+          }
+          final TargetMuscles? muscles;
+          if (targetMusclesCache.containsKey(exerciseId)) {
+            muscles = targetMusclesCache[exerciseId];
+          } else {
+            TargetMuscles? parsed;
+            if (row['muscles'] is String) {
+              try {
+                parsed = TargetMuscles.fromJson(row['muscles'] as String);
+              } catch (_) {
+                parsed = null;
+              }
+            }
+            targetMusclesCache[exerciseId] = parsed;
+            muscles = parsed;
+          }
+          analyticsStrengthSets.add(
+            AnalyticsStrengthSetEntry(
+              workoutRecordId: workoutRecordId,
+              weightGrams: weightGrams,
+              reps: reps,
+              muscleGroup: group,
+              muscles: muscles,
+            ),
+          );
         }
-        analyticsStrengthSets.add(
-          AnalyticsStrengthSetEntry(
-            workoutRecordId: workoutRecordId,
-            weightGrams: weightGrams,
-            reps: reps,
-            muscleGroup: group,
-            muscles: muscles,
+
+        // 3. Cardio duration pre-aggregated in SQL per workout record.
+        final cardioRows = await _workoutRecordDao.rawQuery(
+          'SELECT '
+          'cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
+          'SUM(CASE WHEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} > 0 '
+          'THEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} ELSE 0 END) AS total_duration_secs '
+          'FROM ${WorkoutCardioSetExerciseRecord.table} cser '
+          'INNER JOIN ${WorkoutRecord.table} wr '
+          'ON wr.${WorkoutRecordColumns.id.value} = cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} '
+          'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
+          'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
+          'AND wr.${WorkoutRecordColumns.completedAt.value} < ? '
+          'GROUP BY cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value}',
+          arguments: [
+            ProgressStatus.completed.value,
+            windowStartUnix,
+            windowEndUnix,
+          ],
+          trx: txn,
+        );
+        final analyticsCardioSets = <AnalyticsCardioSetEntry>[
+          for (final row in cardioRows)
+            if (row['workout_record_id'] is int &&
+                row['total_duration_secs'] is num)
+              AnalyticsCardioSetEntry(
+                workoutRecordId: row['workout_record_id'] as int,
+                durationSecs: (row['total_duration_secs'] as num).toInt(),
+              ),
+        ];
+
+        return ok(
+          TrainingAnalyticsCalculator.calculate(
+            weeks: safeWeeks,
+            now: referenceNow,
+            sessions: sessions,
+            strengthSets: analyticsStrengthSets,
+            cardioSets: analyticsCardioSets,
           ),
         );
-      }
-
-      // 3. Cardio duration pre-aggregated in SQL per workout record.
-      final cardioRows = await _workoutRecordDao.rawQuery(
-        'SELECT '
-        'cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
-        'SUM(CASE WHEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} > 0 '
-        'THEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} ELSE 0 END) AS total_duration_secs '
-        'FROM ${WorkoutCardioSetExerciseRecord.table} cser '
-        'INNER JOIN ${WorkoutRecord.table} wr '
-        'ON wr.${WorkoutRecordColumns.id.value} = cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} '
-        'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
-        'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
-        'AND wr.${WorkoutRecordColumns.completedAt.value} < ? '
-        'GROUP BY cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value}',
-        arguments: [
-          ProgressStatus.completed.value,
-          windowStartUnix,
-          windowEndUnix,
-        ],
-      );
-      final analyticsCardioSets = <AnalyticsCardioSetEntry>[
-        for (final row in cardioRows)
-          if (row['workout_record_id'] is int &&
-              row['total_duration_secs'] is num)
-            AnalyticsCardioSetEntry(
-              workoutRecordId: row['workout_record_id'] as int,
-              durationSecs: (row['total_duration_secs'] as num).toInt(),
-            ),
-      ];
-
-      return ok(
-        TrainingAnalyticsCalculator.calculate(
-          weeks: safeWeeks,
-          now: referenceNow,
-          sessions: sessions,
-          strengthSets: analyticsStrengthSets,
-          cardioSets: analyticsCardioSets,
-        ),
-      );
+      });
     } catch (e, st) {
       _logger.severe('Failed to load training analytics', e, st);
       return err(

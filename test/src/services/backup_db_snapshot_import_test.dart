@@ -345,4 +345,38 @@ void main() {
       expect(await externalDb.exists(), isTrue);
     },
   );
+
+  test('rejects snapshot containing views or triggers', () async {
+    final db = await DatabaseHelper().db;
+    await _seedMinimalProfileAndSystem(db, 'Object User');
+
+    for (final caseEntry in [
+      (
+        name: 'with_view.db',
+        sql: 'CREATE VIEW evil_view AS SELECT * FROM ${Profile.table}',
+      ),
+      (
+        name: 'with_trigger.db',
+        sql:
+            'CREATE TRIGGER evil_trigger AFTER INSERT ON ${Profile.table} '
+            'BEGIN SELECT 1; END',
+      ),
+    ]) {
+      final path = p.join(tempDir.path, caseEntry.name);
+      await DatabaseHelper().exportSnapshotTo(path);
+      final snap = await openDatabase(path, singleInstance: false);
+      try {
+        await snap.execute(caseEntry.sql);
+      } finally {
+        await snap.close();
+      }
+      await expectLater(
+        () => BackupDbSnapshotReader.readAndValidate(
+          filePath: path,
+          expectedMigrationVersion: 1,
+        ),
+        throwsA(isA<BackupImportValidationException>()),
+      );
+    }
+  });
 }

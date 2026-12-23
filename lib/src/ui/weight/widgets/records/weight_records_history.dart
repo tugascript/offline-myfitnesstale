@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -56,7 +57,8 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
   List<WeightRecordDto> _cachedReversedRecords = const [];
 
   List<WeightRecordDto> _reversedFor(List<WeightRecordDto> source) {
-    if (!identical(_cachedSourceRecords, source)) {
+    if (!identical(_cachedSourceRecords, source) &&
+        !listEquals(_cachedSourceRecords, source)) {
       _cachedSourceRecords = source;
       _cachedReversedRecords = source.reversed.toList(growable: false);
     }

@@ -137,4 +137,35 @@ void main() {
     expect(result.totalTonnageGrams, 500000);
     expect(result.muscleGroupVolumes, isEmpty);
   });
+
+  test('ignores strength sets with zero or negative reps', () {
+    final now = DateTime(2026, 12, 20, 12, 0);
+    final result = TrainingAnalyticsCalculator.calculate(
+      weeks: 4,
+      now: now,
+      sessions: [
+        AnalyticsWorkoutSession(id: 1, completedAt: now, isCardio: false),
+      ],
+      strengthSets: const [
+        AnalyticsStrengthSetEntry(
+          workoutRecordId: 1,
+          weightGrams: 50000,
+          reps: 0,
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        ),
+        AnalyticsStrengthSetEntry(
+          workoutRecordId: 1,
+          weightGrams: 50000,
+          reps: 8,
+          muscleGroup: MuscleGroup.push,
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        ),
+      ],
+      cardioSets: const [],
+    );
+    expect(result.totalStrengthSets, 1);
+    expect(result.totalTonnageGrams, 400000);
+    expect(result.muscleGroupVolumes.single.totalSets, 1.0);
+  });
 }

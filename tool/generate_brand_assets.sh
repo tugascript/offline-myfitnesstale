@@ -33,19 +33,21 @@ dark_svg = pathlib.Path(sys.argv[2]).read_text()
 out = pathlib.Path(sys.argv[3])
 
 # Opaque square icon for iOS AppIcon (replace circle with full rect).
+light_circle = '<circle cx="250" cy="250" r="250" fill="#FFCCBC"/>'
+dark_circle = '<circle cx="250" cy="250" r="250" fill="#424242"/>'
+assert light_circle in light_svg, f"Expected circle element not found in {sys.argv[1]}"
+assert dark_circle in dark_svg, f"Expected circle element not found in {sys.argv[2]}"
+
 ios_light = light_svg.replace(
-    '<circle cx="250" cy="250" r="250" fill="#FFCCBC"/>',
-    '<rect width="500" height="500" fill="#FFCCBC"/>'
+    light_circle,
+    '<rect width="500" height="500" fill="#FFCCBC"/>',
+    1,
 )
 (out / "ios_appicon.svg").write_text(ios_light)
 
 # Transparent glyph-only SVGs for Android adaptive icon & splash overlays.
-glyph_light = light_svg.replace(
-    '<circle cx="250" cy="250" r="250" fill="#FFCCBC"/>', ''
-)
-glyph_dark = dark_svg.replace(
-    '<circle cx="250" cy="250" r="250" fill="#424242"/>', ''
-)
+glyph_light = light_svg.replace(light_circle, '', 1)
+glyph_dark = dark_svg.replace(dark_circle, '', 1)
 (out / "glyph_light.svg").write_text(glyph_light)
 (out / "glyph_dark.svg").write_text(glyph_dark)
 
@@ -55,6 +57,7 @@ def make_padded(inner_svg: str, scale: float) -> str:
     offset = size * (1.0 - scale) / 2.0
     body_start = inner_svg.find('<g')
     body_end = inner_svg.rfind('</svg>')
+    assert body_start >= 0 and body_end > body_start, "Expected <g>...</svg> bounds not found"
     inner_body = inner_svg[body_start:body_end]
     return (
         f'<svg width="500" height="500" viewBox="0 0 500 500" fill="none" '

@@ -10,6 +10,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
   private var pendingExportResult: MethodChannel.Result? = null
@@ -372,7 +373,7 @@ class MainActivity : FlutterActivity() {
             ?: sourceUri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
             ?: destinationFile.name
         val maxBytesForFormat =
-          if (resolvedName.lowercase().endsWith(".db")) {
+          if (resolvedName.lowercase(Locale.ROOT).endsWith(".db")) {
             MAX_SQLITE_IMPORT_BYTES
           } else {
             MAX_IMPORT_BYTES

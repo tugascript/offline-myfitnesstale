@@ -58,7 +58,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final crashLogService = LocalCrashLogService.create();
-  var appStarted = false;
   FlutterError.onError = (FlutterErrorDetails details) {
     final contextParts = <String>[
       if (details.library != null && details.library!.trim().isNotEmpty)
@@ -79,8 +78,8 @@ void main() async {
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
     unawaited(crashLogService.recordError(error, stack, source: 'platform'));
-    // Do not swallow fatal startup errors before runApp() mounts the UI.
-    return appStarted && !kDebugMode;
+    // Log locally without suppressing default fatal crash handling/reporting.
+    return false;
   };
 
   Logger.root.level = kDebugMode ? Level.ALL : Level.OFF;
@@ -102,7 +101,6 @@ void main() async {
 
   final localNotificationsService = LocalNotificationsService.create();
   runApp(MyApp(localNotificationsService: localNotificationsService));
-  appStarted = true;
 
   WidgetsBinding.instance.addPostFrameCallback((_) {
     unawaited(_initializeLocalNotifications(localNotificationsService));
