@@ -32,6 +32,8 @@ sealed class AppSnackBar {
     AppSnackBarTone tone = AppSnackBarTone.info,
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
+    bool showCloseIcon = false,
+    bool persist = false,
   }) {
     final backgroundColor = switch (tone) {
       AppSnackBarTone.info => null,
@@ -57,8 +59,15 @@ sealed class AppSnackBar {
           duration: duration,
           shape: const BeveledRectangleBorder(),
           action: action,
+          showCloseIcon: showCloseIcon,
+          closeIconColor: textColor,
+          persist: persist,
         ),
       );
+  }
+
+  static void hideCurrent(BuildContext context) {
+    ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
   }
 
   static void show(
@@ -67,6 +76,8 @@ sealed class AppSnackBar {
     AppSnackBarTone tone = AppSnackBarTone.info,
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
+    bool showCloseIcon = false,
+    bool persist = false,
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) {
@@ -80,6 +91,8 @@ sealed class AppSnackBar {
       tone: tone,
       duration: duration,
       action: action,
+      showCloseIcon: showCloseIcon,
+      persist: persist,
     );
   }
 
@@ -88,6 +101,8 @@ sealed class AppSnackBar {
     String message, {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
+    bool showCloseIcon = false,
+    bool persist = false,
   }) {
     show(
       context,
@@ -95,6 +110,8 @@ sealed class AppSnackBar {
       tone: AppSnackBarTone.info,
       duration: duration,
       action: action,
+      showCloseIcon: showCloseIcon,
+      persist: persist,
     );
   }
 
@@ -103,6 +120,8 @@ sealed class AppSnackBar {
     String message, {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
+    bool showCloseIcon = false,
+    bool persist = false,
   }) {
     show(
       context,
@@ -110,6 +129,8 @@ sealed class AppSnackBar {
       tone: AppSnackBarTone.success,
       duration: duration,
       action: action,
+      showCloseIcon: showCloseIcon,
+      persist: persist,
     );
   }
 
@@ -118,6 +139,8 @@ sealed class AppSnackBar {
     String message, {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
+    bool showCloseIcon = false,
+    bool persist = false,
   }) {
     show(
       context,
@@ -125,6 +148,8 @@ sealed class AppSnackBar {
       tone: AppSnackBarTone.error,
       duration: duration,
       action: action,
+      showCloseIcon: showCloseIcon,
+      persist: persist,
     );
   }
 
@@ -132,6 +157,8 @@ sealed class AppSnackBar {
     String message, {
     Duration duration,
     SnackBarAction? action,
+    bool showCloseIcon,
+    bool persist,
   })
   _captureReporter(BuildContext context, {required AppSnackBarTone tone}) {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -140,6 +167,8 @@ sealed class AppSnackBar {
         String message, {
         Duration duration = const Duration(seconds: 4),
         SnackBarAction? action,
+        bool showCloseIcon = false,
+        bool persist = false,
       }) {};
     }
     final colors = context.appColors;
@@ -147,6 +176,8 @@ sealed class AppSnackBar {
       String message, {
       Duration duration = const Duration(seconds: 4),
       SnackBarAction? action,
+      bool showCloseIcon = false,
+      bool persist = false,
     }) {
       if (!messenger.mounted) return;
       _showOnMessenger(
@@ -156,6 +187,8 @@ sealed class AppSnackBar {
         tone: tone,
         duration: duration,
         action: action,
+        showCloseIcon: showCloseIcon,
+        persist: persist,
       );
     };
   }
@@ -177,6 +210,8 @@ sealed class AppSnackBar {
     String message, {
     Duration duration,
     SnackBarAction? action,
+    bool showCloseIcon,
+    bool persist,
   })
   captureInfoReporter(BuildContext context) {
     return _captureReporter(context, tone: AppSnackBarTone.info);
