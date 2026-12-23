@@ -48,6 +48,7 @@ export 'editors/unpublished_editors.dart';
 
 export 'history/chart_point_details_modal.dart';
 export 'history/history_date_policy.dart';
+export 'history/history_date_range_filter_bar.dart';
 export 'history/record_history_header.dart';
 export 'history/record_history_section.dart';
 export 'history/record_history_sliver_footer.dart';

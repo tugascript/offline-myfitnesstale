@@ -136,7 +136,7 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
   }
 
   Future<void> _onDateRangeChanged(DateTimeRange? picked) async {
-    if (picked == _dateRange) return;
+    if (HistoryDatePolicy.isSameCalendarRange(picked, _dateRange)) return;
     setState(() => _dateRange = picked);
     await _loadActiveTab(offset: 0);
   }

@@ -71,38 +71,16 @@ class CardioProgressHistory extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final now = DateTime.now();
-    final presets = HistoryDatePolicy.buildPresets(now: now);
-    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
-      dateRange,
-      presets,
-    );
-    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
-      dateRange,
-      now: now,
-    );
-    final dateRangeText = HistoryDatePolicy.formatRangeLabel(units, dateRange);
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
         padding: EdgeInsets.only(bottom: sizes.spacing),
         child: RecordHistoryHeader(
           title: 'Recent Cardio Records',
-          filterBar: AppDateRangeFilterBar(
-            selectedRange: pickerInitialRange,
-            formattedRange: dateRangeText,
-            firstDate: HistoryDatePolicy.earliestDate,
-            lastDate: now,
-            presets: presets,
-            activePresetLabel: activePresetLabel,
-            onPresetSelected: (preset) {
-              if (preset.range == dateRange) return;
-              onDateRangeChanged(preset.range);
-            },
-            onRangeSelected: (picked) {
-              if (picked == dateRange) return;
-              onDateRangeChanged(picked);
-            },
+          filterBar: HistoryDateRangeFilterBar(
+            units: units,
+            selectedRange: dateRange,
+            onChanged: onDateRangeChanged,
           ),
         ),
       ),
@@ -118,8 +96,7 @@ class CardioProgressHistory extends StatelessWidget {
               current.requestedCardioExerciseId ||
           previous.cardioRecordPagination != current.cardioRecordPagination ||
           previous.cardioRecords != current.cardioRecords ||
-          previous.cardioRecordsError != current.cardioRecordsError ||
-          previous.isMutating != current.isMutating,
+          previous.cardioRecordsError != current.cardioRecordsError,
       builder: (context, state) {
         final isScoped =
             state.cardioRecordPagination.exerciseId != null ||

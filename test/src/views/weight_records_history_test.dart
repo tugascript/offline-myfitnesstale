@@ -224,4 +224,53 @@ void main() {
       await tester.pump();
     },
   );
+
+  testWidgets(
+    're-entering WeightRecordsHistory with cached partial page reloads full chart range',
+    (tester) async {
+      final cubit = _SpyWeightRecordCubit()..dataset = _makeWeightDataset(1001);
+      addTearDown(cubit.close);
+      final cachedRange = (DateTime(2020, 1, 1), DateTime(2026, 12, 20));
+      await cubit.getWeightRecords(
+        dateRange: cachedRange,
+        limit: WeightRecordsHistory.pageSize,
+        offset: 0,
+      );
+      expect(cubit.state.weightRecords, hasLength(50));
+      expect(cubit.state.recordPagination.total, 1001);
+      final callsBeforeMount = cubit.getWeightRecordsCalls;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.defaultTheme,
+          home: Scaffold(
+            body: BlocProvider<WeightRecordCubit>.value(
+              value: cubit,
+              child: const CustomScrollView(
+                slivers: [WeightRecordsHistory(units: Units.metric)],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(cubit.getWeightRecordsCalls, callsBeforeMount + 1);
+      expect(cubit.requests.last.limit, isNull);
+      expect(cubit.state.weightRecords, hasLength(1001));
+
+      // Re-tapping the active rolling preset should be a no-op.
+      final callsBeforeRetap = cubit.getWeightRecordsCalls;
+      await tester.tap(find.byKey(const ValueKey('date-preset-3m')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('date-preset-3m')));
+      await tester.pumpAndSettle();
+      expect(cubit.getWeightRecordsCalls, callsBeforeRetap + 1);
+
+      await tester.runAsync(() async {
+        await GoogleFonts.pendingFonts().catchError((_) => const []);
+      });
+      await tester.pump();
+    },
+  );
 }

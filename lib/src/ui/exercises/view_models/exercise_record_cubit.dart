@@ -63,7 +63,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final scopeChanged = state.recordPagination.exerciseId != exerciseId;
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
     final isLoadMore = offset > 0 && !scopeChanged && !dateRangeChanged;
-    if (offset == 0 || scopeChanged || dateRangeChanged) {
+    final effectiveOffset = isLoadMore ? offset : 0;
+    if (!isLoadMore) {
       _hasActiveRecordsLimit = true;
       _activeRecordsLimit = limit;
     }
@@ -74,7 +75,16 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         isLoadingMoreRecords: isLoadMore,
         hasRequestedRecordsScope: true,
         requestedRecordsExerciseId: Nullable(exerciseId),
-        exerciseRecords: offset == 0 ? const [] : null,
+        exerciseRecords: !isLoadMore ? const [] : null,
+        recordPagination: !isLoadMore
+            ? state.recordPagination.copyWith(
+                exerciseId: Nullable(exerciseId),
+                dateRange: Nullable(dateRange),
+                limit: limit,
+                offset: 0,
+                total: 0,
+              )
+            : null,
         recordsError: const Nullable(null),
         error:
             previousRecordsError != null && state.error == previousRecordsError
@@ -85,7 +95,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     final result = await _exerciseRecordService.getExerciseRecords(
       limit: limit,
-      offset: offset,
+      offset: effectiveOffset,
       exerciseId: exerciseId,
       dateRange: dateRange,
     );
@@ -104,7 +114,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           );
           emit(
             state.copyWith(
-              exerciseRecords: offset == 0 ? const [] : null,
+              exerciseRecords: !isLoadMore ? const [] : null,
               error: Nullable(errorState),
               recordsError: Nullable(errorState),
               isLoadingRecords: false,
@@ -1184,6 +1194,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final dateRangeChanged =
         state.cardioRecordPagination.dateRange != dateRange;
     final isLoadMore = offset > 0 && !scopeChanged && !dateRangeChanged;
+    final effectiveOffset = isLoadMore ? offset : 0;
     final effectiveLimit = isLoadMore && _activeCardioRecordsScope != null
         ? _activeCardioRecordsScope!.limit
         : limit;
@@ -1197,7 +1208,16 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         cardioRecordsRequestId: requestId,
         hasRequestedCardioScope: true,
         requestedCardioExerciseId: Nullable(exerciseId),
-        cardioRecords: offset == 0 && scopeChanged ? const [] : null,
+        cardioRecords: !isLoadMore && scopeChanged ? const [] : null,
+        cardioRecordPagination: !isLoadMore
+            ? ExerciseRecordPagination(
+                exerciseId: exerciseId,
+                dateRange: dateRange,
+                limit: effectiveLimit ?? 0,
+                offset: 0,
+                total: 0,
+              )
+            : null,
         isLoadingCardioRecords: true,
         isLoadingMoreCardioRecords: isLoadMore,
         cardioRecordsError: const Nullable(null),
@@ -1208,7 +1228,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       exerciseId: exerciseId,
       dateRange: dateRange,
       limit: limit,
-      offset: offset,
+      offset: effectiveOffset,
     );
     if (isClosed || state.cardioRecordsRequestId != requestId) return;
 
@@ -1219,7 +1239,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       );
       emit(
         state.copyWith(
-          cardioRecords: offset == 0 ? const [] : null,
+          cardioRecords: !isLoadMore ? const [] : null,
           isLoadingCardioRecords: false,
           isLoadingMoreCardioRecords: false,
           cardioRecordsError: Nullable(errState),
@@ -1241,7 +1261,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           exerciseId: exerciseId,
           dateRange: dateRange,
           limit: effectiveLimit ?? nextRecords.length,
-          offset: offset,
+          offset: effectiveOffset,
           total: page.total,
         ),
         isLoadingCardioRecords: false,

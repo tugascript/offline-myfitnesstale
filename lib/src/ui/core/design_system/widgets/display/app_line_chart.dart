@@ -153,8 +153,11 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
       );
       return;
     }
-    _sorted = widget.points.where((p) => p.value.isFinite).toList()
-      ..sort((a, b) => a.date.compareTo(b.date));
+    _sorted = _filterFiniteAndSort<AppLineChartPoint<T>>(
+      widget.points,
+      dateOf: (p) => p.date,
+      valueOf: (p) => p.value,
+    );
     if (_sorted.isEmpty) {
       _plotted = const [];
       _spansMultipleYears = false;
@@ -162,15 +165,12 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
       return;
     }
     _spansMultipleYears = _sorted.first.date.year != _sorted.last.date.year;
-    final target = widget.maxDisplayPoints;
-    _plotted = target > 2 && _sorted.length > target
-        ? _downsampleLttb<AppLineChartPoint<T>>(
-            _sorted,
-            target,
-            xOf: (p) => p.date.millisecondsSinceEpoch.toDouble(),
-            yOf: (p) => p.value,
-          )
-        : _sorted;
+    _plotted = _downsampleIfNeeded<AppLineChartPoint<T>>(
+      _sorted,
+      widget.maxDisplayPoints,
+      xOf: (p) => p.date.millisecondsSinceEpoch.toDouble(),
+      yOf: (p) => p.value,
+    );
     _bounds = _computeBounds(_plotted);
   }
 
@@ -361,18 +361,20 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     final overlay = widget.overlayPoints;
     final overlaySpots = <FlSpot>[];
     if (overlay != null && overlay.length >= 2) {
-      final sortedOverlay = overlay.where((p) => p.value.isFinite).toList()
-        ..sort((a, b) => a.date.compareTo(b.date));
+      final sortedOverlay =
+          _filterFiniteAndSort<({DateTime date, double value})>(
+            overlay,
+            dateOf: (p) => p.date,
+            valueOf: (p) => p.value,
+          );
       if (sortedOverlay.length >= 2) {
-        final target = widget.maxDisplayPoints;
-        final plottedOverlay = target > 2 && sortedOverlay.length > target
-            ? _downsampleLttb<({DateTime date, double value})>(
-                sortedOverlay,
-                target,
-                xOf: (p) => p.date.millisecondsSinceEpoch.toDouble(),
-                yOf: (p) => p.value,
-              )
-            : sortedOverlay;
+        final plottedOverlay =
+            _downsampleIfNeeded<({DateTime date, double value})>(
+              sortedOverlay,
+              widget.maxDisplayPoints,
+              xOf: (p) => p.date.millisecondsSinceEpoch.toDouble(),
+              yOf: (p) => p.value,
+            );
         for (final p in plottedOverlay) {
           final x = p.date.millisecondsSinceEpoch.toDouble();
           overlaySpots.add(FlSpot(x, p.value));
@@ -539,6 +541,43 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
   }
 }
 
+/// Filters out non-finite values and sorts ascending by date only when the
+/// input is not already finite and non-decreasing.
+List<P> _filterFiniteAndSort<P>(
+  List<P> data, {
+  required DateTime Function(P point) dateOf,
+  required double Function(P point) valueOf,
+}) {
+  var allFinite = true;
+  var isSorted = true;
+  DateTime? prevDate;
+  for (final p in data) {
+    if (!valueOf(p).isFinite) {
+      allFinite = false;
+      break;
+    }
+    final date = dateOf(p);
+    if (prevDate != null && date.isBefore(prevDate)) {
+      isSorted = false;
+    }
+    prevDate = date;
+  }
+  if (allFinite && isSorted) {
+    return data;
+  }
+  return data.where((p) => valueOf(p).isFinite).toList()
+    ..sort((a, b) => dateOf(a).compareTo(dateOf(b)));
+}
+
+List<P> _downsampleIfNeeded<P>(
+  List<P> sorted,
+  int maxPoints, {
+  required double Function(P point) xOf,
+  required double Function(P point) yOf,
+}) => maxPoints > 2 && sorted.length > maxPoints
+    ? _downsampleLttb<P>(sorted, maxPoints, xOf: xOf, yOf: yOf)
+    : sorted;
+
 /// Largest-Triangle-Three-Buckets (LTTB) downsampling preserving endpoints
 /// and visual peaks/valleys for smooth rendering of dense time series.
 List<P> _downsampleLttb<P>(
@@ -550,6 +589,16 @@ List<P> _downsampleLttb<P>(
   final n = data.length;
   if (threshold >= n || threshold <= 2) {
     return data;
+  }
+
+  // Precompute numeric coordinates once to avoid repeated closure/epoch calls
+  // inside the LTTB inner loops.
+  final xs = Float64List(n);
+  final ys = Float64List(n);
+  for (var i = 0; i < n; i++) {
+    final point = data[i];
+    xs[i] = xOf(point);
+    ys[i] = yOf(point);
   }
 
   final sampled = <P>[data.first];
@@ -566,8 +615,8 @@ List<P> _downsampleLttb<P>(
     var avgY = 0.0;
     if (avgRangeLength > 0) {
       for (var j = avgRangeStart; j < avgRangeEnd; j++) {
-        avgX += xOf(data[j]);
-        avgY += yOf(data[j]);
+        avgX += xs[j];
+        avgY += ys[j];
       }
       avgX /= avgRangeLength;
       avgY /= avgRangeLength;
@@ -577,15 +626,15 @@ List<P> _downsampleLttb<P>(
     var rangeTo = ((i + 1) * bucketSize).floor() + 1;
     if (rangeTo > n - 1) rangeTo = n - 1;
 
-    final pointAX = xOf(data[a]);
-    final pointAY = yOf(data[a]);
+    final pointAX = xs[a];
+    final pointAY = ys[a];
 
     var maxArea = -1.0;
     var nextA = rangeOffs;
     for (var j = rangeOffs; j < rangeTo; j++) {
       final area =
-          ((pointAX - avgX) * (yOf(data[j]) - pointAY) -
-                  (pointAX - xOf(data[j])) * (avgY - pointAY))
+          ((pointAX - avgX) * (ys[j] - pointAY) -
+                  (pointAX - xs[j]) * (avgY - pointAY))
               .abs() *
           0.5;
       if (area > maxArea) {

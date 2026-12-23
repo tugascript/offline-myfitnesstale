@@ -57,7 +57,8 @@ class RecordHistorySliverFooter extends StatelessWidget {
       );
     }
 
-    if (errorMessage != null && onRetry != null) {
+    final effectiveOnRetry = onRetry ?? onLoadMore;
+    if (errorMessage != null && effectiveOnRetry != null) {
       return SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.only(top: sizes.spacing),
@@ -78,7 +79,7 @@ class RecordHistorySliverFooter extends StatelessWidget {
                   isDense: true,
                   label: 'Retry',
                   icon: Icons.refresh,
-                  onPressed: onRetry,
+                  onPressed: effectiveOnRetry,
                 ),
               ],
             ),

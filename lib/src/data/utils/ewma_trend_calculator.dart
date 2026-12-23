@@ -37,24 +37,32 @@ final class EwmaTrendResult extends Equatable {
   final List<EwmaTrendPoint> trendPoints;
   final double? currentTrend;
   final double? weeklyRate;
+  final ({int index, int spanDays})? weeklyReference;
 
   const EwmaTrendResult({
     required this.trendPoints,
     required this.currentTrend,
     required this.weeklyRate,
+    this.weeklyReference,
   });
 
   static const EwmaTrendResult empty = EwmaTrendResult(
     trendPoints: [],
     currentTrend: null,
     weeklyRate: null,
+    weeklyReference: null,
   );
 
   bool get hasTrendLine => trendPoints.length >= 2;
   bool get hasWeeklyRate => weeklyRate != null;
 
   @override
-  List<Object?> get props => [trendPoints, currentTrend, weeklyRate];
+  List<Object?> get props => [
+    trendPoints,
+    currentTrend,
+    weeklyRate,
+    weeklyReference,
+  ];
 }
 
 /// Computes a gap-adjusted Exponentially Weighted Moving Average (EWMA) trend
@@ -135,7 +143,9 @@ abstract final class EwmaTrendCalculator {
         trend = observed;
       } else {
         final deltaDays = math.max(1, day.difference(prevDay).inDays);
-        final effectiveAlpha = 1.0 - math.pow(1.0 - alpha, deltaDays);
+        final effectiveAlpha = deltaDays == 1
+            ? alpha
+            : 1.0 - math.pow(1.0 - alpha, deltaDays);
         trend = trend + effectiveAlpha * (observed - trend);
       }
 
@@ -157,6 +167,7 @@ abstract final class EwmaTrendCalculator {
     final latest = trendPoints.last;
     final latestDayKey = trendDayKeys.last;
     double? weeklyRate;
+    ({int index, int spanDays})? weeklyReference;
     final totalSpanDays = latestDayKey.difference(trendDayKeys.first).inDays;
     if (totalSpanDays >= 7) {
       // Compare against the most recent point at least 7 calendar days prior
@@ -174,6 +185,7 @@ abstract final class EwmaTrendCalculator {
           .difference(trendDayKeys[refIndex])
           .inDays;
       if (refSpanDays >= 7) {
+        weeklyReference = (index: refIndex, spanDays: refSpanDays);
         weeklyRate =
             (latest.value - trendPoints[refIndex].value) * (7.0 / refSpanDays);
       }
@@ -183,6 +195,7 @@ abstract final class EwmaTrendCalculator {
       trendPoints: List<EwmaTrendPoint>.unmodifiable(trendPoints),
       currentTrend: latest.value,
       weeklyRate: weeklyRate,
+      weeklyReference: weeklyReference,
     );
   }
 }

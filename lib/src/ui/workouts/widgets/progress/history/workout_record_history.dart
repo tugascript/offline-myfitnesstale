@@ -88,7 +88,7 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
   }
 
   Future<void> _onDateRangeSelected(DateTimeRange? picked) async {
-    if (picked == _dateRange) {
+    if (HistoryDatePolicy.isSameCalendarRange(picked, _dateRange)) {
       return;
     }
     setState(() {
@@ -109,32 +109,13 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final now = DateTime.now();
-    final presets = HistoryDatePolicy.buildPresets(now: now);
-    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
-      _dateRange,
-      presets,
-    );
-    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
-      _dateRange,
-      now: now,
-    );
-    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
-      widget.units,
-      _dateRange,
-    );
 
     return RecordHistorySection(
       title: 'Workout Records',
-      filterBar: AppDateRangeFilterBar(
-        selectedRange: pickerInitialRange,
-        formattedRange: dateRangeText,
-        firstDate: HistoryDatePolicy.earliestDate,
-        lastDate: now,
-        presets: presets,
-        activePresetLabel: activePresetLabel,
-        onPresetSelected: (preset) => _onDateRangeSelected(preset.range),
-        onRangeSelected: _onDateRangeSelected,
+      filterBar: HistoryDateRangeFilterBar(
+        units: widget.units,
+        selectedRange: _dateRange,
+        onChanged: _onDateRangeSelected,
       ),
       child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
         builder: (context, state) {

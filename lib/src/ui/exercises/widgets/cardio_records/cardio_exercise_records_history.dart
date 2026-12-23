@@ -149,7 +149,7 @@ class _CardioExerciseRecordsHistoryState
   }
 
   void _applyDateRange(DateTimeRange? nextRange) {
-    if (nextRange == _dateRange) return;
+    if (HistoryDatePolicy.isSameCalendarRange(nextRange, _dateRange)) return;
     setState(() => _dateRange = nextRange);
     _load(
       limit: _showChart ? null : CardioExerciseRecordsHistory.pageSize,
@@ -188,20 +188,6 @@ class _CardioExerciseRecordsHistoryState
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final details = widget.exercise.details as CardioExerciseDetails;
-    final now = DateTime.now();
-    final presets = HistoryDatePolicy.buildPresets(now: now);
-    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
-      _dateRange,
-      presets,
-    );
-    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
-      _dateRange,
-      now: now,
-    );
-    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
-      widget.units,
-      _dateRange,
-    );
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -210,15 +196,10 @@ class _CardioExerciseRecordsHistoryState
           title: 'Records History',
           showChart: _showChart,
           onShowChartChanged: _onShowChartChanged,
-          filterBar: AppDateRangeFilterBar(
-            selectedRange: pickerInitialRange,
-            formattedRange: dateRangeText,
-            firstDate: HistoryDatePolicy.earliestDate,
-            lastDate: now,
-            presets: presets,
-            activePresetLabel: activePresetLabel,
-            onPresetSelected: (preset) => _applyDateRange(preset.range),
-            onRangeSelected: _applyDateRange,
+          filterBar: HistoryDateRangeFilterBar(
+            units: widget.units,
+            selectedRange: _dateRange,
+            onChanged: _applyDateRange,
           ),
         ),
       ),

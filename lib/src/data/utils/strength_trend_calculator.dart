@@ -98,21 +98,24 @@ abstract final class StrengthTrendCalculator {
 
     double? peak;
     double sum = 0;
-    final samples = <({DateTime date, double value})>[];
+    var count = 0;
+    final collectSamples = metric != StrengthChartMetric.volume;
+    final samples = collectSamples ? <({DateTime date, double value})>[] : null;
 
     for (final record in records) {
       final value = valueForRecord(record, metric);
       if (!value.isFinite) continue;
       sum += value;
+      count++;
       if (peak == null) {
         peak = value;
       } else if (isNegative ? value < peak : value > peak) {
         peak = value;
       }
-      samples.add((date: record.recordDate, value: value));
+      samples?.add((date: record.recordDate, value: value));
     }
 
-    if (samples.isEmpty) {
+    if (count == 0) {
       return StrengthTrendResult(
         trendPoints: const [],
         currentTrendGrams: null,
@@ -123,19 +126,19 @@ abstract final class StrengthTrendCalculator {
       );
     }
 
-    if (metric == StrengthChartMetric.volume) {
+    if (!collectSamples) {
       return StrengthTrendResult(
         trendPoints: const [],
         currentTrendGrams: null,
         weeklyRateGrams: null,
         peakValue: peak,
-        averageValue: sum / samples.length,
+        averageValue: sum / count,
         isNegativeProgress: false,
       );
     }
 
     final ewma = EwmaTrendCalculator.calculate(
-      samples,
+      samples!,
       alpha: alpha,
       aggregation: isNegative ? DailyAggregation.min : DailyAggregation.max,
     );
@@ -145,7 +148,7 @@ abstract final class StrengthTrendCalculator {
       currentTrendGrams: ewma.currentTrend,
       weeklyRateGrams: ewma.weeklyRate,
       peakValue: peak,
-      averageValue: sum / samples.length,
+      averageValue: sum / count,
       isNegativeProgress: isNegative,
     );
   }
