@@ -344,6 +344,34 @@ final class RecipeRepository implements Repository {
     }
   }
 
+  /// Fetches only the recipe header row (without loading child items) for
+  /// lightweight callers such as nutrition editing sheets.
+  Future<Result<RecipeDto, ServiceError<SingleErrorTypes>>> getRecipeSummary(
+    int id,
+  ) async {
+    _logger.info('Getting recipe summary with id $id');
+    try {
+      final Recipe? recipe = await _recipeDao.selectOne(id);
+      if (recipe == null) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Recipe not found',
+          ),
+        );
+      }
+      return ok(RecipeDto.fromModel(recipe));
+    } catch (e) {
+      _logger.severe('Failed to get recipe summary with id $id', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to get recipe',
+        ),
+      );
+    }
+  }
+
   Future<Result<RecipeDto, ServiceError<SingleErrorTypes>>> getRecipe(
     int id,
   ) async {

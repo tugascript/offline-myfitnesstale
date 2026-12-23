@@ -20,6 +20,8 @@ import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/models/sqlite/food_model.dart';
+import '../../../data/repositories/core/dtos/paginated_dto.dart';
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/food_repository.dart';
 import '../../../data/repositories/foods/inputs/food_input.dart';
@@ -49,6 +51,38 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
       limit: query.limit,
       offset: 0,
     );
+  }
+
+  /// Queries a single page of foods without mutating [state], keeping callers
+  /// such as nutrition logging isolated from the Foods tab's filter/list state.
+  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
+  searchFoodsPage({
+    String? search,
+    FoodCategory? category,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final trimmed = search?.trim();
+    final result = await _foodService.getFoods(
+      name: (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+      category: category,
+      isFavorite: isFavorite,
+      limit: limit,
+      offset: offset,
+    );
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('Failed to search foods page', error);
+      return (
+        page: null,
+        error: ErrorState(
+          type: error.type.name,
+          description: error.description,
+        ),
+      );
+    }
+    return (page: result.value, error: null);
   }
 
   Future<void> getFoods({
@@ -135,6 +169,17 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
           offset: max(0, state.foods.length - state.foodPagination.limit),
         );
     return _loadFoods(query, afterWrite: afterWrite, silent: silent);
+  }
+
+  /// Fetches a single food by [id] without mutating [state], keeping callers
+  /// such as [EditMealLogItemSheet] isolated from the Foods tab.
+  Future<FoodDto?> getFoodById(int id) async {
+    final result = await _foodService.getFood(id);
+    if (result.isErr()) {
+      _logger.warning('Failed to get food by id $id', result.error);
+      return null;
+    }
+    return result.value;
   }
 
   Future<void> getFood(int id) async {

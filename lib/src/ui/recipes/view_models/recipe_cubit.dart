@@ -20,6 +20,8 @@ import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/models/sqlite/recipe_model.dart';
+import '../../../data/repositories/core/dtos/paginated_dto.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
 import '../../../data/repositories/recipes/recipe_repository.dart';
@@ -48,6 +50,37 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
       limit: query.limit,
       offset: 0,
     );
+  }
+
+  /// Queries a single page of recipes without mutating [state], keeping callers
+  /// such as nutrition logging isolated from the Recipes tab's filter/list
+  /// state.
+  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  searchRecipesPage({
+    String? search,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final trimmed = search?.trim();
+    final result = await _recipeService.getRecipes(
+      search: (trimmed == null || trimmed.isEmpty) ? null : trimmed,
+      isFavorite: isFavorite,
+      limit: limit,
+      offset: offset,
+    );
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('Failed to search recipes page', error);
+      return (
+        page: null,
+        error: ErrorState(
+          type: error.type.name,
+          description: error.description,
+        ),
+      );
+    }
+    return (page: result.value, error: null);
   }
 
   Future<void> getRecipes({
@@ -134,6 +167,29 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
           offset: max(0, state.recipes.length - state.recipePagination.limit),
         );
     return _loadRecipes(query, afterWrite: afterWrite, silent: silent);
+  }
+
+  /// Fetches a single recipe header by [id] using a single SQLite query without
+  /// mutating [state], keeping callers such as [EditMealLogItemSheet] isolated
+  /// from the Recipes tab.
+  Future<RecipeDto?> getRecipeSummary(int id) async {
+    final result = await _recipeService.getRecipeSummary(id);
+    if (result.isErr()) {
+      _logger.warning('Failed to get recipe summary by id $id', result.error);
+      return null;
+    }
+    return result.value;
+  }
+
+  /// Fetches a single recipe by [id] without mutating [state], keeping callers
+  /// such as [EditMealLogItemSheet] isolated from the Recipes tab.
+  Future<RecipeDto?> getRecipeById(int id) async {
+    final result = await _recipeService.getRecipe(id);
+    if (result.isErr()) {
+      _logger.warning('Failed to get recipe by id $id', result.error);
+      return null;
+    }
+    return result.value;
   }
 
   Future<void> getRecipe(int id) async {
