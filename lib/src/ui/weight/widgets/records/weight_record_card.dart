@@ -25,62 +25,14 @@ import '../../../core/utils/formatters.dart';
 import '../../view_models/weight_record_cubit.dart';
 import './editor/edit_weight_record_modal.dart';
 
-class WeightRecordsList extends StatelessWidget {
-  final Units units;
-  final List<WeightRecordDto> records;
-  final bool isLoading;
-  final bool isMutating;
-
-  const WeightRecordsList({
-    super.key,
-    required this.units,
-    required this.records,
-    required this.isLoading,
-    this.isMutating = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
-    if (isLoading && records.isEmpty) {
-      return AppSkeleton(
-        enabled: true,
-        child: Column(
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) SizedBox(height: sizes.halfSpacing),
-              _WeightRecordCard(record: WeightRecordDto.empty(), units: units),
-            ],
-          ],
-        ),
-      );
-    }
-
-    return AppSkeleton(
-      enabled: isLoading,
-      child: Column(
-        children: [
-          for (var i = 0; i < records.length; i++) ...[
-            if (i > 0) SizedBox(height: sizes.halfSpacing),
-            _WeightRecordCard(
-              record: records[i],
-              units: units,
-              isMutating: isMutating,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _WeightRecordCard extends StatelessWidget {
+/// Card displaying a single body-weight measurement with edit/delete actions.
+class WeightRecordCard extends StatelessWidget {
   final Units units;
   final WeightRecordDto record;
   final bool isMutating;
 
-  const _WeightRecordCard({
+  const WeightRecordCard({
+    super.key,
     required this.record,
     required this.units,
     this.isMutating = false,

@@ -28,10 +28,23 @@ import '../widgets/records/editor/create_weight_record_modal.dart';
 import '../widgets/records/latest_weight_record.dart';
 import '../widgets/records/weight_records_history.dart';
 
-class WeightRecordsScreen extends StatelessWidget {
+class WeightRecordsScreen extends StatefulWidget {
   static const name = 'weight-records';
 
   const WeightRecordsScreen({super.key});
+
+  @override
+  State<WeightRecordsScreen> createState() => _WeightRecordsScreenState();
+}
+
+class _WeightRecordsScreenState extends State<WeightRecordsScreen> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +66,7 @@ class WeightRecordsScreen extends StatelessWidget {
           builder: (context, state) {
             final units = state.system?.units ?? Units.metric;
             return CustomScrollView(
+              controller: _scrollController,
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.all(sizes.viewPadding),
@@ -66,8 +80,9 @@ class WeightRecordsScreen extends StatelessWidget {
                           child: LatestWeightRecord(units: units),
                         ),
                       ),
-                      SliverToBoxAdapter(
-                        child: WeightRecordsHistory(units: units),
+                      WeightRecordsHistory(
+                        units: units,
+                        scrollController: _scrollController,
                       ),
                       SliverToBoxAdapter(
                         child: SizedBox(height: sizes.buttonSize * 1.5),

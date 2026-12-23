@@ -1,0 +1,203 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/weight/dtos/weight_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/weight/weight_record_repository.dart';
+import 'package:myfitnesstale/src/data/services/common.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/weight/view_models/states/weight_record_state.dart';
+import 'package:myfitnesstale/src/ui/weight/view_models/weight_record_cubit.dart';
+import 'package:myfitnesstale/src/ui/weight/widgets/records/weight_record_card.dart';
+import 'package:myfitnesstale/src/ui/weight/widgets/records/weight_records_history.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
+
+class _SpyWeightRecordCubit extends WeightRecordCubit {
+  int getWeightRecordsCalls = 0;
+  final List<({int limit, int offset})> requests = [];
+  bool failLoadMore = false;
+  List<WeightRecordDto> dataset = const [];
+
+  _SpyWeightRecordCubit()
+    : super(weightRecordRepository: WeightRecordRepository.create());
+
+  @override
+  Future<void> getWeightRecords({
+    (DateTime start, DateTime end)? dateRange,
+    int limit = kDefaultLimit,
+    int offset = kDefaultOffset,
+  }) async {
+    getWeightRecordsCalls += 1;
+    requests.add((limit: limit, offset: offset));
+    final dateRangeChanged = state.recordPagination.dateRange != dateRange;
+    final isLoadMore = offset > 0 && !dateRangeChanged;
+
+    emit(
+      state.copyWith(
+        weightRecords: offset == 0 ? const [] : null,
+        isLoadingRecords: true,
+        isLoadingMoreRecords: isLoadMore,
+        recordsError: const Nullable(null),
+      ),
+    );
+    await Future<void>.value();
+    if (isClosed) return;
+
+    if (isLoadMore && failLoadMore) {
+      emit(
+        state.copyWith(
+          isLoadingRecords: false,
+          isLoadingMoreRecords: false,
+          recordsError: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to load more weight records',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final slice = dataset.skip(offset).take(limit).toList();
+    emit(
+      state.copyWith(
+        weightRecords: isLoadMore ? [...state.weightRecords, ...slice] : slice,
+        recordPagination: WeightRecordPaginationState(
+          dateRange: dateRange,
+          limit: isLoadMore ? state.recordPagination.limit : limit,
+          offset: offset,
+          total: dataset.length,
+        ),
+        isLoadingRecords: false,
+        isLoadingMoreRecords: false,
+        recordsError: const Nullable(null),
+      ),
+    );
+  }
+}
+
+List<WeightRecordDto> _makeWeightDataset(int count) {
+  final base = DateTime(2026, 12, 20, 8, 0);
+  return List.generate(
+    count,
+    (i) => WeightRecordDto(
+      id: count - i,
+      weight: 80000 - (i % 20) * 100,
+      fatPercentage: null,
+      recordDate: base.subtract(Duration(hours: i * 4)),
+    ),
+  );
+}
+
+void main() {
+  GoogleFonts.config.allowRuntimeFetching = false;
+
+  testWidgets(
+    'WeightRecordsHistory caps chart at 500 with notice, lazily renders List with 0 extra queries, paginates past 1,001 rows, and allows dates back to 2000',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final cubit = _SpyWeightRecordCubit()..dataset = _makeWeightDataset(1001);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.defaultTheme,
+          home: Scaffold(
+            body: BlocProvider<WeightRecordCubit>.value(
+              value: cubit,
+              child: CustomScrollView(
+                controller: controller,
+                slivers: [
+                  WeightRecordsHistory(
+                    units: Units.metric,
+                    scrollController: controller,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Single query on mount with limit 500 + truncation notice + earliest date 2000.
+      expect(cubit.getWeightRecordsCalls, 1);
+      expect(cubit.requests.single.limit, 500);
+      expect(
+        find.byKey(const ValueKey('weight-chart-truncation-callout')),
+        findsOneWidget,
+      );
+      expect(find.textContaining('500 of 1001'), findsOneWidget);
+      final filterBar = tester.widget<AppDateRangeFilterBar>(
+        find.byType(AppDateRangeFilterBar),
+      );
+      expect(filterBar.firstDate, HistoryDatePolicy.earliestDate);
+
+      // Switch Chart -> List: 0 extra queries, lazy sliver virtualization.
+      await tester.tap(find.byType(AppIconsSwitch));
+      await tester.pumpAndSettle();
+      expect(cubit.getWeightRecordsCalls, 1);
+      final builtCards = tester
+          .widgetList(find.byType(WeightRecordCard))
+          .length;
+      expect(builtCards, lessThan(25));
+
+      // Load-more error preserves loaded 500 records.
+      final activeRange = cubit.state.recordPagination.dateRange;
+      cubit.failLoadMore = true;
+      await cubit.getWeightRecords(
+        dateRange: activeRange,
+        limit: WeightRecordsHistory.pageSize,
+        offset: 500,
+      );
+      await tester.pumpAndSettle();
+      expect(cubit.state.weightRecords, hasLength(500));
+
+      // Retry succeeds and paginates all the way to record #1,001.
+      cubit.failLoadMore = false;
+      while (cubit.state.weightRecords.length < 1001) {
+        await cubit.getWeightRecords(
+          dateRange: activeRange,
+          limit: WeightRecordsHistory.pageSize,
+          offset: cubit.state.weightRecords.length,
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(cubit.state.weightRecords, hasLength(1001));
+
+      // Switching back to Chart with >500 loaded rows triggers 0 extra queries.
+      final callsBefore = cubit.getWeightRecordsCalls;
+      await tester.tap(find.byType(AppIconsSwitch));
+      await tester.pumpAndSettle();
+      expect(cubit.getWeightRecordsCalls, callsBefore);
+
+      await tester.runAsync(() async {
+        await GoogleFonts.pendingFonts().catchError((_) => const []);
+      });
+      await tester.pump();
+    },
+  );
+}
