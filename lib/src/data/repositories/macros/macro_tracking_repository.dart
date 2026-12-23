@@ -1427,6 +1427,7 @@ final class MacroTrackingRepository implements Repository {
   _recomputeAndLoadMealLog(
     Transaction txn,
     int mealLogId, {
+    int? splitItemId,
     DateTime? logTime,
     Map<int, String>? knownPortionNames,
   }) async {
@@ -1463,16 +1464,73 @@ final class MacroTrackingRepository implements Repository {
       trx: txn,
     );
 
-    final updatedMeal = await _updateMealLogTotals(
-      txn,
-      mealLog,
-      remainingItems,
-      logTime: logTime,
-    );
+    final shouldSplitForTimeChange =
+        logTime != null &&
+        splitItemId != null &&
+        remainingItems.length > 1 &&
+        DateUtilities.getDateUnix(logTime.toUtc()) != mealLog.logTime;
+
+    late final MealLog targetMeal;
+    late final List<MealLogItem> targetItems;
+    if (shouldSplitForTimeChange) {
+      final movedIndex = remainingItems.indexWhere(
+        (item) => item.id == splitItemId,
+      );
+      if (movedIndex == -1) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: 'Meal log item not found',
+          ),
+        );
+      }
+      final movedItem = remainingItems[movedIndex];
+      final siblingItems = [
+        for (var i = 0; i < remainingItems.length; i++)
+          if (i != movedIndex) remainingItems[i],
+      ];
+
+      // Do not carry the shared parent's recipeId onto a split-out legacy item
+      // because the schema does not attribute recipeId per item.
+      final newMeal = MealLog.create(
+        dailyLogId: mealLog.dailyLogId,
+        mealType: mealLog.mealType,
+        recipeId: null,
+        logTime: DateUtilities.getDateUnix(logTime.toUtc()),
+        totalCalories: movedItem.loggedCalories,
+        totalProtein: movedItem.loggedProtein,
+        totalCarbs: movedItem.loggedCarbs,
+        totalFat: movedItem.loggedFat,
+      );
+      final newMealId = await _mealLogDao.insert(newMeal, txn);
+      final updatedMovedItem = movedItem.copyWith(
+        mealLogId: newMealId,
+        updatedAt: DateUtilities.getNowUtcUnix(),
+      );
+      await _mealLogItemDao.update(updatedMovedItem, txn);
+
+      // Recompute the original parent's totals without moving sibling times.
+      await _updateMealLogTotals(txn, mealLog, siblingItems);
+      targetItems = [updatedMovedItem];
+      targetMeal = await _updateMealLogTotals(
+        txn,
+        newMeal.copyWith(id: Nullable(newMealId)),
+        targetItems,
+        logTime: logTime,
+      );
+    } else {
+      targetItems = remainingItems;
+      targetMeal = await _updateMealLogTotals(
+        txn,
+        mealLog,
+        remainingItems,
+        logTime: logTime,
+      );
+    }
 
     final unresolvedItems = knownPortionNames == null
-        ? remainingItems
-        : remainingItems
+        ? targetItems
+        : targetItems
               .where(
                 (item) =>
                     item.portionId != null &&
@@ -1492,8 +1550,8 @@ final class MacroTrackingRepository implements Repository {
 
     return ok(
       MealLogDto.fromModel(
-        updatedMeal,
-        items: remainingItems
+        targetMeal,
+        items: targetItems
             .map(
               (item) => MealLogItemDto.fromModel(
                 item,
@@ -1554,6 +1612,7 @@ final class MacroTrackingRepository implements Repository {
           return _recomputeAndLoadMealLog(
             txn,
             existingItem.mealLogId,
+            splitItemId: itemId,
             logTime: logTime,
           );
         }
@@ -1610,6 +1669,7 @@ final class MacroTrackingRepository implements Repository {
         return _recomputeAndLoadMealLog(
           txn,
           existingItem.mealLogId,
+          splitItemId: itemId,
           logTime: logTime,
           knownPortionNames: portion != null
               ? {portion.id!: portion.portionName}
@@ -1656,6 +1716,14 @@ final class MacroTrackingRepository implements Repository {
                   ),
                 );
               }
+              if (existingItem.foodId != null) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.invalidInput,
+                    description: 'Logged item is a food entry, not a recipe',
+                  ),
+                );
+              }
               final mealLog = await _mealLogDao.selectOne(
                 existingItem.mealLogId,
                 txn,
@@ -1683,7 +1751,22 @@ final class MacroTrackingRepository implements Repository {
                 return _recomputeAndLoadMealLog(
                   txn,
                   existingItem.mealLogId,
+                  splitItemId: itemId,
                   logTime: logTime,
+                );
+              }
+
+              final siblingCount = await _mealLogItemDao.count(
+                where: MealLogItemColumns.mealLogId.equal,
+                whereArgs: [existingItem.mealLogId],
+                trx: txn,
+              );
+              if (siblingCount > 1) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.invalidInput,
+                    description: 'Cannot recalculate a recipe item inside a legacy grouped meal',
+                  ),
                 );
               }
 
@@ -1713,6 +1796,7 @@ final class MacroTrackingRepository implements Repository {
               return _recomputeAndLoadMealLog(
                 txn,
                 existingItem.mealLogId,
+                splitItemId: itemId,
                 logTime: logTime,
               );
             },
@@ -1765,6 +1849,7 @@ final class MacroTrackingRepository implements Repository {
               return _recomputeAndLoadMealLog(
                 txn,
                 existingItem.mealLogId,
+                splitItemId: itemId,
                 logTime: logTime,
               );
             },
