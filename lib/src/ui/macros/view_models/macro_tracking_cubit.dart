@@ -22,9 +22,11 @@ import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../data/repositories/macros/inputs/quick_food_log_input.dart';
 import '../../../data/repositories/macros/inputs/week_macro_goal_input.dart';
 import '../../../data/repositories/macros/macro_tracking_repository.dart';
+import '../../../data/utils/dates.dart';
 import '../../../data/utils/enums.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
+import '../../../utils/result.dart';
 import '../../core/view_models/states/common_state.dart';
 import './states/macro_tracking_state.dart';
 
@@ -37,6 +39,11 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
   int _activeGoalRequestId = 0;
   int _dailyLogRequestId = 0;
   int _rangeLogsRequestId = 0;
+  MealLogDto? _lastLoggedMeal;
+
+  /// The most recently persisted meal returned by [logFoodItem], [logRecipe],
+  /// or [logQuickFood] (cleared on failure).
+  MealLogDto? get lastLoggedMeal => _lastLoggedMeal;
 
   MacroTrackingCubit({required MacroTrackingRepository macroTrackingRepository})
     : _macroService = macroTrackingRepository,
@@ -526,14 +533,103 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     );
   }
 
+  DailyNutritionLogDto _rebuildDailyLogWithMeals(
+    DailyNutritionLogDto current,
+    List<MealLogDto> meals,
+  ) {
+    int totalCalories = 0;
+    int totalProtein = 0;
+    int totalCarbs = 0;
+    int totalFat = 0;
+    for (final meal in meals) {
+      totalCalories += meal.totalCalories;
+      totalProtein += meal.totalProtein;
+      totalCarbs += meal.totalCarbs;
+      totalFat += meal.totalFat;
+    }
+    return current.copyWith(
+      meals: meals,
+      totalCalories: totalCalories,
+      totalProtein: totalProtein,
+      totalCarbs: totalCarbs,
+      totalFat: totalFat,
+    );
+  }
+
+  Future<bool> _runDailyLogMutation(
+    String logMessage,
+    Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>> Function()
+    action, {
+    required DateTime effectiveDate,
+    bool captureLastLoggedMeal = false,
+  }) async {
+    _logger.info(logMessage);
+    if (captureLastLoggedMeal) {
+      _lastLoggedMeal = null;
+    }
+    final result = await action();
+    if (isClosed) return false;
+
+    if (result.isErr()) {
+      final error = result.error;
+      _logger.warning('$logMessage failed', error);
+      emit(
+        state.copyWith(
+          error: Nullable(
+            ErrorState(type: error.type.name, description: error.description),
+          ),
+        ),
+      );
+      return false;
+    }
+
+    final savedMeal = result.value;
+    if (captureLastLoggedMeal) {
+      _lastLoggedMeal = savedMeal;
+    }
+
+    final current = state.selectedDailyLog;
+    final targetNumericDate = DateUtilities.getNumericDate(effectiveDate);
+    if (current != null &&
+        current.date == targetNumericDate &&
+        savedMeal.dailyLogId == current.id) {
+      final updatedMeals =
+          [
+            for (final meal in current.meals)
+              if (meal.id != savedMeal.id) meal,
+            savedMeal,
+          ]..sort((a, b) {
+            final timeOrder = a.logTime.compareTo(b.logTime);
+            return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
+          });
+      emit(
+        state.copyWith(
+          selectedDailyLog: Nullable(
+            _rebuildDailyLogWithMeals(current, updatedMeals),
+          ),
+          error: const Nullable(null),
+        ),
+      );
+      return true;
+    }
+
+    await getDailyLog(effectiveDate);
+    return true;
+  }
+
   Future<bool> updateWaterIntake(int waterIntakeMl, {DateTime? date}) async {
     final effectiveDate = date ?? state.selectedDate;
+    final numericDate = DateUtilities.getNumericDate(effectiveDate);
+    final current = state.selectedDailyLog;
+    final canPreserveMeals = current != null && current.date == numericDate;
     _logger.info('Updating water intake to $waterIntakeMl ml');
 
     final result = await _macroService.updateWaterIntake(
       date: effectiveDate,
       waterIntakeMl: waterIntakeMl,
+      includeMeals: !canPreserveMeals,
     );
+    if (isClosed) return false;
 
     if (result.isErr()) {
       final error = result.error;
@@ -548,9 +644,12 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
       return false;
     }
 
+    final updated = canPreserveMeals
+        ? current.copyWith(waterIntakeMl: result.value.waterIntakeMl)
+        : result.value;
     emit(
       state.copyWith(
-        selectedDailyLog: Nullable(result.value),
+        selectedDailyLog: Nullable(updated),
         error: const Nullable(null),
       ),
     );
@@ -563,65 +662,35 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     required int foodId,
     int? portionId,
     required int amount,
-  }) async {
-    _logger.info('Logging food item $foodId');
-    emit(state.copyWith(isLoading: true));
-
+  }) {
     final effectiveTime = logTime ?? state.selectedDate;
-    final result = await _macroService.logFoodItem(
-      logTime: effectiveTime,
-      mealType: mealType,
-      foodId: foodId,
-      portionId: portionId,
-      amount: amount,
+    return _runDailyLogMutation(
+      'Logging food item $foodId',
+      () => _macroService.logFoodItem(
+        logTime: effectiveTime,
+        mealType: mealType,
+        foodId: foodId,
+        portionId: portionId,
+        amount: amount,
+      ),
+      effectiveDate: effectiveTime,
+      captureLastLoggedMeal: true,
     );
-
-    if (result.isErr()) {
-      final error = result.error;
-      _logger.warning('Failed to log food item', error);
-      emit(
-        state.copyWith(
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-          isLoading: false,
-        ),
-      );
-      return false;
-    }
-
-    await getDailyLog(effectiveTime);
-    return true;
   }
 
   Future<bool> logQuickFood(
     QuickFoodLogInput input, {
     DateTime? logTime,
     MealType mealType = MealType.snack,
-  }) async {
-    _logger.info('Logging quick food: ${input.name}');
-    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
+  }) {
     final time = (logTime ?? state.selectedDate).toLocal();
-    final result = await _macroService.logQuickFood(
-      input,
-      logTime: time,
-      mealType: mealType,
+    return _runDailyLogMutation(
+      'Logging quick food: ${input.name}',
+      () =>
+          _macroService.logQuickFood(input, logTime: time, mealType: mealType),
+      effectiveDate: time,
+      captureLastLoggedMeal: true,
     );
-    if (result.isErr()) {
-      final error = result.error;
-      _logger.warning('Failed to log quick food', error);
-      emit(
-        state.copyWith(
-          isLoading: false,
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-        ),
-      );
-      return false;
-    }
-    await getDailyLog(time);
-    return true;
   }
 
   Future<bool> logRecipe({
@@ -629,41 +698,79 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     required MealType mealType,
     required int recipeId,
     int servings = 1,
-  }) async {
-    _logger.info('Logging recipe $recipeId');
-    emit(state.copyWith(isLoading: true));
-
+  }) {
     final effectiveTime = logTime ?? state.selectedDate;
-    final result = await _macroService.logRecipe(
-      logTime: effectiveTime,
-      mealType: mealType,
-      recipeId: recipeId,
-      servings: servings,
+    return _runDailyLogMutation(
+      'Logging recipe $recipeId',
+      () => _macroService.logRecipe(
+        logTime: effectiveTime,
+        mealType: mealType,
+        recipeId: recipeId,
+        servings: servings,
+      ),
+      effectiveDate: effectiveTime,
+      captureLastLoggedMeal: true,
     );
+  }
 
-    if (result.isErr()) {
-      final error = result.error;
-      _logger.warning('Failed to log recipe', error);
-      emit(
-        state.copyWith(
-          error: Nullable(
-            ErrorState(type: error.type.name, description: error.description),
-          ),
-          isLoading: false,
-        ),
-      );
-      return false;
-    }
+  Future<bool> updateLoggedFoodItem({
+    required int itemId,
+    required int amount,
+    int? portionId,
+    DateTime? logTime,
+  }) {
+    final effectiveTime = logTime ?? state.selectedDate;
+    return _runDailyLogMutation(
+      'Updating logged food item $itemId',
+      () => _macroService.updateLoggedFoodItem(
+        itemId: itemId,
+        amount: amount,
+        portionId: portionId,
+        logTime: logTime,
+      ),
+      effectiveDate: effectiveTime,
+    );
+  }
 
-    await getDailyLog(effectiveTime);
-    return true;
+  Future<bool> updateLoggedRecipeItem({
+    required int itemId,
+    required int servings,
+    DateTime? logTime,
+  }) {
+    final effectiveTime = logTime ?? state.selectedDate;
+    return _runDailyLogMutation(
+      'Updating logged recipe item $itemId',
+      () => _macroService.updateLoggedRecipeItem(
+        itemId: itemId,
+        servings: servings,
+        logTime: logTime,
+      ),
+      effectiveDate: effectiveTime,
+    );
+  }
+
+  Future<bool> updateQuickFoodItem({
+    required int itemId,
+    required QuickFoodLogInput input,
+    DateTime? logTime,
+  }) {
+    final effectiveTime = logTime ?? state.selectedDate;
+    return _runDailyLogMutation(
+      'Updating quick food item $itemId',
+      () => _macroService.updateQuickFoodItem(
+        itemId: itemId,
+        input: input,
+        logTime: logTime,
+      ),
+      effectiveDate: effectiveTime,
+    );
   }
 
   Future<bool> deleteMealLog(int mealLogId) async {
     _logger.info('Deleting meal log $mealLogId');
-    emit(state.copyWith(isLoading: true));
 
     final result = await _macroService.deleteMealLog(mealLogId);
+    if (isClosed) return false;
     if (result.isErr()) {
       final error = result.error;
       _logger.warning('Failed to delete meal log', error);
@@ -672,21 +779,36 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
           error: Nullable(
             ErrorState(type: error.type.name, description: error.description),
           ),
-          isLoading: false,
         ),
       );
       return false;
     }
 
+    final current = state.selectedDailyLog;
+    if (current != null) {
+      final nextMeals = [
+        for (final meal in current.meals)
+          if (meal.id != mealLogId) meal,
+      ];
+      emit(
+        state.copyWith(
+          selectedDailyLog: Nullable(
+            _rebuildDailyLogWithMeals(current, nextMeals),
+          ),
+          error: const Nullable(null),
+        ),
+      );
+      return true;
+    }
     await getDailyLog(state.selectedDate);
     return true;
   }
 
   Future<bool> deleteMealLogItem(int itemId) async {
     _logger.info('Deleting meal log item $itemId');
-    emit(state.copyWith(isLoading: true));
 
     final result = await _macroService.deleteMealLogItem(itemId);
+    if (isClosed) return false;
     if (result.isErr()) {
       final error = result.error;
       _logger.warning('Failed to delete meal log item', error);
@@ -695,12 +817,51 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
           error: Nullable(
             ErrorState(type: error.type.name, description: error.description),
           ),
-          isLoading: false,
         ),
       );
       return false;
     }
 
+    final current = state.selectedDailyLog;
+    if (current != null) {
+      final nextMeals = <MealLogDto>[];
+      for (final meal in current.meals) {
+        final hasItem = meal.items.any((i) => i.id == itemId);
+        if (!hasItem) {
+          nextMeals.add(meal);
+          continue;
+        }
+        final remainingItems = meal.items.where((i) => i.id != itemId).toList();
+        if (remainingItems.isEmpty) continue;
+        nextMeals.add(
+          meal.copyWith(
+            items: remainingItems,
+            totalCalories: remainingItems.fold<int>(
+              0,
+              (s, i) => s + i.loggedCalories,
+            ),
+            totalProtein: remainingItems.fold<int>(
+              0,
+              (s, i) => s + i.loggedProtein,
+            ),
+            totalCarbs: remainingItems.fold<int>(
+              0,
+              (s, i) => s + i.loggedCarbs,
+            ),
+            totalFat: remainingItems.fold<int>(0, (s, i) => s + i.loggedFat),
+          ),
+        );
+      }
+      emit(
+        state.copyWith(
+          selectedDailyLog: Nullable(
+            _rebuildDailyLogWithMeals(current, nextMeals),
+          ),
+          error: const Nullable(null),
+        ),
+      );
+      return true;
+    }
     await getDailyLog(state.selectedDate);
     return true;
   }

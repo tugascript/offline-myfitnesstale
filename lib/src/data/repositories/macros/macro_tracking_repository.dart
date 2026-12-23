@@ -782,7 +782,7 @@ final class MacroTrackingRepository implements Repository {
   }
 
   Future<Result<FoodPortion?, ServiceError<SingleErrorTypes>>>
-  _loadPortionForFood(int foodId, int portionId) async {
+  _loadPortionForFood(int foodId, int portionId, [Transaction? txn]) async {
     const failure = ServiceError(
       type: SingleErrorTypes.operationFailure,
       description: 'Failed to load food portion',
@@ -795,12 +795,120 @@ final class MacroTrackingRepository implements Repository {
         where: portionWhere.where,
         whereArgs: portionWhere.args,
         limit: 1,
+        trx: txn,
       );
       return ok(rows.firstOrNull);
     } catch (error, stackTrace) {
       _logger.severe(failure.description, error, stackTrace);
       return err(failure);
     }
+  }
+
+  ({int calories, int protein, int carbs, int fat, Micronutrients? micros})
+  _computeFoodNutrition(
+    Food food, {
+    required int amount,
+    FoodPortion? portion,
+  }) {
+    final double effectiveGrams = portion != null
+        ? (amount * portion.gramWeight).toDouble()
+        : amount.toDouble();
+    final double scale = food.servingSizeBaseGrams > 0
+        ? effectiveGrams / food.servingSizeBaseGrams
+        : 1.0;
+    return (
+      calories: (food.caloriesBase * scale).round(),
+      protein: (food.proteinBase * scale).round(),
+      carbs: (food.carbsBase * scale).round(),
+      fat: (food.fatBase * scale).round(),
+      micros: food.micros?.scale(scale),
+    );
+  }
+
+  ({int calories, int protein, int carbs, int fat, Micronutrients? micros})
+  _computeRecipeNutrition(Recipe recipe, int servings) => (
+    calories: recipe.servingCalories * servings,
+    protein: recipe.servingProtein * servings,
+    carbs: recipe.servingCarbs * servings,
+    fat: recipe.servingFat * servings,
+    micros: recipe.servingMicros?.scale(servings),
+  );
+
+  String _formatRecipeItemName(String recipeName, int servings) =>
+      '$recipeName ($servings serving${servings > 1 ? 's' : ''})';
+
+  Result<void, ServiceError<SingleErrorTypes>> _validateQuickFoodInput(
+    QuickFoodLogInput input,
+  ) {
+    if (input.name.trim().isEmpty ||
+        input.calories < 0 ||
+        input.protein < 0 ||
+        input.carbs < 0 ||
+        input.fat < 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Enter a name and non-negative nutrition totals.',
+        ),
+      );
+    }
+    return ok(null);
+  }
+
+  Future<Result<Map<int, String>, ServiceError<E>>> _loadPortionNamesById<
+    E extends ErrorTypes
+  >(List<MealLogItem> items, E failureType, [Transaction? txn]) async {
+    final portionIds = items
+        .map((item) => item.portionId)
+        .whereType<int>()
+        .toSet()
+        .toList();
+    if (portionIds.isEmpty) {
+      return ok(const {});
+    }
+    final portionsResult = await selectManyInChunks(
+      failureType: failureType,
+      dao: _foodPortionDao,
+      column: FoodPortionColumns.id,
+      values: portionIds,
+      trx: txn,
+    );
+    if (portionsResult.isErr()) return err(portionsResult.error);
+    return ok({
+      for (final portion in portionsResult.value)
+        portion.id!: portion.portionName,
+    });
+  }
+
+  Future<MealLog> _updateMealLogTotals(
+    Transaction txn,
+    MealLog mealLog,
+    List<MealLogItem> items, {
+    DateTime? logTime,
+  }) async {
+    int sumCals = 0;
+    int sumProtein = 0;
+    int sumCarbs = 0;
+    int sumFat = 0;
+    for (final it in items) {
+      sumCals += it.loggedCalories;
+      sumProtein += it.loggedProtein;
+      sumCarbs += it.loggedCarbs;
+      sumFat += it.loggedFat;
+    }
+
+    final updatedMeal = mealLog.copyWith(
+      logTime: logTime != null
+          ? DateUtilities.getDateUnix(logTime.toLocal())
+          : mealLog.logTime,
+      totalCalories: sumCals,
+      totalProtein: sumProtein,
+      totalCarbs: sumCarbs,
+      totalFat: sumFat,
+      updatedAt: DateUtilities.getNowUtcUnix(),
+    );
+    await _mealLogDao.update(updatedMeal, txn);
+    return updatedMeal;
   }
 
   Future<Result<Map<int, List<MealLogDto>>, ServiceError<E>>>
@@ -965,6 +1073,7 @@ final class MacroTrackingRepository implements Repository {
   updateWaterIntake({
     required DateTime date,
     required int waterIntakeMl,
+    bool includeMeals = true,
   }) async {
     final numericDate = DateUtilities.getNumericDate(date);
     _logger.info('Updating water intake for $numericDate to $waterIntakeMl ml');
@@ -994,6 +1103,9 @@ final class MacroTrackingRepository implements Repository {
           });
       if (waterResult.isErr()) return err(waterResult.error);
       final updated = waterResult.value;
+      if (!includeMeals) {
+        return ok(DailyNutritionLogDto.fromModel(updated, meals: const []));
+      }
       final mealsResult = await _loadMealsByDailyLogIds([
         updated.id!,
       ], SingleErrorTypes.operationFailure);
@@ -1144,18 +1256,8 @@ final class MacroTrackingRepository implements Repository {
     DateTime? logTime,
     MealType mealType = MealType.snack,
   }) async {
-    if (input.name.trim().isEmpty ||
-        input.calories < 0 ||
-        input.protein < 0 ||
-        input.carbs < 0 ||
-        input.fat < 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Enter a name and non-negative nutrition totals.',
-        ),
-      );
-    }
+    final validation = _validateQuickFoodInput(input);
+    if (validation.isErr()) return err(validation.error);
     final time = (logTime ?? DateTime.now()).toLocal();
     try {
       return await _dailyLogDao.startTransaction<
@@ -1287,6 +1389,314 @@ final class MacroTrackingRepository implements Repository {
         const ServiceError(
           type: SingleErrorTypes.operationFailure,
           description: 'Failed to log recipe',
+        ),
+      );
+    }
+  }
+
+  Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>>
+  _recomputeAndLoadMealLog(
+    Transaction txn,
+    int mealLogId, {
+    DateTime? logTime,
+  }) async {
+    final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
+    if (mealLog == null) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.notFound,
+          description: 'Meal log not found',
+        ),
+      );
+    }
+
+    final remainingItems = await _mealLogItemDao.selectMany(
+      where: MealLogItemColumns.mealLogId.equal,
+      whereArgs: [mealLogId],
+      orderBy: [
+        MealLogItemColumns.createdAt.orderAsc,
+        MealLogItemColumns.id.orderAsc,
+      ],
+      trx: txn,
+    );
+
+    final updatedMeal = await _updateMealLogTotals(
+      txn,
+      mealLog,
+      remainingItems,
+      logTime: logTime,
+    );
+
+    final portionNamesResult = await _loadPortionNamesById(
+      remainingItems,
+      SingleErrorTypes.operationFailure,
+      txn,
+    );
+    if (portionNamesResult.isErr()) return err(portionNamesResult.error);
+    final portionNamesById = portionNamesResult.value;
+
+    return ok(
+      MealLogDto.fromModel(
+        updatedMeal,
+        items: remainingItems
+            .map(
+              (item) => MealLogItemDto.fromModel(
+                item,
+                portionName: item.portionId != null
+                    ? portionNamesById[item.portionId!]
+                    : null,
+              ),
+            )
+            .toList(),
+      ),
+    );
+  }
+
+  Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>>
+  updateLoggedFoodItem({
+    required int itemId,
+    required int amount,
+    int? portionId,
+    DateTime? logTime,
+  }) async {
+    _logger.info('Updating logged food item $itemId');
+    if (amount <= 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Amount must be greater than zero',
+        ),
+      );
+    }
+
+    try {
+      return await _dailyLogDao.startTransaction<
+        Result<MealLogDto, ServiceError<SingleErrorTypes>>
+      >((txn) async {
+        final existingItem = await _mealLogItemDao.selectOne(itemId, txn);
+        if (existingItem == null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Meal log item not found',
+            ),
+          );
+        }
+        final foodId = existingItem.foodId;
+        if (foodId == null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Logged item is not a food entry',
+            ),
+          );
+        }
+
+        final food = await _foodDao.selectOne(foodId, txn);
+        if (food == null) {
+          return err(
+            ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Food with id $foodId not found',
+            ),
+          );
+        }
+
+        FoodPortion? portion;
+        if (portionId != null) {
+          final portionResult = await _loadPortionForFood(
+            foodId,
+            portionId,
+            txn,
+          );
+          if (portionResult.isErr()) return err(portionResult.error);
+          portion = portionResult.value;
+          if (portion == null) {
+            return err(
+              ServiceError(
+                type: SingleErrorTypes.notFound,
+                description:
+                    'Portion with id $portionId not found for food $foodId',
+              ),
+            );
+          }
+        }
+
+        final nutrition = _computeFoodNutrition(
+          food,
+          amount: amount,
+          portion: portion,
+        );
+
+        final updatedItem = existingItem.copyWith(
+          portionId: Nullable(portionId),
+          amount: amount,
+          loggedFoodName: food.name,
+          loggedCalories: nutrition.calories,
+          loggedProtein: nutrition.protein,
+          loggedCarbs: nutrition.carbs,
+          loggedFat: nutrition.fat,
+          loggedMicros: Nullable(nutrition.micros),
+          updatedAt: DateUtilities.getNowUtcUnix(),
+        );
+        await _mealLogItemDao.update(updatedItem, txn);
+
+        return _recomputeAndLoadMealLog(
+          txn,
+          existingItem.mealLogId,
+          logTime: logTime,
+        );
+      });
+    } catch (e) {
+      _logger.severe('Failed to update logged food item $itemId', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update logged food item',
+        ),
+      );
+    }
+  }
+
+  Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>>
+  updateLoggedRecipeItem({
+    required int itemId,
+    required int servings,
+    DateTime? logTime,
+  }) async {
+    _logger.info('Updating logged recipe item $itemId');
+    if (servings <= 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Servings must be greater than zero',
+        ),
+      );
+    }
+
+    try {
+      return await _dailyLogDao
+          .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>(
+            (txn) async {
+              final existingItem = await _mealLogItemDao.selectOne(itemId, txn);
+              if (existingItem == null) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.notFound,
+                    description: 'Meal log item not found',
+                  ),
+                );
+              }
+              final mealLog = await _mealLogDao.selectOne(
+                existingItem.mealLogId,
+                txn,
+              );
+              if (mealLog == null) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.notFound,
+                    description: 'Meal log not found',
+                  ),
+                );
+              }
+              final recipeId = mealLog.recipeId;
+              if (recipeId == null) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.invalidInput,
+                    description: 'Logged item is not a recipe entry',
+                  ),
+                );
+              }
+
+              final recipe = await _recipeDao.selectOne(recipeId, txn);
+              if (recipe == null) {
+                return err(
+                  ServiceError(
+                    type: SingleErrorTypes.notFound,
+                    description: 'Recipe with id $recipeId not found',
+                  ),
+                );
+              }
+
+              final nutrition = _computeRecipeNutrition(recipe, servings);
+              final updatedItem = existingItem.copyWith(
+                amount: servings,
+                loggedFoodName: _formatRecipeItemName(recipe.name, servings),
+                loggedCalories: nutrition.calories,
+                loggedProtein: nutrition.protein,
+                loggedCarbs: nutrition.carbs,
+                loggedFat: nutrition.fat,
+                loggedMicros: Nullable(nutrition.micros),
+                updatedAt: DateUtilities.getNowUtcUnix(),
+              );
+              await _mealLogItemDao.update(updatedItem, txn);
+
+              return _recomputeAndLoadMealLog(
+                txn,
+                existingItem.mealLogId,
+                logTime: logTime,
+              );
+            },
+          );
+    } catch (e) {
+      _logger.severe('Failed to update logged recipe item $itemId', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update logged recipe item',
+        ),
+      );
+    }
+  }
+
+  Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>>
+  updateQuickFoodItem({
+    required int itemId,
+    required QuickFoodLogInput input,
+    DateTime? logTime,
+  }) async {
+    _logger.info('Updating quick food item $itemId');
+    final validation = _validateQuickFoodInput(input);
+    if (validation.isErr()) return err(validation.error);
+
+    try {
+      return await _dailyLogDao
+          .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>(
+            (txn) async {
+              final existingItem = await _mealLogItemDao.selectOne(itemId, txn);
+              if (existingItem == null) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.notFound,
+                    description: 'Meal log item not found',
+                  ),
+                );
+              }
+
+              final updatedItem = existingItem.copyWith(
+                loggedFoodName: input.name.trim(),
+                loggedCalories: input.calories,
+                loggedProtein: input.protein,
+                loggedCarbs: input.carbs,
+                loggedFat: input.fat,
+                updatedAt: DateUtilities.getNowUtcUnix(),
+              );
+              await _mealLogItemDao.update(updatedItem, txn);
+
+              return _recomputeAndLoadMealLog(
+                txn,
+                existingItem.mealLogId,
+                logTime: logTime,
+              );
+            },
+          );
+    } catch (e) {
+      _logger.severe('Failed to update quick food item $itemId', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update this diary entry.',
         ),
       );
     }
