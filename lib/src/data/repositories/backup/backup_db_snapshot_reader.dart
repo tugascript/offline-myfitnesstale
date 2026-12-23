@@ -51,6 +51,16 @@ abstract final class BackupDbSnapshotReader {
 
   static Future<bool> _hasForeignKeyViolations(Database snapshotDb) async {
     try {
+      // Guard against a crafted database defining a real table or view named
+      // `pragma_foreign_key_check`, which SQLite resolves before the pragma TVF.
+      final shadow = await snapshotDb.rawQuery(
+        "SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') "
+        "AND name = 'pragma_foreign_key_check' COLLATE NOCASE LIMIT 1",
+      );
+      if (shadow.isNotEmpty) {
+        final rows = await snapshotDb.rawQuery('PRAGMA foreign_key_check');
+        return rows.isNotEmpty;
+      }
       final rows = await snapshotDb.rawQuery(
         'SELECT 1 FROM pragma_foreign_key_check LIMIT 1',
       );

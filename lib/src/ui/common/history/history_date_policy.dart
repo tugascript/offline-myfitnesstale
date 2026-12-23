@@ -55,12 +55,18 @@ abstract final class HistoryDatePolicy {
 
   /// Resolves an initial [DateTimeRange] from a cached `(start, end)` tuple,
   /// defaulting to the last [defaultRangeDays] days anchored at [now].
-  static DateTimeRange initialRange(
+  /// When [preserveNull] is `true`, a `null` [cached] tuple represents an
+  /// explicit "All time" selection and is returned as `null`.
+  static DateTimeRange? initialRange(
     (DateTime, DateTime)? cached, {
     DateTime? now,
+    bool preserveNull = false,
   }) {
     if (cached != null) {
       return DateTimeRange(start: cached.$1, end: cached.$2);
+    }
+    if (preserveNull) {
+      return null;
     }
     final effectiveNow = now ?? DateTime.now();
     return DateTimeRange(

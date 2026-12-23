@@ -60,15 +60,12 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
 
     final cubit = context.read<ExerciseRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
-    final now = DateTime.now();
-    _dateRange = dateRange != null
-        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
-        : DateTimeRange(
-            start: now.subtract(
-              const Duration(days: HistoryDatePolicy.defaultRangeDays),
-            ),
-            end: now,
-          );
+    _dateRange = HistoryDatePolicy.initialRange(
+      dateRange,
+      preserveNull:
+          cubit.state.exerciseRecords.isNotEmpty ||
+          cubit.state.recordPagination.total > 0,
+    );
     widget.scrollController?.addListener(_onScroll);
     _load(limit: null, offset: 0);
   }

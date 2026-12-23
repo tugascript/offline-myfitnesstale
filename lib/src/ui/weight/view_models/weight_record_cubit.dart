@@ -893,6 +893,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
           latestWeightRecord: latestWeightRecord,
           isLoading: _finishMutation(),
           isLoadingRecords: recordsCurrent ? false : null,
+          isLoadingMoreRecords: recordsCurrent ? false : null,
           isLoadingLatest: latestCurrent ? false : null,
           recordsError: recordsError,
           latestError: latestError,

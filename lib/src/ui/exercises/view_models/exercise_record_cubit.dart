@@ -286,10 +286,18 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         (currentPagination.exerciseId == null ||
             currentPagination.exerciseId == record.exerciseId);
 
+    var effectiveRecordsRequestId = initialRecordsRequestId;
     List<ExerciseRecordDto>? refreshedRecords;
     ExerciseRecordPagination? refreshedPagination;
 
     if (shouldRefreshRecords) {
+      effectiveRecordsRequestId = state.recordsRequestId + 1;
+      emit(
+        state.copyWith(
+          recordsRequestId: effectiveRecordsRequestId,
+          isLoadingMoreRecords: false,
+        ),
+      );
       final recordsResult = await _exerciseRecordService.getExerciseRecords(
         exerciseId: currentPagination.exerciseId,
         limit: _activeRecordsLimit != null
@@ -304,7 +312,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           "Failed to refresh exercise records after mutation",
           recordsResult.error,
         );
-      } else if (state.recordsRequestId == initialRecordsRequestId) {
+      } else if (state.recordsRequestId == effectiveRecordsRequestId) {
         final paginatedData = recordsResult.value;
         refreshedRecords = paginatedData.data;
         refreshedPagination = currentPagination.copyWith(
@@ -339,15 +347,15 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       }
     }
 
+    final recordsStillCurrent =
+        state.recordsRequestId == effectiveRecordsRequestId;
     emit(
       state.copyWith(
         selectedExerciseRecord: Nullable(record),
-        exerciseRecords: state.recordsRequestId == initialRecordsRequestId
-            ? refreshedRecords
-            : null,
-        recordPagination: state.recordsRequestId == initialRecordsRequestId
-            ? refreshedPagination
-            : null,
+        exerciseRecords: recordsStillCurrent ? refreshedRecords : null,
+        recordPagination: recordsStillCurrent ? refreshedPagination : null,
+        isLoadingRecords: recordsStillCurrent ? false : null,
+        isLoadingMoreRecords: recordsStillCurrent ? false : null,
         latestExerciseRecord: state.latestRequestId == initialLatestRequestId
             ? refreshedLatest
             : null,
@@ -474,6 +482,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     emit(
       state.copyWith(
+        recordsRequestId: recordsUnchanged ? state.recordsRequestId + 1 : null,
         exerciseRecords: updatedRecords,
         selectedExerciseRecord: Nullable(
           state.selectedExerciseRecord?.id == id
@@ -490,6 +499,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         latestExerciseRecord: latestUnchanged ? Nullable(latestRecord) : null,
         latestError: latestUnchanged ? Nullable(nextLatestError) : null,
         isLoading: false,
+        isLoadingRecords: recordsUnchanged ? false : null,
+        isLoadingMoreRecords: recordsUnchanged ? false : null,
         error: latestUnchanged ? Nullable(nextLatestError) : null,
       ),
     );

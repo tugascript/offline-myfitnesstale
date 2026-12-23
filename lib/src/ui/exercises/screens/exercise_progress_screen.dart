@@ -128,6 +128,9 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
   Future<void> _onDateRangeChanged(DateTimeRange? picked) async {
     if (HistoryDatePolicy.isSameCalendarRange(picked, _dateRange)) return;
     setState(() => _dateRange = picked);
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
     await _loadActiveTab(offset: 0);
   }
 
@@ -192,6 +195,9 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
                               onChanged: (type) {
                                 if (type == _selectedType) return;
                                 setState(() => _selectedType = type);
+                                if (_scrollController.hasClients) {
+                                  _scrollController.jumpTo(0);
+                                }
                                 _loadActiveTab(offset: 0);
                               },
                             ),

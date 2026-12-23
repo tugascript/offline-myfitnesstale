@@ -61,12 +61,13 @@ class _CardioExerciseRecordsHistoryState
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _dateRange = DateTimeRange(
-      start: now.subtract(
-        const Duration(days: HistoryDatePolicy.defaultRangeDays),
-      ),
-      end: now,
+    final cubit = context.read<ExerciseRecordCubit>();
+    final dateRange = cubit.state.cardioRecordPagination.dateRange;
+    _dateRange = HistoryDatePolicy.initialRange(
+      dateRange,
+      preserveNull:
+          cubit.state.cardioRecords.isNotEmpty ||
+          cubit.state.cardioRecordPagination.total > 0,
     );
     widget.scrollController?.addListener(_onScroll);
     _load(limit: null, offset: 0);
