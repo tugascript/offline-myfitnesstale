@@ -91,6 +91,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
       _rebaseSelectedDate();
       _loadTrackerData(
         retryFailedGoal: true,
+        forceDailyLog: true,
         loadRange: _scope != TrackerScope.day,
       );
     } else if (widget.isVisible &&

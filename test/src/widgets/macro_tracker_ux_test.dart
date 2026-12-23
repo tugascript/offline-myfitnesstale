@@ -1299,6 +1299,41 @@ void main() {
       portionId: cupId,
     );
     expect(crossDaySave.isOk(), isTrue);
+
+    // Delete the portion from the food (ON DELETE SET NULL), reload the day,
+    // and confirm a time-only edit succeeds while preserving the snapshot.
+    final removedPortionResult = await foodRepo.updateFood(
+      food.id,
+      const FoodInput(
+        name: 'Rice v3',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 500,
+        proteinBase: 20,
+        carbsBase: 80,
+        fatBase: 10,
+        portions: [],
+      ),
+    );
+    expect(removedPortionResult.isOk(), isTrue);
+
+    final reloadedDay = await macroRepo.getDailyLogByDate(logTime);
+    expect(reloadedDay.isOk(), isTrue);
+    final refreshedFoodItem = reloadedDay.value.meals
+        .expand((m) => m.items)
+        .firstWhere((item) => item.id == loggedFood.items.single.id);
+    expect(refreshedFoodItem.portionId, isNull);
+
+    final afterDeleteSave = await macroRepo.updateLoggedFoodItem(
+      itemId: refreshedFoodItem.id,
+      amount: refreshedFoodItem.amount,
+      portionId: refreshedFoodItem.portionId,
+      logTime: DateTime(2026, 6, 20, 14, 15),
+    );
+    expect(afterDeleteSave.isOk(), isTrue);
+    expect(afterDeleteSave.value.totalCalories, loggedFood.totalCalories);
+    expect(afterDeleteSave.value.logTime.toLocal().hour, 14);
+    expect(afterDeleteSave.value.logTime.toLocal().minute, 15);
   });
 
   testWidgets(
