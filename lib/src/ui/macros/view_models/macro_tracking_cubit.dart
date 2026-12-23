@@ -546,28 +546,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
   DailyNutritionLogDto _rebuildDailyLogWithMeals(
     DailyNutritionLogDto current,
     List<MealLogDto> meals,
-  ) {
-    int totalCalories = 0;
-    int totalProtein = 0;
-    int totalCarbs = 0;
-    int totalFat = 0;
-    int totalFiber = 0;
-    for (final meal in meals) {
-      totalCalories += meal.totalCalories;
-      totalProtein += meal.totalProtein;
-      totalCarbs += meal.totalCarbs;
-      totalFat += meal.totalFat;
-      totalFiber += meal.totalFiber ?? 0;
-    }
-    return current.copyWith(
-      meals: meals,
-      totalCalories: totalCalories,
-      totalProtein: totalProtein,
-      totalCarbs: totalCarbs,
-      totalFat: totalFat,
-      totalFiber: totalFiber,
-    );
-  }
+  ) => current.withMeals(meals);
 
   Future<bool> _runDailyLogMutation(
     String logMessage,
@@ -575,6 +554,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     action, {
     required DateTime effectiveDate,
     bool captureLastLoggedMeal = false,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     _logger.info(logMessage);
     if (captureLastLoggedMeal) {
@@ -600,6 +580,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     if (captureLastLoggedMeal) {
       _lastLoggedMeal = savedMeal;
     }
+    onSaved?.call(savedMeal);
 
     final current = state.selectedDailyLog;
     final targetNumericDate = DateUtilities.getNumericDate(effectiveDate);
@@ -725,6 +706,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     required int foodId,
     int? portionId,
     required int amount,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) {
     final effectiveTime = logTime ?? state.selectedDate;
     return _runDailyLogMutation(
@@ -738,6 +720,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
       ),
       effectiveDate: effectiveTime,
       captureLastLoggedMeal: true,
+      onSaved: onSaved,
     );
   }
 
@@ -745,6 +728,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     QuickFoodLogInput input, {
     DateTime? logTime,
     MealType mealType = MealType.snack,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) {
     final time = (logTime ?? state.selectedDate).toLocal();
     return _runDailyLogMutation(
@@ -753,6 +737,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
           _macroService.logQuickFood(input, logTime: time, mealType: mealType),
       effectiveDate: time,
       captureLastLoggedMeal: true,
+      onSaved: onSaved,
     );
   }
 
@@ -761,6 +746,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
     required MealType mealType,
     required int recipeId,
     int servings = 1,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) {
     final effectiveTime = logTime ?? state.selectedDate;
     return _runDailyLogMutation(
@@ -773,6 +759,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
       ),
       effectiveDate: effectiveTime,
       captureLastLoggedMeal: true,
+      onSaved: onSaved,
     );
   }
 

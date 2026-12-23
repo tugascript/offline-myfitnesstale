@@ -568,10 +568,8 @@ final class DailyNutritionLogDto extends Equatable
   Micronutrients? get totalMicros =>
       Micronutrients.sumAll(meals.map((meal) => meal.totalMicros));
 
-  factory DailyNutritionLogDto.fromModel(
-    DailyNutritionLog model, {
-    List<MealLogDto> meals = const [],
-  }) {
+  static ({int calories, int protein, int carbs, int fat, int fiber})
+  aggregateMeals(List<MealLogDto> meals) {
     int cals = 0;
     int protein = 0;
     int carbs = 0;
@@ -586,17 +584,43 @@ final class DailyNutritionLogDto extends Equatable
       fiber += meal.totalFiber ?? 0;
     }
 
+    return (
+      calories: cals,
+      protein: protein,
+      carbs: carbs,
+      fat: fat,
+      fiber: fiber,
+    );
+  }
+
+  DailyNutritionLogDto withMeals(List<MealLogDto> nextMeals) {
+    final totals = aggregateMeals(nextMeals);
+    return copyWith(
+      meals: nextMeals,
+      totalCalories: totals.calories,
+      totalProtein: totals.protein,
+      totalCarbs: totals.carbs,
+      totalFat: totals.fat,
+      totalFiber: totals.fiber,
+    );
+  }
+
+  factory DailyNutritionLogDto.fromModel(
+    DailyNutritionLog model, {
+    List<MealLogDto> meals = const [],
+  }) {
+    final totals = aggregateMeals(meals);
     return DailyNutritionLogDto(
       id: model.id!,
       date: model.date,
       waterIntakeMl: model.waterIntakeMl,
       notes: model.notes,
       meals: meals,
-      totalCalories: cals,
-      totalProtein: protein,
-      totalCarbs: carbs,
-      totalFat: fat,
-      totalFiber: fiber,
+      totalCalories: totals.calories,
+      totalProtein: totals.protein,
+      totalCarbs: totals.carbs,
+      totalFat: totals.fat,
+      totalFiber: totals.fiber,
     );
   }
 

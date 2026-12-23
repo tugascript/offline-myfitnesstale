@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
@@ -104,16 +105,18 @@ class _LogRecipeQuantitySheetState extends State<LogRecipeQuantitySheet> {
       _error = null;
     });
 
+    MealLogDto? savedMeal;
     final success = await cubit.logRecipe(
       mealType: widget.mealType,
       recipeId: widget.recipe.id,
       servings: servings,
       logTime: widget.logDateTime,
+      onSaved: (meal) => savedMeal = meal,
     );
     if (!mounted) return;
 
     if (success) {
-      final created = cubit.lastLoggedMeal?.items.lastOrNull;
+      final created = savedMeal?.items.lastOrNull;
       final quantityLabel = '$servings serving${servings == 1 ? '' : 's'}';
       Navigator.of(context).pop(
         SessionLoggedItem(

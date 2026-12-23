@@ -581,10 +581,9 @@ above a keyboard inset.
   external edits (such as deleting a food portion in Foods, which sets `meal_log_items.portion_id` to `NULL`) are
   reflected before editing an entry. `MacroTrackingCubit` clears `state.error` at the start of `deleteMealLog` and
   `deleteMealLogItem` and resets `isLoading` on in-memory daily log patches when no daily log load is pending.
-- Remaining limitations from PR #91: `LogNutritionSearchList` keeps prior rows visible during debounce/reset fetches
-  (pagination `loadMore` is guarded against mismatched query/filter snapshots), daily/meal aggregation logic is
-  partially duplicated across repository and Cubit, and `MacroTrackingCubit.lastLoggedMeal` is a shared side channel
-  (serialized in the current modal submission flow).
+- Remaining limitations from PR #91: `MacroTrackingRepository.deleteMealLogItem` and `MacroTrackingCubit.deleteMealLogItem`
+  still recompute meal totals separately; `MacroTrackingCubit.lastLoggedMeal` remains available for backward
+  compatibility, though the UI submission flows now read the saved meal via per-call `onSaved` callbacks.
 - Existing diary entries retain their stored timestamps; older entries previously merged by category share the original
   meal timestamp because individual item times were never stored. No schema change or data reset is required.
 - Quick Add: `LogNutritionScreen` includes a third tab for a one-time name and total protein/carbs/fat, with calories

@@ -21,6 +21,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
+import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../data/repositories/macros/inputs/quick_food_log_input.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/utils/enums.dart';
@@ -198,13 +199,15 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
     final cubit = context.read<MacroTrackingCubit>();
     setState(() => _isSubmitting = true);
     try {
+      MealLogDto? savedMeal;
       final success = await cubit.logQuickFood(
         input,
         logTime: _logDateTime,
         mealType: widget.initialMealType,
+        onSaved: (meal) => savedMeal = meal,
       );
       if (success && mounted) {
-        final created = cubit.lastLoggedMeal?.items.lastOrNull;
+        final created = savedMeal?.items.lastOrNull;
         setState(
           () => _sessionItems.add(
             SessionLoggedItem(

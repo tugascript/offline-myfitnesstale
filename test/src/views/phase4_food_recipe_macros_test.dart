@@ -435,6 +435,7 @@ class _FakeMacroTrackingCubit extends MacroTrackingCubit {
     required MealType mealType,
     required int recipeId,
     int servings = 1,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     if (shouldFailLog) {
       emit(
@@ -494,6 +495,7 @@ class _FakeMacroTrackingCubit extends MacroTrackingCubit {
     required int amount,
     required MealType mealType,
     DateTime? logTime,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     if (shouldFailLog) {
       emit(
@@ -516,6 +518,7 @@ class _FakeMacroTrackingCubit extends MacroTrackingCubit {
     QuickFoodLogInput input, {
     DateTime? logTime,
     MealType mealType = MealType.snack,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     if (shouldFailLog) {
       emit(

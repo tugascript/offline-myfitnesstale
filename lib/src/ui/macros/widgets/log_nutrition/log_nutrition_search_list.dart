@@ -121,8 +121,20 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
     super.dispose();
   }
 
+  bool _isStaleResults = false;
+
+  bool _computeIsStale() =>
+      _items.isNotEmpty &&
+      (_isLoading ||
+          _loadedQuery != _searchController.text ||
+          _loadedFilterVersion != widget.filterReloadVersion);
+
   void _onSearchChanged(String _) {
     _debounceTimer?.cancel();
+    final nextStale = _computeIsStale();
+    if (nextStale != _isStaleResults) {
+      setState(() => _isStaleResults = nextStale);
+    }
     _debounceTimer = Timer(_debounceDuration, () => _loadPage(reset: true));
   }
 
@@ -152,6 +164,7 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
         _isLoading = true;
         _isLoadingMore = false;
         _error = null;
+        _isStaleResults = _items.isNotEmpty;
       });
     } else {
       setState(() {
@@ -169,6 +182,7 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
         _isLoading = false;
         _isLoadingMore = false;
         _error = result.error!.description;
+        _isStaleResults = _items.isNotEmpty;
       });
       return;
     }
@@ -183,6 +197,7 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
       _isLoading = false;
       _isLoadingMore = false;
       _error = null;
+      _isStaleResults = _computeIsStale();
     });
   }
 
@@ -229,6 +244,11 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
           ),
           child: widget.headerBuilder(context, searchField),
         ),
+        if (_isLoading && _items.isNotEmpty)
+          const AppLinearProgressBar(
+            key: ValueKey('log-search-updating-bar'),
+            value: null,
+          ),
         if (_error != null && _items.isNotEmpty)
           Padding(
             padding: EdgeInsets.fromLTRB(
@@ -237,10 +257,22 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
               sizes.viewPadding,
               0,
             ),
-            child: AppCallout(
-              tone: AppCalloutTone.danger,
-              icon: Icons.error_outline,
-              message: _error!,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppCallout(
+                  tone: AppCalloutTone.danger,
+                  icon: Icons.error_outline,
+                  message: _error!,
+                ),
+                SizedBox(height: sizes.halfSpacing),
+                AppOutlinedButton(
+                  key: const ValueKey('log-search-retry-btn'),
+                  label: 'Retry',
+                  icon: Icons.refresh,
+                  onPressed: () => _loadPage(reset: true),
+                ),
+              ],
             ),
           ),
         Expanded(
@@ -265,8 +297,14 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
                   ),
                   onLoadMore: () => _loadPage(reset: false),
                   onRefresh: () => _loadPage(reset: true),
-                  itemBuilder: (context, item, _) =>
-                      widget.itemBuilder(context, item),
+                  itemBuilder: (context, item, _) {
+                    final row = widget.itemBuilder(context, item);
+                    if (!_isStaleResults) return row;
+                    return IgnorePointer(
+                      ignoring: true,
+                      child: Opacity(opacity: 0.55, child: row),
+                    );
+                  },
                   emptyState: AppEmptyState.list(
                     entityName: widget.entityName,
                     message: hasQueryOrFilters
