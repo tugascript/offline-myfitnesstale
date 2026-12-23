@@ -378,6 +378,34 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
     });
   }
 
+  MacroPreviewData _savedSnapshotPreview() => MacroPreviewData(
+    calories: widget.item.loggedCalories,
+    protein: widget.item.loggedProtein,
+    carbs: widget.item.loggedCarbs,
+    fat: widget.item.loggedFat,
+    detail: 'Saved snapshot',
+  );
+
+  MacroPreviewData? _foodPreviewOverride(String amountText, int? portionId) {
+    final amount = int.tryParse(amountText.trim());
+    if (amount == null || amount != widget.item.amount) return null;
+    if (_needsUnitConfirmation && !_unitConfirmed) {
+      return _savedSnapshotPreview();
+    }
+    if (portionId == widget.item.portionId) {
+      return _savedSnapshotPreview();
+    }
+    return null;
+  }
+
+  MacroPreviewData? _recipePreviewOverride(String servingsText) {
+    final servings = int.tryParse(servingsText.trim());
+    if (servings == widget.item.amount) {
+      return _savedSnapshotPreview();
+    }
+    return null;
+  }
+
   Widget _buildQuickAddFields(BuildContext context) {
     final sizes = context.appSizes;
 
@@ -526,6 +554,7 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
                                   _unitConfirmed = true;
                                   _error = null;
                                 }),
+                                previewOverride: _foodPreviewOverride,
                               ),
                             ],
                           ),
@@ -539,6 +568,7 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
                             previewKey: const ValueKey(
                               'edit-log-macro-preview',
                             ),
+                            previewOverride: _recipePreviewOverride,
                           ),
                           _EditEntryMode.quickAdd => _buildQuickAddFields(
                             context,

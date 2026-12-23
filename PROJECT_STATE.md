@@ -556,15 +556,38 @@ above a keyboard inset.
 - Daily nutrition logs: Get-or-create per numeric local date (`YYYYMMDD`); each food or recipe submission retains its
   own timestamp and immutable nutrition snapshot, including submissions at identical times; recalculates meal and daily
   totals.
-- Daily diary: A square-edged timeline (`NutritionTimelineWidget`) defaults to a compact view showing logged hours
+- Daily diary: A square-edged lazy timeline (`NutritionTimelineWidget`) defaults to a compact view showing logged hours
   plus the current hour on Today (with an empty state on empty past days and a `"Show all 24h"` / `"Hide empty"`
-  toggle that resets on day change), ordering entries by time and offering an add action per hour. Logging uses the
-  dirty-guarded `LogFoodModal` (`AppGuardedModal`), prefills the selected date/hour, allows time adjustment, and
-  requires no meal-category selection. Calories/macros and water controls remain above the timeline. Week/month views
-  and date navigation remain available.
+  toggle that resets on day change), ordering entries by time and offering an add action per hour. Logging navigates to
+  the full-screen `LogNutritionScreen` (`/macro-tracker/log`), which prefills the selected date/hour, allows time
+  adjustment, requires no meal-category selection, and provides three tabs: searchable/filterable/paginated **Food**
+  (`LogFoodSearchTab` with `LogFoodQuantitySheet`), searchable/filterable/paginated **Recipe** (`LogRecipeSearchTab`
+  with `LogRecipeQuantitySheet`), and **Quick Add** (`QuickAddFoodForm`, kept alive across tab switches). Each search
+  tab uses isolated page-20 cubit queries with a 250 ms debounce, a Create shortcut on empty states, and a session
+  badge opening `LoggedSessionItemsSheet` to review or delete items logged during the visit. Post-log feedback uses a
+  route-scoped `ScaffoldMessenger` with `AppSnackBar.showOnMessenger` (`persist: false`, close icon, and `Finish`
+  action) so snackbars auto-dismiss and clear cleanly on Android system back; other `AppSnackBar` action snackbars
+  (such as Undo) remain persistent by default. Existing diary entries can be edited from the timeline via
+  `EditMealLogItemSheet` (Food, Recipe, and Quick Add or deleted-source fallback): time-only and unchanged-quantity
+  saves preserve the immutable nutrition snapshot and matching preview, changed quantities recalculate from the current
+  source definition, unchanged `logTime` is omitted so timezone shifts do not block saves, and missing or suspected
+  lost portions warn and require explicit unit confirmation before changing the amount. Calories/macros and water
+  controls (`WaterIntakeModal` supporting overflow-safe transactional Add and Set Total modes) remain above the
+  timeline; Week/Month views and date navigation remain available.
+- `FoodRepository.updateFood` executes its food/portion read, equality check, update, and in-place portion sync
+  (`_syncPortionsInPlace`) inside a single SQLite transaction, preserving stable portion IDs for unchanged and
+  weight-updated portions while preventing concurrent PUTs from merging stale snapshots.
+- `MacroTrackerScreen` reloads the daily log (`forceDailyLog: true`) when transitioning from hidden to visible so
+  external edits (such as deleting a food portion in Foods, which sets `meal_log_items.portion_id` to `NULL`) are
+  reflected before editing an entry. `MacroTrackingCubit` clears `state.error` at the start of `deleteMealLog` and
+  `deleteMealLogItem` and resets `isLoading` on in-memory daily log patches when no daily log load is pending.
+- Remaining limitations from PR #91: `LogNutritionSearchList` keeps prior rows visible during debounce/reset fetches
+  (pagination `loadMore` is guarded against mismatched query/filter snapshots), daily/meal aggregation logic is
+  partially duplicated across repository and Cubit, and `MacroTrackingCubit.lastLoggedMeal` is a shared side channel
+  (serialized in the current modal submission flow).
 - Existing diary entries retain their stored timestamps; older entries previously merged by category share the original
   meal timestamp because individual item times were never stored. No schema change or data reset is required.
-- Quick Add: The logging modal includes a third tab for a one-time name and total protein/carbs/fat, with calories
+- Quick Add: `LogNutritionScreen` includes a third tab for a one-time name and total protein/carbs/fat, with calories
   calculated by default or entered manually. Standalone snapshots are saved atomically to the selected date/time without
   adding foods or recipes to the library. They appear in the hourly timeline, contribute to daily totals, and can be
   deleted like other entries. Drafts survive tab changes; invalid totals are rejected and failed saves leave the form

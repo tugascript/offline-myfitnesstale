@@ -460,89 +460,84 @@ final class FoodRepository implements Repository {
   }) async {
     _logger.info('Updating food with id $id');
     try {
-      final Food? existing = await _foodDao.selectOne(id);
-      if (existing == null) {
-        _logger.warning('Food not found with id $id');
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Food not found',
-          ),
-        );
-      }
-
-      if (existing.createdBy == CreatedBy.system) {
-        _logger.warning('Attempted to update machine-authored food $id');
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Cannot modify machine-authored food',
-          ),
-        );
-      }
-
-      final List<FoodPortion> currentPortions = await _portionDao.selectMany(
-        where: FoodPortionColumns.foodId.equal,
-        whereArgs: [id],
-        orderBy: [FoodPortionColumns.portionName.orderAsc],
-      );
-      final Food updated = existing.copyWith(
-        name: input.name,
-        category: input.category,
-        brand: input.brand,
-        barcode: input.barcode,
-        servingSizeBaseGrams: input.servingSizeBaseGrams,
-        caloriesBase: input.caloriesBase,
-        proteinBase: input.proteinBase,
-        carbsBase: input.carbsBase,
-        fatBase: input.fatBase,
-        fiberBase: input.fiberBase,
-        sodiumBase: input.sodiumBase,
-        micros: Nullable(input.micros.value?.nonEmptyOrNull),
-        isFavorite: input.isFavorite,
-        updatedAt: DateUtilities.getNowUtcUnix(),
-      );
-
       final hasDraftScope = draftScope != null && draftScope.isNotEmpty;
-      if (_arePortionsEqual(currentPortions, input.portions)) {
-        _logger.info('Portions are the same, only updating food');
-        if (!hasDraftScope) {
-          await _foodDao.update(updated);
-        } else {
-          await _foodDao.startTransaction((txn) async {
+      final result = await _foodDao
+          .startTransaction<Result<FoodDto, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
+            final Food? existing = await _foodDao.selectOne(id, txn);
+            if (existing == null) {
+              _logger.warning('Food not found with id $id');
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Food not found',
+                ),
+              );
+            }
+
+            if (existing.createdBy == CreatedBy.system) {
+              _logger.warning('Attempted to update machine-authored food $id');
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.invalidInput,
+                  description: 'Cannot modify machine-authored food',
+                ),
+              );
+            }
+
+            final List<FoodPortion> currentPortions = await _portionDao
+                .selectMany(
+                  where: FoodPortionColumns.foodId.equal,
+                  whereArgs: [id],
+                  orderBy: [FoodPortionColumns.portionName.orderAsc],
+                  trx: txn,
+                );
+            final Food updated = existing.copyWith(
+              name: input.name,
+              category: input.category,
+              brand: input.brand,
+              barcode: input.barcode,
+              servingSizeBaseGrams: input.servingSizeBaseGrams,
+              caloriesBase: input.caloriesBase,
+              proteinBase: input.proteinBase,
+              carbsBase: input.carbsBase,
+              fatBase: input.fatBase,
+              fiberBase: input.fiberBase,
+              sodiumBase: input.sodiumBase,
+              micros: Nullable(input.micros.value?.nonEmptyOrNull),
+              isFavorite: input.isFavorite,
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
+
             await _foodDao.update(updated, txn);
-            await _editorDraftDao.delete(draftScope, txn);
+
+            final List<FoodPortionDto> portionDtos;
+            if (_arePortionsEqual(currentPortions, input.portions)) {
+              _logger.info('Portions are the same, only updating food');
+              portionDtos = currentPortions
+                  .map((p) => FoodPortionDto.fromModel(p))
+                  .toList();
+            } else {
+              portionDtos = await _syncPortionsInPlace(
+                foodId: id,
+                currentPortions: currentPortions,
+                newPortions: input.portions,
+                txn: txn,
+              );
+            }
+
+            if (hasDraftScope) {
+              await _editorDraftDao.delete(draftScope, txn);
+            }
+
+            return ok(FoodDto.fromModel(updated, portions: portionDtos));
           });
-        }
-        return ok(
-          FoodDto.fromModel(
-            updated,
-            portions: currentPortions
-                .map((p) => FoodPortionDto.fromModel(p))
-                .toList(),
-          ),
-        );
+
+      if (result.isOk()) {
+        _logger.info('Updated food with id $id');
       }
-
-      final FoodDto updatedDto = await _foodDao.startTransaction((txn) async {
-        await _foodDao.update(updated, txn);
-
-        final portionDtos = await _syncPortionsInPlace(
-          foodId: id,
-          currentPortions: currentPortions,
-          newPortions: input.portions,
-          txn: txn,
-        );
-
-        if (hasDraftScope) {
-          await _editorDraftDao.delete(draftScope, txn);
-        }
-
-        return FoodDto.fromModel(updated, portions: portionDtos);
-      });
-
-      _logger.info('Updated food with id $id');
-      return ok(updatedDto);
+      return result;
     } catch (e) {
       _logger.severe('Failed to update food with id $id', e);
       return err(

@@ -1461,4 +1461,173 @@ void main() {
       expect(macroCubit.updatedFoodTime, isNull);
     },
   );
+
+  testWidgets(
+    'EditMealLogItemSheet preview shows saved snapshot for unchanged Food and Recipe quantities and recalculates on change',
+    (tester) async {
+      final updatedFood = FoodDto(
+        id: 88,
+        name: 'Chicken',
+        category: FoodCategory.meatAndPoultry,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 165,
+        proteinBase: 31,
+        carbsBase: 0,
+        fatBase: 4,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        portions: const [],
+      );
+      const updatedRecipe = RecipeDto(
+        id: 99,
+        name: 'Protein Shake',
+        servingsYield: 1,
+        servingCalories: 400,
+        servingProtein: 40,
+        servingCarbs: 30,
+        servingFat: 10,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+      );
+
+      final macroCubit = _TestMacroCubit();
+      final foodCubit = _TestFoodCubit([updatedFood]);
+      final recipeCubit = _TestRecipeCubit([updatedRecipe]);
+      addTearDown(macroCubit.close);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      final foodMeal = MealLogDto(
+        id: 10,
+        dailyLogId: 1,
+        mealType: MealType.lunch,
+        logTime: DateTime(2026, 6, 20, 12, 0),
+        totalCalories: 120,
+        totalProtein: 22,
+        totalCarbs: 0,
+        totalFat: 3,
+        items: const [
+          MealLogItemDto(
+            id: 101,
+            mealLogId: 10,
+            foodId: 88,
+            portionId: null,
+            amount: 100,
+            loggedFoodName: 'Chicken',
+            loggedCalories: 120,
+            loggedProtein: 22,
+            loggedCarbs: 0,
+            loggedFat: 3,
+          ),
+        ],
+      );
+      final recipeMeal = MealLogDto(
+        id: 11,
+        dailyLogId: 1,
+        recipeId: 99,
+        mealType: MealType.dinner,
+        logTime: DateTime(2026, 6, 20, 19, 0),
+        totalCalories: 250,
+        totalProtein: 25,
+        totalCarbs: 20,
+        totalFat: 8,
+        items: const [
+          MealLogItemDto(
+            id: 102,
+            mealLogId: 11,
+            amount: 1,
+            loggedFoodName: 'Protein Shake (1 serving)',
+            loggedCalories: 250,
+            loggedProtein: 25,
+            loggedCarbs: 20,
+            loggedFat: 8,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macroCubit),
+            BlocProvider<FoodCubit>.value(value: foodCubit),
+            BlocProvider<RecipeCubit>.value(value: recipeCubit),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    ElevatedButton(
+                      onPressed: () => EditMealLogItemSheet.show(
+                        context,
+                        meal: foodMeal,
+                        item: foodMeal.items.single,
+                      ),
+                      child: const Text('Open Food'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => EditMealLogItemSheet.show(
+                        context,
+                        meal: recipeMeal,
+                        item: recipeMeal.items.single,
+                      ),
+                      child: const Text('Open Recipe'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // Food: shows saved 120 kcal snapshot on open, recalculates to 330 kcal at
+      // 200g, and switches back to 120 kcal when returned to 100g.
+      await tester.tap(find.text('Open Food'));
+      await tester.pumpAndSettle();
+      expect(find.text('120 kcal'), findsOneWidget);
+      expect(find.text('(Saved snapshot)'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('edit-log-amount-input')),
+        '200',
+      );
+      await tester.pump();
+      expect(find.text('330 kcal'), findsOneWidget);
+      expect(find.text('(Saved snapshot)'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('edit-log-amount-input')),
+        '100',
+      );
+      await tester.pump();
+      expect(find.text('120 kcal'), findsOneWidget);
+      expect(find.text('(Saved snapshot)'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      // Recipe: shows saved 250 kcal snapshot on open, recalculates to 800 kcal
+      // at 2 servings, and switches back to 250 kcal when returned to 1 serving.
+      await tester.tap(find.text('Open Recipe'));
+      await tester.pumpAndSettle();
+      expect(find.text('250 kcal'), findsOneWidget);
+      expect(find.text('(Saved snapshot)'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('edit-log-servings-input')),
+        '2',
+      );
+      await tester.pump();
+      expect(find.text('800 kcal'), findsOneWidget);
+      expect(find.text('(Saved snapshot)'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('edit-log-servings-input')),
+        '1',
+      );
+      await tester.pump();
+      expect(find.text('250 kcal'), findsOneWidget);
+      expect(find.text('(Saved snapshot)'), findsOneWidget);
+    },
+  );
 }

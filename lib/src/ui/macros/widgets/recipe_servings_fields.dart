@@ -30,6 +30,7 @@ class RecipeServingsFields extends StatelessWidget {
   final bool isLoading;
   final Key? servingsInputKey;
   final Key? previewKey;
+  final MacroPreviewData? Function(String servingsText)? previewOverride;
 
   const RecipeServingsFields({
     super.key,
@@ -38,6 +39,7 @@ class RecipeServingsFields extends StatelessWidget {
     this.isLoading = false,
     this.servingsInputKey,
     this.previewKey,
+    this.previewOverride,
   });
 
   @override
@@ -85,10 +87,12 @@ class RecipeServingsFields extends StatelessWidget {
           builder: (_, value, _) => MacroPreviewCallout(
             key: previewKey,
             emptyMessage: 'Enter a valid serving count to preview nutrition.',
-            preview: calculateRecipeMacroPreview(
-              recipe: recipe,
-              servingsText: value.text,
-            ),
+            preview:
+                previewOverride?.call(value.text) ??
+                calculateRecipeMacroPreview(
+                  recipe: recipe,
+                  servingsText: value.text,
+                ),
           ),
         ),
       ],

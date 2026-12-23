@@ -279,6 +279,111 @@ void main() {
     expect(updated.value.portions.any((p) => p.portionName == 'Bowl'), isTrue);
   });
 
+  test('concurrent food PUTs never merge stale portion lists', () async {
+    final service = FoodRepository.create();
+    final created = await service.createFood(
+      const FoodInput(
+        name: 'Yogurt',
+        category: FoodCategory.dairyAndEggs,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 100,
+        proteinBase: 10,
+        carbsBase: 5,
+        fatBase: 3,
+        portions: [FoodPortionInput(portionName: 'Original', gramWeight: 100)],
+      ),
+    );
+    expect(created.isOk(), isTrue);
+
+    final results = await Future.wait([
+      service.updateFood(
+        created.value.id,
+        const FoodInput(
+          name: 'Yogurt A',
+          category: FoodCategory.dairyAndEggs,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 110,
+          proteinBase: 11,
+          carbsBase: 5,
+          fatBase: 3,
+          portions: [FoodPortionInput(portionName: 'A', gramWeight: 120)],
+        ),
+      ),
+      service.updateFood(
+        created.value.id,
+        const FoodInput(
+          name: 'Yogurt B',
+          category: FoodCategory.dairyAndEggs,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 120,
+          proteinBase: 12,
+          carbsBase: 6,
+          fatBase: 4,
+          portions: [FoodPortionInput(portionName: 'B', gramWeight: 150)],
+        ),
+      ),
+    ]);
+    expect(results.every((r) => r.isOk()), isTrue);
+
+    final fetched = await service.getFood(created.value.id);
+    expect(fetched.isOk(), isTrue);
+    final portionNames = fetched.value.portions
+        .map((p) => p.portionName)
+        .toList();
+    expect(portionNames.length, 1);
+    expect(portionNames.single, anyOf('A', 'B'));
+    if (fetched.value.name == 'Yogurt A') {
+      expect(portionNames.single, 'A');
+      expect(fetched.value.portions.single.gramWeight, 120);
+    } else {
+      expect(fetched.value.name, 'Yogurt B');
+      expect(portionNames.single, 'B');
+      expect(fetched.value.portions.single.gramWeight, 150);
+    }
+
+    // Concurrent weight updates on a surviving portion keep a single stable ID.
+    final survivingId = fetched.value.portions.single.id;
+    final survivingName = fetched.value.portions.single.portionName;
+    final weightResults = await Future.wait([
+      service.updateFood(
+        created.value.id,
+        FoodInput(
+          name: 'Yogurt W1',
+          category: FoodCategory.dairyAndEggs,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 110,
+          proteinBase: 11,
+          carbsBase: 5,
+          fatBase: 3,
+          portions: [
+            FoodPortionInput(portionName: survivingName, gramWeight: 130),
+          ],
+        ),
+      ),
+      service.updateFood(
+        created.value.id,
+        FoodInput(
+          name: 'Yogurt W2',
+          category: FoodCategory.dairyAndEggs,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 110,
+          proteinBase: 11,
+          carbsBase: 5,
+          fatBase: 3,
+          portions: [
+            FoodPortionInput(portionName: survivingName, gramWeight: 180),
+          ],
+        ),
+      ),
+    ]);
+    expect(weightResults.every((r) => r.isOk()), isTrue);
+    final afterWeights = await service.getFood(created.value.id);
+    expect(afterWeights.isOk(), isTrue);
+    expect(afterWeights.value.portions.length, 1);
+    expect(afterWeights.value.portions.single.id, survivingId);
+    expect(afterWeights.value.portions.single.gramWeight, anyOf(130, 180));
+  });
+
   test(
     'recipe PUT recalculates yield, clears fields, and rolls back failure',
     () async {

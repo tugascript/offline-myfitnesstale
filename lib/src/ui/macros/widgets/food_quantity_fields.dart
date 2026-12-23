@@ -34,6 +34,8 @@ class FoodQuantityFields extends StatefulWidget {
   final Key? portionDropdownKey;
   final Key? amountInputKey;
   final Key? previewKey;
+  final MacroPreviewData? Function(String amountText, int? portionId)?
+  previewOverride;
 
   const FoodQuantityFields({
     super.key,
@@ -45,6 +47,7 @@ class FoodQuantityFields extends StatefulWidget {
     this.portionDropdownKey,
     this.amountInputKey,
     this.previewKey,
+    this.previewOverride,
   });
 
   @override
@@ -146,14 +149,16 @@ class _FoodQuantityFieldsState extends State<FoodQuantityFields> {
           builder: (_, value, _) => MacroPreviewCallout(
             key: widget.previewKey,
             emptyMessage: 'Enter a valid amount to preview nutrition.',
-            preview: calculateFoodMacroPreview(
-              food: widget.food,
-              amountText: value.text,
-              portionId: validPortionId,
-              portion: validPortionId != null
-                  ? _portionsById[validPortionId]
-                  : null,
-            ),
+            preview:
+                widget.previewOverride?.call(value.text, validPortionId) ??
+                calculateFoodMacroPreview(
+                  food: widget.food,
+                  amountText: value.text,
+                  portionId: validPortionId,
+                  portion: validPortionId != null
+                      ? _portionsById[validPortionId]
+                      : null,
+                ),
           ),
         ),
       ],
