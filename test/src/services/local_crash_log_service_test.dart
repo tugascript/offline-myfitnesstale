@@ -42,7 +42,13 @@ void main() {
     () {
       final raw = [
         'Authorization: Bearer secret-jwt-123 password=hunter2 email=alice@example.com',
-        'path=/Users/John Doe/Documents/secret.db',
+        'path=/Users/John Doe/Documents/secret.db trailing context kept',
+        '{"password":"json-secret-value","apiKey":"key-val-1","client_secret":"cs-123","x-api-key":"xak-1","passphrase":"pp-1"}',
+        "password=\"dq-secret\" token='sq-secret-123'",
+        'Cookie: session=cookie-secret-val',
+        'Proxy-Authorization: Basic c2VjcmV0OnBhc3M=',
+        r'win=C:\Users\Alice\AppData\app.db uri=file:///tmp/my.db enc=alice%40example.com',
+        'prefixes sk-1234567890abcdef ghp_123456789012345678901234 AIza12345678901234567890 AKIAIOSFODNN7EXAMPLE xoxb-123456789012',
         'Column "foo" failed because ${'x' * 70} table "bar"',
         'long="${'a' * 80}"',
       ].join('\n');
@@ -50,7 +56,25 @@ void main() {
       expect(sanitized, isNot(contains('secret-jwt-123')));
       expect(sanitized, isNot(contains('hunter2')));
       expect(sanitized, isNot(contains('alice@example.com')));
+      expect(sanitized, isNot(contains('alice%40example.com')));
       expect(sanitized, isNot(contains('/Users/John')));
+      expect(sanitized, contains('trailing context kept'));
+      expect(sanitized, isNot(contains('json-secret-value')));
+      expect(sanitized, isNot(contains('key-val-1')));
+      expect(sanitized, isNot(contains('cs-123')));
+      expect(sanitized, isNot(contains('xak-1')));
+      expect(sanitized, isNot(contains('pp-1')));
+      expect(sanitized, isNot(contains('dq-secret')));
+      expect(sanitized, isNot(contains('sq-secret-123')));
+      expect(sanitized, isNot(contains('cookie-secret-val')));
+      expect(sanitized, isNot(contains('c2VjcmV0OnBhc3M=')));
+      expect(sanitized, isNot(contains(r'C:\Users\Alice')));
+      expect(sanitized, isNot(contains('file:///tmp/my.db')));
+      expect(sanitized, isNot(contains('sk-1234567890abcdef')));
+      expect(sanitized, isNot(contains('ghp_123456789012345678901234')));
+      expect(sanitized, isNot(contains('AIza12345678901234567890')));
+      expect(sanitized, isNot(contains('AKIAIOSFODNN7EXAMPLE')));
+      expect(sanitized, isNot(contains('xoxb-123456789012')));
       expect(sanitized, contains('"<redacted>"'));
     },
   );
@@ -69,6 +93,10 @@ void main() {
 
       final logs = await service.listCrashLogs();
       expect(logs.length, LocalCrashLogService.maxLogFiles);
+      expect(logs.map((f) => f.path).toSet().length, logs.length);
+      for (final file in logs) {
+        expect(await file.readAsString(), isNot(contains('/data/user/0')));
+      }
       final cleared = await service.clearCrashLogs();
       expect(cleared, isTrue);
       expect(await service.hasCrashLogs(), isFalse);

@@ -70,7 +70,6 @@ class CrashLogsSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
     return BlocBuilder<CrashLogsCubit, CrashLogsState>(
       builder: (context, crashState) {
@@ -111,9 +110,9 @@ class CrashLogsSection extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: sizes.halfSpacing),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final exportButton = AppTextButton(
+                AppButtonRow(
+                  children: [
+                    AppTextButton(
                       key: const ValueKey('crash-logs-export'),
                       onPressed: isBusy ? null : () => _exportLogs(context),
                       isLoading: isBusy,
@@ -121,8 +120,8 @@ class CrashLogsSection extends StatelessWidget {
                       uppercase: false,
                       icon: Icons.upload_file_outlined,
                       label: 'Export logs',
-                    );
-                    final clearButton = AppTextButton(
+                    ),
+                    AppTextButton(
                       key: const ValueKey('crash-logs-clear'),
                       onPressed: isBusy ? null : () => _clearLogs(context),
                       isLoading: isBusy,
@@ -130,29 +129,8 @@ class CrashLogsSection extends StatelessWidget {
                       uppercase: false,
                       icon: Icons.delete_outline,
                       label: 'Clear logs',
-                    );
-
-                    final stackVertically =
-                        constraints.maxWidth < 340 || textScale >= 1.5;
-                    if (stackVertically) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          exportButton,
-                          SizedBox(height: sizes.quarterSpacing),
-                          clearButton,
-                        ],
-                      );
-                    }
-
-                    return Row(
-                      children: [
-                        Expanded(child: exportButton),
-                        SizedBox(width: sizes.halfSpacing),
-                        Expanded(child: clearButton),
-                      ],
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ],
             );

@@ -712,7 +712,7 @@ sealed class BackupJsonCodec {
             temporalColumns,
           );
           rows.add(parsedRow);
-        } catch (e) {
+        } catch (_) {
           throw BackupImportValidationException(
             '$prefix: invalid data in "${spec.tableName}"',
           );

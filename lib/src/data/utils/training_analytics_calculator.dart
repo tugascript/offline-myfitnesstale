@@ -141,6 +141,7 @@ abstract final class TrainingAnalyticsCalculator {
     final muscleSets = <Muscle, double>{};
 
     for (final entry in strengthSets) {
+      if (entry.reps <= 0) continue;
       final weekOffset = weekIndexBySession[entry.workoutRecordId];
       if (weekOffset == null) continue;
 

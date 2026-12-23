@@ -31,6 +31,7 @@ class CardioExerciseRecordsChart extends StatefulWidget {
   final ExerciseDto exercise;
   final List<CardioExerciseRecordDto> records;
   final Units units;
+  final bool isLoading;
   final ValueChanged<CardioExerciseRecordDto>? onEdit;
   final ValueChanged<CardioExerciseRecordDto>? onDelete;
 
@@ -39,6 +40,7 @@ class CardioExerciseRecordsChart extends StatefulWidget {
     required this.exercise,
     required this.records,
     this.units = Units.metric,
+    this.isLoading = false,
     this.onEdit,
     this.onDelete,
   });
@@ -186,8 +188,9 @@ class _CardioExerciseRecordsChartState
             final rate = record.ratePerMinute;
             showAppModal<void>(
               context: context,
-              builder: (_) => ChartPointDetailsModal(
+              builder: (modalContext) => ChartPointDetailsModal(
                 title: Formatters.formatDate(widget.units, record.recordDate),
+                isLoading: widget.isLoading,
                 details: [
                   if (record.quantity > 0)
                     Text('Quantity: ${record.quantity} $unit'),
@@ -200,10 +203,16 @@ class _CardioExerciseRecordsChartState
                   if (record.rpe != null) Text('RPE: ${record.rpe} / 10'),
                 ],
                 onEdit: widget.onEdit != null
-                    ? () => widget.onEdit!(record)
+                    ? () {
+                        Navigator.of(modalContext).pop();
+                        widget.onEdit!(record);
+                      }
                     : null,
                 onDelete: widget.onDelete != null
-                    ? () => widget.onDelete!(record)
+                    ? () {
+                        Navigator.of(modalContext).pop();
+                        widget.onDelete!(record);
+                      }
                     : null,
               ),
             );

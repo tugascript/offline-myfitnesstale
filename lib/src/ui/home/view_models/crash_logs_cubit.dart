@@ -16,12 +16,14 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 
 import '../../../data/services/diagnostics/local_crash_log_service.dart';
 import 'states/crash_logs_state.dart';
 
 class CrashLogsCubit extends Cubit<CrashLogsState> {
   final LocalCrashLogService _service;
+  final Logger _logger = Logger('CrashLogsCubit');
 
   CrashLogsCubit({LocalCrashLogService? crashLogService})
     : _service = crashLogService ?? LocalCrashLogService.create(),
@@ -32,7 +34,8 @@ class CrashLogsCubit extends Cubit<CrashLogsState> {
     emit(state.copyWith(isWorking: true));
     try {
       return await _service.exportCrashLogs();
-    } catch (_) {
+    } catch (e, st) {
+      _logger.warning('Failed to export crash logs', e, st);
       return null;
     } finally {
       if (!isClosed) emit(state.copyWith(isWorking: false));
@@ -44,7 +47,8 @@ class CrashLogsCubit extends Cubit<CrashLogsState> {
     emit(state.copyWith(isWorking: true));
     try {
       return await _service.clearCrashLogs();
-    } catch (_) {
+    } catch (e, st) {
+      _logger.warning('Failed to clear crash logs', e, st);
       return false;
     } finally {
       if (!isClosed) emit(state.copyWith(isWorking: false));

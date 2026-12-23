@@ -35,6 +35,9 @@ final class LocalCrashLogService {
   static const String appVersion = '0.1.0+1';
   static const int maxLogFiles = 10;
   static const int maxFileBytes = 256 * 1024; // 256 KiB UTF-8 per log file
+  static const int _maxRawContextChars = 8 * 1024;
+  static const int _maxRawMessageChars = 32 * 1024;
+  static const int _maxRawStackChars = maxFileBytes;
   static const String _truncationSuffix = '\n... (truncated)\n';
 
   final LocalFileStorageService _fileStorageService;
@@ -56,47 +59,77 @@ final class LocalCrashLogService {
   factory LocalCrashLogService.create() => LocalCrashLogService();
 
   static final RegExp _bearerOrAuthRegex = RegExp(
-    r'(?:Authorization\s*:\s*\S+(?:\s+\S+)?|Bearer\s+[A-Za-z0-9\-._~+/]+=*)',
+    r'(?:(?:Proxy-)?Authorization|Set-Cookie|Cookie)\s*:\s*[^\r\n]+|Bearer\s+[A-Za-z0-9\-._~+/]+=*',
     caseSensitive: false,
   );
+  static final RegExp _knownTokenPrefixRegex = RegExp(
+    r'\b(?:sk-[A-Za-z0-9_-]{12,}|pk_(?:live|test)_[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b',
+  );
   static final RegExp _secretKvRegex = RegExp(
-    r'\b(password|passwd|passkey|token|access_token|refresh_token|secret|api_key)\s*([=:])\s*([^\s,&;"]+)',
+    r'''(["']?)(password|passwd|passkey|passphrase|token|access[_-]?token|refresh[_-]?token|secret|client[_-]?secret|api[_-]?key|x-api-key|recovery[_-]?key|backup[_-]?key|cookie|set-cookie|proxy-authorization)\1(\s*[=:]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s,&;"']+))''',
     caseSensitive: false,
   );
   static final RegExp _jwtOrOAuthRegex = RegExp(
     r'\b(?:eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*|ya29\.[A-Za-z0-9\-_]+)\b',
   );
   static final RegExp _emailRegex = RegExp(
-    r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b',
+    r'\b[A-Za-z0-9._%+-]+(?:@|%40)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b',
+    caseSensitive: false,
   );
   static final RegExp _contentUriRegex = RegExp(
     r'content://[^\s,"'
     "'"
     r')]+',
   );
-  static final RegExp _absolutePathRegex = RegExp(
-    r'(/(?:Users|var|data|storage|private|tmp|home|mnt|sdcard|Library)/[^\r\n,"'
+  static final RegExp _fileUriRegex = RegExp(
+    r'file://[^\s,"'
     "'"
-    r')\]}]+)',
+    r')\]}]+',
+    caseSensitive: false,
+  );
+  static final RegExp _windowsPathRegex = RegExp(
+    r'[A-Za-z]:\\[^\s,"'
+    "'"
+    r')\]}]+',
+  );
+  static final RegExp _absolutePathRegex = RegExp(
+    r'(?:/(?:Users|var|data|storage|private|tmp|home|mnt|sdcard|Library)/(?:[^\r\n,"'
+    "'"
+    r')\]}\s]| (?=[^/\r\n,"'
+    "'"
+    r')\]}]*/))+)',
   );
   static final RegExp _singleQuotedLiteralRegex = RegExp(r"'[^'\r\n]{20,}'");
   static final RegExp _longQuotedValueRegex = RegExp(r'"[^"\r\n]{64,}"');
 
-  /// Strips absolute device paths, content URIs, credentials/tokens, emails,
-  /// long SQL literals, and long double-quoted values from crash diagnostics.
+  /// Strips absolute device paths, content/file URIs, credentials/tokens,
+  /// emails, long SQL literals, and long double-quoted values from crash
+  /// diagnostics.
   static String sanitize(String input) {
     return input
         .replaceAll(_bearerOrAuthRegex, '<redacted-auth>')
         .replaceAll(_jwtOrOAuthRegex, '<redacted-token>')
-        .replaceAllMapped(
-          _secretKvRegex,
-          (m) => '${m.group(1)}${m.group(2)}<redacted>',
-        )
+        .replaceAll(_knownTokenPrefixRegex, '<redacted-token>')
+        .replaceAllMapped(_secretKvRegex, (m) {
+          final quote = m.group(1) ?? '';
+          final key = m.group(2) ?? '';
+          final sep = m.group(3) ?? '=';
+          if (m.group(4) != null) return '$quote$key$quote$sep"<redacted>"';
+          if (m.group(5) != null) return "$quote$key$quote$sep'<redacted>'";
+          return '$quote$key$quote$sep<redacted>';
+        })
         .replaceAll(_emailRegex, '<email>')
         .replaceAll(_contentUriRegex, '<uri>')
+        .replaceAll(_fileUriRegex, '<uri>')
+        .replaceAll(_windowsPathRegex, '<path>')
         .replaceAll(_absolutePathRegex, '<path>')
         .replaceAll(_singleQuotedLiteralRegex, "'<redacted>'")
         .replaceAll(_longQuotedValueRegex, '"<redacted>"');
+  }
+
+  static String _capRaw(String input, int maxChars) {
+    if (input.length <= maxChars) return input;
+    return '${input.substring(0, maxChars)}$_truncationSuffix';
   }
 
   static String _formatFixedUtcStamp(DateTime utc) {
@@ -170,12 +203,18 @@ final class LocalCrashLogService {
         ..writeln('source: $source')
         ..writeln('error_type: ${error.runtimeType}');
       if (context != null && context.trim().isNotEmpty) {
-        rawBody.writeln('context: ${sanitize(context.trim())}');
+        final cappedContext = _capRaw(context.trim(), _maxRawContextChars);
+        rawBody.writeln('context: ${sanitize(cappedContext)}');
       }
+      final cappedMessage = _capRaw(error.toString(), _maxRawMessageChars);
+      final cappedStack = _capRaw(
+        stackTrace?.toString() ?? '(none)',
+        _maxRawStackChars,
+      );
       rawBody
-        ..writeln('message: ${sanitize(error.toString())}')
+        ..writeln('message: ${sanitize(cappedMessage)}')
         ..writeln('stack_trace:')
-        ..writeln(sanitize(stackTrace?.toString() ?? '(none)'));
+        ..writeln(sanitize(cappedStack));
 
       final content = _truncateUtf8(rawBody.toString(), maxFileBytes);
       await file.writeAsString(content, flush: true);
@@ -212,9 +251,9 @@ final class LocalCrashLogService {
 
   /// Returns stored crash logs ordered newest-first. Prunes any leftover files
   /// beyond [maxLogFiles] if a previous write was interrupted before rotation.
-  Future<List<File>> listCrashLogs({Directory? dirOverride}) async {
+  Future<List<File>> listCrashLogs() => _serialized(() async {
     try {
-      final dir = dirOverride ?? await _getLogsDirectory();
+      final dir = await _getLogsDirectory();
       final files = await _listLogsInternal(dir);
       if (files.length > maxLogFiles) {
         await _rotateLogs(dir);
@@ -224,7 +263,7 @@ final class LocalCrashLogService {
     } catch (_) {
       return const [];
     }
-  }
+  });
 
   Future<bool> hasCrashLogs() async => (await listCrashLogs()).isNotEmpty;
 

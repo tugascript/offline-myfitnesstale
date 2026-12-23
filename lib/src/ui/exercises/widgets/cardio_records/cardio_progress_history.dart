@@ -49,6 +49,9 @@ class CardioProgressHistory extends StatefulWidget {
 }
 
 class _CardioProgressHistoryState extends State<CardioProgressHistory> {
+  bool _refetchTriggered = false;
+  bool _waitingForPostFrame = false;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +59,7 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
   }
 
   void _load({required int offset}) {
+    _refetchTriggered = false;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
       dateRange: (widget.dateRange.start, widget.dateRange.end),
       limit: CardioProgressHistory.pageSize,
@@ -114,21 +118,40 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
           SizedBox(height: sizes.spacing),
           BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
             builder: (context, state) {
-              final records = state.cardioRecordPagination.exerciseId == null
+              final isLoading = state.isLoadingCardioRecords;
+              final isScoped = state.cardioRecordPagination.exerciseId != null;
+              final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+              if (!isScoped) {
+                _refetchTriggered = false;
+                _waitingForPostFrame = false;
+              } else if (!isLoading && isCurrentRoute && !_refetchTriggered) {
+                _refetchTriggered = true;
+                _waitingForPostFrame = true;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted) return;
+                  _waitingForPostFrame = false;
+                  _load(offset: 0);
+                });
+              }
+
+              final records = !isScoped
                   ? state.cardioRecords
                   : const <CardioExerciseRecordDto>[];
-              final isLoading = state.isLoadingCardioRecords;
+              final effectiveLoading =
+                  isLoading ||
+                  _waitingForPostFrame ||
+                  (isScoped && state.cardioRecordsError == null);
 
-              if (!isLoading &&
+              if (!effectiveLoading &&
                   state.cardioRecordsError != null &&
-                  records.isEmpty) {
+                  (isScoped || records.isEmpty)) {
                 return ExerciseProgressErrorCard(
                   message: state.cardioRecordsError!.description,
                   onRetry: () => _load(offset: 0),
                 );
               }
 
-              if (!isLoading && records.isEmpty) {
+              if (!effectiveLoading && records.isEmpty) {
                 return const AppEmptyState(
                   icon: Icons.directions_run,
                   title: 'No Cardio Records',
@@ -136,16 +159,16 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
                 );
               }
 
-              if (isLoading && records.isEmpty) {
+              if (effectiveLoading && records.isEmpty) {
                 return AppSkeleton.listPlaceholder();
               }
 
               final hasMore =
-                  state.cardioRecordPagination.exerciseId == null &&
+                  !isScoped &&
                   records.length < state.cardioRecordPagination.total;
 
               return AppSkeleton(
-                enabled: isLoading,
+                enabled: effectiveLoading,
                 child: Column(
                   children: [
                     for (final record in records) ...[
@@ -165,7 +188,7 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
                     if (hasMore)
                       AppOutlinedButton(
                         fullWidth: true,
-                        isLoading: isLoading,
+                        isLoading: effectiveLoading,
                         label: 'Load More',
                         onPressed: () => _load(offset: records.length),
                       ),

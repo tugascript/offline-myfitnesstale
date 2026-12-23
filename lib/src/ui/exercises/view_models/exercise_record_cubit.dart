@@ -1153,7 +1153,10 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     int offset = kDefaultOffset,
   }) async {
     final requestId = state.cardioRecordsRequestId + 1;
+    final previousError = state.cardioRecordsError;
     final scopeChanged = state.cardioRecordPagination.exerciseId != exerciseId;
+    final dateRangeChanged =
+        state.cardioRecordPagination.dateRange != dateRange;
     emit(
       state.copyWith(
         cardioRecordsRequestId: requestId,
@@ -1188,9 +1191,10 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     }
 
     final page = result.value;
-    final nextRecords = offset == 0
-        ? page.data
-        : [...state.cardioRecords, ...page.data];
+    final shouldAppend = offset > 0 && !scopeChanged && !dateRangeChanged;
+    final nextRecords = shouldAppend
+        ? [...state.cardioRecords, ...page.data]
+        : page.data;
 
     emit(
       state.copyWith(
@@ -1204,12 +1208,16 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         ),
         isLoadingCardioRecords: false,
         cardioRecordsError: const Nullable(null),
+        error: previousError != null && state.error == previousError
+            ? const Nullable(null)
+            : null,
       ),
     );
   }
 
   Future<void> getLatestCardioExerciseRecord({int? exerciseId}) async {
     final requestId = state.latestCardioRequestId + 1;
+    final previousError = state.latestCardioError;
     emit(
       state.copyWith(
         latestCardioRequestId: requestId,
@@ -1245,6 +1253,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         latestCardioExerciseId: Nullable(exerciseId),
         isLoadingLatestCardio: false,
         latestCardioError: const Nullable(null),
+        error: previousError != null && state.error == previousError
+            ? const Nullable(null)
+            : null,
       ),
     );
   }
@@ -1275,9 +1286,18 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     }
 
     final targetExerciseId = state.cardioRecordPagination.exerciseId;
+    final shouldRefreshLatest =
+        state.latestCardioExerciseId == null ||
+        state.latestCardioExerciseId == input.exerciseId;
+    final goalActiveExerciseId = state.cardioGoalPagination.exerciseId != null
+        ? input.exerciseId
+        : null;
     try {
       await Future.wait([
-        getLatestCardioExerciseRecord(exerciseId: input.exerciseId),
+        if (shouldRefreshLatest)
+          getLatestCardioExerciseRecord(
+            exerciseId: state.latestCardioExerciseId,
+          ),
         getCardioExerciseRecords(
           exerciseId: targetExerciseId,
           dateRange: state.cardioRecordPagination.dateRange,
@@ -1285,7 +1305,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           offset: 0,
         ),
         _refreshCardioGoals(
-          activeExerciseId: input.exerciseId,
+          activeExerciseId: goalActiveExerciseId,
           updateParentFlags: false,
         ),
       ]);
@@ -1325,9 +1345,18 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     }
 
     final targetExerciseId = state.cardioRecordPagination.exerciseId;
+    final shouldRefreshLatest =
+        state.latestCardioExerciseId == null ||
+        state.latestCardioExerciseId == input.exerciseId;
+    final goalActiveExerciseId = state.cardioGoalPagination.exerciseId != null
+        ? input.exerciseId
+        : null;
     try {
       await Future.wait([
-        getLatestCardioExerciseRecord(exerciseId: input.exerciseId),
+        if (shouldRefreshLatest)
+          getLatestCardioExerciseRecord(
+            exerciseId: state.latestCardioExerciseId,
+          ),
         getCardioExerciseRecords(
           exerciseId: targetExerciseId,
           dateRange: state.cardioRecordPagination.dateRange,
@@ -1335,7 +1364,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           offset: 0,
         ),
         _refreshCardioGoals(
-          activeExerciseId: input.exerciseId,
+          activeExerciseId: goalActiveExerciseId,
           updateParentFlags: false,
         ),
       ]);
@@ -1368,11 +1397,16 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       return false;
     }
 
-    final targetExerciseId =
-        exerciseId ?? state.cardioRecordPagination.exerciseId;
+    final shouldRefreshLatest =
+        state.latestCardioExerciseId == null ||
+        exerciseId == null ||
+        state.latestCardioExerciseId == exerciseId;
     try {
       await Future.wait([
-        getLatestCardioExerciseRecord(exerciseId: targetExerciseId),
+        if (shouldRefreshLatest)
+          getLatestCardioExerciseRecord(
+            exerciseId: state.latestCardioExerciseId,
+          ),
         getCardioExerciseRecords(
           exerciseId: state.cardioRecordPagination.exerciseId,
           dateRange: state.cardioRecordPagination.dateRange,

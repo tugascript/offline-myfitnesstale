@@ -177,6 +177,7 @@ class _CardioExerciseRecordsHistoryState
                 exercise: widget.exercise,
                 records: records,
                 units: widget.units,
+                isLoading: state.isMutating,
                 onEdit: (record) {
                   showAppModal(
                     context: context,
