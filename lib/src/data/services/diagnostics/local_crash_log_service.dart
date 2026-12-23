@@ -71,8 +71,12 @@ final class LocalCrashLogService {
   static final RegExp _knownTokenPrefixRegex = RegExp(
     r'\b(?:sk-[A-Za-z0-9_-]{12,}|pk_(?:live|test)_[A-Za-z0-9_-]{10,}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,})\b',
   );
+  static final RegExp _unquotedPassphraseRegex = RegExp(
+    r'''\b(passphrase)(\s*[=:]\s*)(?!["'])([^\r\n,&;]+?)(?=\s+[A-Za-z0-9_-]+\s*[=:]|[,;&\r\n]|$)''',
+    caseSensitive: false,
+  );
   static final RegExp _secretKvRegex = RegExp(
-    r'''(["']?)(password|passwd|passkey|passphrase|token|access[_-]?token|refresh[_-]?token|secret|client[_-]?secret|api[_-]?key|x-api-key|recovery[_-]?key|backup[_-]?key|cookie|set-cookie|proxy-authorization)\1(\s*[=:]\s*)(?:"([^"\r\n]*)"|'([^'\r\n]*)'|([^\s,&;"']+))''',
+    r'''(["']?)(password|passwd|passkey|passphrase|token|access[_-]?token|refresh[_-]?token|secret|client[_-]?secret|api[_-]?key|x-api-key|recovery[_-]?key|backup[_-]?key|cookie|set-cookie|proxy-authorization)\1(\s*[=:]\s*)(?:"((?:\\.|[^"\\\r\n])*)"|'((?:\\.|[^'\\\r\n])*)'|([^\s,&;"']+))''',
     caseSensitive: false,
   );
   static final RegExp _jwtOrOAuthRegex = RegExp(
@@ -105,17 +109,25 @@ final class LocalCrashLogService {
     "'"
     r')\]}]*/))+)',
   );
-  static final RegExp _singleQuotedLiteralRegex = RegExp(r"'[^'\r\n]{20,}'");
-  static final RegExp _longQuotedValueRegex = RegExp(r'"[^"\r\n]{64,}"');
+  static final RegExp _singleQuotedLiteralRegex = RegExp(
+    r"'(?:\\.|[^'\\\r\n]){20,}'",
+  );
+  static final RegExp _longQuotedValueRegex = RegExp(
+    r'"(?:\\.|[^"\\\r\n]){64,}"',
+  );
 
-  /// Strips absolute device paths, content/file URIs, credentials/tokens,
-  /// emails, long SQL literals, and long double-quoted values from crash
-  /// diagnostics.
+  /// Best-effort sanitizer that strips absolute device paths, content/file
+  /// URIs, credentials/tokens, emails, long SQL literals, and long
+  /// double-quoted values from crash diagnostics.
   static String sanitize(String input) {
     return input
         .replaceAll(_bearerOrAuthRegex, '<redacted-auth>')
         .replaceAll(_jwtOrOAuthRegex, '<redacted-token>')
         .replaceAll(_knownTokenPrefixRegex, '<redacted-token>')
+        .replaceAllMapped(
+          _unquotedPassphraseRegex,
+          (m) => '${m.group(1) ?? ''}${m.group(2) ?? '='}<redacted>',
+        )
         .replaceAllMapped(_secretKvRegex, (m) {
           final quote = m.group(1) ?? '';
           final key = m.group(2) ?? '';

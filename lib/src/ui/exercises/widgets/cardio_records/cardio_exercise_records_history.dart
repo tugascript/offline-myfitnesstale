@@ -114,10 +114,7 @@ class _CardioExerciseRecordsHistoryState
     final sizes = context.appSizes;
     final details = widget.exercise.details as CardioExerciseDetails;
     final now = DateTime.now();
-    final oneYearAgo = now.subtract(const Duration(days: 365));
-    final firstDate = DateTime(2025).isAfter(oneYearAgo)
-        ? DateTime(2025)
-        : oneYearAgo;
+    final firstDate = DateTime(2000);
     final initialStart = _dateRange.start.isBefore(firstDate)
         ? firstDate
         : (_dateRange.start.isAfter(now) ? now : _dateRange.start);

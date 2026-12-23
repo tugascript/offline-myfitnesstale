@@ -19,12 +19,17 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/services/common.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_record_state.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_records/cardio_exercise_records_history.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_records/cardio_progress_history.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_error_card.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -124,6 +129,81 @@ void main() {
       await tester.pumpAndSettle();
       expect(cubit.getCardioRecordsCalls, 3);
       expect(find.byType(ExerciseProgressErrorCard), findsOneWidget);
+      await tester.runAsync(() async {
+        await GoogleFonts.pendingFonts().catchError((_) => const []);
+      });
+      await tester.pump();
+    },
+  );
+
+  testWidgets(
+    'Cardio history filter bars allow selecting historical dates back to 2000 while rejecting ranges > 365 days',
+    (tester) async {
+      final cubit = _FailingCardioCubit();
+      addTearDown(cubit.close);
+
+      final exercise = const ExerciseDto(
+        id: 7,
+        name: 'Running',
+        description: 'Outdoor running',
+        difficulty: Difficulty.beginner,
+        createdBy: CreatedBy.user,
+        details: CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      );
+
+      final now = DateTime.now();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.defaultTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BlocProvider<ExerciseRecordCubit>.value(
+                value: cubit,
+                child: Column(
+                  children: [
+                    CardioProgressHistory(
+                      dateRange: DateTimeRange(
+                        start: now.subtract(const Duration(days: 30)),
+                        end: now,
+                      ),
+                      onDateRangeChanged: (_) {},
+                      onOpenExerciseRecords: (_) {},
+                    ),
+                    CardioExerciseRecordsHistory(exercise: exercise),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final filterBars = tester
+          .widgetList<AppDateRangeFilterBar>(find.byType(AppDateRangeFilterBar))
+          .toList();
+      expect(filterBars, hasLength(2));
+      for (final bar in filterBars) {
+        expect(bar.firstDate, DateTime(2000));
+      }
+
+      final callsBefore = cubit.getCardioRecordsCalls;
+      filterBars.first.onRangeSelected(
+        DateTimeRange(start: DateTime(2020, 1, 1), end: DateTime(2022, 1, 1)),
+      );
+      await tester.pump();
+      expect(cubit.getCardioRecordsCalls, callsBefore);
+
+      filterBars.first.onRangeSelected(
+        DateTimeRange(start: DateTime(2024, 1, 1), end: DateTime(2024, 6, 1)),
+      );
+      await tester.pumpAndSettle();
+      expect(cubit.getCardioRecordsCalls, callsBefore + 1);
+
       await tester.runAsync(() async {
         await GoogleFonts.pendingFonts().catchError((_) => const []);
       });

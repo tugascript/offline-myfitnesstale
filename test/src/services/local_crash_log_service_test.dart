@@ -136,6 +136,33 @@ void main() {
     expect(LocalCrashLogService.appVersion, match!.group(1));
   });
 
+  test('sanitize redacts escaped quotes and multiword passphrases in persisted logs', () async {
+    final raw = [
+      r'password="abc\"secret-suffix" context=kept',
+      r'token="abc\"second-part"',
+      r'{"password":"abc\"json-suffix"}',
+      'passphrase=alpha beta gamma',
+      'passphrase=first second email=bob@example.com',
+    ].join('\n');
+
+    await service.recordError(StateError(raw), null, source: 'redaction');
+    final logs = await service.listCrashLogs();
+    expect(logs, hasLength(1));
+    final persisted = await logs.single.readAsString();
+
+    expect(persisted, isNot(contains('secret-suffix')));
+    expect(persisted, isNot(contains('second-part')));
+    expect(persisted, isNot(contains('json-suffix')));
+    expect(persisted, isNot(contains('beta')));
+    expect(persisted, isNot(contains('gamma')));
+    expect(persisted, isNot(contains('first')));
+    expect(persisted, isNot(contains('second')));
+    expect(persisted, isNot(contains('bob@example.com')));
+    expect(persisted, contains('context=kept'));
+    expect(persisted, contains('<redacted>'));
+    expect(persisted, contains('<email>'));
+  });
+
   test('LocalCrashLogService.create returns shared singleton', () {
     expect(
       identical(LocalCrashLogService.create(), LocalCrashLogService.create()),
