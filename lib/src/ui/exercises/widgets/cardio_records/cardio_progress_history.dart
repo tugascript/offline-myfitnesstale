@@ -71,10 +71,7 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final now = DateTime.now();
-    final oneYearAgo = now.subtract(const Duration(days: 365));
-    final firstDate = DateTime(2025).isAfter(oneYearAgo)
-        ? DateTime(2025)
-        : oneYearAgo;
+    final firstDate = DateTime(2000);
     final initialStart = widget.dateRange.start.isBefore(firstDate)
         ? firstDate
         : (widget.dateRange.start.isAfter(now) ? now : widget.dateRange.start);
