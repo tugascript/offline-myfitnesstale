@@ -52,15 +52,12 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
 
     final cubit = context.read<WorkoutPlanRecordCubit>();
     final dateRange = cubit.state.pagination.dateRange;
-    final now = DateTime.now();
-    _dateRange = dateRange != null
-        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
-        : DateTimeRange(
-            start: now.subtract(
-              const Duration(days: HistoryDatePolicy.defaultRangeDays),
-            ),
-            end: now,
-          );
+    _dateRange = HistoryDatePolicy.initialRange(
+      dateRange,
+      preserveNull:
+          cubit.state.planRecords.isNotEmpty ||
+          cubit.state.pagination.total > 0,
+    );
     cubit.getWorkoutPlanRecords(
       workoutPlanId: widget.workoutPlanId,
       dateRange: _dateRange != null

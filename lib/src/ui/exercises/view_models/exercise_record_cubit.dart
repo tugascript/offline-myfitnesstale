@@ -282,9 +282,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final currentPagination = state.recordPagination;
     final initialLatestExerciseId = state.latestExerciseId;
     final shouldRefreshRecords =
-        state.recordsRequestId == initialRecordsRequestId &&
-        (currentPagination.exerciseId == null ||
-            currentPagination.exerciseId == record.exerciseId);
+        currentPagination.exerciseId == null ||
+        currentPagination.exerciseId == record.exerciseId;
 
     var effectiveRecordsRequestId = initialRecordsRequestId;
     List<ExerciseRecordDto>? refreshedRecords;
@@ -474,22 +473,24 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     final recordsUnchanged = state.recordsRequestId == initialRecordsRequestId;
     final latestUnchanged = state.latestRequestId == initialLatestRequestId;
-    final wasInPage =
-        recordsUnchanged && state.exerciseRecords.any((r) => r.id == id);
-    final updatedRecords = recordsUnchanged
+    final wasInPage = state.exerciseRecords.any((r) => r.id == id);
+    final shouldUpdateRecords = recordsUnchanged || wasInPage;
+    final updatedRecords = shouldUpdateRecords
         ? state.exerciseRecords.where((r) => r.id != id).toList()
         : null;
 
     emit(
       state.copyWith(
-        recordsRequestId: recordsUnchanged ? state.recordsRequestId + 1 : null,
+        recordsRequestId: shouldUpdateRecords
+            ? state.recordsRequestId + 1
+            : null,
         exerciseRecords: updatedRecords,
         selectedExerciseRecord: Nullable(
           state.selectedExerciseRecord?.id == id
               ? null
               : state.selectedExerciseRecord,
         ),
-        recordPagination: recordsUnchanged
+        recordPagination: shouldUpdateRecords
             ? state.recordPagination.copyWith(
                 total: wasInPage && state.recordPagination.total > 0
                     ? state.recordPagination.total - 1
@@ -499,8 +500,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         latestExerciseRecord: latestUnchanged ? Nullable(latestRecord) : null,
         latestError: latestUnchanged ? Nullable(nextLatestError) : null,
         isLoading: false,
-        isLoadingRecords: recordsUnchanged ? false : null,
-        isLoadingMoreRecords: recordsUnchanged ? false : null,
+        isLoadingRecords: shouldUpdateRecords ? false : null,
+        isLoadingMoreRecords: shouldUpdateRecords ? false : null,
         error: latestUnchanged ? Nullable(nextLatestError) : null,
       ),
     );
