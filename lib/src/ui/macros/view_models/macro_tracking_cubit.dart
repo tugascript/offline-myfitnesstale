@@ -621,6 +621,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
           selectedDailyLog: Nullable(
             _rebuildDailyLogWithMeals(current, updatedMeals),
           ),
+          isLoading: _pendingDailyLogDate == null ? false : null,
           error: const Nullable(null),
         ),
       );
@@ -830,6 +831,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
 
   Future<bool> deleteMealLog(int mealLogId) async {
     _logger.info('Deleting meal log $mealLogId');
+    emit(state.copyWith(error: const Nullable(null)));
 
     final result = await _macroService.deleteMealLog(mealLogId);
     if (isClosed) return false;
@@ -870,6 +872,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
 
   Future<bool> deleteMealLogItem(int itemId) async {
     _logger.info('Deleting meal log item $itemId');
+    emit(state.copyWith(error: const Nullable(null)));
 
     final result = await _macroService.deleteMealLogItem(itemId);
     if (isClosed) return false;
