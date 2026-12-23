@@ -914,6 +914,201 @@ void main() {
       },
     );
 
+    testWidgets(
+      'AppDateRangeFilterBar renders uniform full-width presets inside AppCard and supports taps',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final presets = [
+          AppDateRangePreset(
+            label: '1W',
+            range: DateTimeRange(
+              start: DateTime(2026, 12, 17),
+              end: DateTime(2026, 12, 24),
+            ),
+          ),
+          AppDateRangePreset(
+            label: '1M',
+            range: DateTimeRange(
+              start: DateTime(2026, 11, 24),
+              end: DateTime(2026, 12, 24),
+            ),
+          ),
+          AppDateRangePreset(
+            label: '3M',
+            range: DateTimeRange(
+              start: DateTime(2026, 9, 24),
+              end: DateTime(2026, 12, 24),
+            ),
+          ),
+          AppDateRangePreset(
+            label: '1Y',
+            range: DateTimeRange(
+              start: DateTime(2025, 12, 24),
+              end: DateTime(2026, 12, 24),
+            ),
+          ),
+          const AppDateRangePreset(label: 'All', range: null),
+        ];
+        AppDateRangePreset? selectedPreset;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: AppDateRangeFilterBar(
+                  selectedRange: presets[1].range,
+                  formattedRange: '24/11/2026 - 24/12/2026',
+                  firstDate: DateTime(2000, 1, 1),
+                  lastDate: DateTime(2026, 12, 24),
+                  presets: presets,
+                  activePresetLabel: '1M',
+                  onPresetSelected: (preset) => selectedPreset = preset,
+                  onRangeSelected: (_) {},
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.byType(AppCard), findsOneWidget);
+        final cardRect = tester.getRect(find.byType(AppCard));
+        final rects = [
+          for (final preset in presets)
+            tester.getRect(
+              find.byKey(ValueKey('date-preset-${preset.label.toLowerCase()}')),
+            ),
+        ];
+
+        // All 5 presets should sit on a single row with equal widths.
+        final firstTop = rects.first.top;
+        final widths = rects.map((r) => r.width).toList();
+        final maxWidth = widths.reduce((a, b) => a > b ? a : b);
+        final minWidth = widths.reduce((a, b) => a < b ? a : b);
+        expect(maxWidth - minWidth, lessThanOrEqualTo(1.0));
+        for (final rect in rects) {
+          expect((rect.top - firstTop).abs(), lessThanOrEqualTo(1.0));
+        }
+
+        // The strip fills the inner card width (card width - 2 * padding - 2px border).
+        final totalWidth = rects.last.right - rects.first.left;
+        expect(
+          totalWidth,
+          closeTo(
+            cardRect.width -
+                AppSizes.of(tester.element(find.byType(AppCard))).padding * 2 -
+                2,
+            2.0,
+          ),
+        );
+
+        await tester.tap(find.byKey(const ValueKey('date-preset-3m')));
+        expect(selectedPreset?.label, '3M');
+      },
+    );
+
+    testWidgets(
+      'AppDateRangeFilterBar presets meet WCAG AA contrast in light and dark themes',
+      (tester) async {
+        for (final theme in [
+          ThemeGenerator.lightTheme,
+          ThemeGenerator.darkTheme,
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              key: ValueKey('preset-contrast-${theme.brightness}'),
+              theme: theme,
+              home: Scaffold(
+                body: AppDateRangeFilterBar(
+                  selectedRange: DateTimeRange(
+                    start: DateTime(2026, 11, 24),
+                    end: DateTime(2026, 12, 24),
+                  ),
+                  formattedRange: '24/11/2026 - 24/12/2026',
+                  firstDate: DateTime(2000, 1, 1),
+                  lastDate: DateTime(2026, 12, 24),
+                  presets: const [
+                    AppDateRangePreset(label: '1M', range: null),
+                    AppDateRangePreset(label: 'All', range: null),
+                  ],
+                  activePresetLabel: '1M',
+                  onPresetSelected: (_) {},
+                  onRangeSelected: (_) {},
+                ),
+              ),
+            ),
+          );
+
+          final colors = theme.extension<AppColorsExtension>()!;
+          expect(
+            _contrastRatio(colors.onPrimary, colors.primary),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            _contrastRatio(colors.textMuted, colors.surface),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'AppDateRangeFilterBar wraps presets cleanly on 320px width at 200% text scaling',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 640),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(
+                body: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: AppDateRangeFilterBar(
+                    selectedRange: DateTimeRange(
+                      start: DateTime(2026, 11, 24),
+                      end: DateTime(2026, 12, 24),
+                    ),
+                    formattedRange: '24/11/2026 - 24/12/2026',
+                    firstDate: DateTime(2000, 1, 1),
+                    lastDate: DateTime(2026, 12, 24),
+                    presets: const [
+                      AppDateRangePreset(label: '1W', range: null),
+                      AppDateRangePreset(label: '1M', range: null),
+                      AppDateRangePreset(label: '3M', range: null),
+                      AppDateRangePreset(label: '1Y', range: null),
+                      AppDateRangePreset(label: 'All', range: null),
+                    ],
+                    activePresetLabel: '1M',
+                    onPresetSelected: (_) {},
+                    onRangeSelected: (_) {},
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(tester.takeException(), isNull);
+        for (final label in const ['1w', '1m', '3m', '1y', 'all']) {
+          expect(find.byKey(ValueKey('date-preset-$label')), findsOneWidget);
+        }
+        expect(find.text('24/11/2026 - 24/12/2026'), findsOneWidget);
+      },
+    );
+
     testWidgets('AppPaginatedList renders loading, empty, and items states', (
       tester,
     ) async {
