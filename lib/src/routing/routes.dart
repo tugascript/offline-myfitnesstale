@@ -60,7 +60,8 @@ enum Routes {
   macroGoals('/macro-goals'),
   macroGoalCreate('/macro-goals/create'),
   macroGoalEdit('/macro-goals/:id/edit'),
-  macroTracker('/macro-tracker');
+  macroTracker('/macro-tracker'),
+  macroTrackerLog('/macro-tracker/log');
 
   final String name;
 

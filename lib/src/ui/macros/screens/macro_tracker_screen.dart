@@ -27,9 +27,9 @@ import '../utils/macro_goal_form_defaults.dart';
 import '../utils/tacker_scope.dart';
 import '../view_models/macro_tracking_cubit.dart';
 import '../view_models/states/macro_tracking_state.dart';
-import '../widgets/log_food_modal.dart';
 import '../widgets/tracker/macro_tracker_body.dart';
 import '../widgets/tracker/macro_tracker_date_navigator.dart';
+import 'log_nutrition_screen.dart';
 import 'macro_goal_edit_screen.dart';
 
 class MacroTrackerScreen extends StatefulWidget {
@@ -61,7 +61,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
   ErrorState? _lastShownError;
   int _handledGoalPromptTrigger = 0;
   bool _isGoalModalOpen = false;
-  bool _isLogModalOpen = false;
+  bool _isLogScreenOpen = false;
   bool _isGoalPromptScheduled = false;
 
   DateTime _currentNow() => widget.now?.call() ?? DateTime.now();
@@ -137,17 +137,47 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
     }
   }
 
-  Future<void> _openLogFoodModal({TimeOfDay? initialTime}) async {
-    if (!mounted || _isLogModalOpen) return;
-    _isLogModalOpen = true;
+  Future<void> _openLogNutritionScreen({TimeOfDay? initialTime}) async {
+    if (!mounted || _isLogScreenOpen) return;
+    _isLogScreenOpen = true;
     try {
-      await showAppModal<void>(
-        context: context,
-        builder: (_) =>
-            LogFoodModal(selectedDate: _selectedDate, initialTime: initialTime),
-      );
+      final router = GoRouter.maybeOf(context);
+      if (router != null) {
+        final dateStr =
+            '${_selectedDate.year.toString().padLeft(4, '0')}-'
+            '${_selectedDate.month.toString().padLeft(2, '0')}-'
+            '${_selectedDate.day.toString().padLeft(2, '0')}';
+        final queryParams = <String, String>{
+          'date': dateStr,
+          if (initialTime != null) ...{
+            'hour': initialTime.hour.toString(),
+            'minute': initialTime.minute.toString(),
+          },
+        };
+        final location = Uri(
+          path: Routes.macroTrackerLog.name,
+          queryParameters: queryParams,
+        ).toString();
+        await router.push(location);
+      } else {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => LogNutritionScreen(
+              selectedDate: _selectedDate,
+              initialTime: initialTime,
+            ),
+          ),
+        );
+      }
     } finally {
-      _isLogModalOpen = false;
+      _isLogScreenOpen = false;
+      if (mounted && _scope != TrackerScope.day) {
+        _loadTrackerData(
+          retryFailedGoal: false,
+          loadDailyLog: false,
+          loadRange: true,
+        );
+      }
     }
   }
 
@@ -303,7 +333,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
       if (widget.isVisible &&
           (ModalRoute.of(context)?.isCurrent ?? true) &&
           !_isGoalModalOpen &&
-          !_isLogModalOpen) {
+          !_isLogScreenOpen) {
         AppSnackBar.showError(context, state.error!.description);
       }
     }
@@ -393,7 +423,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
               loadRange: _scope != TrackerScope.day,
             ),
             onCreateGoal: _openCreateMacroGoalModal,
-            onAddHour: (hour) => _openLogFoodModal(
+            onAddHour: (hour) => _openLogNutritionScreen(
               initialTime: TimeOfDay(hour: hour, minute: 0),
             ),
           ),
@@ -401,7 +431,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
               ? AppFab(
                   key: const ValueKey('macro-tracker-log-food-fab'),
                   tooltip: 'Log Food',
-                  onPressed: _openLogFoodModal,
+                  onPressed: _openLogNutritionScreen,
                 )
               : null,
         );

@@ -26,6 +26,7 @@ class NutritionHourRow extends StatelessWidget {
   final List<MealLogDto> meals;
   final bool isCurrentHour;
   final VoidCallback? onAdd;
+  final void Function(MealLogDto meal, MealLogItemDto item)? onEdit;
   final ValueChanged<MealLogItemDto> onDelete;
 
   const NutritionHourRow({
@@ -34,6 +35,7 @@ class NutritionHourRow extends StatelessWidget {
     required this.meals,
     required this.isCurrentHour,
     this.onAdd,
+    this.onEdit,
     required this.onDelete,
   });
 
@@ -99,6 +101,7 @@ class NutritionHourRow extends StatelessWidget {
                 key: ValueKey('nutrition-item-${item.id}'),
                 item: item,
                 logTime: meal.logTime,
+                onEdit: onEdit == null ? null : () => onEdit!(meal, item),
                 onDelete: () => onDelete(item),
               ),
         ],

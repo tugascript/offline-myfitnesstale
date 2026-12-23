@@ -19,16 +19,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/inputs/quick_food_log_input.dart';
 import '../../core/design_system/design_system.dart';
-import '../../core/utils/converters.dart';
+import '../utils/macro_entry_helpers.dart';
+import 'quick_add_macro_fields.dart';
 
 class QuickAddFoodForm extends StatefulWidget {
   final Future<bool> Function(QuickFoodLogInput) onSubmit;
   final ValueChanged<bool>? onDirtyChanged;
+  final bool resetOnSuccess;
 
   const QuickAddFoodForm({
     super.key,
     required this.onSubmit,
     this.onDirtyChanged,
+    this.resetOnSuccess = false,
   });
 
   @override
@@ -74,22 +77,14 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
 
   void _updateCalories() {
     if (!_calculateCalories) return;
-    final protein = int.tryParse(_protein.text);
-    final carbs = int.tryParse(_carbs.text);
-    final fat = int.tryParse(_fat.text);
-    _calories.text =
-        protein == null ||
-            carbs == null ||
-            fat == null ||
-            protein < 0 ||
-            carbs < 0 ||
-            fat < 0
-        ? ''
-        : Converters.macrosToCalories(
-            protein: protein,
-            carbs: carbs,
-            fats: fat,
-          ).toString();
+    final next = computeAutoCaloriesText(
+      proteinText: _protein.text,
+      carbsText: _carbs.text,
+      fatText: _fat.text,
+    );
+    if (_calories.text != next) {
+      _calories.text = next;
+    }
   }
 
   @override
@@ -115,98 +110,69 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
     });
     final success = await widget.onSubmit(input);
     if (!mounted) return;
+    if (success && widget.resetOnSuccess) {
+      _formKey.currentState?.reset();
+      _name.clear();
+      _protein.text = '0';
+      _carbs.text = '0';
+      _fat.text = '0';
+      _calculateCalories = true;
+      _calories.text = '0';
+      _notifyDirtyIfChanged();
+    }
     setState(() {
       _saving = false;
       if (!success) _error = 'Could not save this entry. Please try again.';
     });
   }
 
-  Widget _number(
-    String name,
-    String label,
-    TextEditingController controller, {
-    bool enabled = true,
-    Widget? suffixIcon,
-  }) => AppTextFormField(
-    key: ValueKey('quick-add-$name-input'),
-    filled: true,
-    isLoading: _saving,
-    controller: controller,
-    enabled: enabled,
-    suffixIcon: suffixIcon,
-    keyboardType: TextInputType.number,
-    labelText: label,
-    validator: (value) {
-      final number = int.tryParse((value ?? '').trim());
-      return number == null || number < 0
-          ? 'Enter a non-negative whole number'
-          : null;
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final colors = context.appColors;
+
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'Log totals for this entry. No food is added to your library.',
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.textSubtle,
+          AppFormSection(
+            title: 'Entry Details',
+            icon: Icons.edit_note,
+            subtitle:
+                'Log totals for this entry. No food is added to your library.',
+            child: AppTextFormField(
+              key: const ValueKey('quick-add-name-input'),
+              filled: true,
+              isLoading: _saving,
+              controller: _name,
+              labelText: 'Name *',
+              validator: (value) =>
+                  value == null || value.trim().isEmpty ? 'Required' : null,
             ),
           ),
-          SizedBox(height: sizes.spacing),
-          AppTextFormField(
-            key: const ValueKey('quick-add-name-input'),
-            filled: true,
-            isLoading: _saving,
-            controller: _name,
-            labelText: 'Name *',
-            validator: (value) =>
-                value == null || value.trim().isEmpty ? 'Required' : null,
-          ),
-          SizedBox(height: sizes.spacing),
-          AppResponsiveFields(
-            children: [
-              _number('protein', 'Protein (g) *', _protein),
-              _number('carbs', 'Carbs (g) *', _carbs),
-              _number('fat', 'Fat (g) *', _fat),
-            ],
-          ),
-          SizedBox(height: sizes.spacing),
-          _number(
-            'calories',
-            'Calories (kcal) *',
-            _calories,
-            enabled: !_calculateCalories,
-            suffixIcon: _calculateCalories
-                ? Icon(
-                    Icons.calculate_outlined,
-                    size: sizes.iconSm,
-                    color: colors.disabled,
-                  )
-                : null,
-          ),
-          AppCheckboxTile(
-            key: const ValueKey('quick-add-calculate-calories'),
-            title: 'Calculate calories from macros',
-            value: _calculateCalories,
-            enabled: !_saving,
-            onChanged: (value) {
-              setState(() {
-                _calculateCalories = value ?? false;
-                _updateCalories();
-              });
-              _notifyDirtyIfChanged();
-            },
+          SizedBox(height: sizes.betweenSpacing),
+          AppFormSection(
+            title: 'Nutrition Totals',
+            icon: Icons.pie_chart_outline,
+            child: QuickAddMacroFields(
+              keyPrefix: 'quick-add',
+              proteinController: _protein,
+              carbsController: _carbs,
+              fatController: _fat,
+              caloriesController: _calories,
+              calculateCalories: _calculateCalories,
+              isLoading: _saving,
+              onCalculateCaloriesChanged: (value) {
+                setState(() {
+                  _calculateCalories = value;
+                  _updateCalories();
+                });
+                _notifyDirtyIfChanged();
+              },
+            ),
           ),
           if (_error != null) ...[
-            SizedBox(height: sizes.halfSpacing),
+            SizedBox(height: sizes.spacing),
             AppCallout(
               tone: AppCalloutTone.danger,
               icon: Icons.error_outline,

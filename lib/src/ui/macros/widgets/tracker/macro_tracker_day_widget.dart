@@ -18,15 +18,18 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/dates.dart';
 import '../../../core/design_system/design_system.dart';
+import '../../screens/log_nutrition_screen.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import '../../view_models/states/macro_tracking_state.dart';
-import '../log_food_modal.dart';
-import '../nutrition_timeline_widget.dart';
+import '../nutrition_hour_row.dart';
+import 'edit_meal_log_item_sheet.dart';
 import 'macro_progress_bar.dart';
+import 'water_intake_modal.dart';
 
-class MacroTrackerDayWidget extends StatelessWidget {
+class MacroTrackerDayWidget extends StatefulWidget {
   final DateTime selectedDate;
   final bool isLoading;
   final ValueChanged<int>? onAddHour;
@@ -39,218 +42,409 @@ class MacroTrackerDayWidget extends StatelessWidget {
   });
 
   @override
+  State<MacroTrackerDayWidget> createState() => _MacroTrackerDayWidgetState();
+}
+
+class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
+  bool _showAllHours = false;
+  List<MealLogDto>? _cachedMealsRef;
+  List<List<MealLogDto>> _cachedHours = List.generate(
+    24,
+    (_) => const <MealLogDto>[],
+  );
+
+  @override
+  void didUpdateWidget(MacroTrackerDayWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!DateUtils.isSameDay(oldWidget.selectedDate, widget.selectedDate)) {
+      _showAllHours = false;
+    }
+  }
+
+  List<List<MealLogDto>> _bucketMeals(List<MealLogDto> meals) {
+    if (identical(_cachedMealsRef, meals)) {
+      return _cachedHours;
+    }
+    final hours = List.generate(24, (_) => <MealLogDto>[]);
+    for (final meal in meals) {
+      if (meal.items.isNotEmpty) {
+        hours[meal.logTime.toLocal().hour].add(meal);
+      }
+    }
+    for (final hour in hours) {
+      if (hour.length > 1) {
+        hour.sort((a, b) {
+          final timeOrder = a.logTime.compareTo(b.logTime);
+          return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
+        });
+      }
+    }
+    _cachedMealsRef = meals;
+    _cachedHours = hours;
+    return hours;
+  }
+
+  DailyNutritionLogDto? _syncedLog(
+    MacroTrackingState state,
+    int selectedNumericDate,
+  ) {
+    final raw = state.selectedDailyLog;
+    return raw != null && raw.date == selectedNumericDate ? raw : null;
+  }
+
+  void _handleAddHour(BuildContext context, int hour) {
+    if (widget.onAddHour != null) {
+      widget.onAddHour!(hour);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LogNutritionScreen(
+          selectedDate: widget.selectedDate,
+          initialTime: TimeOfDay(hour: hour, minute: 0),
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final selectedNumericDate = DateUtilities.getNumericDate(
+      widget.selectedDate,
+    );
 
-    final selectedNumericDate = DateUtilities.getNumericDate(selectedDate);
-    return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
-      buildWhen: (previous, current) =>
-          previous.selectedDailyLog != current.selectedDailyLog ||
-          previous.activeGoal != current.activeGoal,
-      builder: (context, state) {
-        final rawDailyLog = state.selectedDailyLog;
-        final isLogSynced =
-            rawDailyLog != null && rawDailyLog.date == selectedNumericDate;
-        final dailyLog = isLogSynced ? rawDailyLog : null;
-        final activeGoal = state.activeGoal;
-        final dayGoal = activeGoal?.effectiveGoalForDate(selectedDate);
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: sizes.halfSpacing)),
+        // 1. Calorie & Macro Summary Card (rebuilds only on macro/goal change)
+        SliverToBoxAdapter(
+          child: BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
+            buildWhen: (previous, current) {
+              final prevLog = _syncedLog(previous, selectedNumericDate);
+              final currLog = _syncedLog(current, selectedNumericDate);
+              return prevLog?.totalCalories != currLog?.totalCalories ||
+                  prevLog?.totalProtein != currLog?.totalProtein ||
+                  prevLog?.totalCarbs != currLog?.totalCarbs ||
+                  prevLog?.totalFat != currLog?.totalFat ||
+                  previous.activeGoal != current.activeGoal;
+            },
+            builder: (context, state) {
+              final dailyLog = _syncedLog(state, selectedNumericDate);
+              final dayGoal = state.activeGoal?.effectiveGoalForDate(
+                widget.selectedDate,
+              );
 
-        final currentCal = dailyLog?.totalCalories ?? 0;
-        final targetCal = dayGoal?.targetCalories ?? 2000;
-        final calProgress = targetCal > 0
-            ? (currentCal / targetCal).clamp(0.0, 1.0)
-            : 0.0;
+              final currentCal = dailyLog?.totalCalories ?? 0;
+              final targetCal = dayGoal?.targetCalories ?? 2000;
+              final calProgress = targetCal > 0
+                  ? (currentCal / targetCal).clamp(0.0, 1.0)
+                  : 0.0;
 
-        final currentProtein = dailyLog?.totalProtein ?? 0;
-        final targetProtein = dayGoal?.targetProtein ?? 150;
+              final currentProtein = dailyLog?.totalProtein ?? 0;
+              final targetProtein = dayGoal?.targetProtein ?? 150;
+              final currentCarbs = dailyLog?.totalCarbs ?? 0;
+              final targetCarbs = dayGoal?.targetCarbs ?? 200;
+              final currentFat = dailyLog?.totalFat ?? 0;
+              final targetFat = dayGoal?.targetFat ?? 65;
 
-        final currentCarbs = dailyLog?.totalCarbs ?? 0;
-        final targetCarbs = dayGoal?.targetCarbs ?? 200;
-
-        final currentFat = dailyLog?.totalFat ?? 0;
-        final targetFat = dayGoal?.targetFat ?? 65;
-
-        final currentWater = dailyLog?.waterIntakeMl ?? 0;
-        final targetWater = dayGoal?.targetWaterIntakeMl ?? 2500;
-
-        return ListView(
-          children: [
-            SizedBox(height: sizes.halfSpacing),
-            // Macro Target Summary Card
-            AppCard(
-              child: Column(
-                children: [
-                  Text(
-                    'Calories: $currentCal / $targetCal kcal',
-                    textAlign: TextAlign.center,
-                    softWrap: true,
-                    style: TextStyle(
-                      fontSize: sizes.subtitleFontSize,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  AppLinearProgressBar(
-                    value: calProgress,
-                    minHeight: sizes.halfSpacing,
-                    color: colors.primary,
-                    backgroundColor: colors.surfaceVariant,
-                  ),
-                  SizedBox(height: sizes.spacing),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final minWidth = MediaQuery.textScalerOf(context)
-                          .scale(sizes.fontSize * 7);
-                      final columns =
-                          ((constraints.maxWidth + sizes.spacing) /
-                                  (minWidth + sizes.spacing))
-                              .floor()
-                              .clamp(1, 3);
-                      final width =
-                          (constraints.maxWidth -
-                              sizes.spacing * (columns - 1)) /
-                          columns;
-                      final metrics = <Widget>[
-                        MacroProgressBar(
-                          label: 'Protein',
-                          current: currentProtein,
-                          target: targetProtein,
-                          unit: 'g',
-                          color: colors.info,
-                        ),
-                        MacroProgressBar(
-                          label: 'Carbs',
-                          current: currentCarbs,
-                          target: targetCarbs,
-                          unit: 'g',
-                          color: colors.warning,
-                        ),
-                        MacroProgressBar(
-                          label: 'Fat',
-                          current: currentFat,
-                          target: targetFat,
-                          unit: 'g',
-                          color: colors.danger,
-                        ),
-                      ];
-                      return Wrap(
-                        spacing: sizes.spacing,
-                        runSpacing: sizes.halfSpacing,
-                        children: [
-                          for (final metric in metrics)
-                            SizedBox(width: width, child: metric),
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: sizes.spacing),
-            // Water Intake Card
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.water_drop,
-                        color: colors.water,
-                        size: sizes.buttonIconSize,
+              return AppCard(
+                child: Column(
+                  children: [
+                    Text(
+                      'Calories: $currentCal / $targetCal kcal',
+                      textAlign: TextAlign.center,
+                      softWrap: true,
+                      style: TextStyle(
+                        fontSize: sizes.subtitleFontSize,
+                        fontWeight: FontWeight.bold,
                       ),
-                      SizedBox(width: sizes.spacing),
-                      Expanded(
-                        child: Text(
-                          'Water: $currentWater / $targetWater ml',
-                          style: TextStyle(
-                            fontSize: sizes.fontSize,
-                            fontWeight: FontWeight.bold,
+                    ),
+                    SizedBox(height: sizes.spacing),
+                    AppLinearProgressBar(
+                      value: calProgress,
+                      minHeight: sizes.halfSpacing,
+                      color: colors.primary,
+                      backgroundColor: colors.surfaceVariant,
+                    ),
+                    SizedBox(height: sizes.spacing),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final minWidth = MediaQuery.textScalerOf(context)
+                            .scale(sizes.fontSize * 7);
+                        final columns =
+                            ((constraints.maxWidth + sizes.spacing) /
+                                    (minWidth + sizes.spacing))
+                                .floor()
+                                .clamp(1, 3);
+                        final width =
+                            (constraints.maxWidth -
+                                sizes.spacing * (columns - 1)) /
+                            columns;
+                        final metrics = <Widget>[
+                          MacroProgressBar(
+                            label: 'Protein',
+                            current: currentProtein,
+                            target: targetProtein,
+                            unit: 'g',
+                            color: colors.info,
+                          ),
+                          MacroProgressBar(
+                            label: 'Carbs',
+                            current: currentCarbs,
+                            target: targetCarbs,
+                            unit: 'g',
+                            color: colors.warning,
+                          ),
+                          MacroProgressBar(
+                            label: 'Fat',
+                            current: currentFat,
+                            target: targetFat,
+                            unit: 'g',
+                            color: colors.danger,
+                          ),
+                        ];
+                        return Wrap(
+                          spacing: sizes.spacing,
+                          runSpacing: sizes.halfSpacing,
+                          children: [
+                            for (final metric in metrics)
+                              SizedBox(width: width, child: metric),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        SliverToBoxAdapter(child: SizedBox(height: sizes.spacing)),
+        // 2. Water Intake Card (rebuilds only on water/sync/target change)
+        SliverToBoxAdapter(
+          child: BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
+            buildWhen: (previous, current) {
+              final prevLog = _syncedLog(previous, selectedNumericDate);
+              final currLog = _syncedLog(current, selectedNumericDate);
+              final prevTarget = previous.activeGoal
+                  ?.effectiveGoalForDate(widget.selectedDate)
+                  .targetWaterIntakeMl;
+              final currTarget = current.activeGoal
+                  ?.effectiveGoalForDate(widget.selectedDate)
+                  .targetWaterIntakeMl;
+              return (prevLog != null) != (currLog != null) ||
+                  prevLog?.waterIntakeMl != currLog?.waterIntakeMl ||
+                  prevTarget != currTarget;
+            },
+            builder: (context, state) {
+              final dailyLog = _syncedLog(state, selectedNumericDate);
+              final isLogSynced = dailyLog != null;
+              final dayGoal = state.activeGoal?.effectiveGoalForDate(
+                widget.selectedDate,
+              );
+              final currentWater = dailyLog?.waterIntakeMl ?? 0;
+              final targetWater = dayGoal?.targetWaterIntakeMl ?? 2500;
+
+              return AppCard(
+                onTap: isLogSynced
+                    ? () => WaterIntakeModal.show(
+                        context,
+                        currentWaterMl: currentWater,
+                        targetWaterMl: targetWater,
+                        selectedDate: widget.selectedDate,
+                      )
+                    : null,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.water_drop,
+                          color: colors.water,
+                          size: sizes.buttonIconSize,
+                        ),
+                        SizedBox(width: sizes.spacing),
+                        Expanded(
+                          child: Text(
+                            'Water: $currentWater / $targetWater ml',
+                            style: TextStyle(
+                              fontSize: sizes.fontSize,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-                      AppIconButton(
-                        icon: Icons.remove,
-                        tooltip: 'Decrease water intake',
-                        iconSize: sizes.compactIconSize,
-                        onPressed: isLogSynced
-                            ? () {
-                                final newWater = (currentWater - 250).clamp(
-                                  0,
-                                  100000,
-                                );
-                                context
-                                    .read<MacroTrackingCubit>()
-                                    .updateWaterIntake(
-                                      newWater,
-                                      date: selectedDate,
-                                    );
-                              }
-                            : null,
-                      ),
-                      AppIconButton(
-                        icon: Icons.add,
-                        tooltip: 'Increase water intake',
-                        iconSize: sizes.compactIconSize,
-                        onPressed: isLogSynced
-                            ? () {
-                                context
-                                    .read<MacroTrackingCubit>()
-                                    .updateWaterIntake(
-                                      currentWater + 250,
-                                      date: selectedDate,
-                                    );
-                              }
-                            : null,
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: sizes.halfSpacing),
-                  AppLinearProgressBar(
-                    value: targetWater > 0
-                        ? (currentWater / targetWater).clamp(0.0, 1.0)
-                        : 0.0,
-                    color: colors.water,
-                    backgroundColor: colors.water.withValues(alpha: 0.1),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: sizes.betweenSpacing),
-            NutritionTimelineWidget(
-              meals: dailyLog?.meals ?? const [],
-              selectedDate: selectedDate,
-              onAdd: isLoading
-                  ? null
-                  : (hour) {
-                      if (onAddHour != null) {
-                        onAddHour!(hour);
-                        return;
-                      }
-                      showAppModal<void>(
-                        context: context,
-                        builder: (_) => LogFoodModal(
-                          selectedDate: selectedDate,
-                          initialTime: TimeOfDay(hour: hour, minute: 0),
+                        AppIconButton(
+                          key: const ValueKey('water-intake-custom-btn'),
+                          icon: Icons.edit_outlined,
+                          tooltip: 'Custom water intake',
+                          iconSize: sizes.compactIconSize,
+                          onPressed: isLogSynced
+                              ? () => WaterIntakeModal.show(
+                                  context,
+                                  currentWaterMl: currentWater,
+                                  targetWaterMl: targetWater,
+                                  selectedDate: widget.selectedDate,
+                                )
+                              : null,
                         ),
-                      );
-                    },
-              onDelete: (item) => showAppConfirmationDialog(
-                context: context,
-                title: 'Delete Item',
-                icon: Icons.delete,
-                isDestructive: true,
-                content: 'Are you sure you want to remove this logged food?',
-                onConfirm: () => context
-                    .read<MacroTrackingCubit>()
-                    .deleteMealLogItem(item.id),
-              ),
+                        AppIconButton(
+                          icon: Icons.remove,
+                          tooltip: 'Decrease water intake',
+                          iconSize: sizes.compactIconSize,
+                          onPressed: isLogSynced
+                              ? () {
+                                  final newWater = (currentWater - 250).clamp(
+                                    0,
+                                    100000,
+                                  );
+                                  context
+                                      .read<MacroTrackingCubit>()
+                                      .updateWaterIntake(
+                                        newWater,
+                                        date: widget.selectedDate,
+                                      );
+                                }
+                              : null,
+                        ),
+                        AppIconButton(
+                          icon: Icons.add,
+                          tooltip: 'Increase water intake',
+                          iconSize: sizes.compactIconSize,
+                          onPressed: isLogSynced
+                              ? () {
+                                  context
+                                      .read<MacroTrackingCubit>()
+                                      .updateWaterIntake(
+                                        currentWater + 250,
+                                        date: widget.selectedDate,
+                                      );
+                                }
+                              : null,
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    AppLinearProgressBar(
+                      value: targetWater > 0
+                          ? (currentWater / targetWater).clamp(0.0, 1.0)
+                          : 0.0,
+                      color: colors.water,
+                      backgroundColor: colors.water.withValues(alpha: 0.1),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        SliverToBoxAdapter(child: SizedBox(height: sizes.betweenSpacing)),
+        // 3. Timeline header
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: sizes.spacing),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: sizes.halfSpacing,
+              runSpacing: sizes.quarterSpacing,
+              children: [
+                Text(
+                  'FOOD TIMELINE',
+                  style: TextStyle(
+                    fontSize: sizes.subtitleFontSize,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                AppTextButton(
+                  key: const ValueKey('nutrition-timeline-toggle-hours'),
+                  isDense: true,
+                  uppercase: false,
+                  icon: _showAllHours ? Icons.unfold_less : Icons.unfold_more,
+                  label: _showAllHours ? 'Hide empty' : 'Show all 24h',
+                  onPressed: () {
+                    setState(() {
+                      _showAllHours = !_showAllHours;
+                    });
+                  },
+                ),
+              ],
             ),
-            SizedBox(height: sizes.buttonSize * 1.5),
-          ],
-        );
-      },
+          ),
+        ),
+        // 4. Lazy Timeline hour rows (rebuilds only when meals reference changes)
+        BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
+          buildWhen: (previous, current) {
+            final prevMeals = _syncedLog(previous, selectedNumericDate)?.meals;
+            final currMeals = _syncedLog(current, selectedNumericDate)?.meals;
+            return !identical(prevMeals, currMeals);
+          },
+          builder: (context, state) {
+            final meals =
+                _syncedLog(state, selectedNumericDate)?.meals ?? const [];
+            final hours = _bucketMeals(meals);
+            final currentNow = DateTime.now();
+            final isToday = DateUtils.isSameDay(
+              widget.selectedDate,
+              currentNow,
+            );
+            final visibleHours = _showAllHours
+                ? List<int>.generate(24, (index) => index)
+                : [
+                    for (var hour = 0; hour < 24; hour++)
+                      if (hours[hour].isNotEmpty ||
+                          (isToday && currentNow.hour == hour))
+                        hour,
+                  ];
+
+            if (!_showAllHours && visibleHours.isEmpty) {
+              return SliverToBoxAdapter(
+                child: AppEmptyState.list(
+                  icon: Icons.restaurant_menu,
+                  message: 'No meals logged for this day',
+                ),
+              );
+            }
+
+            return SliverList.builder(
+              itemCount: visibleHours.length,
+              itemBuilder: (context, index) {
+                final hour = visibleHours[index];
+                return NutritionHourRow(
+                  key: ValueKey('nutrition-hour-$hour'),
+                  hour: hour,
+                  meals: hours[hour],
+                  isCurrentHour: isToday && currentNow.hour == hour,
+                  onAdd: widget.isLoading
+                      ? null
+                      : () => _handleAddHour(context, hour),
+                  onEdit: widget.isLoading
+                      ? null
+                      : (meal, item) => EditMealLogItemSheet.show(
+                          context,
+                          meal: meal,
+                          item: item,
+                        ),
+                  onDelete: (item) => showAppConfirmationDialog(
+                    context: context,
+                    title: 'Delete Item',
+                    icon: Icons.delete,
+                    isDestructive: true,
+                    content:
+                        'Are you sure you want to remove this logged food?',
+                    onConfirm: () => context
+                        .read<MacroTrackingCubit>()
+                        .deleteMealLogItem(item.id),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+        SliverToBoxAdapter(child: SizedBox(height: sizes.buttonSize * 1.5)),
+      ],
     );
   }
 }
