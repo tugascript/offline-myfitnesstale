@@ -1220,59 +1220,69 @@ final class MacroTrackingRepository implements Repository {
     required int fat,
     Micronutrients? micros,
     String? portionName,
-  }) {
+  }) async {
     final numericDate = DateUtilities.getNumericDate(effectiveTime);
     final logUnix = DateUtilities.getDateUnix(effectiveTime);
-    return _dailyLogDao
-        .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>((
-          txn,
-        ) async {
-          final dailyLogResult = await _getOrCreateDailyLogInternal(
-            txn,
-            numericDate,
-          );
-          if (dailyLogResult.isErr()) return err(dailyLogResult.error);
-          final dailyLog = dailyLogResult.value;
+    try {
+      return await _dailyLogDao
+          .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>(
+            (txn) async {
+              final dailyLogResult = await _getOrCreateDailyLogInternal(
+                txn,
+                numericDate,
+              );
+              if (dailyLogResult.isErr()) return err(dailyLogResult.error);
+              final dailyLog = dailyLogResult.value;
 
-          final newMeal = MealLog.create(
-            dailyLogId: dailyLog.id!,
-            mealType: mealType,
-            recipeId: recipeId,
-            logTime: logUnix,
-            totalCalories: calories,
-            totalProtein: protein,
-            totalCarbs: carbs,
-            totalFat: fat,
-          );
-          final mealLogId = await _mealLogDao.insert(newMeal, txn);
-          final savedMeal = newMeal.copyWith(id: Nullable(mealLogId));
+              final newMeal = MealLog.create(
+                dailyLogId: dailyLog.id!,
+                mealType: mealType,
+                recipeId: recipeId,
+                logTime: logUnix,
+                totalCalories: calories,
+                totalProtein: protein,
+                totalCarbs: carbs,
+                totalFat: fat,
+              );
+              final mealLogId = await _mealLogDao.insert(newMeal, txn);
+              final savedMeal = newMeal.copyWith(id: Nullable(mealLogId));
 
-          final logItem = MealLogItem.create(
-            mealLogId: mealLogId,
-            foodId: foodId,
-            portionId: portionId,
-            amount: amount,
-            loggedFoodName: itemName,
-            loggedCalories: calories,
-            loggedProtein: protein,
-            loggedCarbs: carbs,
-            loggedFat: fat,
-            loggedMicros: micros,
-          );
-          final itemId = await _mealLogItemDao.insert(logItem, txn);
+              final logItem = MealLogItem.create(
+                mealLogId: mealLogId,
+                foodId: foodId,
+                portionId: portionId,
+                amount: amount,
+                loggedFoodName: itemName,
+                loggedCalories: calories,
+                loggedProtein: protein,
+                loggedCarbs: carbs,
+                loggedFat: fat,
+                loggedMicros: micros,
+              );
+              final itemId = await _mealLogItemDao.insert(logItem, txn);
 
-          return ok(
-            MealLogDto.fromModel(
-              savedMeal,
-              items: [
-                MealLogItemDto.fromModel(
-                  logItem.copyWith(id: Nullable(itemId)),
-                  portionName: portionName,
+              return ok(
+                MealLogDto.fromModel(
+                  savedMeal,
+                  items: [
+                    MealLogItemDto.fromModel(
+                      logItem.copyWith(id: Nullable(itemId)),
+                      portionName: portionName,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              );
+            },
           );
-        });
+    } catch (e) {
+      _logger.severe('Failed to insert single-item meal', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to log meal item',
+        ),
+      );
+    }
   }
 
   Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>> logFoodItem({
@@ -1441,149 +1451,159 @@ final class MacroTrackingRepository implements Repository {
     DateTime? logTime,
     Map<int, String>? knownPortionNames,
   }) async {
-    final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
-    if (mealLog == null) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.notFound,
-          description: 'Meal log not found',
-        ),
-      );
-    }
-
-    if (logTime != null) {
-      final dailyLog = await _dailyLogDao.selectOne(mealLog.dailyLogId, txn);
-      if (dailyLog != null &&
-          DateUtilities.getNumericDate(logTime.toLocal()) != dailyLog.date) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.invalidInput,
-            description: 'Updated time must stay on the same day.',
-          ),
-        );
-      }
-    }
-
-    final remainingItems = await _mealLogItemDao.selectMany(
-      where: MealLogItemColumns.mealLogId.equal,
-      whereArgs: [mealLogId],
-      orderBy: [
-        MealLogItemColumns.createdAt.orderAsc,
-        MealLogItemColumns.id.orderAsc,
-      ],
-      trx: txn,
-    );
-
-    final shouldSplitForTimeChange =
-        logTime != null &&
-        splitItemId != null &&
-        remainingItems.length > 1 &&
-        DateUtilities.getDateUnix(logTime.toUtc()) != mealLog.logTime;
-
-    late final MealLog targetMeal;
-    late final List<MealLogItem> targetItems;
-    if (shouldSplitForTimeChange) {
-      final movedIndex = remainingItems.indexWhere(
-        (item) => item.id == splitItemId,
-      );
-      if (movedIndex == -1) {
+    try {
+      final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
+      if (mealLog == null) {
         return err(
           const ServiceError(
             type: SingleErrorTypes.notFound,
-            description: 'Meal log item not found',
+            description: 'Meal log not found',
           ),
         );
       }
-      final movedItem = remainingItems[movedIndex];
-      final siblingItems = [
-        for (var i = 0; i < remainingItems.length; i++)
-          if (i != movedIndex) remainingItems[i],
-      ];
 
-      // Do not carry the shared parent's recipeId onto a split-out legacy item
-      // because the schema does not attribute recipeId per item.
-      final newMeal = MealLog.create(
-        dailyLogId: mealLog.dailyLogId,
-        mealType: mealLog.mealType,
-        recipeId: null,
-        logTime: DateUtilities.getDateUnix(logTime.toUtc()),
-        totalCalories: movedItem.loggedCalories,
-        totalProtein: movedItem.loggedProtein,
-        totalCarbs: movedItem.loggedCarbs,
-        totalFat: movedItem.loggedFat,
-      );
-      final newMealId = await _mealLogDao.insert(newMeal, txn);
-      final updatedMovedItem = movedItem.copyWith(
-        mealLogId: newMealId,
-        updatedAt: DateUtilities.getNowUtcUnix(),
-      );
-      await _mealLogItemDao.update(updatedMovedItem, txn);
+      if (logTime != null) {
+        final dailyLog = await _dailyLogDao.selectOne(mealLog.dailyLogId, txn);
+        if (dailyLog != null &&
+            DateUtilities.getNumericDate(logTime.toLocal()) != dailyLog.date) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Updated time must stay on the same day.',
+            ),
+          );
+        }
+      }
 
-      // Recompute the original parent's totals without moving sibling times,
-      // and clear its shared recipeId because attribution across the legacy
-      // group is no longer trustworthy once split.
-      final originalMealResult = await _updateMealLogTotals(
-        txn,
-        mealLog.copyWith(recipeId: const Nullable(null)),
-        siblingItems,
+      final remainingItems = await _mealLogItemDao.selectMany(
+        where: MealLogItemColumns.mealLogId.equal,
+        whereArgs: [mealLogId],
+        orderBy: [
+          MealLogItemColumns.createdAt.orderAsc,
+          MealLogItemColumns.id.orderAsc,
+        ],
+        trx: txn,
       );
-      if (originalMealResult.isErr()) return err(originalMealResult.error);
-      targetItems = [updatedMovedItem];
-      final targetMealResult = await _updateMealLogTotals(
-        txn,
-        newMeal.copyWith(id: Nullable(newMealId)),
-        targetItems,
-        logTime: logTime,
-      );
-      if (targetMealResult.isErr()) return err(targetMealResult.error);
-      targetMeal = targetMealResult.value;
-    } else {
-      targetItems = remainingItems;
-      final targetMealResult = await _updateMealLogTotals(
-        txn,
-        mealLog,
-        remainingItems,
-        logTime: logTime,
-      );
-      if (targetMealResult.isErr()) return err(targetMealResult.error);
-      targetMeal = targetMealResult.value;
-    }
 
-    final unresolvedItems = knownPortionNames == null
-        ? targetItems
-        : targetItems
-              .where(
-                (item) =>
-                    item.portionId != null &&
-                    !knownPortionNames.containsKey(item.portionId),
+      final shouldSplitForTimeChange =
+          logTime != null &&
+          splitItemId != null &&
+          remainingItems.length > 1 &&
+          DateUtilities.getDateUnix(logTime.toUtc()) != mealLog.logTime;
+
+      late final MealLog targetMeal;
+      late final List<MealLogItem> targetItems;
+      if (shouldSplitForTimeChange) {
+        final movedIndex = remainingItems.indexWhere(
+          (item) => item.id == splitItemId,
+        );
+        if (movedIndex == -1) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Meal log item not found',
+            ),
+          );
+        }
+        final movedItem = remainingItems[movedIndex];
+        final siblingItems = [
+          for (var i = 0; i < remainingItems.length; i++)
+            if (i != movedIndex) remainingItems[i],
+        ];
+
+        // Do not carry the shared parent's recipeId onto a split-out legacy item
+        // because the schema does not attribute recipeId per item.
+        final newMeal = MealLog.create(
+          dailyLogId: mealLog.dailyLogId,
+          mealType: mealLog.mealType,
+          recipeId: null,
+          logTime: DateUtilities.getDateUnix(logTime.toUtc()),
+          totalCalories: movedItem.loggedCalories,
+          totalProtein: movedItem.loggedProtein,
+          totalCarbs: movedItem.loggedCarbs,
+          totalFat: movedItem.loggedFat,
+        );
+        final newMealId = await _mealLogDao.insert(newMeal, txn);
+        final updatedMovedItem = movedItem.copyWith(
+          mealLogId: newMealId,
+          updatedAt: DateUtilities.getNowUtcUnix(),
+        );
+        await _mealLogItemDao.update(updatedMovedItem, txn);
+
+        // Recompute the original parent's totals without moving sibling times,
+        // and clear its shared recipeId because attribution across the legacy
+        // group is no longer trustworthy once split.
+        final originalMealResult = await _updateMealLogTotals(
+          txn,
+          mealLog.copyWith(recipeId: const Nullable(null)),
+          siblingItems,
+        );
+        if (originalMealResult.isErr()) return err(originalMealResult.error);
+        targetItems = [updatedMovedItem];
+        final targetMealResult = await _updateMealLogTotals(
+          txn,
+          newMeal.copyWith(id: Nullable(newMealId)),
+          targetItems,
+          logTime: logTime,
+        );
+        if (targetMealResult.isErr()) return err(targetMealResult.error);
+        targetMeal = targetMealResult.value;
+      } else {
+        targetItems = remainingItems;
+        final targetMealResult = await _updateMealLogTotals(
+          txn,
+          mealLog,
+          remainingItems,
+          logTime: logTime,
+        );
+        if (targetMealResult.isErr()) return err(targetMealResult.error);
+        targetMeal = targetMealResult.value;
+      }
+
+      final unresolvedItems = knownPortionNames == null
+          ? targetItems
+          : targetItems
+                .where(
+                  (item) =>
+                      item.portionId != null &&
+                      !knownPortionNames.containsKey(item.portionId),
+                )
+                .toList();
+      final portionNamesById = <int, String>{...?knownPortionNames};
+      if (unresolvedItems.isNotEmpty) {
+        final portionNamesResult = await _loadPortionNamesById(
+          unresolvedItems,
+          SingleErrorTypes.operationFailure,
+          txn,
+        );
+        if (portionNamesResult.isErr()) return err(portionNamesResult.error);
+        portionNamesById.addAll(portionNamesResult.value);
+      }
+
+      return ok(
+        MealLogDto.fromModel(
+          targetMeal,
+          items: targetItems
+              .map(
+                (item) => MealLogItemDto.fromModel(
+                  item,
+                  portionName: item.portionId != null
+                      ? portionNamesById[item.portionId!]
+                      : null,
+                ),
               )
-              .toList();
-    final portionNamesById = <int, String>{...?knownPortionNames};
-    if (unresolvedItems.isNotEmpty) {
-      final portionNamesResult = await _loadPortionNamesById(
-        unresolvedItems,
-        SingleErrorTypes.operationFailure,
-        txn,
+              .toList(),
+        ),
       );
-      if (portionNamesResult.isErr()) return err(portionNamesResult.error);
-      portionNamesById.addAll(portionNamesResult.value);
+    } catch (e) {
+      _logger.severe('Failed to recompute meal log $mealLogId', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update meal log',
+        ),
+      );
     }
-
-    return ok(
-      MealLogDto.fromModel(
-        targetMeal,
-        items: targetItems
-            .map(
-              (item) => MealLogItemDto.fromModel(
-                item,
-                portionName: item.portionId != null
-                    ? portionNamesById[item.portionId!]
-                    : null,
-              ),
-            )
-            .toList(),
-      ),
-    );
   }
 
   Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>>
