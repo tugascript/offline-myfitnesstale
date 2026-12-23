@@ -912,6 +912,7 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
         } else if (remainingItems.isNotEmpty) {
           nextMeals.add(
             meal.copyWith(
+              recipeId: const Nullable(null),
               items: remainingItems,
               totalCalories: sumCalories,
               totalProtein: sumProtein,

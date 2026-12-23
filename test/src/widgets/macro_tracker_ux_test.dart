@@ -2015,4 +2015,160 @@ void main() {
       expect(find.byKey(const ValueKey('edit-log-name-input')), findsOneWidget);
     },
   );
+
+  test('shrinking a legacy multi-recipe meal by split or delete clears parent recipeId and blocks recalculation', () async {
+    final foodRepo = FoodRepository.create();
+    final recipeRepo = RecipeRepository.create();
+    final macroRepo = MacroTrackingRepository.create();
+
+    final baseFood = (await foodRepo.createFood(
+      const FoodInput(
+        name: 'Base',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 150,
+        proteinBase: 10,
+        carbsBase: 20,
+        fatBase: 3,
+        portions: [],
+      ),
+    )).value;
+    final firstBowl = (await recipeRepo.createRecipe(
+      RecipeInput(
+        name: 'First Bowl',
+        servingsYield: 1,
+        items: [RecipeItemInput(foodId: baseFood.id, amount: 100)],
+      ),
+    )).value;
+    final secondShake = (await recipeRepo.createRecipe(
+      RecipeInput(
+        name: 'Second Shake',
+        servingsYield: 1,
+        items: [RecipeItemInput(foodId: baseFood.id, amount: 200)],
+      ),
+    )).value;
+
+    Future<({int firstItemId, int secondItemId, DateTime logDate})>
+    seedTwoRecipeMeal(DateTime logDate) async {
+      final db = await DatabaseHelper().db;
+      final now = DateUtilities.getNowUtcUnix();
+      final dailyLogId = await db.insert(DailyNutritionLog.table, {
+        DailyNutritionLogColumns.date.value: DateUtilities.getNumericDate(
+          logDate,
+        ),
+        DailyNutritionLogColumns.waterIntakeMl.value: 0,
+        DailyNutritionLogColumns.createdAt.value: now,
+        DailyNutritionLogColumns.updatedAt.value: now,
+      });
+      final mealId = await db.insert(MealLog.table, {
+        MealLogColumns.dailyLogId.value: dailyLogId,
+        MealLogColumns.mealType.value: MealType.lunch.value,
+        MealLogColumns.recipeId.value: secondShake.id,
+        MealLogColumns.logTime.value: DateUtilities.getDateUnix(
+          logDate.toUtc(),
+        ),
+        MealLogColumns.totalCalories.value: 450,
+        MealLogColumns.totalProtein.value: 30,
+        MealLogColumns.totalCarbs.value: 60,
+        MealLogColumns.totalFat.value: 9,
+        MealLogColumns.createdAt.value: now,
+        MealLogColumns.updatedAt.value: now,
+      });
+      final firstItemId = await db.insert(MealLogItem.table, {
+        MealLogItemColumns.mealLogId.value: mealId,
+        MealLogItemColumns.amount.value: 1,
+        MealLogItemColumns.loggedFoodName.value: 'First Bowl (1 serving)',
+        MealLogItemColumns.loggedCalories.value: 150,
+        MealLogItemColumns.loggedProtein.value: 10,
+        MealLogItemColumns.loggedCarbs.value: 20,
+        MealLogItemColumns.loggedFat.value: 3,
+        MealLogItemColumns.createdAt.value: now,
+        MealLogItemColumns.updatedAt.value: now,
+      });
+      final secondItemId = await db.insert(MealLogItem.table, {
+        MealLogItemColumns.mealLogId.value: mealId,
+        MealLogItemColumns.amount.value: 1,
+        MealLogItemColumns.loggedFoodName.value: 'Second Shake (1 serving)',
+        MealLogItemColumns.loggedCalories.value: 300,
+        MealLogItemColumns.loggedProtein.value: 20,
+        MealLogItemColumns.loggedCarbs.value: 40,
+        MealLogItemColumns.loggedFat.value: 6,
+        MealLogItemColumns.createdAt.value: now,
+        MealLogItemColumns.updatedAt.value: now,
+      });
+      return (
+        firstItemId: firstItemId,
+        secondItemId: secondItemId,
+        logDate: logDate,
+      );
+    }
+
+    // Case 1: Split Second Shake to 10:00 -> First Bowl's parent loses recipeId.
+    final splitCase = await seedTwoRecipeMeal(DateTime(2026, 6, 23, 8, 0));
+    final splitResult = await macroRepo.updateQuickFoodItem(
+      itemId: splitCase.secondItemId,
+      logTime: DateTime(2026, 6, 23, 10, 0),
+      input: const QuickFoodLogInput(
+        name: 'Second Shake (1 serving)',
+        calories: 300,
+        protein: 20,
+        carbs: 40,
+        fat: 6,
+      ),
+    );
+    expect(splitResult.isOk(), isTrue);
+
+    final afterSplit = await macroRepo.getDailyLogByDate(splitCase.logDate);
+    final survivingAfterSplit = afterSplit.value.meals.firstWhere(
+      (m) => m.items.any((i) => i.id == splitCase.firstItemId),
+    );
+    expect(survivingAfterSplit.recipeId, isNull);
+    expect(survivingAfterSplit.logTime.toLocal().hour, 8);
+    expect(
+      (await macroRepo.updateLoggedRecipeItem(
+        itemId: splitCase.firstItemId,
+        servings: 2,
+      )).isErr(),
+      isTrue,
+    );
+
+    // Case 2: Delete Second Shake -> First Bowl's parent loses recipeId in both
+    // SQLite and Cubit in-memory state.
+    final deleteCase = await seedTwoRecipeMeal(DateTime(2026, 6, 24, 8, 0));
+    final cubit = MacroTrackingCubit(macroTrackingRepository: macroRepo);
+    addTearDown(cubit.close);
+    await cubit.getDailyLog(deleteCase.logDate);
+    final deleted = await cubit.deleteMealLogItem(deleteCase.secondItemId);
+    expect(deleted, isTrue);
+
+    final cubitMeal = cubit.state.selectedDailyLog!.meals.single;
+    expect(cubitMeal.recipeId, isNull);
+    expect(cubitMeal.totalCalories, 150);
+
+    final afterDelete = await macroRepo.getDailyLogByDate(deleteCase.logDate);
+    final survivingAfterDelete = afterDelete.value.meals.single;
+    expect(survivingAfterDelete.recipeId, isNull);
+    expect(
+      (await macroRepo.updateLoggedRecipeItem(
+        itemId: deleteCase.firstItemId,
+        servings: 2,
+      )).isErr(),
+      isTrue,
+    );
+
+    // Valid single-item recipe edit remains unaffected.
+    final freshRecipe = await macroRepo.logRecipe(
+      mealType: MealType.dinner,
+      recipeId: firstBowl.id,
+      servings: 1,
+      logTime: DateTime(2026, 6, 25, 19, 0),
+    );
+    expect(freshRecipe.isOk(), isTrue);
+    final editedFresh = await macroRepo.updateLoggedRecipeItem(
+      itemId: freshRecipe.value.items.single.id,
+      servings: 2,
+    );
+    expect(editedFresh.isOk(), isTrue);
+    expect(editedFresh.value.totalCalories, 300);
+  });
 }

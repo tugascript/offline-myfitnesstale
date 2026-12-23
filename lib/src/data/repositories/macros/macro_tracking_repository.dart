@@ -1509,8 +1509,14 @@ final class MacroTrackingRepository implements Repository {
       );
       await _mealLogItemDao.update(updatedMovedItem, txn);
 
-      // Recompute the original parent's totals without moving sibling times.
-      await _updateMealLogTotals(txn, mealLog, siblingItems);
+      // Recompute the original parent's totals without moving sibling times,
+      // and clear its shared recipeId because attribution across the legacy
+      // group is no longer trustworthy once split.
+      await _updateMealLogTotals(
+        txn,
+        mealLog.copyWith(recipeId: const Nullable(null)),
+        siblingItems,
+      );
       targetItems = [updatedMovedItem];
       targetMeal = await _updateMealLogTotals(
         txn,
@@ -1925,7 +1931,13 @@ final class MacroTrackingRepository implements Repository {
             } else {
               final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
               if (mealLog != null) {
-                await _updateMealLogTotals(txn, mealLog, remainingItems);
+                // Clear shared recipeId when a legacy grouped meal shrinks so
+                // a surviving item cannot inherit an unrelated parent recipe.
+                await _updateMealLogTotals(
+                  txn,
+                  mealLog.copyWith(recipeId: const Nullable(null)),
+                  remainingItems,
+                );
               }
             }
 
