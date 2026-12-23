@@ -104,4 +104,34 @@ void main() {
       expect(find.textContaining("'26"), findsNothing);
     },
   );
+
+  testWidgets(
+    'AppLineChart renders a single X-axis date tick for a single-point series',
+    (tester) async {
+      final pointDate = DateTime(2026, 12, 24, 10, 50);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.defaultTheme,
+          home: Scaffold(
+            body: AppLineChart<int>(
+              points: [
+                AppLineChartPoint<int>(
+                  date: pointDate,
+                  value: 153.5,
+                  payload: 1,
+                ),
+              ],
+              yAxisLabel: const Text('Est. 1RM (kg)'),
+              defaultXAxisTitle: 'Date',
+              emptyMessage: 'Empty',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dec 24'), findsOneWidget);
+    },
+  );
 }

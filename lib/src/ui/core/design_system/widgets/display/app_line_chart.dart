@@ -149,6 +149,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
         maxY: 0,
         xInterval: AppLineChart._fallbackXAxisIntervalMs,
         yInterval: AppLineChart._fallbackYAxisInterval,
+        singleXValue: null,
       );
       return;
     }
@@ -335,6 +336,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
         maxY: AppLineChart._fallbackYBuffer,
         xInterval: AppLineChart._fallbackXAxisIntervalMs,
         yInterval: AppLineChart._fallbackYAxisInterval,
+        singleXValue: null,
       );
     }
 
@@ -411,6 +413,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
         (resolvedMaxY - resolvedMinY) / 4,
         fallback: AppLineChart._fallbackYAxisInterval,
       ),
+      singleXValue: hasSingleXValue ? minX : null,
     );
   }
 
@@ -450,7 +453,16 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
           if (value == bounds.maxX || value == bounds.minX) {
             return const SizedBox.shrink();
           }
-          final date = DateTime.fromMillisecondsSinceEpoch(value.toInt());
+          final singleX = bounds.singleXValue;
+          if (singleX != null) {
+            final halfStep = bounds.xInterval / 2;
+            if (value < singleX - halfStep || value >= singleX + halfStep) {
+              return const SizedBox.shrink();
+            }
+          }
+          final date = DateTime.fromMillisecondsSinceEpoch(
+            (singleX ?? value).toInt(),
+          );
           final formatted =
               widget.xDateFormatter?.call(date) ??
               (_spansMultipleYears
@@ -599,4 +611,5 @@ typedef _ChartBounds = ({
   double maxY,
   double xInterval,
   double yInterval,
+  double? singleXValue,
 });
