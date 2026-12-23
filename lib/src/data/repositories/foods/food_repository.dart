@@ -519,12 +519,14 @@ final class FoodRepository implements Repository {
                   .map((p) => FoodPortionDto.fromModel(p))
                   .toList();
             } else {
-              portionDtos = await _syncPortionsInPlace(
+              final syncResult = await _syncPortionsInPlace(
                 foodId: id,
                 currentPortions: currentPortions,
                 newPortions: input.portions,
                 txn: txn,
               );
+              if (syncResult.isErr()) return err(syncResult.error);
+              portionDtos = syncResult.value;
             }
 
             if (hasDraftScope) {
@@ -549,83 +551,94 @@ final class FoodRepository implements Repository {
     }
   }
 
-  Future<List<FoodPortionDto>> _syncPortionsInPlace({
+  Future<Result<List<FoodPortionDto>, ServiceError<SingleErrorTypes>>>
+  _syncPortionsInPlace({
     required int foodId,
     required List<FoodPortion> currentPortions,
     required List<FoodPortionInput> newPortions,
     required Transaction txn,
   }) async {
-    final remainingExisting = [...currentPortions];
-    final unmatchedInputs = <FoodPortionInput>[];
-    final resultModels = <FoodPortion>[];
+    try {
+      final remainingExisting = [...currentPortions];
+      final unmatchedInputs = <FoodPortionInput>[];
+      final resultModels = <FoodPortion>[];
 
-    // Pass 1: preserve exact (portionName, gramWeight) matches untouched.
-    for (final input in newPortions) {
-      final exactIndex = remainingExisting.indexWhere(
-        (p) =>
-            p.portionName == input.portionName &&
-            p.gramWeight == input.gramWeight,
-      );
-      if (exactIndex != -1) {
-        resultModels.add(remainingExisting.removeAt(exactIndex));
-      } else {
-        unmatchedInputs.add(input);
+      // Pass 1: preserve exact (portionName, gramWeight) matches untouched.
+      for (final input in newPortions) {
+        final exactIndex = remainingExisting.indexWhere(
+          (p) =>
+              p.portionName == input.portionName &&
+              p.gramWeight == input.gramWeight,
+        );
+        if (exactIndex != -1) {
+          resultModels.add(remainingExisting.removeAt(exactIndex));
+        } else {
+          unmatchedInputs.add(input);
+        }
       }
-    }
 
-    // Pass 2: update matching portion names in place to keep portion IDs stable
-    // for historical meal_log_items references (exact name, then case-insensitive).
-    final toInsert = <FoodPortion>[];
-    for (final input in unmatchedInputs) {
-      var matchIndex = remainingExisting.indexWhere(
-        (p) => p.portionName == input.portionName,
-      );
-      if (matchIndex == -1) {
-        final lower = input.portionName.toLowerCase();
-        matchIndex = remainingExisting.indexWhere(
-          (p) => p.portionName.toLowerCase() == lower,
+      // Pass 2: update matching portion names in place to keep portion IDs stable
+      // for historical meal_log_items references (exact name, then case-insensitive).
+      final toInsert = <FoodPortion>[];
+      for (final input in unmatchedInputs) {
+        var matchIndex = remainingExisting.indexWhere(
+          (p) => p.portionName == input.portionName,
         );
-      }
-      if (matchIndex != -1) {
-        final existing = remainingExisting.removeAt(matchIndex);
-        final updated = existing.copyWith(
-          portionName: input.portionName,
-          gramWeight: input.gramWeight,
-        );
-        await _portionDao.update(updated, txn);
-        resultModels.add(updated);
-      } else {
-        toInsert.add(
-          FoodPortion.create(
-            foodId: foodId,
+        if (matchIndex == -1) {
+          final lower = input.portionName.toLowerCase();
+          matchIndex = remainingExisting.indexWhere(
+            (p) => p.portionName.toLowerCase() == lower,
+          );
+        }
+        if (matchIndex != -1) {
+          final existing = remainingExisting.removeAt(matchIndex);
+          final updated = existing.copyWith(
             portionName: input.portionName,
             gramWeight: input.gramWeight,
-          ),
+          );
+          await _portionDao.update(updated, txn);
+          resultModels.add(updated);
+        } else {
+          toInsert.add(
+            FoodPortion.create(
+              foodId: foodId,
+              portionName: input.portionName,
+              gramWeight: input.gramWeight,
+            ),
+          );
+        }
+      }
+
+      // Delete only portions that were genuinely removed.
+      for (final removed in remainingExisting) {
+        final removedId = removed.id;
+        if (removedId != null) {
+          await _portionDao.deleteOne(removedId, txn);
+        }
+      }
+
+      // Insert only genuinely new portions.
+      if (toInsert.isNotEmpty) {
+        final insertedIds = await _portionDao.insertManyReturningIds(
+          toInsert,
+          txn,
         );
+        for (int i = 0; i < toInsert.length; i++) {
+          resultModels.add(toInsert[i].copyWith(id: Nullable(insertedIds[i])));
+        }
       }
-    }
 
-    // Delete only portions that were genuinely removed.
-    for (final removed in remainingExisting) {
-      final removedId = removed.id;
-      if (removedId != null) {
-        await _portionDao.deleteOne(removedId, txn);
-      }
-    }
-
-    // Insert only genuinely new portions.
-    if (toInsert.isNotEmpty) {
-      final insertedIds = await _portionDao.insertManyReturningIds(
-        toInsert,
-        txn,
+      resultModels.sort((a, b) => a.portionName.compareTo(b.portionName));
+      return ok(resultModels.map(FoodPortionDto.fromModel).toList());
+    } catch (e) {
+      _logger.severe('Failed to sync portions for food $foodId', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update food portions',
+        ),
       );
-      for (int i = 0; i < toInsert.length; i++) {
-        resultModels.add(toInsert[i].copyWith(id: Nullable(insertedIds[i])));
-      }
     }
-
-    resultModels.sort((a, b) => a.portionName.compareTo(b.portionName));
-    return resultModels.map(FoodPortionDto.fromModel).toList();
   }
 
   bool _arePortionsEqual(
