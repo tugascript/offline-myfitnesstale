@@ -138,7 +138,11 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!mounted) return;
                   _waitingForPostFrame = false;
-                  _load(offset: 0);
+                  context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
+                    dateRange: (widget.dateRange.start, widget.dateRange.end),
+                    limit: CardioProgressHistory.pageSize,
+                    offset: 0,
+                  );
                 });
               }
 
@@ -155,7 +159,18 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
                   (isScoped || records.isEmpty)) {
                 return ExerciseProgressErrorCard(
                   message: state.cardioRecordsError!.description,
-                  onRetry: () => _load(offset: 0),
+                  onRetry: () {
+                    context
+                        .read<ExerciseRecordCubit>()
+                        .getCardioExerciseRecords(
+                          dateRange: (
+                            widget.dateRange.start,
+                            widget.dateRange.end,
+                          ),
+                          limit: CardioProgressHistory.pageSize,
+                          offset: 0,
+                        );
+                  },
                 );
               }
 
