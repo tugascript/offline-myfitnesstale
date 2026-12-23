@@ -89,12 +89,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
   }
 
   void _onScroll() {
-    if (_showChart) return;
-    final controller = widget.scrollController;
-    if (controller == null || !controller.hasClients) return;
-    final position = controller.position;
-    if (position.maxScrollExtent <= 0) return;
-    if (position.pixels < position.maxScrollExtent * 0.9) return;
+    if (_showChart || !isNearScrollBottom(widget.scrollController)) return;
     _loadMoreIfAvailable();
   }
 
@@ -134,6 +129,9 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
       return;
     }
     setState(() => _dateRange = nextRange);
+    if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
+      widget.scrollController!.jumpTo(0);
+    }
     _load(limit: _showChart ? null : WeightRecordsHistory.pageSize, offset: 0);
   }
 
@@ -173,106 +171,82 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
         final records = state.weightRecords;
         final total = state.recordPagination.total;
 
+        final List<Widget> bodySlivers;
         if (!isLoading && state.recordsError != null && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: AppCard(
-                  fullWidth: true,
-                  child: AppErrorState(
-                    title: 'Could not load weight records history',
-                    description: state.recordsError!.description,
-                    actionLabel: 'Retry',
-                    actionIcon: Icons.refresh,
-                    actionButtonKey: const ValueKey(
-                      'weight-records-history-retry',
-                    ),
-                    onAction: () => _load(
-                      limit: _showChart ? null : WeightRecordsHistory.pageSize,
-                      offset: 0,
-                    ),
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: AppCard(
+                fullWidth: true,
+                child: AppErrorState(
+                  title: 'Could not load weight records history',
+                  description: state.recordsError!.description,
+                  actionLabel: 'Retry',
+                  actionIcon: Icons.refresh,
+                  actionButtonKey: const ValueKey(
+                    'weight-records-history-retry',
+                  ),
+                  onAction: () => _load(
+                    limit: _showChart ? null : WeightRecordsHistory.pageSize,
+                    offset: 0,
                   ),
                 ),
               ),
-            ],
-          );
-        }
-
-        if (isLoading && !isLoadingMore && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: _showChart
-                    ? AppCard(
-                        fullWidth: true,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: sizes.padding,
-                          vertical: sizes.doublePadding,
+            ),
+          ];
+        } else if (isLoading && !isLoadingMore && records.isEmpty) {
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: _showChart
+                  ? AppCard(
+                      fullWidth: true,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: sizes.padding,
+                        vertical: sizes.doublePadding,
+                      ),
+                      child: AppSkeleton(
+                        enabled: true,
+                        child: SizedBox(
+                          height: (breakPoint.height / 2.5).clamp(240.0, 380.0),
+                          width: double.infinity,
+                          child: ColoredBox(color: colors.surfaceVariant),
                         ),
-                        child: AppSkeleton(
-                          enabled: true,
-                          child: SizedBox(
-                            height: (breakPoint.height / 2.5).clamp(
-                              240.0,
-                              380.0,
-                            ),
-                            width: double.infinity,
-                            child: ColoredBox(color: colors.surfaceVariant),
-                          ),
-                        ),
-                      )
-                    : AppSkeleton.listPlaceholder(),
+                      ),
+                    )
+                  : AppSkeleton.listPlaceholder(),
+            ),
+          ];
+        } else if (!isLoading && records.isEmpty) {
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: AppEmptyState.list(
+                height: breakPoint.height / 3,
+                message: 'Empty history',
+                icon: _showChart ? Icons.auto_graph : Icons.history,
               ),
-            ],
-          );
-        }
-
-        if (!isLoading && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: AppEmptyState.list(
-                  height: breakPoint.height / 3,
-                  message: 'Empty history',
-                  icon: _showChart ? Icons.auto_graph : Icons.history,
+            ),
+          ];
+        } else if (_showChart) {
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: AppCard(
+                fullWidth: true,
+                padding: EdgeInsets.symmetric(
+                  horizontal: sizes.padding,
+                  vertical: sizes.doublePadding,
                 ),
-              ),
-            ],
-          );
-        }
-
-        if (_showChart) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: AppCard(
-                  fullWidth: true,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: sizes.padding,
-                    vertical: sizes.doublePadding,
-                  ),
-                  child: AppSkeleton(
-                    enabled: isLoading && !isLoadingMore,
-                    child: WeightRecordsChart(
-                      records: _reversedChartRecords(records),
-                      units: widget.units,
-                    ),
+                child: AppSkeleton(
+                  enabled: isLoading && !isLoadingMore,
+                  child: WeightRecordsChart(
+                    records: _reversedChartRecords(records),
+                    units: widget.units,
                   ),
                 ),
               ),
-            ],
-          );
-        }
-
-        final hasMore = records.length < total;
-
-        return SliverMainAxisGroup(
-          slivers: [
-            headerSliver,
+            ),
+          ];
+        } else {
+          final hasMore = records.length < total;
+          bodySlivers = [
             SliverList.separated(
               itemCount: records.length,
               separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
@@ -292,12 +266,13 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
                 limit: WeightRecordsHistory.pageSize,
                 offset: records.length,
               ),
-              onRetry: () => _load(
-                limit: WeightRecordsHistory.pageSize,
-                offset: records.length,
-              ),
             ),
-          ],
+          ];
+        }
+
+        return RecordHistorySliverShell(
+          headerSliver: headerSliver,
+          bodySlivers: bodySlivers,
         );
       },
     );

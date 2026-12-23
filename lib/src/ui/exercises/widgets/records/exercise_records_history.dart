@@ -95,12 +95,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
   }
 
   void _onScroll() {
-    if (_showChart) return;
-    final controller = widget.scrollController;
-    if (controller == null || !controller.hasClients) return;
-    final position = controller.position;
-    if (position.maxScrollExtent <= 0) return;
-    if (position.pixels < position.maxScrollExtent * 0.9) return;
+    if (_showChart || !isNearScrollBottom(widget.scrollController)) return;
     _loadMoreIfAvailable();
   }
 
@@ -152,6 +147,9 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       return;
     }
     setState(() => _dateRange = nextRange);
+    if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
+      widget.scrollController!.jumpTo(0);
+    }
     _load(
       limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
       offset: 0,
@@ -197,77 +195,56 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
             : const <ExerciseRecordDto>[];
         final total = matchesExercise ? state.recordPagination.total : 0;
 
+        final List<Widget> bodySlivers;
         if (!isLoading && state.recordsError != null && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: ExerciseProgressErrorCard(
-                  message: state.recordsError!.description,
-                  onRetry: () => _load(
-                    limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
-                    offset: 0,
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: ExerciseProgressErrorCard(
+                message: state.recordsError!.description,
+                onRetry: () => _load(
+                  limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
+                  offset: 0,
+                ),
+              ),
+            ),
+          ];
+        } else if (isLoading && !isLoadingMore && records.isEmpty) {
+          bodySlivers = [
+            SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
+          ];
+        } else if (!isLoading && records.isEmpty) {
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: AppEmptyState.list(
+                height: breakPoint.height / 3,
+                message: 'Empty history',
+                icon: _showChart ? Icons.auto_graph : Icons.history,
+              ),
+            ),
+          ];
+        } else if (_showChart) {
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: AppCard(
+                padding: EdgeInsets.symmetric(
+                  horizontal: sizes.padding,
+                  vertical: sizes.doublePadding,
+                ),
+                child: AppSkeleton(
+                  enabled: isLoading && !isLoadingMore,
+                  child: ExerciseRecordsChart(
+                    exercise: widget.exercise,
+                    records: records,
+                    units: widget.units,
+                    isLoading: isLoading && !isLoadingMore,
                   ),
                 ),
               ),
-            ],
-          );
-        }
-
-        if (isLoading && !isLoadingMore && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
-            ],
-          );
-        }
-
-        if (!isLoading && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: AppEmptyState.list(
-                  height: breakPoint.height / 3,
-                  message: 'Empty history',
-                  icon: _showChart ? Icons.auto_graph : Icons.history,
-                ),
-              ),
-            ],
-          );
-        }
-
-        if (_showChart) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: AppCard(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: sizes.padding,
-                    vertical: sizes.doublePadding,
-                  ),
-                  child: AppSkeleton(
-                    enabled: isLoading && !isLoadingMore,
-                    child: ExerciseRecordsChart(
-                      exercise: widget.exercise,
-                      records: records,
-                      units: widget.units,
-                      isLoading: isLoading && !isLoadingMore,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
-
-        final hasMore = matchesExercise && records.length < total;
-
-        return SliverMainAxisGroup(
-          slivers: [
-            headerSliver,
+            ),
+          ];
+        } else {
+          final hasMore = matchesExercise && records.length < total;
+          bodySlivers = [
             SliverList.separated(
               itemCount: records.length,
               separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
@@ -290,12 +267,13 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
                 limit: ExerciseRecordsHistory.pageSize,
                 offset: records.length,
               ),
-              onRetry: () => _load(
-                limit: ExerciseRecordsHistory.pageSize,
-                offset: records.length,
-              ),
             ),
-          ],
+          ];
+        }
+
+        return RecordHistorySliverShell(
+          headerSliver: headerSliver,
+          bodySlivers: bodySlivers,
         );
       },
     );
