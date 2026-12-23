@@ -62,9 +62,14 @@ import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tacker_scope.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/tracker_body_states.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/states/macro_tracking_state.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/log_nutrition_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/utils/macro_goal_form_defaults.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/log_food_quantity_sheet.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_date_navigator.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_month_widget.dart';
@@ -79,12 +84,12 @@ import 'package:myfitnesstale/src/ui/home/widgets/active/active_plans_carousel.d
 import 'package:myfitnesstale/src/ui/home/widgets/quick_actions_widget.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/inputs/week_macro_goal_input.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
-import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/weight_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
@@ -133,6 +138,24 @@ class _TestFoodCubit extends FoodCubit {
     int limit = 20,
     int offset = 0,
   }) async {}
+
+  @override
+  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
+  searchFoodsPage({
+    String? search,
+    FoodCategory? category,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<FoodDto, Food>(
+      data: offset == 0 ? state.foods : const [],
+      total: state.foods.length,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
 }
 
 class _TestRecipeCubit extends RecipeCubit {
@@ -145,6 +168,23 @@ class _TestRecipeCubit extends RecipeCubit {
     int limit = 20,
     int offset = 0,
   }) async {}
+
+  @override
+  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  searchRecipesPage({
+    String? search,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<RecipeDto, Recipe>(
+      data: offset == 0 ? state.recipes : const [],
+      total: state.recipes.length,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
 }
 
 const _sampleActiveMacroGoal = MacroGoalDto(
@@ -632,6 +672,30 @@ void main() {
           builder: (context, state) => MacroGoalEditScreen.edit(
             goalId: int.parse(state.pathParameters['id']!),
           ),
+        ),
+        GoRoute(
+          path: Routes.macroTrackerLog.name,
+          builder: (context, state) {
+            final dateParam = state.uri.queryParameters['date'];
+            final selectedDate =
+                (dateParam != null ? DateTime.tryParse(dateParam) : null) ??
+                DateTime.now();
+            final hour = int.tryParse(state.uri.queryParameters['hour'] ?? '');
+            final minute =
+                int.tryParse(state.uri.queryParameters['minute'] ?? '') ?? 0;
+            final initialTime =
+                (hour != null &&
+                    hour >= 0 &&
+                    hour <= 23 &&
+                    minute >= 0 &&
+                    minute <= 59)
+                ? TimeOfDay(hour: hour, minute: minute)
+                : null;
+            return LogNutritionScreen(
+              selectedDate: selectedDate,
+              initialTime: initialTime,
+            );
+          },
         ),
       ],
     );
@@ -3530,7 +3594,7 @@ void main() {
     );
 
     testWidgets(
-      'MacroTrackerScreen opens LogFoodModal via FAB and timeline hour and suppresses duplicate SnackBar on submit failure',
+      'MacroTrackerScreen opens LogNutritionScreen via FAB and timeline hour and suppresses duplicate SnackBar on submit failure',
       (tester) async {
         final macroCubit = _TestMacroTrackingCubit(
           hasLoadedActiveGoal: true,
@@ -3564,33 +3628,34 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Open LogFoodModal from FAB and submit a failing food log -> inline error, no SnackBar.
+        // Open LogNutritionScreen from FAB, tap food -> bottom sheet submit fails -> inline error, no SnackBar.
         await tester.tap(
           find.byKey(const ValueKey('macro-tracker-log-food-fab')),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(LogFoodModal), findsOneWidget);
+        expect(find.byType(LogNutritionScreen), findsOneWidget);
 
-        await tester.tap(
-          find.byKey(const ValueKey('log-food-select-dropdown')),
-        );
+        await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Greek Yogurt').last);
-        await tester.pumpAndSettle();
+        expect(find.byType(LogFoodQuantitySheet), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
         await tester.pumpAndSettle();
-        expect(find.byType(LogFoodModal), findsOneWidget);
+        expect(find.byType(LogFoodQuantitySheet), findsOneWidget);
         expect(find.text('Could not persist logged food'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
 
-        // Close modal via close button (confirm discard because a food is selected).
-        await tester.tap(find.byIcon(Icons.close));
+        // Close bottom sheet and Done back to MacroTrackerScreen.
+        await tester.tap(
+          find.descendant(
+            of: find.byType(LogFoodQuantitySheet),
+            matching: find.byIcon(Icons.close),
+          ),
+        );
         await tester.pumpAndSettle();
-        expect(find.text('DISCARD CHANGES?'), findsOneWidget);
-        await tester.tap(find.text('DISCARD'));
+        await tester.tap(find.byKey(const ValueKey('log-nutrition-done-btn')));
         await tester.pumpAndSettle();
-        expect(find.byType(LogFoodModal), findsNothing);
+        expect(find.byType(LogNutritionScreen), findsNothing);
 
         // Expand all 24h on the timeline before tapping hour 8 '+'.
         final dayScrollable = find.descendant(
@@ -3609,7 +3674,7 @@ void main() {
         await tester.tap(toggleHours);
         await tester.pumpAndSettle();
 
-        // Open LogFoodModal via timeline hour-8 '+' action -> pre-fills 08:00 and suppresses SnackBar.
+        // Open LogNutritionScreen via timeline hour-8 '+' action -> pre-fills 08:00 and suppresses SnackBar.
         final hourAddBtn = find.byKey(const ValueKey('nutrition-add-8'));
         await tester.scrollUntilVisible(
           hourAddBtn,
@@ -3619,7 +3684,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(hourAddBtn);
         await tester.pumpAndSettle();
-        expect(find.byType(LogFoodModal), findsOneWidget);
+        expect(find.byType(LogNutritionScreen), findsOneWidget);
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('log-food-time-btn')),
@@ -3628,16 +3693,11 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(
-          find.byKey(const ValueKey('log-food-select-dropdown')),
-        );
+        await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Greek Yogurt').last);
-        await tester.pumpAndSettle();
-
         await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
         await tester.pumpAndSettle();
-        expect(find.byType(LogFoodModal), findsOneWidget);
+        expect(find.byType(LogFoodQuantitySheet), findsOneWidget);
         expect(find.text('Could not persist logged food'), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
       },
@@ -3677,7 +3737,7 @@ void main() {
           find.byKey(ValueKey('nutrition-add-$currentHour')),
         );
         expect(currentHourButton.onPressed, isNull);
-        expect(find.byType(LogFoodModal), findsNothing);
+        expect(find.byType(LogNutritionScreen), findsNothing);
 
         goalCompleter.complete();
         await tester.pumpAndSettle();

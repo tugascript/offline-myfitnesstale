@@ -1,0 +1,1152 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:async';
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_input.dart';
+import 'package:myfitnesstale/src/data/repositories/foods/inputs/food_portion_input.dart';
+import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/macros/inputs/quick_food_log_input.dart';
+import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
+import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/log_nutrition_screen.dart';
+import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/log_food_quantity_sheet.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/log_nutrition_search_list.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/logged_session_items_sheet.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/nutrition_log_entry.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/tracker/edit_meal_log_item_sheet.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/tracker/water_intake_modal.dart';
+import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/test_database.dart';
+
+class _TestMacroCubit extends MacroTrackingCubit {
+  _TestMacroCubit()
+    : super(macroTrackingRepository: MacroTrackingRepository.create());
+
+  int? lastWaterMl;
+  DateTime? lastWaterDate;
+  bool waterSuccess = true;
+  Completer<bool>? waterCompleter;
+  bool logFoodSuccess = true;
+  int logFoodCalls = 0;
+  int _nextItemId = 100;
+  final List<int> deletedItemIds = [];
+  bool deleteItemSuccess = true;
+  MealLogDto? _fakeLastLoggedMeal;
+
+  @override
+  MealLogDto? get lastLoggedMeal => _fakeLastLoggedMeal;
+
+  @override
+  Future<bool> updateWaterIntake(int waterIntakeMl, {DateTime? date}) async {
+    lastWaterMl = waterIntakeMl;
+    lastWaterDate = date;
+    if (waterCompleter != null) return waterCompleter!.future;
+    return waterSuccess;
+  }
+
+  @override
+  Future<bool> logFoodItem({
+    DateTime? logTime,
+    required MealType mealType,
+    required int foodId,
+    int? portionId,
+    required int amount,
+  }) async {
+    logFoodCalls++;
+    if (logFoodSuccess) {
+      final id = _nextItemId++;
+      final existingMeals = state.selectedDailyLog?.meals ?? const [];
+      final newItem = MealLogItemDto(
+        id: id,
+        mealLogId: id,
+        foodId: foodId,
+        portionId: portionId,
+        amount: amount,
+        loggedFoodName: 'Chicken Breast',
+        loggedCalories: (165 * amount / 100).round(),
+        loggedProtein: (31 * amount / 100).round(),
+        loggedCarbs: 0,
+        loggedFat: (4 * amount / 100).round(),
+      );
+      final newMeal = MealLogDto(
+        id: id,
+        dailyLogId: 1,
+        mealType: mealType,
+        logTime: (logTime ?? DateTime(2026, 6, 15, 12, 0)),
+        totalCalories: newItem.loggedCalories,
+        totalProtein: newItem.loggedProtein,
+        totalCarbs: newItem.loggedCarbs,
+        totalFat: newItem.loggedFat,
+        items: [newItem],
+      );
+      _fakeLastLoggedMeal = newMeal;
+      final nextMeals = [...existingMeals, newMeal];
+      emit(
+        state.copyWith(
+          selectedDailyLog: Nullable(
+            DailyNutritionLogDto(
+              id: 1,
+              date: 20260615,
+              waterIntakeMl: 0,
+              totalCalories: nextMeals.fold(0, (s, m) => s + m.totalCalories),
+              totalProtein: nextMeals.fold(0, (s, m) => s + m.totalProtein),
+              totalCarbs: nextMeals.fold(0, (s, m) => s + m.totalCarbs),
+              totalFat: nextMeals.fold(0, (s, m) => s + m.totalFat),
+              totalFiber: 0,
+              meals: nextMeals,
+            ),
+          ),
+        ),
+      );
+    }
+    return logFoodSuccess;
+  }
+
+  int? updatedFoodItemId;
+  int? updatedFoodAmount;
+  int? updatedFoodPortionId;
+  DateTime? updatedFoodTime;
+  int? updatedRecipeItemId;
+  int? updatedRecipeServings;
+  DateTime? updatedRecipeTime;
+  int? updatedQuickItemId;
+  QuickFoodLogInput? updatedQuickInput;
+  DateTime? updatedQuickTime;
+
+  @override
+  Future<bool> updateLoggedFoodItem({
+    required int itemId,
+    required int amount,
+    int? portionId,
+    DateTime? logTime,
+  }) async {
+    updatedFoodItemId = itemId;
+    updatedFoodAmount = amount;
+    updatedFoodPortionId = portionId;
+    updatedFoodTime = logTime;
+    return true;
+  }
+
+  @override
+  Future<bool> updateLoggedRecipeItem({
+    required int itemId,
+    required int servings,
+    DateTime? logTime,
+  }) async {
+    updatedRecipeItemId = itemId;
+    updatedRecipeServings = servings;
+    updatedRecipeTime = logTime;
+    return true;
+  }
+
+  @override
+  Future<bool> updateQuickFoodItem({
+    required int itemId,
+    required QuickFoodLogInput input,
+    DateTime? logTime,
+  }) async {
+    updatedQuickItemId = itemId;
+    updatedQuickInput = input;
+    updatedQuickTime = logTime;
+    return true;
+  }
+
+  @override
+  Future<bool> deleteMealLogItem(int itemId) async {
+    deletedItemIds.add(itemId);
+    if (!deleteItemSuccess) {
+      emit(
+        state.copyWith(
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Failed to delete item',
+            ),
+          ),
+        ),
+      );
+      return false;
+    }
+    final current = state.selectedDailyLog;
+    if (current != null) {
+      final nextMeals = current.meals
+          .map(
+            (m) => m.copyWith(
+              items: m.items.where((i) => i.id != itemId).toList(),
+            ),
+          )
+          .where((m) => m.items.isNotEmpty)
+          .toList();
+      emit(
+        state.copyWith(
+          selectedDailyLog: Nullable(current.copyWith(meals: nextMeals)),
+        ),
+      );
+    }
+    return true;
+  }
+}
+
+class _TestFoodCubit extends FoodCubit {
+  final List<FoodDto> allFoods;
+  final List<String?> searchQueries = [];
+
+  _TestFoodCubit(this.allFoods)
+    : super(foodRepository: FoodRepository.create());
+
+  @override
+  Future<FoodDto?> getFoodById(int id) async =>
+      allFoods.where((food) => food.id == id).firstOrNull;
+
+  @override
+  Future<List<FoodDto>> getFoodsByIds(List<int> ids) async =>
+      allFoods.where((food) => ids.contains(food.id)).toList();
+
+  @override
+  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
+  searchFoodsPage({
+    String? search,
+    FoodCategory? category,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final trimmed = search?.trim().toLowerCase() ?? '';
+    searchQueries.add(search);
+    final filtered = allFoods.where((food) {
+      if (trimmed.isNotEmpty && !food.name.toLowerCase().contains(trimmed)) {
+        return false;
+      }
+      if (category != null && food.category != category) return false;
+      if (isFavorite && !food.isFavorite) return false;
+      return true;
+    }).toList();
+    return (
+      page: PaginatedDto<FoodDto, Food>(
+        data: offset == 0 ? filtered : const [],
+        total: filtered.length,
+        limit: limit,
+        offset: offset,
+      ),
+      error: null,
+    );
+  }
+}
+
+class _TestRecipeCubit extends RecipeCubit {
+  final List<RecipeDto> allRecipes;
+
+  _TestRecipeCubit(this.allRecipes)
+    : super(recipeRepository: RecipeRepository.create());
+
+  @override
+  Future<RecipeDto?> getRecipeSummary(int id) async =>
+      allRecipes.where((recipe) => recipe.id == id).firstOrNull;
+
+  @override
+  Future<RecipeDto?> getRecipeById(int id) async =>
+      allRecipes.where((recipe) => recipe.id == id).firstOrNull;
+
+  @override
+  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  searchRecipesPage({
+    String? search,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async {
+    final trimmed = search?.trim().toLowerCase() ?? '';
+    final filtered = allRecipes.where((recipe) {
+      if (trimmed.isNotEmpty && !recipe.name.toLowerCase().contains(trimmed)) {
+        return false;
+      }
+      if (isFavorite && !recipe.isFavorite) return false;
+      return true;
+    }).toList();
+    return (
+      page: PaginatedDto<RecipeDto, Recipe>(
+        data: offset == 0 ? filtered : const [],
+        total: filtered.length,
+        limit: limit,
+        offset: offset,
+      ),
+      error: null,
+    );
+  }
+}
+
+const _sampleFood = FoodDto(
+  id: 1,
+  name: 'Chicken Breast',
+  category: FoodCategory.meatAndPoultry,
+  servingSizeBaseGrams: 100,
+  caloriesBase: 165,
+  proteinBase: 31,
+  carbsBase: 0,
+  fatBase: 4,
+  isFavorite: true,
+  createdBy: CreatedBy.user,
+);
+
+const _sampleRecipe = RecipeDto(
+  id: 10,
+  name: 'Protein Bowl',
+  servingsYield: 2,
+  servingCalories: 400,
+  servingProtein: 40,
+  servingCarbs: 35,
+  servingFat: 10,
+  isFavorite: true,
+  createdBy: CreatedBy.user,
+);
+
+void main() {
+  final testDatabase = TestDatabase();
+
+  setUpAll(() async {
+    await testDatabase.initialize();
+  });
+
+  tearDown(() async {
+    final db = await testDatabase.db;
+    await db.transaction((txn) async {
+      await txn.delete(DailyNutritionLog.table);
+      await txn.delete(Recipe.table);
+      await txn.delete(Food.table);
+    });
+  });
+
+  test('FoodCubit.searchFoodsPage does not mutate FoodState', () async {
+    final repo = FoodRepository.create();
+    final created = await repo.createFood(
+      const FoodInput(
+        name: 'Chicken Breast',
+        category: FoodCategory.meatAndPoultry,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 165,
+        proteinBase: 31,
+        carbsBase: 0,
+        fatBase: 4,
+        isFavorite: true,
+        portions: [],
+      ),
+    );
+    expect(created.isOk(), isTrue);
+
+    final cubit = FoodCubit(foodRepository: repo);
+    addTearDown(cubit.close);
+
+    final initialState = cubit.state;
+    final states = <Object>[];
+    final sub = cubit.stream.listen(states.add);
+    addTearDown(sub.cancel);
+
+    final response = await cubit.searchFoodsPage(
+      search: '  chicken  ',
+      category: FoodCategory.meatAndPoultry,
+      isFavorite: true,
+    );
+
+    expect(response.error, isNull);
+    expect(response.page?.data.map((f) => f.name), ['Chicken Breast']);
+    expect(cubit.state, initialState);
+    expect(states, isEmpty);
+
+    final miss = await cubit.searchFoodsPage(search: 'nonexistent-xyz');
+    expect(miss.error, isNull);
+    expect(miss.page?.data, isEmpty);
+    expect(cubit.state, initialState);
+    expect(states, isEmpty);
+  });
+
+  test('RecipeCubit.searchRecipesPage does not mutate RecipeState', () async {
+    final foodRepo = FoodRepository.create();
+    final createdFood = await foodRepo.createFood(
+      const FoodInput(
+        name: 'Rice',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 130,
+        proteinBase: 3,
+        carbsBase: 28,
+        fatBase: 0,
+        portions: [],
+      ),
+    );
+    expect(createdFood.isOk(), isTrue);
+
+    final repo = RecipeRepository.create();
+    final created = await repo.createRecipe(
+      RecipeInput(
+        name: 'Protein Bowl',
+        servingsYield: 1,
+        items: [RecipeItemInput(foodId: createdFood.value.id, amount: 100)],
+      ),
+    );
+    expect(created.isOk(), isTrue);
+    final favResult = await repo.toggleFavorite(created.value.id);
+    expect(favResult.isOk(), isTrue);
+
+    final cubit = RecipeCubit(recipeRepository: repo);
+    addTearDown(cubit.close);
+
+    final initialState = cubit.state;
+    final states = <Object>[];
+    final sub = cubit.stream.listen(states.add);
+    addTearDown(sub.cancel);
+
+    final response = await cubit.searchRecipesPage(
+      search: '  bowl  ',
+      isFavorite: true,
+    );
+
+    expect(response.error, isNull);
+    expect(response.page?.data.map((r) => r.name), ['Protein Bowl']);
+    expect(cubit.state, initialState);
+    expect(states, isEmpty);
+
+    final miss = await cubit.searchRecipesPage(search: 'nonexistent-xyz');
+    expect(miss.error, isNull);
+    expect(miss.page?.data, isEmpty);
+    expect(cubit.state, initialState);
+    expect(states, isEmpty);
+  });
+
+  testWidgets(
+    'WaterIntakeModal supports Add presets, live preview, clamping, Set Total, error callout, and save lock',
+    (tester) async {
+      final date = DateTime(2026, 6, 15);
+      final macros = _TestMacroCubit();
+      addTearDown(macros.close);
+
+      await tester.pumpWidget(
+        BlocProvider<MacroTrackingCubit>.value(
+          value: macros,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => WaterIntakeModal.show(
+                    context,
+                    currentWaterMl: 500,
+                    targetWaterMl: 2500,
+                    selectedDate: date,
+                  ),
+                  child: const Text('Open Water'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Water'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('500 → 750 / 2500 ml'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('water-intake-preset-500')));
+      await tester.pump();
+      expect(find.text('500 → 1000 / 2500 ml'), findsOneWidget);
+
+      // Clamping check when adding a huge number.
+      await tester.enterText(
+        find.byKey(const ValueKey('water-intake-amount-input')),
+        '200000',
+      );
+      await tester.pump();
+      expect(find.text('500 → 100000 / 2500 ml'), findsOneWidget);
+
+      // Failure shows inline callout and keeps modal open.
+      macros.waterSuccess = false;
+      await tester.tap(find.byKey(const ValueKey('water-intake-save-btn')));
+      await tester.pumpAndSettle();
+      expect(macros.lastWaterMl, 100000);
+      expect(macros.lastWaterDate, date);
+      expect(find.byKey(const ValueKey('water-intake-error')), findsOneWidget);
+      expect(find.byType(WaterIntakeModal), findsOneWidget);
+
+      // Switch to Set Total and verify save lock while completing.
+      await tester.tap(find.text('Set Total'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('water-intake-total-input')),
+        '1750',
+      );
+      await tester.pump();
+      expect(find.text('500 → 1750 / 2500 ml'), findsOneWidget);
+
+      final completer = Completer<bool>();
+      macros.waterCompleter = completer;
+      await tester.tap(find.byKey(const ValueKey('water-intake-save-btn')));
+      await tester.pump();
+      expect(macros.lastWaterMl, 1750);
+
+      final popScope = tester.widget<PopScope<dynamic>>(
+        find.descendant(
+          of: find.byType(WaterIntakeModal),
+          matching: find.byWidgetPredicate((w) => w is PopScope),
+        ),
+      );
+      expect(popScope.canPop, isFalse);
+
+      completer.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.byType(WaterIntakeModal), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'LogNutritionScreen supports debounced search, empty state Create Food shortcut, and multi-item logging with Done snackbar action',
+    (tester) async {
+      final macros = _TestMacroCubit();
+      final foods = _TestFoodCubit(const [_sampleFood]);
+      final recipes = _TestRecipeCubit(const [_sampleRecipe]);
+      addTearDown(macros.close);
+      addTearDown(foods.close);
+      addTearDown(recipes.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+            BlocProvider<FoodCubit>.value(value: foods),
+            BlocProvider<RecipeCubit>.value(value: recipes),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => LogNutritionScreen(
+                        selectedDate: DateTime(2026, 6, 15),
+                      ),
+                    ),
+                  ),
+                  child: const Text('Open Log'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open Log'));
+      await tester.pumpAndSettle();
+
+      // Log an item -> stays on LogNutritionScreen, shows session count badge and Done snackbar action.
+      await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
+      await tester.pumpAndSettle();
+      expect(find.byType(LogFoodQuantitySheet), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pumpAndSettle();
+
+      expect(macros.logFoodCalls, 1);
+      expect(find.byType(LogNutritionScreen), findsOneWidget);
+      expect(find.text('1 logged'), findsOneWidget);
+      expect(find.text('Logged Chicken Breast'), findsOneWidget);
+
+      // Search for a non-matching query -> debounces 250ms -> shows Create Food shortcut.
+      await tester.enterText(
+        find.byKey(const ValueKey('log-food-search-input')),
+        'NoSuchFood',
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      expect(find.text('No matching foods found'), findsOneWidget);
+      expect(find.byKey(const ValueKey('log-food-create-btn')), findsOneWidget);
+
+      // Verify close icon and non-persistent timeout alongside the Finish action.
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.showCloseIcon, isTrue);
+      expect(snackBar.persist, isFalse);
+
+      // Finish action on snackbar closes LogNutritionScreen AND hides the snackbar.
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Finish'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LogNutritionScreen), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Post-log snackbar auto-dismisses after duration even with Finish action and close icon',
+    (tester) async {
+      final macros = _TestMacroCubit();
+      final foods = _TestFoodCubit(const [_sampleFood]);
+      final recipes = _TestRecipeCubit(const [_sampleRecipe]);
+      addTearDown(macros.close);
+      addTearDown(foods.close);
+      addTearDown(recipes.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+            BlocProvider<FoodCubit>.value(value: foods),
+            BlocProvider<RecipeCubit>.value(value: recipes),
+          ],
+          child: MaterialApp(
+            home: LogNutritionScreen(selectedDate: DateTime(2026, 6, 15)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Logged Chicken Breast'), findsOneWidget);
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.persist, isFalse);
+      expect(snackBar.showCloseIcon, isTrue);
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.text('Logged Chicken Breast'), findsNothing);
+      expect(find.byType(LogNutritionScreen), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'LoggedSessionItemsSheet opens from session count badge, sums macros, and deletes items',
+    (tester) async {
+      final macros = _TestMacroCubit();
+      final foods = _TestFoodCubit(const [_sampleFood]);
+      final recipes = _TestRecipeCubit(const [_sampleRecipe]);
+      addTearDown(macros.close);
+      addTearDown(foods.close);
+      addTearDown(recipes.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+            BlocProvider<FoodCubit>.value(value: foods),
+            BlocProvider<RecipeCubit>.value(value: recipes),
+          ],
+          child: MaterialApp(
+            home: LogNutritionScreen(
+              selectedDate: DateTime(2026, 6, 15),
+              initialTime: const TimeOfDay(hour: 12, minute: 30),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Log two items (100g then 200g)
+      await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 logged'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('log-food-amount-input')),
+        '200',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('2 logged'), findsOneWidget);
+
+      // Open session items sheet
+      await tester.tap(
+        find.byKey(const ValueKey('log-nutrition-session-count')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(LoggedSessionItemsSheet), findsOneWidget);
+      expect(find.text('495 kcal'), findsOneWidget);
+      expect(find.text('(2 items)'), findsOneWidget);
+      expect(find.text('100g'), findsOneWidget);
+      expect(find.text('200g'), findsOneWidget);
+
+      // Delete first item (id 100) -> updates summary live
+      await tester.tap(find.byKey(const ValueKey('session-logged-delete-100')));
+      await tester.pumpAndSettle();
+      expect(macros.deletedItemIds, [100]);
+      expect(find.text('330 kcal'), findsOneWidget);
+      expect(find.text('(1 item)'), findsOneWidget);
+
+      // Delete last item (id 101) -> closes sheet and hides badge
+      await tester.tap(find.byKey(const ValueKey('session-logged-delete-101')));
+      await tester.pumpAndSettle();
+      expect(macros.deletedItemIds, [100, 101]);
+      expect(find.byType(LoggedSessionItemsSheet), findsNothing);
+      expect(
+        find.byKey(const ValueKey('log-nutrition-session-count')),
+        findsNothing,
+      );
+    },
+  );
+
+  test('MacroTrackingRepository updates logged food, recipe, and quick add entries transactionally', () async {
+    final foodRepo = FoodRepository.create();
+    final recipeRepo = RecipeRepository.create();
+    final macroRepo = MacroTrackingRepository.create();
+
+    final foodResult = await foodRepo.createFood(
+      const FoodInput(
+        name: 'Oats',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 380,
+        proteinBase: 13,
+        carbsBase: 67,
+        fatBase: 7,
+        portions: [FoodPortionInput(portionName: 'Cup', gramWeight: 80)],
+      ),
+    );
+    expect(foodResult.isOk(), isTrue);
+    final food = foodResult.value;
+    final cupPortionId = food.portions.single.id;
+
+    final recipeResult = await recipeRepo.createRecipe(
+      RecipeInput(
+        name: 'Oats Bowl',
+        servingsYield: 2,
+        items: [RecipeItemInput(foodId: food.id, amount: 200)],
+      ),
+    );
+    expect(recipeResult.isOk(), isTrue);
+    final recipe = recipeResult.value;
+
+    // Food log update (grams -> portion + new hour)
+    final initialTime = DateTime(2026, 6, 15, 8, 0);
+    final movedTime = DateTime(2026, 6, 15, 11, 30);
+    final loggedFood = await macroRepo.logFoodItem(
+      mealType: MealType.breakfast,
+      foodId: food.id,
+      amount: 100,
+      logTime: initialTime,
+    );
+    expect(loggedFood.isOk(), isTrue);
+    final foodItemId = loggedFood.value.items.single.id;
+
+    final badFoodUpdate = await macroRepo.updateLoggedFoodItem(
+      itemId: foodItemId,
+      amount: 0,
+    );
+    expect(badFoodUpdate.isErr(), isTrue);
+
+    final updatedFood = await macroRepo.updateLoggedFoodItem(
+      itemId: foodItemId,
+      amount: 2,
+      portionId: cupPortionId,
+      logTime: movedTime,
+    );
+    expect(updatedFood.isOk(), isTrue);
+    // 2 cups * 80g = 160g => scale 1.6
+    expect(updatedFood.value.totalCalories, (380 * 1.6).round());
+    expect(updatedFood.value.items.single.portionName, 'Cup');
+    expect(updatedFood.value.logTime.toLocal().hour, 11);
+    expect(updatedFood.value.logTime.toLocal().minute, 30);
+
+    // Recipe log update (1 serving -> 3 servings)
+    final loggedRecipe = await macroRepo.logRecipe(
+      mealType: MealType.lunch,
+      recipeId: recipe.id,
+      servings: 1,
+      logTime: initialTime,
+    );
+    expect(loggedRecipe.isOk(), isTrue);
+    final recipeItemId = loggedRecipe.value.items.single.id;
+
+    final updatedRecipe = await macroRepo.updateLoggedRecipeItem(
+      itemId: recipeItemId,
+      servings: 3,
+      logTime: movedTime,
+    );
+    expect(updatedRecipe.isOk(), isTrue);
+    expect(updatedRecipe.value.totalCalories, recipe.servingCalories * 3);
+    expect(
+      updatedRecipe.value.items.single.loggedFoodName,
+      'Oats Bowl (3 servings)',
+    );
+
+    // Quick add update
+    final loggedQuick = await macroRepo.logQuickFood(
+      const QuickFoodLogInput(
+        name: 'Snack',
+        calories: 200,
+        protein: 10,
+        carbs: 20,
+        fat: 5,
+      ),
+      logTime: initialTime,
+    );
+    expect(loggedQuick.isOk(), isTrue);
+    final quickItemId = loggedQuick.value.items.single.id;
+
+    final updatedQuick = await macroRepo.updateQuickFoodItem(
+      itemId: quickItemId,
+      input: const QuickFoodLogInput(
+        name: 'Big Snack',
+        calories: 350,
+        protein: 20,
+        carbs: 35,
+        fat: 10,
+      ),
+      logTime: movedTime,
+    );
+    expect(updatedQuick.isOk(), isTrue);
+    expect(updatedQuick.value.totalCalories, 350);
+    expect(updatedQuick.value.items.single.loggedFoodName, 'Big Snack');
+
+    // Missing item returns notFound
+    final missing = await macroRepo.updateQuickFoodItem(
+      itemId: 999999,
+      input: const QuickFoodLogInput(
+        name: 'Ghost',
+        calories: 100,
+        protein: 5,
+        carbs: 10,
+        fat: 2,
+      ),
+    );
+    expect(missing.isErr(), isTrue);
+  });
+
+  testWidgets(
+    'EditMealLogItemSheet edits Food, Recipe, and Quick Add entries with live preview and preserves custom calories',
+    (tester) async {
+      final macros = _TestMacroCubit();
+      final foods = _TestFoodCubit(const [_sampleFood]);
+      final recipes = _TestRecipeCubit(const [_sampleRecipe]);
+      addTearDown(macros.close);
+      addTearDown(foods.close);
+      addTearDown(recipes.close);
+
+      final logTime = DateTime(2026, 6, 15, 12, 0);
+      final foodMeal = MealLogDto(
+        id: 1,
+        dailyLogId: 1,
+        mealType: MealType.lunch,
+        logTime: logTime,
+        totalCalories: 165,
+        totalProtein: 31,
+        totalCarbs: 0,
+        totalFat: 4,
+        items: const [
+          MealLogItemDto(
+            id: 11,
+            mealLogId: 1,
+            foodId: 1,
+            amount: 100,
+            loggedFoodName: 'Chicken Breast',
+            loggedCalories: 165,
+            loggedProtein: 31,
+            loggedCarbs: 0,
+            loggedFat: 4,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+            BlocProvider<FoodCubit>.value(value: foods),
+            BlocProvider<RecipeCubit>.value(value: recipes),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => NutritionLogEntry(
+                  item: foodMeal.items.single,
+                  logTime: foodMeal.logTime,
+                  onEdit: () => EditMealLogItemSheet.show(
+                    context,
+                    meal: foodMeal,
+                    item: foodMeal.items.single,
+                  ),
+                  onDelete: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('edit-log-item-11')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditMealLogItemSheet), findsOneWidget);
+      expect(find.text('165 kcal'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('edit-log-amount-input')),
+        '200',
+      );
+      await tester.pump();
+      expect(find.text('330 kcal'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('edit-log-save-btn')));
+      await tester.pumpAndSettle();
+      expect(macros.updatedFoodItemId, 11);
+      expect(macros.updatedFoodAmount, 200);
+      expect(find.byType(EditMealLogItemSheet), findsNothing);
+
+      // Recipe edit
+      final recipeMeal = MealLogDto(
+        id: 2,
+        dailyLogId: 1,
+        mealType: MealType.dinner,
+        recipeId: 10,
+        logTime: logTime,
+        totalCalories: 400,
+        totalProtein: 40,
+        totalCarbs: 35,
+        totalFat: 10,
+        items: const [
+          MealLogItemDto(
+            id: 22,
+            mealLogId: 2,
+            amount: 1,
+            loggedFoodName: 'Protein Bowl (1 serving)',
+            loggedCalories: 400,
+            loggedProtein: 40,
+            loggedCarbs: 35,
+            loggedFat: 10,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+            BlocProvider<FoodCubit>.value(value: foods),
+            BlocProvider<RecipeCubit>.value(value: recipes),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => EditMealLogItemSheet.show(
+                    context,
+                    meal: recipeMeal,
+                    item: recipeMeal.items.single,
+                  ),
+                  child: const Text('Open Recipe Edit'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Recipe Edit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('edit-log-servings-input')),
+        '2',
+      );
+      await tester.pump();
+      expect(find.text('800 kcal'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('edit-log-save-btn')));
+      await tester.pumpAndSettle();
+      expect(macros.updatedRecipeItemId, 22);
+      expect(macros.updatedRecipeServings, 2);
+
+      // Quick Add with custom calories (10P/10C/10F = 170 computed, logged = 250)
+      final quickMeal = MealLogDto(
+        id: 3,
+        dailyLogId: 1,
+        mealType: MealType.snack,
+        logTime: logTime,
+        totalCalories: 250,
+        totalProtein: 10,
+        totalCarbs: 10,
+        totalFat: 10,
+        items: const [
+          MealLogItemDto(
+            id: 33,
+            mealLogId: 3,
+            amount: 1,
+            loggedFoodName: 'Cafe Pastry',
+            loggedCalories: 250,
+            loggedProtein: 10,
+            loggedCarbs: 10,
+            loggedFat: 10,
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+            BlocProvider<FoodCubit>.value(value: foods),
+            BlocProvider<RecipeCubit>.value(value: recipes),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => EditMealLogItemSheet.show(
+                    context,
+                    meal: quickMeal,
+                    item: quickMeal.items.single,
+                  ),
+                  child: const Text('Open Quick Edit'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Quick Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('edit-log-save-btn')));
+      await tester.pumpAndSettle();
+      expect(macros.updatedQuickItemId, 33);
+      expect(macros.updatedQuickInput?.calories, 250);
+    },
+  );
+
+  test('MacroTrackingCubit patches daily log in memory and preserves meals reference on water update', () async {
+    final foodRepo = FoodRepository.create();
+    final foodResult = await foodRepo.createFood(
+      const FoodInput(
+        name: 'Banana',
+        category: FoodCategory.fruits,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 90,
+        proteinBase: 1,
+        carbsBase: 23,
+        fatBase: 0,
+        portions: [],
+      ),
+    );
+    expect(foodResult.isOk(), isTrue);
+    final food = foodResult.value;
+
+    final cubit = MacroTrackingCubit(
+      macroTrackingRepository: MacroTrackingRepository.create(),
+    );
+    addTearDown(cubit.close);
+
+    final date = DateTime(2026, 6, 15, 9, 0);
+    await cubit.getDailyLog(date);
+    expect(cubit.state.selectedDailyLog, isNotNull);
+    expect(cubit.state.selectedDailyLog!.meals, isEmpty);
+
+    // Log food patches selectedDailyLog in-memory and populates lastLoggedMeal.
+    final logged = await cubit.logFoodItem(
+      mealType: MealType.breakfast,
+      foodId: food.id,
+      amount: 100,
+      logTime: date,
+    );
+    expect(logged, isTrue);
+    expect(cubit.lastLoggedMeal, isNotNull);
+    expect(cubit.state.isLoading, isFalse);
+    expect(cubit.state.selectedDailyLog!.totalCalories, 90);
+    final mealsBeforeWater = cubit.state.selectedDailyLog!.meals;
+    final itemId = cubit.lastLoggedMeal!.items.single.id;
+
+    // Water update preserves the exact meals list reference.
+    final watered = await cubit.updateWaterIntake(500, date: date);
+    expect(watered, isTrue);
+    expect(cubit.state.selectedDailyLog!.waterIntakeMl, 500);
+    expect(
+      identical(cubit.state.selectedDailyLog!.meals, mealsBeforeWater),
+      isTrue,
+    );
+
+    // Edit patches totals in-memory.
+    final edited = await cubit.updateLoggedFoodItem(
+      itemId: itemId,
+      amount: 200,
+      logTime: date,
+    );
+    expect(edited, isTrue);
+    expect(cubit.state.selectedDailyLog!.totalCalories, 180);
+
+    // Delete removes item and updates totals in-memory.
+    final deleted = await cubit.deleteMealLogItem(itemId);
+    expect(deleted, isTrue);
+    expect(cubit.state.selectedDailyLog!.meals, isEmpty);
+    expect(cubit.state.selectedDailyLog!.totalCalories, 0);
+  });
+
+  testWidgets(
+    'LogNutritionSearchList ignores duplicate loadMore while loading without stalling initial request',
+    (tester) async {
+      final initialCompleter = Completer<LogSearchFetchResult<FoodDto>>();
+      var calls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LogNutritionSearchList<FoodDto>(
+              searchHint: 'Search foods...',
+              searchInputKey: const ValueKey('test-search'),
+              entityName: 'foods',
+              errorTitle: 'Error',
+              emptyMessage: 'Empty',
+              filteredEmptyMessage: 'No matches',
+              createButtonLabel: 'Create',
+              createButtonKey: const ValueKey('test-create'),
+              hasActiveFilters: false,
+              filterReloadVersion: 0,
+              fetchPage: (search, limit, offset) {
+                calls++;
+                return initialCompleter.future;
+              },
+              itemBuilder: (_, item) => Text(item.name),
+              headerBuilder: (_, field) => field,
+              onCreateNew: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(calls, 1);
+
+      initialCompleter.complete((
+        items: const [_sampleFood],
+        total: 1,
+        error: null,
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Chicken Breast'), findsOneWidget);
+    },
+  );
+}
