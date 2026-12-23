@@ -88,6 +88,8 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
 
   List<T> _items = const [];
   int _total = 0;
+  String _loadedQuery = '';
+  int _loadedFilterVersion = -1;
   bool _hasLoadedOnce = false;
   bool _isLoading = false;
   bool _isLoadingMore = false;
@@ -131,11 +133,18 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
   }
 
   Future<void> _loadPage({required bool reset}) async {
-    if (!reset && (_isLoading || _isLoadingMore || _items.length >= _total)) {
+    if (!reset &&
+        (_isLoading ||
+            _isLoadingMore ||
+            _items.length >= _total ||
+            _loadedQuery != _searchController.text ||
+            _loadedFilterVersion != widget.filterReloadVersion)) {
       return;
     }
 
     final requestId = ++_requestId;
+    final query = _searchController.text;
+    final filterVersion = widget.filterReloadVersion;
     final offset = reset ? 0 : _items.length;
 
     if (reset) {
@@ -151,11 +160,7 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
       });
     }
 
-    final result = await widget.fetchPage(
-      _searchController.text,
-      _pageSize,
-      offset,
-    );
+    final result = await widget.fetchPage(query, _pageSize, offset);
     if (!mounted || requestId != _requestId) return;
 
     if (result.error != null) {
@@ -173,6 +178,8 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
       _hasLoadedOnce = true;
       _items = reset ? fetched : [..._items, ...fetched];
       _total = result.total;
+      _loadedQuery = query;
+      _loadedFilterVersion = filterVersion;
       _isLoading = false;
       _isLoadingMore = false;
       _error = null;
@@ -181,8 +188,8 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
 
   Future<void> _handleCreateNew() async {
     await widget.onCreateNew(context);
-    if (!mounted) return;
-    await _loadPage(reset: true);
+    // Parent BlocListener bumps filterReloadVersion when an item is actually
+    // saved, avoiding a duplicate reload on create and a wasted query on cancel.
   }
 
   @override

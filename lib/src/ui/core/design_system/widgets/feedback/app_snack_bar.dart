@@ -22,6 +22,14 @@ import '../../tokens/build_context_tokens.dart';
 
 enum AppSnackBarTone { info, success, error }
 
+typedef AppSnackBarReporter = void Function(
+  String message, {
+  Duration duration,
+  SnackBarAction? action,
+  bool showCloseIcon,
+  bool persist,
+});
+
 /// Centralized toast/snackbar feedback helper replacing raw `ScaffoldMessenger`
 /// + `SnackBar` boilerplate.
 sealed class AppSnackBar {
@@ -64,6 +72,29 @@ sealed class AppSnackBar {
           persist: persist,
         ),
       );
+  }
+
+  static void showOnMessenger(
+    ScaffoldMessengerState? messenger,
+    AppColorsExtension colors,
+    String message, {
+    AppSnackBarTone tone = AppSnackBarTone.info,
+    Duration duration = const Duration(seconds: 4),
+    SnackBarAction? action,
+    bool showCloseIcon = false,
+    bool persist = false,
+  }) {
+    if (messenger == null || !messenger.mounted) return;
+    _showOnMessenger(
+      messenger,
+      colors,
+      message,
+      tone: tone,
+      duration: duration,
+      action: action,
+      showCloseIcon: showCloseIcon,
+      persist: persist,
+    );
   }
 
   static void hideCurrent(BuildContext context) {
@@ -153,14 +184,10 @@ sealed class AppSnackBar {
     );
   }
 
-  static void Function(
-    String message, {
-    Duration duration,
-    SnackBarAction? action,
-    bool showCloseIcon,
-    bool persist,
-  })
-  _captureReporter(BuildContext context, {required AppSnackBarTone tone}) {
+  static AppSnackBarReporter _captureReporter(
+    BuildContext context, {
+    required AppSnackBarTone tone,
+  }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) {
       return (
@@ -206,14 +233,7 @@ sealed class AppSnackBar {
   /// Captures the enclosing [ScaffoldMessengerState] so async flows can
   /// still display an info snackbar even if the initiating subtree unmounts
   /// during a loading transition (such as [AppSkeleton] toggling).
-  static void Function(
-    String message, {
-    Duration duration,
-    SnackBarAction? action,
-    bool showCloseIcon,
-    bool persist,
-  })
-  captureInfoReporter(BuildContext context) {
+  static AppSnackBarReporter captureInfoReporter(BuildContext context) {
     return _captureReporter(context, tone: AppSnackBarTone.info);
   }
 }

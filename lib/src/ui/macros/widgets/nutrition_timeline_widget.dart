@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../core/design_system/design_system.dart';
+import '../utils/macro_entry_helpers.dart';
 import './nutrition_hour_row.dart';
 
 class NutritionTimelineWidget extends StatefulWidget {
@@ -46,25 +47,7 @@ class NutritionTimelineWidget extends StatefulWidget {
 
 class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
   bool _showAllHours = false;
-  late List<List<MealLogDto>> _hours = _bucketMeals(widget.meals);
-
-  static List<List<MealLogDto>> _bucketMeals(List<MealLogDto> meals) {
-    final hours = List.generate(24, (_) => <MealLogDto>[]);
-    for (final meal in meals) {
-      if (meal.items.isNotEmpty) {
-        hours[meal.logTime.toLocal().hour].add(meal);
-      }
-    }
-    for (final hour in hours) {
-      if (hour.length > 1) {
-        hour.sort((a, b) {
-          final timeOrder = a.logTime.compareTo(b.logTime);
-          return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
-        });
-      }
-    }
-    return hours;
-  }
+  late List<List<MealLogDto>> _hours = bucketNutritionMeals(widget.meals);
 
   @override
   void didUpdateWidget(covariant NutritionTimelineWidget oldWidget) {
@@ -73,7 +56,7 @@ class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
       _showAllHours = false;
     }
     if (!identical(oldWidget.meals, widget.meals)) {
-      _hours = _bucketMeals(widget.meals);
+      _hours = bucketNutritionMeals(widget.meals);
     }
   }
 
@@ -83,14 +66,12 @@ class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
     final hours = _hours;
     final currentNow = widget.now?.call() ?? DateTime.now();
     final isToday = DateUtils.isSameDay(widget.selectedDate, currentNow);
-    final visibleHours = _showAllHours
-        ? List<int>.generate(24, (index) => index)
-        : [
-            for (var hour = 0; hour < 24; hour++)
-              if (hours[hour].isNotEmpty ||
-                  (isToday && currentNow.hour == hour))
-                hour,
-          ];
+    final visibleHours = computeVisibleNutritionHours(
+      hours: hours,
+      isToday: isToday,
+      currentHour: currentNow.hour,
+      showAllHours: _showAllHours,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

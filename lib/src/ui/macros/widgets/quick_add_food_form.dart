@@ -38,7 +38,10 @@ class QuickAddFoodForm extends StatefulWidget {
   State<QuickAddFoodForm> createState() => _QuickAddFoodFormState();
 }
 
-class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
+class _QuickAddFoodFormState extends State<QuickAddFoodForm>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _calories = TextEditingController(text: '0');
@@ -76,15 +79,13 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
   }
 
   void _updateCalories() {
-    if (!_calculateCalories) return;
-    final next = computeAutoCaloriesText(
-      proteinText: _protein.text,
-      carbsText: _carbs.text,
-      fatText: _fat.text,
+    syncAutoCaloriesController(
+      enabled: _calculateCalories,
+      protein: _protein,
+      carbs: _carbs,
+      fat: _fat,
+      calories: _calories,
     );
-    if (_calories.text != next) {
-      _calories.text = next;
-    }
   }
 
   @override
@@ -112,6 +113,7 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
     if (!mounted) return;
     if (success && widget.resetOnSuccess) {
       _formKey.currentState?.reset();
+      _calculateCalories = false;
       _name.clear();
       _protein.text = '0';
       _carbs.text = '0';
@@ -128,6 +130,7 @@ class _QuickAddFoodFormState extends State<QuickAddFoodForm> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final sizes = context.appSizes;
 
     return Form(

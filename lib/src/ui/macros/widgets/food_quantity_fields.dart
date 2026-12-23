@@ -150,6 +150,9 @@ class _FoodQuantityFieldsState extends State<FoodQuantityFields> {
               food: widget.food,
               amountText: value.text,
               portionId: validPortionId,
+              portion: validPortionId != null
+                  ? _portionsById[validPortionId]
+                  : null,
             ),
           ),
         ),

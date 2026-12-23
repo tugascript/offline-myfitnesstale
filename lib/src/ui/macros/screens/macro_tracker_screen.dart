@@ -140,6 +140,7 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
   Future<void> _openLogNutritionScreen({TimeOfDay? initialTime}) async {
     if (!mounted || _isLogScreenOpen) return;
     _isLogScreenOpen = true;
+    final beforeLog = context.read<MacroTrackingCubit>().state.selectedDailyLog;
     try {
       final router = GoRouter.maybeOf(context);
       if (router != null) {
@@ -171,7 +172,10 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
       }
     } finally {
       _isLogScreenOpen = false;
-      if (mounted && _scope != TrackerScope.day) {
+      if (mounted &&
+          _scope != TrackerScope.day &&
+          context.read<MacroTrackingCubit>().state.selectedDailyLog !=
+              beforeLog) {
         _loadTrackerData(
           retryFailedGoal: false,
           loadDailyLog: false,

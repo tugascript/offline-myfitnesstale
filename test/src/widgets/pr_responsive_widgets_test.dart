@@ -209,7 +209,8 @@ class _Foods extends FoodCubit {
   }) async {}
 
   @override
-  Future<FoodDto?> getFoodById(int id) async => id == _food.id ? _food : null;
+  Future<({FoodDto? item, bool notFound})> getFoodById(int id) async =>
+      (item: id == _food.id ? _food : null, notFound: id != _food.id);
 
   @override
   Future<List<FoodDto>> getFoodsByIds(List<int> ids) async =>
@@ -256,12 +257,8 @@ class _Recipes extends RecipeCubit {
   }) async {}
 
   @override
-  Future<RecipeDto?> getRecipeSummary(int id) async =>
-      id == _recipe.id ? _recipe : null;
-
-  @override
-  Future<RecipeDto?> getRecipeById(int id) async =>
-      id == _recipe.id ? _recipe : null;
+  Future<({RecipeDto? item, bool notFound})> getRecipeSummary(int id) async =>
+      (item: id == _recipe.id ? _recipe : null, notFound: id != _recipe.id);
 
   @override
   Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>

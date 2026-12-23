@@ -50,6 +50,7 @@ class LogRecipeQuantitySheet extends StatefulWidget {
   }) {
     return showAppBottomSheet<SessionLoggedItem>(
       context: context,
+      enableDrag: false,
       builder: (_) => LogRecipeQuantitySheet(
         recipe: recipe,
         mealType: mealType,

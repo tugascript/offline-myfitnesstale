@@ -67,6 +67,7 @@ class LoggedSessionItemsSheet extends StatefulWidget {
   }) {
     return showAppBottomSheet<void>(
       context: context,
+      enableDrag: false,
       builder: (_) =>
           LoggedSessionItemsSheet(items: items, onItemRemoved: onItemRemoved),
     );
@@ -130,11 +131,21 @@ class _LoggedSessionItemsSheetState extends State<LoggedSessionItemsSheet> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
+    int totalCalories = 0;
+    int totalProtein = 0;
+    int totalCarbs = 0;
+    int totalFat = 0;
+    for (final item in _items) {
+      totalCalories += item.calories;
+      totalProtein += item.protein;
+      totalCarbs += item.carbs;
+      totalFat += item.fat;
+    }
     final summary = MacroPreviewData(
-      calories: _items.fold<int>(0, (s, i) => s + i.calories),
-      protein: _items.fold<int>(0, (s, i) => s + i.protein),
-      carbs: _items.fold<int>(0, (s, i) => s + i.carbs),
-      fat: _items.fold<int>(0, (s, i) => s + i.fat),
+      calories: totalCalories,
+      protein: totalProtein,
+      carbs: totalCarbs,
+      fat: totalFat,
       detail: '${_items.length} item${_items.length == 1 ? '' : 's'}',
     );
 

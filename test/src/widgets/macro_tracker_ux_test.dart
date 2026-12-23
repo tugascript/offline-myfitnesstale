@@ -70,6 +70,17 @@ class _TestMacroCubit extends MacroTrackingCubit {
   MealLogDto? get lastLoggedMeal => _fakeLastLoggedMeal;
 
   @override
+  Future<bool> adjustWaterIntake(int deltaMl, {DateTime? date}) async {
+    final current = 500;
+    final remaining = 100000 - current;
+    final safeDelta = deltaMl > remaining ? remaining : deltaMl;
+    lastWaterMl = (current + safeDelta).clamp(0, 100000);
+    lastWaterDate = date;
+    if (waterCompleter != null) return waterCompleter!.future;
+    return waterSuccess;
+  }
+
+  @override
   Future<bool> updateWaterIntake(int waterIntakeMl, {DateTime? date}) async {
     lastWaterMl = waterIntakeMl;
     lastWaterDate = date;
@@ -228,8 +239,10 @@ class _TestFoodCubit extends FoodCubit {
     : super(foodRepository: FoodRepository.create());
 
   @override
-  Future<FoodDto?> getFoodById(int id) async =>
-      allFoods.where((food) => food.id == id).firstOrNull;
+  Future<({FoodDto? item, bool notFound})> getFoodById(int id) async {
+    final found = allFoods.where((food) => food.id == id).firstOrNull;
+    return (item: found, notFound: found == null);
+  }
 
   @override
   Future<List<FoodDto>> getFoodsByIds(List<int> ids) async =>
@@ -273,12 +286,10 @@ class _TestRecipeCubit extends RecipeCubit {
     : super(recipeRepository: RecipeRepository.create());
 
   @override
-  Future<RecipeDto?> getRecipeSummary(int id) async =>
-      allRecipes.where((recipe) => recipe.id == id).firstOrNull;
-
-  @override
-  Future<RecipeDto?> getRecipeById(int id) async =>
-      allRecipes.where((recipe) => recipe.id == id).firstOrNull;
+  Future<({RecipeDto? item, bool notFound})> getRecipeSummary(int id) async {
+    final found = allRecipes.where((recipe) => recipe.id == id).firstOrNull;
+    return (item: found, notFound: found == null);
+  }
 
   @override
   Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
@@ -844,6 +855,20 @@ void main() {
       ),
     );
     expect(missing.isErr(), isTrue);
+
+    // Cross-day logTime is rejected
+    final crossDay = await macroRepo.updateQuickFoodItem(
+      itemId: quickItemId,
+      input: const QuickFoodLogInput(
+        name: 'Big Snack',
+        calories: 350,
+        protein: 20,
+        carbs: 35,
+        fat: 10,
+      ),
+      logTime: DateTime(2026, 6, 16, 11, 30),
+    );
+    expect(crossDay.isErr(), isTrue);
   });
 
   testWidgets(
@@ -1104,6 +1129,33 @@ void main() {
     expect(deleted, isTrue);
     expect(cubit.state.selectedDailyLog!.meals, isEmpty);
     expect(cubit.state.selectedDailyLog!.totalCalories, 0);
+
+    // Rapid concurrent water increments must both persist (500 + 250 + 250 = 1000).
+    await cubit.updateWaterIntake(500, date: date);
+    final inc1 = cubit.adjustWaterIntake(250, date: date);
+    final inc2 = cubit.adjustWaterIntake(250, date: date);
+    await Future.wait([inc1, inc2]);
+    expect(cubit.state.selectedDailyLog!.waterIntakeMl, 1000);
+
+    // Int64-max delta must clamp instead of overflowing to 0.
+    await cubit.adjustWaterIntake(9223372036854775807, date: date);
+    expect(cubit.state.selectedDailyLog!.waterIntakeMl, 100000);
+
+    // Concurrent water update + meal delete must not resurrect the deleted item.
+    final reLogged = await cubit.logFoodItem(
+      mealType: MealType.lunch,
+      foodId: food.id,
+      amount: 100,
+      logTime: date,
+    );
+    expect(reLogged, isTrue);
+    final secondItemId = cubit.lastLoggedMeal!.items.single.id;
+
+    final waterFuture = cubit.updateWaterIntake(750, date: date);
+    final deleteFuture = cubit.deleteMealLogItem(secondItemId);
+    await Future.wait([waterFuture, deleteFuture]);
+    expect(cubit.state.selectedDailyLog!.waterIntakeMl, 750);
+    expect(cubit.state.selectedDailyLog!.meals, isEmpty);
   });
 
   testWidgets(

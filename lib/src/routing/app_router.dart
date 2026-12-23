@@ -504,7 +504,9 @@ sealed class AppRouter {
       builder: (context, state) {
         final dateParam = state.uri.queryParameters['date'];
         final selectedDate =
-            (dateParam != null ? DateTime.tryParse(dateParam) : null) ??
+            (dateParam != null
+                ? DateTime.tryParse(dateParam)?.toLocal()
+                : null) ??
             DateTime.now();
         final hour = int.tryParse(state.uri.queryParameters['hour'] ?? '');
         final minute =
