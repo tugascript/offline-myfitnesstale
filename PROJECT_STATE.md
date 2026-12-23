@@ -588,8 +588,10 @@ above a keyboard inset.
   before `meal.recipeId` and only uses recipe recalculation for single-item meals (falling back to manual snapshot
   editing for ambiguous grouped non-food items). `MacroTrackingRepository.updateLoggedRecipeItem` rejects food items
   and grouped-meal recalculations. Changing one grouped item's time splits only that item into a new `MealLog` row
-  (`recipeId: null`) inside the transaction, recomputes both meal totals without moving siblings, and triggers an
-  authoritative daily reload in `MacroTrackingCubit`.
+  (`recipeId: null`) inside the transaction, recomputes both meal totals without moving siblings, clears `recipeId` on
+  the surviving parent (and likewise on deletion leaving siblings), and triggers an authoritative daily reload in
+  `MacroTrackingCubit`. Historical singleton rows that had already lost siblings before this fix may have
+  irrecoverable provenance.
 - Existing diary entries retain their stored timestamps; older entries previously merged by category share the original
   meal timestamp because individual item times were never stored. No schema change or data reset is required.
 - Quick Add: `LogNutritionScreen` includes a third tab for a one-time name and total protein/carbs/fat, with calories
