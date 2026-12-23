@@ -27,11 +27,17 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/macros/dtos/macro_tracking_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/log_nutrition_screen.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/log_food_quantity_sheet.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/log_recipe_quantity_sheet.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/nutrition_hour_row.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/nutrition_timeline_widget.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
@@ -67,6 +73,23 @@ class _Foods extends FoodCubit {
       ),
     );
   }
+  @override
+  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
+  searchFoodsPage({
+    String? search,
+    FoodCategory? category,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<FoodDto, Food>(
+      data: offset == 0 ? state.foods : const [],
+      total: state.foods.length,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
 }
 
 class _Recipes extends RecipeCubit {
@@ -88,6 +111,23 @@ class _Recipes extends RecipeCubit {
       ),
     );
   }
+
+  @override
+  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  searchRecipesPage({
+    String? search,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<RecipeDto, Recipe>(
+      data: offset == 0 ? state.recipes : const [],
+      total: state.recipes.length,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
 }
 
 class _Macros extends MacroTrackingCubit {
@@ -273,11 +313,9 @@ void main() {
               BlocProvider<MacroTrackingCubit>.value(value: macros),
             ],
             child: MaterialApp(
-              home: Scaffold(
-                body: LogFoodModal(
-                  selectedDate: DateTime(2025, 1, 10),
-                  initialTime: const TimeOfDay(hour: 0, minute: 0),
-                ),
+              home: LogNutritionScreen(
+                selectedDate: DateTime(2025, 1, 10),
+                initialTime: const TimeOfDay(hour: 0, minute: 0),
               ),
             ),
           ),
@@ -306,15 +344,16 @@ void main() {
         if (recipe) {
           await tester.tap(find.text('Recipe'));
           await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('log-recipe-item-2')));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('log-recipe-confirm-btn')),
+          );
+        } else {
+          await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
         }
-        final prefix = recipe ? 'log-recipe' : 'log-food';
-        await tester.tap(find.byKey(ValueKey('$prefix-select-dropdown')));
-        await tester.pumpAndSettle();
-        await tester.tap(
-          find.text(recipe ? 'Porridge (100 kcal/serv)' : 'Oats').last,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.byKey(ValueKey('$prefix-confirm-btn')));
         await tester.pumpAndSettle();
         expect(macros.loggedTime, DateTime(2025, 1, 10, 9, 15));
         expect(
@@ -351,11 +390,12 @@ void main() {
               home: Scaffold(
                 body: Builder(
                   builder: (context) => TextButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => LogFoodModal(
-                        selectedDate: DateTime(2025, 1, 10),
-                        initialTime: const TimeOfDay(hour: 23, minute: 0),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => LogNutritionScreen(
+                          selectedDate: DateTime(2025, 1, 10),
+                          initialTime: const TimeOfDay(hour: 23, minute: 0),
+                        ),
                       ),
                     ),
                     child: const Text('Open Log'),
@@ -419,24 +459,31 @@ void main() {
           find.text('Could not save this entry. Please try again.'),
           findsOneWidget,
         );
-        // Manual calories are submitted unchanged, and success closes the dialog.
+        // Manual calories are submitted unchanged; success stays on screen and resets form.
         await tap(find.byKey(const ValueKey('quick-add-calculate-calories')));
         await enter('calories', '525');
         macros.quickSuccess = true;
         await tap(submit);
         expect(macros.quickSaves, 2);
         expect(macros.quickInput?.calories, 525);
-        expect(find.byType(LogFoodModal), findsNothing);
+        expect(find.byType(LogNutritionScreen), findsOneWidget);
+        expect(find.text('Logged Cafe lunch'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('log-nutrition-session-count')),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
       },
     );
   }
 
   testWidgets(
-    'LogFoodModal uses AppModal, core buttons/dropdowns, inline validation, and portion selection',
+    'LogFoodQuantitySheet and LogRecipeQuantitySheet validate inputs, toggle portion, and show live macro preview',
     (tester) async {
       final macros = _Macros();
       addTearDown(macros.close);
+      final food = _Foods().state.foods.first;
+      final recipe = _Recipes().state.recipes.first;
 
       await tester.pumpWidget(
         MultiBlocProvider(
@@ -447,66 +494,27 @@ void main() {
           ],
           child: MaterialApp(
             home: Scaffold(
-              body: LogFoodModal(
-                selectedDate: DateTime(2025, 1, 10),
-                initialTime: const TimeOfDay(hour: 12, minute: 30),
+              body: LogFoodQuantitySheet(
+                food: food,
+                mealType: MealType.snack,
+                logDateTime: DateTime(2025, 1, 10, 12, 30),
               ),
             ),
           ),
         ),
       );
-
-      expect(find.byType(AppModal), findsOneWidget);
-      expect(find.text('Log Nutrition'), findsOneWidget);
-      final dialog = tester.widget<Dialog>(find.byType(Dialog));
-      final dialogTheme = Theme.of(tester.element(find.byType(Dialog)));
-      expect(dialog.backgroundColor, dialogTheme.cardColor);
-      final timeButton = tester.widget<AppTimePickerField>(
-        find.byKey(const ValueKey('log-food-time-btn')),
-      );
-      expect(timeButton.filled, isFalse);
-      expect(
-        tester.widget(find.byKey(const ValueKey('log-food-select-dropdown'))),
-        isA<AppDropdown<int>>(),
-      );
-      expect(
-        tester.widget(find.byKey(const ValueKey('log-food-confirm-btn'))),
-        isA<AppElevatedButton>(),
-      );
-      expect(
-        tester.widget(
-          find.byKey(
-            const ValueKey('quick-add-confirm-btn'),
-            skipOffstage: false,
-          ),
-        ),
-        isA<AppElevatedButton>(),
-      );
-
-      // Missing food selection renders inline error without calling cubit.
-      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
-      await tester.pump();
-      expect(find.byKey(const ValueKey('log-food-error')), findsOneWidget);
-      expect(find.text('Please select a food'), findsOneWidget);
-      expect(macros.foodCalls, 0);
-
-      // Selecting food clears error and reveals portion dropdown.
-      await tester.tap(find.byKey(const ValueKey('log-food-select-dropdown')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Oats').last);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('log-food-error')), findsNothing);
+
       expect(
         find.byKey(const ValueKey('log-food-portion-dropdown')),
         findsOneWidget,
       );
-
-      // Selecting portion switches label to Portion Count, toggles default 100 -> 1, and uses integer keyboard.
       final amountFieldBefore = tester.widget<AppTextFormField>(
         find.byKey(const ValueKey('log-food-amount-input')),
       );
       expect(amountFieldBefore.keyboardType, TextInputType.number);
       expect(amountFieldBefore.controller?.text, '100');
+      expect(find.text('100 kcal'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('log-food-portion-dropdown')));
       await tester.pumpAndSettle();
@@ -514,8 +522,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Portion Count'), findsOneWidget);
       expect(amountFieldBefore.controller?.text, '1');
+      expect(find.text('80 kcal'), findsOneWidget);
 
-      // Switching back to Grams restores untouched default 1 -> 100.
       await tester.tap(find.byKey(const ValueKey('log-food-portion-dropdown')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Grams').last);
@@ -527,7 +535,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cup (80g)').last);
       await tester.pumpAndSettle();
-      expect(amountFieldBefore.controller?.text, '1');
 
       await tester.enterText(
         find.byKey(const ValueKey('log-food-amount-input')),
@@ -542,6 +549,8 @@ void main() {
         find.byKey(const ValueKey('log-food-amount-input')),
         '2',
       );
+      await tester.pump();
+      expect(find.text('160 kcal'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
       await tester.pumpAndSettle();
       expect(macros.foodCalls, 1);
@@ -553,39 +562,33 @@ void main() {
         findsOneWidget,
       );
 
-      // Switching to Recipe tab clears previous error and validates recipe & servings.
-      await tester.tap(find.text('Recipe'));
+      // Recipe quantity sheet
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<FoodCubit>(create: (_) => _Foods()),
+            BlocProvider<RecipeCubit>(create: (_) => _Recipes()),
+            BlocProvider<MacroTrackingCubit>.value(value: macros),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: LogRecipeQuantitySheet(
+                recipe: recipe,
+                mealType: MealType.snack,
+                logDateTime: DateTime(2025, 1, 10, 12, 30),
+              ),
+            ),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('log-recipe-error')), findsNothing);
-      expect(
-        tester.widget(find.byKey(const ValueKey('log-recipe-select-dropdown'))),
-        isA<AppDropdown<int>>(),
+      expect(find.text('100 kcal'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('log-recipe-servings-input')),
+        '3',
       );
-      expect(
-        tester
-            .widget<AppTextFormField>(
-              find.byKey(const ValueKey('log-recipe-servings-input')),
-            )
-            .keyboardType,
-        TextInputType.number,
-      );
-      expect(
-        tester.widget(find.byKey(const ValueKey('log-recipe-confirm-btn'))),
-        isA<AppElevatedButton>(),
-      );
-
-      await tester.tap(find.byKey(const ValueKey('log-recipe-confirm-btn')));
       await tester.pump();
-      expect(find.byKey(const ValueKey('log-recipe-error')), findsOneWidget);
-      expect(find.text('Please select a recipe'), findsOneWidget);
-      expect(macros.recipeCalls, 0);
-
-      await tester.tap(
-        find.byKey(const ValueKey('log-recipe-select-dropdown')),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Porridge (100 kcal/serv)').last);
-      await tester.pumpAndSettle();
+      expect(find.text('300 kcal'), findsOneWidget);
       await tester.enterText(
         find.byKey(const ValueKey('log-recipe-servings-input')),
         '0',
@@ -599,10 +602,11 @@ void main() {
   );
 
   testWidgets(
-    'LogFoodModal prevents double-submit while saving and closes dialog on success',
+    'LogFoodQuantitySheet prevents double-submit while saving and closes sheet on success',
     (tester) async {
       final completer = Completer<bool>();
       final macros = _Macros()..foodCompleter = completer;
+      final food = _Foods().state.foods.first;
       addTearDown(() async {
         if (!completer.isCompleted) completer.complete(true);
         await macros.close();
@@ -619,14 +623,13 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => TextButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => LogFoodModal(
-                      selectedDate: DateTime(2025, 1, 10),
-                      initialTime: const TimeOfDay(hour: 8, minute: 0),
-                    ),
+                  onPressed: () => LogFoodQuantitySheet.show(
+                    context,
+                    food: food,
+                    mealType: MealType.snack,
+                    logDateTime: DateTime(2025, 1, 10, 8, 0),
                   ),
-                  child: const Text('Open Log'),
+                  child: const Text('Open Sheet'),
                 ),
               ),
             ),
@@ -634,17 +637,11 @@ void main() {
         ),
       );
 
-      await tester.tap(find.text('Open Log'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byKey(const ValueKey('log-food-select-dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Oats').last);
+      await tester.tap(find.text('Open Sheet'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
       await tester.pump();
-      // Second tap while request is in flight must be ignored.
       await tester.tap(
         find.byKey(const ValueKey('log-food-confirm-btn')),
         warnIfMissed: false,
@@ -654,13 +651,13 @@ void main() {
 
       completer.complete(true);
       await tester.pumpAndSettle();
-      expect(find.byType(LogFoodModal), findsNothing);
+      expect(find.byType(LogFoodQuantitySheet), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'LogFoodModal locks pop, time button, and tabs during Quick Add submission and trims whitespace',
+    'LogNutritionScreen locks pop, time button, and tabs during Quick Add submission and trims whitespace',
     (tester) async {
       final completer = Completer<bool>();
       final macros = _Macros()..quickCompleter = completer;
@@ -680,11 +677,12 @@ void main() {
             home: Scaffold(
               body: Builder(
                 builder: (context) => TextButton(
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => LogFoodModal(
-                      selectedDate: DateTime(2025, 1, 10),
-                      initialTime: const TimeOfDay(hour: 8, minute: 0),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => LogNutritionScreen(
+                        selectedDate: DateTime(2025, 1, 10),
+                        initialTime: const TimeOfDay(hour: 8, minute: 0),
+                      ),
                     ),
                   ),
                   child: const Text('Open Log'),
@@ -734,25 +732,21 @@ void main() {
 
       final popScope = tester.widget<PopScope<dynamic>>(
         find.descendant(
-          of: find.byType(LogFoodModal),
+          of: find.byType(LogNutritionScreen),
           matching: find.byWidgetPredicate((widget) => widget is PopScope),
         ),
       );
       expect(popScope.canPop, isFalse);
-      await Navigator.of(tester.element(find.byType(LogFoodModal))).maybePop();
+      await Navigator.of(tester.element(find.byType(LogNutritionScreen)))
+          .maybePop();
       await tester.pump();
-      expect(find.byType(LogFoodModal), findsOneWidget);
-
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pump();
-      expect(find.byType(LogFoodModal), findsOneWidget);
+      expect(find.byType(LogNutritionScreen), findsOneWidget);
 
       final timeBtn = tester.widget<AppTimePickerField>(
         find.byKey(const ValueKey('log-food-time-btn')),
       );
       expect(timeBtn.isLoading, isTrue);
 
-      // Tapping Food tab while Quick Add is saving must not switch away.
       await tester.tap(find.text('Food'), warnIfMissed: false);
       await tester.pump();
       expect(
@@ -762,7 +756,13 @@ void main() {
 
       completer.complete(true);
       await tester.pumpAndSettle();
-      expect(find.byType(LogFoodModal), findsNothing);
+      // Stays open on LogNutritionScreen for multi-item logging with reset Quick Add form.
+      expect(find.byType(LogNutritionScreen), findsOneWidget);
+      expect(find.text('Logged Quick Shake'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('log-nutrition-session-count')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

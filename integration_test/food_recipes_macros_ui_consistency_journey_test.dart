@@ -28,9 +28,9 @@ import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_list_item_widget.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/log_nutrition_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_edit_screen.dart';
@@ -373,14 +373,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Show all 24h'), findsOneWidget);
 
-      // Guarded LogFoodModal close on Quick Add tab
+      // Guarded LogNutritionScreen close on Quick Add tab
       await tester.tap(
         find.byKey(const ValueKey('macro-tracker-log-food-fab')),
       );
-      await harness.pumpUntilFound(tester, find.byType(LogFoodModal));
+      await harness.pumpUntilFound(tester, find.byType(LogNutritionScreen));
       await tester.tap(
         find.descendant(
-          of: find.byType(LogFoodModal),
+          of: find.byType(LogNutritionScreen),
           matching: find.text('Quick Add'),
         ),
       );
@@ -392,25 +392,22 @@ void main() {
       );
       await _dismissKeyboardAndTap(
         tester,
-        find.descendant(
-          of: find.byType(LogFoodModal),
-          matching: find.byIcon(Icons.close),
-        ),
+        find.byKey(const ValueKey('log-nutrition-done-btn')),
       );
       await harness.pumpUntilFound(tester, find.text('DISCARD CHANGES?'));
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('DISCARD'));
-      await harness.pumpUntilAbsent(tester, find.byType(LogFoodModal));
+      await harness.pumpUntilAbsent(tester, find.byType(LogNutritionScreen));
       await tester.pump(const Duration(milliseconds: 350));
 
-      // Log Quick Add entry
+      // Log Quick Add entry (stays on screen for multi-item logging)
       await tester.tap(
         find.byKey(const ValueKey('macro-tracker-log-food-fab')),
       );
-      await harness.pumpUntilFound(tester, find.byType(LogFoodModal));
+      await harness.pumpUntilFound(tester, find.byType(LogNutritionScreen));
       await tester.tap(
         find.descendant(
-          of: find.byType(LogFoodModal),
+          of: find.byType(LogNutritionScreen),
           matching: find.text('Quick Add'),
         ),
       );
@@ -431,7 +428,9 @@ void main() {
         tester,
         find.byKey(const ValueKey('quick-add-confirm-btn')),
       );
-      await harness.pumpUntilAbsent(tester, find.byType(LogFoodModal));
+      await harness.pumpUntilFound(tester, find.text('Logged Phase 4 Shake'));
+      await tester.tap(find.byKey(const ValueKey('log-nutrition-done-btn')));
+      await harness.pumpUntilAbsent(tester, find.byType(LogNutritionScreen));
       await harness.pumpUntilFound(
         tester,
         find.textContaining('Phase 4 Shake'),

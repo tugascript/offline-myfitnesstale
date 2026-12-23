@@ -20,6 +20,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
@@ -43,11 +46,11 @@ import 'package:myfitnesstale/src/ui/foods/screens/food_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_list_item_widget.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/log_nutrition_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_tracker_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/nutrition_timeline_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_edit_screen.dart';
@@ -190,6 +193,24 @@ class _FakeFoodCubit extends FoodCubit {
   }) async {}
 
   @override
+  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
+  searchFoodsPage({
+    String? search,
+    FoodCategory? category,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<FoodDto, Food>(
+      data: offset == 0 ? state.foods : const [],
+      total: state.foods.length,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
+
+  @override
   Future<void> getFood(int id) async {
     final found = state.foods.where((f) => f.id == id).firstOrNull;
     if (found != null) {
@@ -300,6 +321,23 @@ class _FakeRecipeCubit extends RecipeCubit {
   }) async {}
 
   @override
+  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  searchRecipesPage({
+    String? search,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<RecipeDto, Recipe>(
+      data: offset == 0 ? state.recipes : const [],
+      total: state.recipes.length,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
+
+  @override
   Future<void> getRecipe(int id) async {
     final found = state.recipes.where((r) => r.id == id).firstOrNull;
     if (found != null) {
@@ -390,6 +428,29 @@ class _FakeMacroTrackingCubit extends MacroTrackingCubit {
 
   @override
   Future<void> getDailyLog(DateTime date) async {}
+
+  @override
+  Future<bool> logRecipe({
+    DateTime? logTime,
+    required MealType mealType,
+    required int recipeId,
+    int servings = 1,
+  }) async {
+    if (shouldFailLog) {
+      emit(
+        state.copyWith(
+          error: const Nullable(
+            ErrorState(
+              type: 'operationFailure',
+              description: 'Could not log recipe. Please try again.',
+            ),
+          ),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
 
   @override
   Future<MacroGoalDto?> getMacroGoal(int id) async {
@@ -904,7 +965,7 @@ void main() {
   );
 
   testWidgets(
-    'LogFoodModal guards dirty close across Food, Recipe, and Quick Add tabs and shows inline AppCallout errors',
+    'LogNutritionScreen guards dirty close on Quick Add and shows inline AppCallout errors in sheets and Quick Add',
     (tester) async {
       final food = _sampleFood(id: 1, name: 'Rolled Oats');
       final recipe = _sampleRecipe(id: 10, name: 'Oats Bowl');
@@ -928,10 +989,12 @@ void main() {
                 body: Center(
                   child: AppElevatedButton(
                     label: 'Open Log',
-                    onPressed: () => showAppModal(
-                      context: context,
-                      builder: (_) =>
-                          LogFoodModal(selectedDate: DateTime(2026, 6, 15)),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => LogNutritionScreen(
+                          selectedDate: DateTime(2026, 6, 15),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -944,103 +1007,57 @@ void main() {
       // Clean close dismisses immediately.
       await tester.tap(find.text('OPEN LOG'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byIcon(Icons.close));
+      await tester.tap(find.byKey(const ValueKey('log-nutrition-done-btn')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
-      expect(find.byType(LogFoodModal), findsNothing);
+      expect(find.byType(LogNutritionScreen), findsNothing);
 
-      // Food tab: inline error + dirty close guard.
+      // Food tab: tap food -> bottom sheet inline error on failed save.
       await tester.tap(find.text('OPEN LOG'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LOG FOOD'));
+      await tester.tap(find.byKey(const ValueKey('log-food-item-1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('log-food-confirm-btn')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('log-food-error')), findsOneWidget);
-
-      await tester.enterText(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TextField &&
-              (w.decoration?.labelText?.startsWith('Amount') ?? false),
-        ),
-        '150',
-      );
-      await tester.pump();
-      await tester.ensureVisible(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.close));
       await tester.pumpAndSettle();
-      expect(find.text('DISCARD CHANGES?'), findsOneWidget);
-      await tester.tap(find.text('DISCARD'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LogFoodModal), findsNothing);
 
-      // Recipe tab: inline error + dirty close guard.
-      await tester.tap(find.text('OPEN LOG'));
-      await tester.pumpAndSettle();
+      // Recipe tab: tap recipe -> bottom sheet inline error on failed save.
       await tester.tap(find.text('Recipe'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LOG RECIPE'));
+      await tester.tap(find.byKey(const ValueKey('log-recipe-item-10')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('log-recipe-confirm-btn')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('log-recipe-error')), findsOneWidget);
-
-      await tester.enterText(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TextField && w.decoration?.labelText == 'Number of Servings',
-        ),
-        '2',
-      );
-      await tester.pump();
-      await tester.ensureVisible(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
-      expect(find.text('DISCARD CHANGES?'), findsOneWidget);
-      await tester.tap(find.text('DISCARD'));
       await tester.pumpAndSettle();
 
       // Quick Add tab: dirty close guard + inline AppCallout on error.
-      await tester.tap(find.text('OPEN LOG'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Quick Add'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TextField &&
-              (w.decoration?.labelText?.contains('Name') ?? false),
-        ),
+        find.byKey(const ValueKey('quick-add-name-input')),
         'Snack Bar',
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TextField &&
-              (w.decoration?.labelText?.contains('Protein') ?? false),
-        ),
+        find.byKey(const ValueKey('quick-add-protein-input')),
         '10',
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TextField &&
-              (w.decoration?.labelText?.contains('Carbs') ?? false),
-        ),
+        find.byKey(const ValueKey('quick-add-carbs-input')),
         '25',
       );
       await tester.enterText(
-        find.byWidgetPredicate(
-          (w) =>
-              w is TextField &&
-              (w.decoration?.labelText?.contains('Fat') ?? false),
-        ),
+        find.byKey(const ValueKey('quick-add-fat-input')),
         '8',
       );
       await tester.pump();
-      await tester.ensureVisible(find.text('LOG ENTRY'));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('quick-add-confirm-btn')),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('LOG ENTRY'));
+      await tester.tap(find.byKey(const ValueKey('quick-add-confirm-btn')));
       await tester.pumpAndSettle();
       expect(find.byType(AppCallout), findsOneWidget);
       expect(
@@ -1048,14 +1065,12 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.ensureVisible(find.byIcon(Icons.close));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byKey(const ValueKey('log-nutrition-done-btn')));
       await tester.pumpAndSettle();
       expect(find.text('DISCARD CHANGES?'), findsOneWidget);
       await tester.tap(find.text('DISCARD'));
       await tester.pumpAndSettle();
-      expect(find.byType(LogFoodModal), findsNothing);
+      expect(find.byType(LogNutritionScreen), findsNothing);
     },
   );
 
@@ -1116,7 +1131,7 @@ void main() {
   );
 
   testWidgets(
-    'Phase 4 screens and LogFoodModal render without overflow at 320px width and 200% text scale',
+    'Phase 4 screens and LogNutritionScreen render without overflow at 320px width and 200% text scale',
     (tester) async {
       tester.view.physicalSize = const Size(320, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -1163,7 +1178,7 @@ void main() {
         const RecipeEditScreen.create(),
         const MacroGoalEditScreen.create(),
         const MacroTrackerScreen(),
-        Scaffold(body: LogFoodModal(selectedDate: DateTime(2026, 6, 15))),
+        LogNutritionScreen(selectedDate: DateTime(2026, 6, 15)),
       ]) {
         await tester.pumpWidget(wrap(screen));
         await _flushRealAsync(tester);

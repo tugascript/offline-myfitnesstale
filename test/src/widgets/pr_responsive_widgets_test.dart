@@ -31,6 +31,9 @@ import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_reco
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
@@ -57,11 +60,17 @@ import 'package:myfitnesstale/src/ui/home/widgets/quick_actions_widget.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/edit_strength_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_form_widget.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
+import 'package:myfitnesstale/src/ui/macros/screens/log_nutrition_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
-import 'package:myfitnesstale/src/ui/macros/widgets/log_food_modal.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/log_food_quantity_sheet.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/log_recipe_quantity_sheet.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/log_nutrition/logged_session_items_sheet.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/tracker/edit_meal_log_item_sheet.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_month_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_week_widget.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/tracker/water_intake_modal.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_form_widget.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/food_repository.dart';
@@ -198,6 +207,31 @@ class _Foods extends FoodCubit {
     int limit = 20,
     int offset = 0,
   }) async {}
+
+  @override
+  Future<FoodDto?> getFoodById(int id) async => id == _food.id ? _food : null;
+
+  @override
+  Future<List<FoodDto>> getFoodsByIds(List<int> ids) async =>
+      ids.contains(_food.id) ? const [_food] : const [];
+
+  @override
+  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
+  searchFoodsPage({
+    String? search,
+    FoodCategory? category,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<FoodDto, Food>(
+      data: offset == 0 ? const [_food] : const [],
+      total: 1,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
 }
 
 class _Recipes extends RecipeCubit {
@@ -220,6 +254,31 @@ class _Recipes extends RecipeCubit {
     int limit = 20,
     int offset = 0,
   }) async {}
+
+  @override
+  Future<RecipeDto?> getRecipeSummary(int id) async =>
+      id == _recipe.id ? _recipe : null;
+
+  @override
+  Future<RecipeDto?> getRecipeById(int id) async =>
+      id == _recipe.id ? _recipe : null;
+
+  @override
+  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  searchRecipesPage({
+    String? search,
+    bool isFavorite = false,
+    int limit = 20,
+    int offset = 0,
+  }) async => (
+    page: PaginatedDto<RecipeDto, Recipe>(
+      data: offset == 0 ? const [_recipe] : const [],
+      total: 1,
+      limit: limit,
+      offset: offset,
+    ),
+    error: null,
+  );
 }
 
 class _Exercises extends ExerciseCubit {
@@ -365,7 +424,85 @@ void main() {
     'macro-goal edit screen': () => const MacroGoalEditScreen.edit(goalId: 1),
     'strength-goal dialog': () =>
         EditStrengthGoalModal(existingGoal: _strengthGoal),
-    'meal-log dialog': () => LogFoodModal(selectedDate: _date),
+    'log nutrition screen': () => LogNutritionScreen(selectedDate: _date),
+    'log food quantity sheet': () => LogFoodQuantitySheet(
+      food: _food,
+      mealType: MealType.snack,
+      logDateTime: _date,
+    ),
+    'log recipe quantity sheet': () => LogRecipeQuantitySheet(
+      recipe: _recipe,
+      mealType: MealType.snack,
+      logDateTime: _date,
+    ),
+    'logged session items sheet': () => LoggedSessionItemsSheet(
+      items: [
+        SessionLoggedItem(
+          itemId: 1,
+          name: _food.name,
+          quantityLabel: '100g',
+          calories: _food.caloriesBase,
+          protein: _food.proteinBase,
+          carbs: _food.carbsBase,
+          fat: _food.fatBase,
+          logTime: _date,
+        ),
+        SessionLoggedItem(
+          itemId: 2,
+          name: _recipe.name,
+          quantityLabel: '2 servings',
+          calories: _recipe.servingCalories * 2,
+          protein: _recipe.servingProtein * 2,
+          carbs: _recipe.servingCarbs * 2,
+          fat: _recipe.servingFat * 2,
+          logTime: _date,
+        ),
+      ],
+      onItemRemoved: (_) {},
+    ),
+    'edit meal log item sheet': () => EditMealLogItemSheet(
+      meal: MealLogDto(
+        id: 1,
+        dailyLogId: 1,
+        mealType: MealType.lunch,
+        logTime: _date,
+        totalCalories: _food.caloriesBase,
+        totalProtein: _food.proteinBase,
+        totalCarbs: _food.carbsBase,
+        totalFat: _food.fatBase,
+        items: [
+          MealLogItemDto(
+            id: 1,
+            mealLogId: 1,
+            foodId: _food.id,
+            portionId: _food.portions.first.id,
+            amount: 1,
+            loggedFoodName: _food.name,
+            loggedCalories: _food.caloriesBase,
+            loggedProtein: _food.proteinBase,
+            loggedCarbs: _food.carbsBase,
+            loggedFat: _food.fatBase,
+          ),
+        ],
+      ),
+      item: MealLogItemDto(
+        id: 1,
+        mealLogId: 1,
+        foodId: _food.id,
+        portionId: _food.portions.first.id,
+        amount: 1,
+        loggedFoodName: _food.name,
+        loggedCalories: _food.caloriesBase,
+        loggedProtein: _food.proteinBase,
+        loggedCarbs: _food.carbsBase,
+        loggedFat: _food.fatBase,
+      ),
+    ),
+    'water intake modal': () => WaterIntakeModal(
+      currentWaterMl: 500,
+      targetWaterMl: 2500,
+      selectedDate: _date,
+    ),
     'day tracker': () => MacroTrackerDayWidget(selectedDate: _date),
     'week tracker': () =>
         MacroTrackerWeekWidget(selectedDate: _date, onSelectDate: (_) {}),
@@ -460,31 +597,20 @@ void main() {
           );
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          if (entry.key == 'meal-log dialog') {
-            final foodSelector = find.byKey(
-              const ValueKey('log-food-select-dropdown'),
+          if (entry.key == 'log nutrition screen') {
+            expect(
+              find.byKey(ValueKey('log-food-item-${_food.id}')),
+              findsOneWidget,
             );
-            await tester.ensureVisible(foodSelector);
-            await tester.tap(foodSelector);
-            await tester.pumpAndSettle();
-            await tester.tap(find.text(_food.name).last);
-            await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull);
             await tester.ensureVisible(find.text('Recipe').last);
             await tester.pumpAndSettle();
             await tester.tap(find.text('Recipe').last);
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
-            tester.view.viewInsets = const FakeViewPadding(bottom: 280);
-            addTearDown(tester.view.resetViewInsets);
-            await tester.pumpAndSettle();
-            final confirm = find.byKey(
-              const ValueKey('log-recipe-confirm-btn'),
+            expect(
+              find.byKey(ValueKey('log-recipe-item-${_recipe.id}')),
+              findsOneWidget,
             );
-            await tester.ensureVisible(confirm);
-            await tester.pumpAndSettle();
-            expect(tester.takeException(), isNull);
-            expect(confirm.hitTestable(), findsOneWidget);
             await tester.ensureVisible(find.text('Quick Add'));
             await tester.pumpAndSettle();
             await tester.tap(find.text('Quick Add'));
