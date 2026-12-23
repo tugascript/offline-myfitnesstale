@@ -487,7 +487,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     final requestId = state.recordsRequestId + 1;
     final previousRecordsError = state.recordsError;
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
-    final isLoadMore = offset > 0 && !dateRangeChanged;
+    final isLoadMore =
+        offset > 0 &&
+        !dateRangeChanged &&
+        !state.isLoadingRecords &&
+        state.recordsError == null &&
+        state.weightRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     if (!isLoadMore) {
       _hasActiveRecordsLimit = true;

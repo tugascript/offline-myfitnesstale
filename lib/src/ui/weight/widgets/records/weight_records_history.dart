@@ -69,18 +69,8 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     final cubit = context.read<WeightRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
     _dateRange = HistoryDatePolicy.initialRange(dateRange);
-    final matchesCachedRange =
-        dateRange != null &&
-        _dateRange != null &&
-        dateRange.$1 == _dateRange!.start &&
-        dateRange.$2 == _dateRange!.end;
-    final hasCompleteRange =
-        matchesCachedRange &&
-        cubit.state.weightRecords.length >= cubit.state.recordPagination.total;
     widget.scrollController?.addListener(_onScroll);
-    if (cubit.state.weightRecords.isEmpty || !hasCompleteRange) {
-      _load(limit: null, offset: 0);
-    }
+    _load(limit: null, offset: 0);
   }
 
   @override
@@ -133,8 +123,8 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     setState(() => _showChart = showChart);
     if (!showChart) return;
     final state = context.read<WeightRecordCubit>().state;
-    if (state.weightRecords.length < state.recordPagination.total &&
-        !state.isLoadingRecords) {
+    if (state.isLoadingMoreRecords ||
+        state.weightRecords.length < state.recordPagination.total) {
       _load(limit: null, offset: 0);
     }
   }

@@ -141,8 +141,8 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       _load(limit: null, offset: 0);
       return;
     }
-    if (state.exerciseRecords.length < state.recordPagination.total &&
-        !state.isRecordsLoading) {
+    if (state.isLoadingMoreRecords ||
+        state.exerciseRecords.length < state.recordPagination.total) {
       _load(limit: null, offset: 0);
     }
   }

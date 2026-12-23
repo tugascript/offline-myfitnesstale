@@ -142,8 +142,8 @@ class _CardioExerciseRecordsHistoryState
       _load(limit: null, offset: 0);
       return;
     }
-    if (state.cardioRecords.length < state.cardioRecordPagination.total &&
-        !state.isLoadingCardioRecords) {
+    if (state.isLoadingMoreCardioRecords ||
+        state.cardioRecords.length < state.cardioRecordPagination.total) {
       _load(limit: null, offset: 0);
     }
   }
