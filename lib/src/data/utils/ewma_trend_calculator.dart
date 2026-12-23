@@ -143,9 +143,7 @@ abstract final class EwmaTrendCalculator {
         trend = observed;
       } else {
         final deltaDays = math.max(1, day.difference(prevDay).inDays);
-        final effectiveAlpha = deltaDays == 1
-            ? alpha
-            : 1.0 - math.pow(1.0 - alpha, deltaDays);
+        final effectiveAlpha = 1.0 - math.pow(1.0 - alpha, deltaDays);
         trend = trend + effectiveAlpha * (observed - trend);
       }
 

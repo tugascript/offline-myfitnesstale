@@ -563,7 +563,7 @@ List<P> _filterFiniteAndSort<P>(
     prevDate = date;
   }
   if (allFinite && isSorted) {
-    return data;
+    return List<P>.of(data, growable: false);
   }
   return data.where((p) => valueOf(p).isFinite).toList()
     ..sort((a, b) => dateOf(a).compareTo(dateOf(b)));

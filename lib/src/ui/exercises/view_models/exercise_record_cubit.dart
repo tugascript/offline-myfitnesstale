@@ -62,7 +62,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final previousRecordsError = state.recordsError;
     final scopeChanged = state.recordPagination.exerciseId != exerciseId;
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
-    final isLoadMore = offset > 0 && !scopeChanged && !dateRangeChanged;
+    final isLoadMore =
+        offset > 0 &&
+        !scopeChanged &&
+        !dateRangeChanged &&
+        !state.isLoadingRecords &&
+        state.recordsError == null &&
+        state.exerciseRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     if (!isLoadMore) {
       _hasActiveRecordsLimit = true;
@@ -1193,7 +1199,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final scopeChanged = state.cardioRecordPagination.exerciseId != exerciseId;
     final dateRangeChanged =
         state.cardioRecordPagination.dateRange != dateRange;
-    final isLoadMore = offset > 0 && !scopeChanged && !dateRangeChanged;
+    final isLoadMore =
+        offset > 0 &&
+        !scopeChanged &&
+        !dateRangeChanged &&
+        !state.isLoadingCardioRecords &&
+        state.cardioRecordsError == null &&
+        state.cardioRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     final effectiveLimit = isLoadMore && _activeCardioRecordsScope != null
         ? _activeCardioRecordsScope!.limit
@@ -1208,7 +1220,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         cardioRecordsRequestId: requestId,
         hasRequestedCardioScope: true,
         requestedCardioExerciseId: Nullable(exerciseId),
-        cardioRecords: !isLoadMore && scopeChanged ? const [] : null,
+        cardioRecords: !isLoadMore ? const [] : null,
         cardioRecordPagination: !isLoadMore
             ? ExerciseRecordPagination(
                 exerciseId: exerciseId,

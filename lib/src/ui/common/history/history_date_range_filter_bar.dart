@@ -64,7 +64,16 @@ class HistoryDateRangeFilterBar extends StatelessWidget {
       lastDate: now,
       presets: presets,
       activePresetLabel: activePresetLabel,
-      onPresetSelected: (preset) => _emitIfChanged(preset.range),
+      onPresetSelected: (preset) {
+        final freshPresets = HistoryDatePolicy.buildPresets(
+          now: DateTime.now(),
+        );
+        final fresh = freshPresets.firstWhere(
+          (p) => p.label == preset.label,
+          orElse: () => preset,
+        );
+        _emitIfChanged(fresh.range);
+      },
       onRangeSelected: _emitIfChanged,
     );
   }

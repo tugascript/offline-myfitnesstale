@@ -205,12 +205,12 @@ void main() {
 
       expect(result.weeklyReference, isNotNull);
       final ref = result.weeklyReference!;
-      expect(ref.spanDays, greaterThanOrEqualTo(7));
+      expect(ref.index, 1);
+      expect(ref.spanDays, 7);
       final recomputed =
-          (result.trendPoints.last.value -
-              result.trendPoints[ref.index].value) *
-          (7.0 / ref.spanDays);
-      expect(result.weeklyRate, closeTo(recomputed, 1e-9));
+          (result.trendPoints.last.value - result.trendPoints[1].value) *
+          (7.0 / 7);
+      expect(result.weeklyRate, closeTo(recomputed, 1e-12));
     });
   });
 }
