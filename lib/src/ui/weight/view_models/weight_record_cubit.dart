@@ -33,6 +33,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
   final WeightRecordRepository _weightRecordService;
   final Logger _logger = Logger("WeightRecordCubit");
   int _activeMutations = 0;
+  int? _activeRecordsLimit;
 
   WeightRecordCubit({required WeightRecordRepository weightRecordRepository})
     : _weightRecordService = weightRecordRepository,
@@ -484,6 +485,11 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     _logger.info("Getting weight records");
     final requestId = state.recordsRequestId + 1;
     final previousRecordsError = state.recordsError;
+    final dateRangeChanged = state.recordPagination.dateRange != dateRange;
+    final isLoadMore = offset > 0 && !dateRangeChanged;
+    if (offset == 0 || dateRangeChanged) {
+      _activeRecordsLimit = limit;
+    }
     emit(
       state.copyWith(
         recordsRequestId: requestId,
@@ -497,6 +503,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
               )
             : null,
         isLoadingRecords: true,
+        isLoadingMoreRecords: isLoadMore,
         recordsError: const Nullable(null),
         error:
             previousRecordsError != null && state.error == previousRecordsError
@@ -527,6 +534,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
               recordsError: Nullable(errorState),
               error: Nullable(errorState),
               isLoadingRecords: false,
+              isLoadingMoreRecords: false,
             ),
           );
           return;
@@ -535,19 +543,23 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
 
     final paginatedData = result.value;
     final weightRecords = paginatedData.data;
+    final preservedLimit = isLoadMore
+        ? (_activeRecordsLimit ?? state.recordPagination.limit)
+        : paginatedData.limit;
 
     emit(
       state.copyWith(
-        weightRecords: offset > 0
+        weightRecords: isLoadMore
             ? [...state.weightRecords, ...weightRecords]
             : weightRecords,
         recordPagination: state.recordPagination.copyWith(
-          limit: paginatedData.limit,
+          limit: preservedLimit,
           offset: paginatedData.offset,
           total: paginatedData.total,
           dateRange: Nullable(dateRange),
         ),
         isLoadingRecords: false,
+        isLoadingMoreRecords: false,
         recordsError: const Nullable(null),
       ),
     );

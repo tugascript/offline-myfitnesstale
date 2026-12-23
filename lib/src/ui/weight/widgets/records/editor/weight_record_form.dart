@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
+import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
 import '../../../../core/utils/formatters.dart';
@@ -146,7 +147,6 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final now = DateTime.now();
-    final oneYearAgo = now.subtract(const Duration(days: 365));
 
     return Form(
       key: _formKey,
@@ -244,9 +244,7 @@ class _WeightRecordFormState extends State<WeightRecordForm> {
               _data.date.toLocal(),
             ),
             initialDate: _data.date.toLocal(),
-            firstDate: _data.date.isBefore(oneYearAgo)
-                ? _data.date.toLocal()
-                : oneYearAgo,
+            firstDate: HistoryDatePolicy.formFirstDate(_data.date.toLocal()),
             lastDate: _data.date.isAfter(now) ? _data.date.toLocal() : now,
             prefixIcon: Icons.calendar_month,
             isLoading: widget.isLoading,

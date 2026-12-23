@@ -119,6 +119,7 @@ final class WeightRecordState extends Equatable {
   final bool _isLoading;
   final bool isLoadingLatest;
   final bool isLoadingRecords;
+  final bool isLoadingMoreRecords;
   final bool isLoadingActiveGoal;
   final bool hasLoadedActiveGoal;
   final bool isLoadingGoals;
@@ -152,6 +153,7 @@ final class WeightRecordState extends Equatable {
     required this._isLoading,
     this.isLoadingLatest = false,
     this.isLoadingRecords = false,
+    this.isLoadingMoreRecords = false,
     this.isLoadingActiveGoal = false,
     this.hasLoadedActiveGoal = false,
     this.isLoadingGoals = false,
@@ -188,6 +190,7 @@ final class WeightRecordState extends Equatable {
     bool? isLoading,
     bool? isLoadingLatest,
     bool? isLoadingRecords,
+    bool? isLoadingMoreRecords,
     bool? isLoadingActiveGoal,
     bool? hasLoadedActiveGoal,
     bool? isLoadingGoals,
@@ -221,6 +224,7 @@ final class WeightRecordState extends Equatable {
       isLoading: isLoading ?? _isLoading,
       isLoadingLatest: isLoadingLatest ?? this.isLoadingLatest,
       isLoadingRecords: isLoadingRecords ?? this.isLoadingRecords,
+      isLoadingMoreRecords: isLoadingMoreRecords ?? this.isLoadingMoreRecords,
       isLoadingActiveGoal: isLoadingActiveGoal ?? this.isLoadingActiveGoal,
       hasLoadedActiveGoal: hasLoadedActiveGoal ?? this.hasLoadedActiveGoal,
       isLoadingGoals: isLoadingGoals ?? this.isLoadingGoals,
@@ -253,6 +257,7 @@ final class WeightRecordState extends Equatable {
     _isLoading,
     isLoadingLatest,
     isLoadingRecords,
+    isLoadingMoreRecords,
     isLoadingActiveGoal,
     hasLoadedActiveGoal,
     isLoadingGoals,

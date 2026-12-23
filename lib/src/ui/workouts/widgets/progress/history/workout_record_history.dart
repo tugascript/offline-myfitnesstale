@@ -110,8 +110,9 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
       filterBar: AppDateRangeFilterBar(
         selectedRange: _dateRange,
         formattedRange: dateRangeText,
-        firstDate: DateTime(2025),
+        firstDate: HistoryDatePolicy.earliestDate,
         lastDate: DateTime.now(),
+        selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
         onRangeSelected: _onDateRangeSelected,
       ),
       child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
