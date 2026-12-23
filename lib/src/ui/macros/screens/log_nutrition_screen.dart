@@ -103,6 +103,7 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
 
   void _popScreen() {
     if (!mounted) return;
+    _messengerKey.currentState?.hideCurrentSnackBar();
     AppSnackBar.hideCurrent(context);
     final router = GoRouter.maybeOf(context);
     if (router != null) {
@@ -145,11 +146,15 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
     }
   }
 
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+
   void _showLoggedSnackBar(String itemName) {
     final colors = context.appColors;
-    AppSnackBar.showSuccess(
-      context,
+    AppSnackBar.showOnMessenger(
+      _messengerKey.currentState,
+      colors,
       'Logged $itemName',
+      tone: AppSnackBarTone.success,
       showCloseIcon: true,
       action: SnackBarAction(
         label: 'Finish',
@@ -341,62 +346,66 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
           _requestClose();
         }
       },
-      child: AppScaffold(
-        title: 'Log Nutrition',
-        showBackButton: true,
-        onBack: _requestClose,
-        actions: [
-          AppTextButton(
-            key: const ValueKey('log-nutrition-done-btn'),
-            label: 'Done',
-            isDense: true,
-            isLoading: _isSubmitting,
-            onPressed: _requestClose,
-          ),
-        ],
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Material(
-              color: context.appColors.surface,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [_buildHeader(context), _buildTabBar(context)],
-              ),
-            ),
-            const AppDivider(height: 1),
-            Expanded(
-              child: TabBarView(
-                controller: _tabController,
-                physics: _isSubmitting
-                    ? const NeverScrollableScrollPhysics()
-                    : null,
-                children: [
-                  LogFoodSearchTab(
-                    enabled: !_isSubmitting,
-                    onFoodSelected: _onFoodSelected,
-                  ),
-                  LogRecipeSearchTab(
-                    enabled: !_isSubmitting,
-                    onRecipeSelected: _onRecipeSelected,
-                  ),
-                  SingleChildScrollView(
-                    padding: EdgeInsets.all(sizes.viewPadding),
-                    child: QuickAddFoodForm(
-                      resetOnSuccess: true,
-                      onSubmit: _logQuickFood,
-                      onDirtyChanged: (dirty) {
-                        if (_isQuickAddDirty != dirty && mounted) {
-                          setState(() => _isQuickAddDirty = dirty);
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
+      // design-system-allow: route-scoped ScaffoldMessenger disposes snackbars on system back
+      child: ScaffoldMessenger(
+        key: _messengerKey,
+        child: AppScaffold(
+          title: 'Log Nutrition',
+          showBackButton: true,
+          onBack: _requestClose,
+          actions: [
+            AppTextButton(
+              key: const ValueKey('log-nutrition-done-btn'),
+              label: 'Done',
+              isDense: true,
+              isLoading: _isSubmitting,
+              onPressed: _requestClose,
             ),
           ],
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Material(
+                color: context.appColors.surface,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_buildHeader(context), _buildTabBar(context)],
+                ),
+              ),
+              const AppDivider(height: 1),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  physics: _isSubmitting
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  children: [
+                    LogFoodSearchTab(
+                      enabled: !_isSubmitting,
+                      onFoodSelected: _onFoodSelected,
+                    ),
+                    LogRecipeSearchTab(
+                      enabled: !_isSubmitting,
+                      onRecipeSelected: _onRecipeSelected,
+                    ),
+                    SingleChildScrollView(
+                      padding: EdgeInsets.all(sizes.viewPadding),
+                      child: QuickAddFoodForm(
+                        resetOnSuccess: true,
+                        onSubmit: _logQuickFood,
+                        onDirtyChanged: (dirty) {
+                          if (_isQuickAddDirty != dirty && mounted) {
+                            setState(() => _isQuickAddDirty = dirty);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

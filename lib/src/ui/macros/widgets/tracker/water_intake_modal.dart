@@ -97,7 +97,9 @@ class _WaterIntakeModalState extends State<WaterIntakeModal> {
     if (_mode == WaterIntakeMode.add) {
       final delta = int.tryParse(rawText.trim());
       if (delta == null || delta <= 0) return null;
-      return (widget.currentWaterMl + delta).clamp(_minWaterMl, _maxWaterMl);
+      final current = widget.currentWaterMl.clamp(_minWaterMl, _maxWaterMl);
+      final remaining = _maxWaterMl - current;
+      return current + (delta > remaining ? remaining : delta);
     }
 
     final total = int.tryParse(rawText.trim());
@@ -131,10 +133,12 @@ class _WaterIntakeModalState extends State<WaterIntakeModal> {
       _error = null;
     });
 
-    final success = await cubit.updateWaterIntake(
-      nextTotal,
-      date: widget.selectedDate,
-    );
+    final success = _mode == WaterIntakeMode.add
+        ? await cubit.adjustWaterIntake(
+            int.parse(_amountController.text.trim()),
+            date: widget.selectedDate,
+          )
+        : await cubit.updateWaterIntake(nextTotal, date: widget.selectedDate);
     if (!mounted) return;
 
     if (success) {

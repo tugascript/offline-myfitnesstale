@@ -26,6 +26,7 @@ import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/food_repository.dart';
 import '../../../data/repositories/foods/inputs/food_input.dart';
 import '../../../data/utils/enums.dart';
+import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../core/view_models/favorite_request_serializer.dart';
 import '../../core/view_models/states/common_state.dart';
@@ -173,13 +174,16 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
 
   /// Fetches a single food by [id] without mutating [state], keeping callers
   /// such as [EditMealLogItemSheet] isolated from the Foods tab.
-  Future<FoodDto?> getFoodById(int id) async {
+  Future<({FoodDto? item, bool notFound})> getFoodById(int id) async {
     final result = await _foodService.getFood(id);
     if (result.isErr()) {
       _logger.warning('Failed to get food by id $id', result.error);
-      return null;
+      return (
+        item: null,
+        notFound: result.error.type == SingleErrorTypes.notFound,
+      );
     }
-    return result.value;
+    return (item: result.value, notFound: false);
   }
 
   Future<void> getFood(int id) async {

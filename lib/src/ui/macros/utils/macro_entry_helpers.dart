@@ -15,7 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:material_ui/material_ui.dart';
+
 import '../../../data/repositories/foods/dtos/food_dto.dart';
+import '../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../core/utils/converters.dart';
 
@@ -38,23 +41,21 @@ final class MacroPreviewData {
 
 FoodPortionDto? findFoodPortion(FoodDto food, int? portionId) {
   if (portionId == null) return null;
-  for (final portion in food.portions) {
-    if (portion.id == portionId) return portion;
-  }
-  return null;
+  return food.portions.where((p) => p.id == portionId).firstOrNull;
 }
 
 MacroPreviewData? calculateFoodMacroPreview({
   required FoodDto food,
   required String amountText,
   required int? portionId,
+  FoodPortionDto? portion,
 }) {
   final amount = int.tryParse(amountText.trim());
   if (amount == null || amount <= 0) return null;
 
-  final portion = findFoodPortion(food, portionId);
-  final effectiveGrams = portion != null
-      ? (amount * portion.gramWeight).toDouble()
+  final resolvedPortion = portion ?? findFoodPortion(food, portionId);
+  final effectiveGrams = resolvedPortion != null
+      ? (amount * resolvedPortion.gramWeight).toDouble()
       : amount.toDouble();
   final scale = food.servingSizeBaseGrams > 0
       ? effectiveGrams / food.servingSizeBaseGrams
@@ -124,4 +125,85 @@ String? validateNonNegativeWholeNumber(String? value) {
     return 'Enter a non-negative whole number';
   }
   return null;
+}
+
+/// Keeps [calories] synced with `4P + 4C + 9F` when [enabled], avoiding
+/// redundant listener notifications when the formatted value is unchanged.
+void syncAutoCaloriesController({
+  required bool enabled,
+  required TextEditingController protein,
+  required TextEditingController carbs,
+  required TextEditingController fat,
+  required TextEditingController calories,
+}) {
+  if (!enabled) return;
+  final next = computeAutoCaloriesText(
+    proteinText: protein.text,
+    carbsText: carbs.text,
+    fatText: fat.text,
+  );
+  if (calories.text != next) {
+    calories.text = next;
+  }
+}
+
+const List<int> allNutritionDayHours = [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+];
+
+/// Buckets non-empty [meals] into 24 local hour slots, sorting ties by
+/// chronological `logTime` and then `id`.
+List<List<MealLogDto>> bucketNutritionMeals(List<MealLogDto> meals) {
+  final hours = List.generate(24, (_) => <MealLogDto>[]);
+  for (final meal in meals) {
+    if (meal.items.isNotEmpty) {
+      hours[meal.logTime.toLocal().hour].add(meal);
+    }
+  }
+  for (final hour in hours) {
+    if (hour.length > 1) {
+      hour.sort((a, b) {
+        final timeOrder = a.logTime.compareTo(b.logTime);
+        return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
+      });
+    }
+  }
+  return hours;
+}
+
+/// Returns the ordered list of hours to render on the timeline.
+List<int> computeVisibleNutritionHours({
+  required List<List<MealLogDto>> hours,
+  required bool isToday,
+  required int currentHour,
+  required bool showAllHours,
+}) {
+  if (showAllHours) return allNutritionDayHours;
+  return [
+    for (var hour = 0; hour < 24; hour++)
+      if (hours[hour].isNotEmpty || (isToday && currentHour == hour)) hour,
+  ];
 }

@@ -1069,6 +1069,78 @@ final class MacroTrackingRepository implements Repository {
     }
   }
 
+  static const int _minWaterMl = 0;
+  static const int _maxWaterMl = 100000;
+
+  static int _clampWaterDelta(int currentMl, int deltaMl) {
+    final current = currentMl.clamp(_minWaterMl, _maxWaterMl);
+    if (deltaMl >= 0) {
+      final remaining = _maxWaterMl - current;
+      return current + (deltaMl > remaining ? remaining : deltaMl);
+    }
+    final removable = current - _minWaterMl;
+    final magnitude = deltaMl == -9223372036854775808 ? removable : -deltaMl;
+    return current - (magnitude > removable ? removable : magnitude);
+  }
+
+  /// Atomically adjusts the stored water intake for [date] by [deltaMl] inside
+  /// a transaction, preventing lost updates on rapid taps and int64 overflow.
+  Future<Result<DailyNutritionLogDto, ServiceError<SingleErrorTypes>>>
+  adjustWaterIntake({
+    required DateTime date,
+    required int deltaMl,
+    bool includeMeals = true,
+  }) async {
+    final numericDate = DateUtilities.getNumericDate(date);
+    _logger.info('Adjusting water intake for $numericDate by $deltaMl ml');
+    try {
+      final waterResult = await _dailyLogDao
+          .startTransaction<
+            Result<DailyNutritionLog, ServiceError<SingleErrorTypes>>
+          >((txn) async {
+            final existingResult = await _findDailyLog(numericDate, txn);
+            if (existingResult.isErr()) return err(existingResult.error);
+            final existing = existingResult.value;
+            if (existing == null) {
+              final nextWater = _clampWaterDelta(0, deltaMl);
+              final newLog = DailyNutritionLog.create(
+                date: numericDate,
+                waterIntakeMl: nextWater,
+              );
+              final id = await _dailyLogDao.insert(newLog, txn);
+              return ok(newLog.copyWith(id: Nullable(id)));
+            }
+
+            final nextWater = _clampWaterDelta(existing.waterIntakeMl, deltaMl);
+            final updated = existing.copyWith(
+              waterIntakeMl: nextWater,
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
+            await _dailyLogDao.update(updated, txn);
+            return ok(updated);
+          });
+      if (waterResult.isErr()) return err(waterResult.error);
+      final updated = waterResult.value;
+      if (!includeMeals) {
+        return ok(DailyNutritionLogDto.fromModel(updated, meals: const []));
+      }
+      final mealsResult = await _loadMealsByDailyLogIds([
+        updated.id!,
+      ], SingleErrorTypes.operationFailure);
+      if (mealsResult.isErr()) return err(mealsResult.error);
+      final meals = mealsResult.value[updated.id!] ?? const <MealLogDto>[];
+      return ok(DailyNutritionLogDto.fromModel(updated, meals: meals));
+    } catch (e) {
+      _logger.severe('Failed to adjust water intake', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to update water intake',
+        ),
+      );
+    }
+  }
+
   Future<Result<DailyNutritionLogDto, ServiceError<SingleErrorTypes>>>
   updateWaterIntake({
     required DateTime date,
@@ -1123,6 +1195,76 @@ final class MacroTrackingRepository implements Repository {
     }
   }
 
+  Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>>
+  _insertSingleItemMeal({
+    required DateTime effectiveTime,
+    required MealType mealType,
+    int? recipeId,
+    int? foodId,
+    int? portionId,
+    required int amount,
+    required String itemName,
+    required int calories,
+    required int protein,
+    required int carbs,
+    required int fat,
+    Micronutrients? micros,
+    String? portionName,
+  }) {
+    final numericDate = DateUtilities.getNumericDate(effectiveTime);
+    final logUnix = DateUtilities.getDateUnix(effectiveTime);
+    return _dailyLogDao
+        .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>((
+          txn,
+        ) async {
+          final dailyLogResult = await _getOrCreateDailyLogInternal(
+            txn,
+            numericDate,
+          );
+          if (dailyLogResult.isErr()) return err(dailyLogResult.error);
+          final dailyLog = dailyLogResult.value;
+
+          final newMeal = MealLog.create(
+            dailyLogId: dailyLog.id!,
+            mealType: mealType,
+            recipeId: recipeId,
+            logTime: logUnix,
+            totalCalories: calories,
+            totalProtein: protein,
+            totalCarbs: carbs,
+            totalFat: fat,
+          );
+          final mealLogId = await _mealLogDao.insert(newMeal, txn);
+          final savedMeal = newMeal.copyWith(id: Nullable(mealLogId));
+
+          final logItem = MealLogItem.create(
+            mealLogId: mealLogId,
+            foodId: foodId,
+            portionId: portionId,
+            amount: amount,
+            loggedFoodName: itemName,
+            loggedCalories: calories,
+            loggedProtein: protein,
+            loggedCarbs: carbs,
+            loggedFat: fat,
+            loggedMicros: micros,
+          );
+          final itemId = await _mealLogItemDao.insert(logItem, txn);
+
+          return ok(
+            MealLogDto.fromModel(
+              savedMeal,
+              items: [
+                MealLogItemDto.fromModel(
+                  logItem.copyWith(id: Nullable(itemId)),
+                  portionName: portionName,
+                ),
+              ],
+            ),
+          );
+        });
+  }
+
   Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>> logFoodItem({
     DateTime? logTime,
     required MealType mealType,
@@ -1131,7 +1273,6 @@ final class MacroTrackingRepository implements Repository {
     required int amount,
   }) async {
     final effectiveTime = (logTime ?? DateTime.now()).toLocal();
-    final logUnix = DateUtilities.getDateUnix(effectiveTime);
     final numericDate = DateUtilities.getNumericDate(effectiveTime);
 
     _logger.info('Logging food $foodId for meal $mealType at $numericDate');
@@ -1164,82 +1305,37 @@ final class MacroTrackingRepository implements Repository {
         );
       }
 
-      double effectiveGrams = amount.toDouble();
-      String? portionName;
-      if (portionId != null) {
-        if (portion == null) {
-          return err(
-            ServiceError(
-              type: SingleErrorTypes.notFound,
-              description:
-                  'Portion with id $portionId not found for food $foodId',
-            ),
-          );
-        }
-        portionName = portion.portionName;
-        effectiveGrams = (amount * portion.gramWeight).toDouble();
+      if (portionId != null && portion == null) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description:
+                'Portion with id $portionId not found for food $foodId',
+          ),
+        );
       }
 
-      final double scale = food.servingSizeBaseGrams > 0
-          ? effectiveGrams / food.servingSizeBaseGrams
-          : 1.0;
+      final nutrition = _computeFoodNutrition(
+        food,
+        amount: amount,
+        portion: portion,
+      );
 
-      final int itemCals = (food.caloriesBase * scale).round();
-      final int itemProtein = (food.proteinBase * scale).round();
-      final int itemCarbs = (food.carbsBase * scale).round();
-      final int itemFat = (food.fatBase * scale).round();
-      final Micronutrients? itemMicros = food.micros?.scale(scale);
-
-      return await _dailyLogDao
-          .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>(
-            (txn) async {
-              final dailyLogResult = await _getOrCreateDailyLogInternal(
-                txn,
-                numericDate,
-              );
-              if (dailyLogResult.isErr()) return err(dailyLogResult.error);
-              final dailyLog = dailyLogResult.value;
-
-              // Each submission retains its own time and nutrition snapshot.
-              final newMeal = MealLog.create(
-                dailyLogId: dailyLog.id!,
-                mealType: mealType,
-                logTime: logUnix,
-                totalCalories: itemCals,
-                totalProtein: itemProtein,
-                totalCarbs: itemCarbs,
-                totalFat: itemFat,
-              );
-              final mealLogId = await _mealLogDao.insert(newMeal, txn);
-              final savedMeal = newMeal.copyWith(id: Nullable(mealLogId));
-
-              final logItem = MealLogItem.create(
-                mealLogId: mealLogId,
-                foodId: foodId,
-                portionId: portionId,
-                amount: amount,
-                loggedFoodName: food.name,
-                loggedCalories: itemCals,
-                loggedProtein: itemProtein,
-                loggedCarbs: itemCarbs,
-                loggedFat: itemFat,
-                loggedMicros: itemMicros,
-              );
-              final itemId = await _mealLogItemDao.insert(logItem, txn);
-
-              return ok(
-                MealLogDto.fromModel(
-                  savedMeal,
-                  items: [
-                    MealLogItemDto.fromModel(
-                      logItem.copyWith(id: Nullable(itemId)),
-                      portionName: portionName,
-                    ),
-                  ],
-                ),
-              );
-            },
-          );
+      // Each submission retains its own time and nutrition snapshot.
+      return await _insertSingleItemMeal(
+        effectiveTime: effectiveTime,
+        mealType: mealType,
+        foodId: foodId,
+        portionId: portionId,
+        amount: amount,
+        itemName: food.name,
+        calories: nutrition.calories,
+        protein: nutrition.protein,
+        carbs: nutrition.carbs,
+        fat: nutrition.fat,
+        micros: nutrition.micros,
+        portionName: portion?.portionName,
+      );
     } catch (e) {
       _logger.severe('Failed to log food item', e);
       return err(
@@ -1260,44 +1356,16 @@ final class MacroTrackingRepository implements Repository {
     if (validation.isErr()) return err(validation.error);
     final time = (logTime ?? DateTime.now()).toLocal();
     try {
-      return await _dailyLogDao.startTransaction<
-        Result<MealLogDto, ServiceError<SingleErrorTypes>>
-      >((txn) async {
-        final dailyLogResult = await _getOrCreateDailyLogInternal(
-          txn,
-          DateUtilities.getNumericDate(time),
-        );
-        if (dailyLogResult.isErr()) return err(dailyLogResult.error);
-        final dailyLog = dailyLogResult.value;
-        final meal = MealLog.create(
-          dailyLogId: dailyLog.id!,
-          mealType: mealType,
-          logTime: DateUtilities.getDateUnix(time),
-          totalCalories: input.calories,
-          totalProtein: input.protein,
-          totalCarbs: input.carbs,
-          totalFat: input.fat,
-        );
-        final mealId = await _mealLogDao.insert(meal, txn);
-        final item = MealLogItem.create(
-          mealLogId: mealId,
-          amount: 1,
-          loggedFoodName: input.name.trim(),
-          loggedCalories: input.calories,
-          loggedProtein: input.protein,
-          loggedCarbs: input.carbs,
-          loggedFat: input.fat,
-        );
-        final itemId = await _mealLogItemDao.insert(item, txn);
-        return ok(
-          MealLogDto.fromModel(
-            meal.copyWith(id: Nullable(mealId)),
-            items: [
-              MealLogItemDto.fromModel(item.copyWith(id: Nullable(itemId))),
-            ],
-          ),
-        );
-      });
+      return await _insertSingleItemMeal(
+        effectiveTime: time,
+        mealType: mealType,
+        amount: 1,
+        itemName: input.name.trim(),
+        calories: input.calories,
+        protein: input.protein,
+        carbs: input.carbs,
+        fat: input.fat,
+      );
     } catch (e) {
       _logger.severe('Failed to quick add food', e);
       return err(
@@ -1316,8 +1384,6 @@ final class MacroTrackingRepository implements Repository {
     int servings = 1,
   }) async {
     final effectiveTime = (logTime ?? DateTime.now()).toLocal();
-    final logUnix = DateUtilities.getDateUnix(effectiveTime);
-    final numericDate = DateUtilities.getNumericDate(effectiveTime);
     final actualServings = servings < 1 ? 1 : servings;
 
     _logger.info('Logging recipe $recipeId for meal $mealType');
@@ -1332,57 +1398,20 @@ final class MacroTrackingRepository implements Repository {
         );
       }
 
-      final itemCals = recipe.servingCalories * actualServings;
-      final itemProtein = recipe.servingProtein * actualServings;
-      final itemCarbs = recipe.servingCarbs * actualServings;
-      final itemFat = recipe.servingFat * actualServings;
-      final itemMicros = recipe.servingMicros?.scale(actualServings);
+      final nutrition = _computeRecipeNutrition(recipe, actualServings);
 
-      return await _dailyLogDao.startTransaction<
-        Result<MealLogDto, ServiceError<SingleErrorTypes>>
-      >((txn) async {
-        final dailyLogResult = await _getOrCreateDailyLogInternal(
-          txn,
-          numericDate,
-        );
-        if (dailyLogResult.isErr()) return err(dailyLogResult.error);
-        final dailyLog = dailyLogResult.value;
-
-        final newMeal = MealLog.create(
-          dailyLogId: dailyLog.id!,
-          mealType: mealType,
-          recipeId: recipeId,
-          logTime: logUnix,
-          totalCalories: itemCals,
-          totalProtein: itemProtein,
-          totalCarbs: itemCarbs,
-          totalFat: itemFat,
-        );
-        final mealLogId = await _mealLogDao.insert(newMeal, txn);
-        final savedMeal = newMeal.copyWith(id: Nullable(mealLogId));
-
-        final logItem = MealLogItem.create(
-          mealLogId: mealLogId,
-          amount: actualServings,
-          loggedFoodName:
-              '${recipe.name} ($actualServings serving${actualServings > 1 ? 's' : ''})',
-          loggedCalories: itemCals,
-          loggedProtein: itemProtein,
-          loggedCarbs: itemCarbs,
-          loggedFat: itemFat,
-          loggedMicros: itemMicros,
-        );
-        final itemId = await _mealLogItemDao.insert(logItem, txn);
-
-        return ok(
-          MealLogDto.fromModel(
-            savedMeal,
-            items: [
-              MealLogItemDto.fromModel(logItem.copyWith(id: Nullable(itemId))),
-            ],
-          ),
-        );
-      });
+      return await _insertSingleItemMeal(
+        effectiveTime: effectiveTime,
+        mealType: mealType,
+        recipeId: recipeId,
+        amount: actualServings,
+        itemName: _formatRecipeItemName(recipe.name, actualServings),
+        calories: nutrition.calories,
+        protein: nutrition.protein,
+        carbs: nutrition.carbs,
+        fat: nutrition.fat,
+        micros: nutrition.micros,
+      );
     } catch (e) {
       _logger.severe('Failed to log recipe', e);
       return err(
@@ -1399,6 +1428,7 @@ final class MacroTrackingRepository implements Repository {
     Transaction txn,
     int mealLogId, {
     DateTime? logTime,
+    Map<int, String>? knownPortionNames,
   }) async {
     final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
     if (mealLog == null) {
@@ -1408,6 +1438,19 @@ final class MacroTrackingRepository implements Repository {
           description: 'Meal log not found',
         ),
       );
+    }
+
+    if (logTime != null) {
+      final dailyLog = await _dailyLogDao.selectOne(mealLog.dailyLogId, txn);
+      if (dailyLog != null &&
+          DateUtilities.getNumericDate(logTime.toLocal()) != dailyLog.date) {
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description: 'Updated time must stay on the same day.',
+          ),
+        );
+      }
     }
 
     final remainingItems = await _mealLogItemDao.selectMany(
@@ -1427,13 +1470,25 @@ final class MacroTrackingRepository implements Repository {
       logTime: logTime,
     );
 
-    final portionNamesResult = await _loadPortionNamesById(
-      remainingItems,
-      SingleErrorTypes.operationFailure,
-      txn,
-    );
-    if (portionNamesResult.isErr()) return err(portionNamesResult.error);
-    final portionNamesById = portionNamesResult.value;
+    final unresolvedItems = knownPortionNames == null
+        ? remainingItems
+        : remainingItems
+              .where(
+                (item) =>
+                    item.portionId != null &&
+                    !knownPortionNames.containsKey(item.portionId),
+              )
+              .toList();
+    final portionNamesById = <int, String>{...?knownPortionNames};
+    if (unresolvedItems.isNotEmpty) {
+      final portionNamesResult = await _loadPortionNamesById(
+        unresolvedItems,
+        SingleErrorTypes.operationFailure,
+        txn,
+      );
+      if (portionNamesResult.isErr()) return err(portionNamesResult.error);
+      portionNamesById.addAll(portionNamesResult.value);
+    }
 
     return ok(
       MealLogDto.fromModel(
@@ -1545,6 +1600,9 @@ final class MacroTrackingRepository implements Repository {
           txn,
           existingItem.mealLogId,
           logTime: logTime,
+          knownPortionNames: portion != null
+              ? {portion.id!: portion.portionName}
+              : const {},
         );
       });
     } catch (e) {
@@ -1757,27 +1815,13 @@ final class MacroTrackingRepository implements Repository {
               trx: txn,
             );
 
-            final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
-            if (mealLog != null) {
-              int sumCals = 0;
-              int sumProtein = 0;
-              int sumCarbs = 0;
-              int sumFat = 0;
-              for (final it in remainingItems) {
-                sumCals += it.loggedCalories;
-                sumProtein += it.loggedProtein;
-                sumCarbs += it.loggedCarbs;
-                sumFat += it.loggedFat;
+            if (remainingItems.isEmpty) {
+              await _mealLogDao.deleteOne(mealLogId, txn);
+            } else {
+              final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
+              if (mealLog != null) {
+                await _updateMealLogTotals(txn, mealLog, remainingItems);
               }
-
-              final updatedMeal = mealLog.copyWith(
-                totalCalories: sumCals,
-                totalProtein: sumProtein,
-                totalCarbs: sumCarbs,
-                totalFat: sumFat,
-                updatedAt: DateUtilities.getNowUtcUnix(),
-              );
-              await _mealLogDao.update(updatedMeal, txn);
             }
 
             return ok(null);

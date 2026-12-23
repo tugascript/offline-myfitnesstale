@@ -22,6 +22,7 @@ import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/dates.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../screens/log_nutrition_screen.dart';
+import '../../utils/macro_entry_helpers.dart';
 import '../../view_models/macro_tracking_cubit.dart';
 import '../../view_models/states/macro_tracking_state.dart';
 import '../nutrition_hour_row.dart';
@@ -65,23 +66,9 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
     if (identical(_cachedMealsRef, meals)) {
       return _cachedHours;
     }
-    final hours = List.generate(24, (_) => <MealLogDto>[]);
-    for (final meal in meals) {
-      if (meal.items.isNotEmpty) {
-        hours[meal.logTime.toLocal().hour].add(meal);
-      }
-    }
-    for (final hour in hours) {
-      if (hour.length > 1) {
-        hour.sort((a, b) {
-          final timeOrder = a.logTime.compareTo(b.logTime);
-          return timeOrder == 0 ? a.id.compareTo(b.id) : timeOrder;
-        });
-      }
-    }
     _cachedMealsRef = meals;
-    _cachedHours = hours;
-    return hours;
+    _cachedHours = bucketNutritionMeals(meals);
+    return _cachedHours;
   }
 
   DailyNutritionLogDto? _syncedLog(
@@ -228,15 +215,18 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
             buildWhen: (previous, current) {
               final prevLog = _syncedLog(previous, selectedNumericDate);
               final currLog = _syncedLog(current, selectedNumericDate);
+              if ((prevLog != null) != (currLog != null) ||
+                  prevLog?.waterIntakeMl != currLog?.waterIntakeMl) {
+                return true;
+              }
+              if (previous.activeGoal == current.activeGoal) return false;
               final prevTarget = previous.activeGoal
                   ?.effectiveGoalForDate(widget.selectedDate)
                   .targetWaterIntakeMl;
               final currTarget = current.activeGoal
                   ?.effectiveGoalForDate(widget.selectedDate)
                   .targetWaterIntakeMl;
-              return (prevLog != null) != (currLog != null) ||
-                  prevLog?.waterIntakeMl != currLog?.waterIntakeMl ||
-                  prevTarget != currTarget;
+              return prevTarget != currTarget;
             },
             builder: (context, state) {
               final dailyLog = _syncedLog(state, selectedNumericDate);
@@ -246,6 +236,12 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
               );
               final currentWater = dailyLog?.waterIntakeMl ?? 0;
               final targetWater = dayGoal?.targetWaterIntakeMl ?? 2500;
+              void updateWaterBy(int delta) {
+                context.read<MacroTrackingCubit>().adjustWaterIntake(
+                  delta,
+                  date: widget.selectedDate,
+                );
+              }
 
               return AppCard(
                 onTap: isLogSynced
@@ -295,18 +291,7 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
                           tooltip: 'Decrease water intake',
                           iconSize: sizes.compactIconSize,
                           onPressed: isLogSynced
-                              ? () {
-                                  final newWater = (currentWater - 250).clamp(
-                                    0,
-                                    100000,
-                                  );
-                                  context
-                                      .read<MacroTrackingCubit>()
-                                      .updateWaterIntake(
-                                        newWater,
-                                        date: widget.selectedDate,
-                                      );
-                                }
+                              ? () => updateWaterBy(-250)
                               : null,
                         ),
                         AppIconButton(
@@ -314,14 +299,7 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
                           tooltip: 'Increase water intake',
                           iconSize: sizes.compactIconSize,
                           onPressed: isLogSynced
-                              ? () {
-                                  context
-                                      .read<MacroTrackingCubit>()
-                                      .updateWaterIntake(
-                                        currentWater + 250,
-                                        date: widget.selectedDate,
-                                      );
-                                }
+                              ? () => updateWaterBy(250)
                               : null,
                         ),
                       ],
@@ -390,14 +368,12 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
               widget.selectedDate,
               currentNow,
             );
-            final visibleHours = _showAllHours
-                ? List<int>.generate(24, (index) => index)
-                : [
-                    for (var hour = 0; hour < 24; hour++)
-                      if (hours[hour].isNotEmpty ||
-                          (isToday && currentNow.hour == hour))
-                        hour,
-                  ];
+            final visibleHours = computeVisibleNutritionHours(
+              hours: hours,
+              isToday: isToday,
+              currentHour: currentNow.hour,
+              showAllHours: _showAllHours,
+            );
 
             if (!_showAllHours && visibleHours.isEmpty) {
               return SliverToBoxAdapter(

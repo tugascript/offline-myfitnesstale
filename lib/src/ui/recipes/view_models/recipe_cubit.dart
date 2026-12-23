@@ -26,6 +26,7 @@ import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
 import '../../../data/repositories/recipes/recipe_repository.dart';
 import '../../../data/utils/enums.dart';
+import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../core/view_models/favorite_request_serializer.dart';
 import '../../core/view_models/states/common_state.dart';
@@ -172,24 +173,16 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
   /// Fetches a single recipe header by [id] using a single SQLite query without
   /// mutating [state], keeping callers such as [EditMealLogItemSheet] isolated
   /// from the Recipes tab.
-  Future<RecipeDto?> getRecipeSummary(int id) async {
+  Future<({RecipeDto? item, bool notFound})> getRecipeSummary(int id) async {
     final result = await _recipeService.getRecipeSummary(id);
     if (result.isErr()) {
       _logger.warning('Failed to get recipe summary by id $id', result.error);
-      return null;
+      return (
+        item: null,
+        notFound: result.error.type == SingleErrorTypes.notFound,
+      );
     }
-    return result.value;
-  }
-
-  /// Fetches a single recipe by [id] without mutating [state], keeping callers
-  /// such as [EditMealLogItemSheet] isolated from the Recipes tab.
-  Future<RecipeDto?> getRecipeById(int id) async {
-    final result = await _recipeService.getRecipe(id);
-    if (result.isErr()) {
-      _logger.warning('Failed to get recipe by id $id', result.error);
-      return null;
-    }
-    return result.value;
+    return (item: result.value, notFound: false);
   }
 
   Future<void> getRecipe(int id) async {

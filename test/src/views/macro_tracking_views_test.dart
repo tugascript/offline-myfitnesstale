@@ -506,6 +506,15 @@ class _TestMacroTrackingCubit extends MacroTrackingCubit {
   }
 
   @override
+  Future<bool> adjustWaterIntake(int deltaMl, {DateTime? date}) async {
+    waterUpdateCalls++;
+    final current = state.selectedDailyLog?.waterIntakeMl ?? 0;
+    lastWaterIntakeMl = (current + deltaMl).clamp(0, 100000);
+    lastWaterDate = date ?? state.selectedDate;
+    return true;
+  }
+
+  @override
   Future<bool> updateWaterIntake(int waterIntakeMl, {DateTime? date}) async {
     waterUpdateCalls++;
     lastWaterIntakeMl = waterIntakeMl;

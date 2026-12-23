@@ -55,6 +55,7 @@ class EditMealLogItemSheet extends StatefulWidget {
   }) {
     return showAppBottomSheet<bool>(
       context: context,
+      enableDrag: false,
       builder: (_) => EditMealLogItemSheet(meal: meal, item: item),
     );
   }
@@ -70,6 +71,7 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
   late DateTime _logDateTime;
   late _EditEntryMode _mode;
   bool _isLoadingSource = false;
+  String? _loadSourceError;
   bool _isSubmitting = false;
   String? _error;
 
@@ -187,34 +189,51 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
     super.dispose();
   }
 
-  Future<void> _loadFoodSource(int foodId) async {
-    final loaded = await context.read<FoodCubit>().getFoodById(foodId);
+  Future<void> _loadSource<T>(
+    Future<({T? item, bool notFound})> Function() fetch,
+    void Function(T) onLoaded,
+  ) async {
+    final result = await fetch();
     if (!mounted) return;
     setState(() {
       _isLoadingSource = false;
-      if (loaded != null) {
-        _applyLoadedFood(loaded);
-      } else {
+      if (result.item case final loaded?) {
+        _loadSourceError = null;
+        onLoaded(loaded);
+      } else if (result.notFound) {
+        _loadSourceError = null;
         _mode = _EditEntryMode.quickAdd;
         _ensureQuickAddControllers();
+      } else {
+        _loadSourceError = 'Could not load entry nutrition details.';
       }
     });
   }
 
-  Future<void> _loadRecipeSource(int recipeId) async {
-    final loaded = await context.read<RecipeCubit>().getRecipeSummary(recipeId);
-    if (!mounted) return;
+  void _retryLoadSource() {
     setState(() {
-      _isLoadingSource = false;
-      if (loaded != null) {
-        _recipe = loaded;
-        _ensureRecipeControllers();
-      } else {
-        _mode = _EditEntryMode.quickAdd;
-        _ensureQuickAddControllers();
-      }
+      _isLoadingSource = true;
+      _loadSourceError = null;
     });
+    if (_mode == _EditEntryMode.recipe && widget.meal.recipeId != null) {
+      _loadRecipeSource(widget.meal.recipeId!);
+    } else if (_mode == _EditEntryMode.food && widget.item.foodId != null) {
+      _loadFoodSource(widget.item.foodId!);
+    }
   }
+
+  Future<void> _loadFoodSource(int foodId) =>
+      _loadSource(() => context.read<FoodCubit>().getFoodById(foodId), (f) {
+        _applyLoadedFood(f);
+      });
+
+  Future<void> _loadRecipeSource(int recipeId) => _loadSource(
+    () => context.read<RecipeCubit>().getRecipeSummary(recipeId),
+    (r) {
+      _recipe = r;
+      _ensureRecipeControllers();
+    },
+  );
 
   void _clearErrorIfNeeded() {
     if (_error != null && mounted) {
@@ -224,17 +243,23 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
 
   void _onQuickMacroChanged() {
     _clearErrorIfNeeded();
-    if (!_calculateCalories) return;
     final caloriesController = _caloriesController;
-    if (caloriesController == null) return;
-    final next = computeAutoCaloriesText(
-      proteinText: _proteinController?.text ?? '',
-      carbsText: _carbsController?.text ?? '',
-      fatText: _fatController?.text ?? '',
-    );
-    if (caloriesController.text != next) {
-      caloriesController.text = next;
+    final proteinController = _proteinController;
+    final carbsController = _carbsController;
+    final fatController = _fatController;
+    if (caloriesController == null ||
+        proteinController == null ||
+        carbsController == null ||
+        fatController == null) {
+      return;
     }
+    syncAutoCaloriesController(
+      enabled: _calculateCalories,
+      protein: proteinController,
+      carbs: carbsController,
+      fat: fatController,
+      calories: caloriesController,
+    );
   }
 
   void _onTimeSelected(TimeOfDay time) {
@@ -377,6 +402,14 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
                         ),
                       ],
                     ),
+                  )
+                : _loadSourceError != null
+                ? AppErrorState(
+                    title: 'Could not load entry',
+                    description: _loadSourceError!,
+                    actionLabel: 'Retry',
+                    actionIcon: Icons.refresh,
+                    onAction: _retryLoadSource,
                   )
                 : Form(
                     key: _formKey,
