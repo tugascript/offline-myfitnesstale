@@ -911,9 +911,10 @@ sealed class BackupJsonCodec {
       throw const FormatException('Weight record must be greater than zero');
     }
     final fat = record.fatPercentage;
-    if (fat != null && (fat < 0 || fat > 100)) {
+    // Stored as integer hundredths of a percent (e.g. 20.00% -> 2000).
+    if (fat != null && (fat < 0 || fat > 10000)) {
       throw const FormatException(
-        'Weight record fat percentage must be between 0 and 100',
+        'Weight record fat percentage must be between 0 and 10000 (0%-100%)',
       );
     }
     return record.toMap();
