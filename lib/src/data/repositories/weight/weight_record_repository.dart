@@ -482,7 +482,10 @@ final class WeightRecordRepository implements Repository {
         offset: offset,
         where: query.where,
         whereArgs: query.args,
-        orderBy: [WeightRecordColumns.recordDate.orderDesc],
+        orderBy: [
+          WeightRecordColumns.recordDate.orderDesc,
+          WeightRecordColumns.id.orderDesc,
+        ],
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (records, total) = pageResult.value;

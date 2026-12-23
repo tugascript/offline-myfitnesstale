@@ -490,7 +490,6 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         offset > 0 &&
         !dateRangeChanged &&
         !state.isLoadingRecords &&
-        state.recordsError == null &&
         state.weightRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     if (!isLoadMore) {
