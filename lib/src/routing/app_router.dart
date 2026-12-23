@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../data/utils/enums.dart';
 import '../ui/core/design_system/design_system.dart';
@@ -33,6 +34,7 @@ import '../ui/foods/screens/foods_screen.dart';
 import '../ui/home/screens/main_navigation_screen.dart';
 import '../ui/home/screens/profile/create_profile_screen.dart';
 import '../ui/home/screens/profile/onboarding_screen.dart';
+import '../ui/macros/screens/log_nutrition_screen.dart';
 import '../ui/macros/screens/macro_goal_edit_screen.dart';
 import '../ui/macros/screens/macro_goals_screen.dart';
 import '../ui/macros/screens/macro_tracker_screen.dart';
@@ -496,6 +498,38 @@ sealed class AppRouter {
     GoRoute(
       path: Routes.macroTracker.name,
       builder: (context, state) => const MacroTrackerScreen(),
+    ),
+    GoRoute(
+      path: Routes.macroTrackerLog.name,
+      builder: (context, state) {
+        final dateParam = state.uri.queryParameters['date'];
+        final selectedDate =
+            (dateParam != null ? DateTime.tryParse(dateParam) : null) ??
+            DateTime.now();
+        final hour = int.tryParse(state.uri.queryParameters['hour'] ?? '');
+        final minute =
+            int.tryParse(state.uri.queryParameters['minute'] ?? '') ?? 0;
+        final initialTime =
+            (hour != null &&
+                hour >= 0 &&
+                hour <= 23 &&
+                minute >= 0 &&
+                minute <= 59)
+            ? TimeOfDay(hour: hour, minute: minute)
+            : null;
+        final mealTypeParam = state.uri.queryParameters['mealType'];
+        final initialMealType = mealTypeParam != null
+            ? MealType.values
+                      .where((m) => m.name == mealTypeParam)
+                      .firstOrNull ??
+                  MealType.snack
+            : MealType.snack;
+        return LogNutritionScreen(
+          selectedDate: selectedDate,
+          initialTime: initialTime,
+          initialMealType: initialMealType,
+        );
+      },
     ),
   ];
 

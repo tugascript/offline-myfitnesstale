@@ -26,12 +26,14 @@ class NutritionLogEntry extends StatelessWidget {
 
   final MealLogItemDto item;
   final DateTime logTime;
+  final VoidCallback? onEdit;
   final VoidCallback onDelete;
 
   const NutritionLogEntry({
     super.key,
     required this.item,
     required this.logTime,
+    this.onEdit,
     required this.onDelete,
   });
 
@@ -84,6 +86,14 @@ class NutritionLogEntry extends StatelessWidget {
                 ],
               ),
             ),
+            if (onEdit != null)
+              AppIconButton(
+                key: ValueKey('edit-log-item-${item.id}'),
+                size: AppIconButtonSize.small,
+                icon: Icons.edit_outlined,
+                tooltip: 'Edit ${item.loggedFoodName}',
+                onPressed: onEdit,
+              ),
             AppIconButton(
               size: AppIconButtonSize.small,
               color: colors.danger,

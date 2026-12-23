@@ -48,7 +48,7 @@ class MacroTrackerMonthWidget extends StatelessWidget {
           !listEquals(previous.rangeLogs, current.rangeLogs) ||
           previous.activeGoal != current.activeGoal,
       builder: (context, state) {
-        final logs = state.rangeLogs;
+        final logsByDate = {for (final l in state.rangeLogs) l.date: l};
         final today = DateUtils.dateOnly(DateTime.now());
         final minDate = MacroTrackerDateNavigator.defaultFirstDate(today);
         final daysInMonth = DateTime(
@@ -72,8 +72,7 @@ class MacroTrackerMonthWidget extends StatelessWidget {
             final isSelectedDay =
                 !isOutOfRange && DateUtils.isSameDay(dayDate, selectedDate);
             final numDate = DateUtilities.getNumericDate(dayDate);
-            final dayLog = logs.where((l) => l.date == numDate);
-            final log = dayLog.isNotEmpty ? dayLog.first : null;
+            final log = logsByDate[numDate];
             final targetCal = state.activeGoal
                 ?.effectiveGoalForDate(dayDate)
                 .targetCalories;

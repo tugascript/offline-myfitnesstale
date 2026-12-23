@@ -26,6 +26,7 @@ class NutritionTimelineWidget extends StatefulWidget {
   final DateTime selectedDate;
   final DateTime Function()? now;
   final ValueChanged<int>? onAdd;
+  final void Function(MealLogDto meal, MealLogItemDto item)? onEdit;
   final ValueChanged<MealLogItemDto> onDelete;
 
   const NutritionTimelineWidget({
@@ -34,6 +35,7 @@ class NutritionTimelineWidget extends StatefulWidget {
     required this.selectedDate,
     this.now,
     this.onAdd,
+    this.onEdit,
     required this.onDelete,
   });
 
@@ -136,6 +138,7 @@ class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
               meals: hours[hour],
               isCurrentHour: isToday && currentNow.hour == hour,
               onAdd: widget.onAdd == null ? null : () => widget.onAdd!(hour),
+              onEdit: widget.onEdit,
               onDelete: widget.onDelete,
             ),
       ],
