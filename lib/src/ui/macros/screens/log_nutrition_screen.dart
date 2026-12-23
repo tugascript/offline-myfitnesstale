@@ -148,6 +148,7 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
   }
 
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+  final _tabBarViewKey = GlobalKey();
 
   void _showLoggedSnackBar(String itemName) {
     final colors = context.appColors;
@@ -366,48 +367,65 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
               onPressed: _requestClose,
             ),
           ],
-          body: NestedScrollView(
-            headerSliverBuilder: (context, _) => [
-              SliverToBoxAdapter(
-                child: Material(
-                  color: context.appColors.surface,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [_buildHeader(context), _buildTabBar(context)],
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final headerContent = Material(
+                color: context.appColors.surface,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_buildHeader(context), _buildTabBar(context)],
+                ),
+              );
+              final tabBarView = TabBarView(
+                key: _tabBarViewKey,
+                controller: _tabController,
+                physics: _isSubmitting
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
+                children: [
+                  LogFoodSearchTab(
+                    enabled: !_isSubmitting,
+                    onFoodSelected: _onFoodSelected,
                   ),
-                ),
-              ),
-              const SliverToBoxAdapter(child: AppDivider(height: 1)),
-            ],
-            body: TabBarView(
-              controller: _tabController,
-              physics: _isSubmitting
-                  ? const NeverScrollableScrollPhysics()
-                  : null,
-              children: [
-                LogFoodSearchTab(
-                  enabled: !_isSubmitting,
-                  onFoodSelected: _onFoodSelected,
-                ),
-                LogRecipeSearchTab(
-                  enabled: !_isSubmitting,
-                  onRecipeSelected: _onRecipeSelected,
-                ),
-                SingleChildScrollView(
-                  padding: EdgeInsets.all(sizes.viewPadding),
-                  child: QuickAddFoodForm(
-                    resetOnSuccess: true,
-                    onSubmit: _logQuickFood,
-                    onDirtyChanged: (dirty) {
-                      if (_isQuickAddDirty != dirty && mounted) {
-                        setState(() => _isQuickAddDirty = dirty);
-                      }
-                    },
+                  LogRecipeSearchTab(
+                    enabled: !_isSubmitting,
+                    onRecipeSelected: _onRecipeSelected,
                   ),
-                ),
-              ],
-            ),
+                  SingleChildScrollView(
+                    padding: EdgeInsets.all(sizes.viewPadding),
+                    child: QuickAddFoodForm(
+                      resetOnSuccess: true,
+                      onSubmit: _logQuickFood,
+                      onDirtyChanged: (dirty) {
+                        if (_isQuickAddDirty != dirty && mounted) {
+                          setState(() => _isQuickAddDirty = dirty);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              );
+
+              if (constraints.maxHeight < 420) {
+                return NestedScrollView(
+                  headerSliverBuilder: (context, _) => [
+                    SliverToBoxAdapter(child: headerContent),
+                    const SliverToBoxAdapter(child: AppDivider(height: 1)),
+                  ],
+                  body: tabBarView,
+                );
+              }
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  headerContent,
+                  const AppDivider(height: 1),
+                  Expanded(child: tabBarView),
+                ],
+              );
+            },
           ),
         ),
       ),
