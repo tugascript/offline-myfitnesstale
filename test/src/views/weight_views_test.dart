@@ -73,7 +73,7 @@ class _FakeWeightRecordCubit extends Cubit<WeightRecordState>
   @override
   Future<void> getWeightRecords({
     (DateTime, DateTime)? dateRange,
-    int limit = 20,
+    int? limit = 20,
     int offset = 0,
   }) async {}
 

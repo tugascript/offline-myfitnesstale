@@ -39,8 +39,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   final ExerciseRecordRepository _exerciseRecordService;
   final Logger _logger = Logger("ExerciseRecordCubit");
 
-  ({int? exerciseId, (DateTime start, DateTime end)? dateRange, int limit})?
+  ({int? exerciseId, (DateTime start, DateTime end)? dateRange, int? limit})?
   _activeCardioRecordsScope;
+  bool _hasActiveRecordsLimit = false;
   int? _activeRecordsLimit;
   int? _activeLatestCardioExerciseId;
   bool _hasActiveLatestCardioScope = false;
@@ -51,7 +52,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
        super(ExerciseRecordState.initial());
 
   Future<void> getExerciseRecords({
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
@@ -63,6 +64,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
     final isLoadMore = offset > 0 && !scopeChanged && !dateRangeChanged;
     if (offset == 0 || scopeChanged || dateRangeChanged) {
+      _hasActiveRecordsLimit = true;
       _activeRecordsLimit = limit;
     }
     emit(
@@ -277,7 +279,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     if (shouldRefreshRecords) {
       final recordsResult = await _exerciseRecordService.getExerciseRecords(
         exerciseId: currentPagination.exerciseId,
-        limit: currentPagination.limit,
+        limit: _hasActiveRecordsLimit
+            ? _activeRecordsLimit
+            : currentPagination.limit,
         dateRange: currentPagination.dateRange,
       );
       if (isClosed) return;
@@ -1171,7 +1175,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   Future<void> getCardioExerciseRecords({
     int? exerciseId,
     (DateTime start, DateTime end)? dateRange,
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     final requestId = state.cardioRecordsRequestId + 1;
@@ -1236,7 +1240,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         cardioRecordPagination: ExerciseRecordPagination(
           exerciseId: exerciseId,
           dateRange: dateRange,
-          limit: effectiveLimit,
+          limit: effectiveLimit ?? nextRecords.length,
           offset: offset,
           total: page.total,
         ),

@@ -17,47 +17,113 @@
 
 import 'package:material_ui/material_ui.dart';
 
-/// Shared date bounds and pagination/chart-cap constants for all record
+import '../../../data/utils/enums.dart';
+import '../../core/design_system/design_system.dart';
+import '../../core/utils/formatters.dart';
+
+/// Rolling date-range presets displayed on history filter bars.
+enum HistoryDatePreset {
+  oneWeek('1W', 7),
+  oneMonth('1M', 30),
+  threeMonths('3M', 90),
+  oneYear('1Y', 365),
+  all('All', null);
+
+  final String label;
+  final int? days;
+
+  const HistoryDatePreset(this.label, this.days);
+}
+
+/// Shared date bounds, quick presets, and pagination constants for all record
 /// histories and record creation forms.
 abstract final class HistoryDatePolicy {
   static final DateTime earliestDate = DateTime(2000);
-  static const int maxRangeDays = 365;
-  static const int chartMaxRecords = 500;
+  static const int defaultRangeDays = 90;
   static const int detailPageSize = 50;
   static const int globalPageSize = 20;
 
-  static bool isRangeDaySelectable(
-    DateTime day,
-    DateTime? selectedStartDay,
-    DateTime? selectedEndDay,
-  ) {
-    final anchor = selectedStartDay ?? selectedEndDay;
-    if (anchor == null) return true;
-    return day.difference(anchor).inDays.abs() <= maxRangeDays;
-  }
+  static bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
-  static bool isWithinMaxRange(DateTimeRange range) =>
-      range.end.difference(range.start).inDays <= maxRangeDays;
-
-  static DateTimeRange clampInitialRange(DateTimeRange range, {DateTime? now}) {
+  /// Builds rolling presets (`1W · 1M · 3M · 1Y · All`) anchored at [now].
+  static List<AppDateRangePreset> buildPresets({DateTime? now}) {
     final effectiveNow = now ?? DateTime.now();
-    final initialStart = range.start.isBefore(earliestDate)
-        ? earliestDate
-        : (range.start.isAfter(effectiveNow) ? effectiveNow : range.start);
-    final initialEnd = range.end.isAfter(effectiveNow)
-        ? effectiveNow
-        : (range.end.isBefore(initialStart) ? initialStart : range.end);
-    return DateTimeRange(start: initialStart, end: initialEnd);
+    final today = DateTime(
+      effectiveNow.year,
+      effectiveNow.month,
+      effectiveNow.day,
+    );
+    return [
+      for (final preset in HistoryDatePreset.values)
+        AppDateRangePreset(
+          label: preset.label,
+          range: preset.days == null
+              ? null
+              : DateTimeRange(
+                  start: DateTime(
+                    today.year,
+                    today.month,
+                    today.day - preset.days!,
+                  ),
+                  end: effectiveNow,
+                ),
+        ),
+    ];
   }
 
-  static DateTimeRange clampRangeToMaxWindow(DateTimeRange range) {
-    if (range.duration.inDays <= maxRangeDays) {
-      return range;
+  /// Returns the matching preset label for [selectedRange], or `null` when a
+  /// custom range is active.
+  static String? matchingPresetLabel(
+    DateTimeRange? selectedRange,
+    List<AppDateRangePreset> presets,
+  ) {
+    if (selectedRange == null) {
+      return HistoryDatePreset.all.label;
     }
-    return DateTimeRange(
-      start: range.end.subtract(const Duration(days: maxRangeDays)),
-      end: range.end,
-    );
+    for (final preset in presets) {
+      final range = preset.range;
+      if (range != null &&
+          _isSameDay(selectedRange.start, range.start) &&
+          _isSameDay(selectedRange.end, range.end)) {
+        return preset.label;
+      }
+    }
+    return null;
+  }
+
+  /// Formats [range] for the filter bar button, returning `'All time'` when
+  /// [range] is `null`.
+  static String formatRangeLabel(Units units, DateTimeRange? range) {
+    if (range == null) return 'All time';
+    return '${Formatters.formatDate(units, range.start)} - '
+        '${Formatters.formatDate(units, range.end)}';
+  }
+
+  /// Clamps [range] into `[earliestDate, now]` for use as `showDateRangePicker`
+  /// `initialDateRange`. When [range] is `null`, defaults to the last 90 days.
+  static DateTimeRange clampInitialRange(
+    DateTimeRange? range, {
+    DateTime? now,
+  }) {
+    final effectiveNow = now ?? DateTime.now();
+    final effectiveRange =
+        range ??
+        DateTimeRange(
+          start: effectiveNow.subtract(const Duration(days: defaultRangeDays)),
+          end: effectiveNow,
+        );
+    final initialStart = effectiveRange.start.isBefore(earliestDate)
+        ? earliestDate
+        : (effectiveRange.start.isAfter(effectiveNow)
+              ? effectiveNow
+              : effectiveRange.start);
+    final initialEnd = effectiveRange.end.isAfter(effectiveNow)
+        ? effectiveNow
+        : (effectiveRange.end.isBefore(initialStart)
+              ? initialStart
+              : effectiveRange.end);
+    return DateTimeRange(start: initialStart, end: initialEnd);
   }
 
   static DateTime formFirstDate(DateTime existingDate) =>

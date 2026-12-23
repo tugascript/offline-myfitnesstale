@@ -35,7 +35,7 @@ import 'package:myfitnesstale/src/utils/nullable.dart';
 
 class _SpyWeightRecordCubit extends WeightRecordCubit {
   int getWeightRecordsCalls = 0;
-  final List<({int limit, int offset})> requests = [];
+  final List<({int? limit, int offset})> requests = [];
   bool failLoadMore = false;
   List<WeightRecordDto> dataset = const [];
 
@@ -45,7 +45,7 @@ class _SpyWeightRecordCubit extends WeightRecordCubit {
   @override
   Future<void> getWeightRecords({
     (DateTime start, DateTime end)? dateRange,
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     getWeightRecordsCalls += 1;
@@ -80,13 +80,18 @@ class _SpyWeightRecordCubit extends WeightRecordCubit {
       return;
     }
 
-    final slice = dataset.skip(offset).take(limit).toList();
+    final slice = limit == null
+        ? dataset.skip(offset).toList()
+        : dataset.skip(offset).take(limit).toList();
+    final nextRecords = isLoadMore ? [...state.weightRecords, ...slice] : slice;
     emit(
       state.copyWith(
-        weightRecords: isLoadMore ? [...state.weightRecords, ...slice] : slice,
+        weightRecords: nextRecords,
         recordPagination: WeightRecordPaginationState(
           dateRange: dateRange,
-          limit: isLoadMore ? state.recordPagination.limit : limit,
+          limit: isLoadMore
+              ? state.recordPagination.limit
+              : (limit ?? nextRecords.length),
           offset: offset,
           total: dataset.length,
         ),
@@ -115,7 +120,7 @@ void main() {
   GoogleFonts.config.allowRuntimeFetching = false;
 
   testWidgets(
-    'WeightRecordsHistory caps chart at 500 with notice, lazily renders List with 0 extra queries, paginates past 1,001 rows, and allows dates back to 2000',
+    'WeightRecordsHistory loads uncapped Chart with presets, lazily renders List with 0 extra queries, and paginates List in pages of 50',
     (tester) async {
       final controller = ScrollController();
       addTearDown(controller.dispose);
@@ -143,56 +148,75 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Single query on mount with limit 500 + truncation notice + earliest date 2000.
+      // Single full-range query on mount (limit: null), no truncation notice.
       expect(cubit.getWeightRecordsCalls, 1);
-      expect(cubit.requests.single.limit, 500);
+      expect(cubit.requests.single.limit, isNull);
+      expect(cubit.state.weightRecords, hasLength(1001));
       expect(
         find.byKey(const ValueKey('weight-chart-truncation-callout')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.textContaining('500 of 1001'), findsOneWidget);
       final filterBar = tester.widget<AppDateRangeFilterBar>(
         find.byType(AppDateRangeFilterBar),
       );
       expect(filterBar.firstDate, HistoryDatePolicy.earliestDate);
+      expect(filterBar.presets.map((p) => p.label).toList(), [
+        '1W',
+        '1M',
+        '3M',
+        '1Y',
+        'All',
+      ]);
+
+      // Multi-year range (>365 days) is accepted.
+      filterBar.onRangeSelected(
+        DateTimeRange(start: DateTime(2020, 1, 1), end: DateTime(2026, 12, 20)),
+      );
+      await tester.pumpAndSettle();
+      expect(cubit.getWeightRecordsCalls, 2);
 
       // Switch Chart -> List: 0 extra queries, lazy sliver virtualization.
+      final callsBeforeList = cubit.getWeightRecordsCalls;
       await tester.tap(find.byType(AppIconsSwitch));
       await tester.pumpAndSettle();
-      expect(cubit.getWeightRecordsCalls, 1);
+      expect(cubit.getWeightRecordsCalls, callsBeforeList);
       final builtCards = tester
           .widgetList(find.byType(WeightRecordCard))
           .length;
       expect(builtCards, lessThan(25));
 
-      // Load-more error preserves loaded 500 records.
-      final activeRange = cubit.state.recordPagination.dateRange;
+      // Changing preset in List mode fetches 50 rows and preserves rows on error.
+      await tester.tap(find.byKey(const ValueKey('date-preset-all')));
+      await tester.pumpAndSettle();
+      expect(cubit.requests.last.limit, 50);
+      expect(cubit.state.weightRecords, hasLength(50));
+      expect(cubit.state.recordPagination.dateRange, isNull);
+
       cubit.failLoadMore = true;
       await cubit.getWeightRecords(
-        dateRange: activeRange,
+        dateRange: null,
         limit: WeightRecordsHistory.pageSize,
-        offset: 500,
+        offset: 50,
       );
       await tester.pumpAndSettle();
-      expect(cubit.state.weightRecords, hasLength(500));
+      expect(cubit.state.weightRecords, hasLength(50));
 
-      // Retry succeeds and paginates all the way to record #1,001.
       cubit.failLoadMore = false;
-      while (cubit.state.weightRecords.length < 1001) {
-        await cubit.getWeightRecords(
-          dateRange: activeRange,
-          limit: WeightRecordsHistory.pageSize,
-          offset: cubit.state.weightRecords.length,
-        );
-      }
+      await cubit.getWeightRecords(
+        dateRange: null,
+        limit: WeightRecordsHistory.pageSize,
+        offset: 50,
+      );
       await tester.pumpAndSettle();
-      expect(cubit.state.weightRecords, hasLength(1001));
+      expect(cubit.state.weightRecords, hasLength(100));
 
-      // Switching back to Chart with >500 loaded rows triggers 0 extra queries.
-      final callsBefore = cubit.getWeightRecordsCalls;
+      // Switching back to Chart when records.length < total hydrates full range.
+      final callsBeforeChart = cubit.getWeightRecordsCalls;
       await tester.tap(find.byType(AppIconsSwitch));
       await tester.pumpAndSettle();
-      expect(cubit.getWeightRecordsCalls, callsBefore);
+      expect(cubit.getWeightRecordsCalls, callsBeforeChart + 1);
+      expect(cubit.requests.last.limit, isNull);
+      expect(cubit.state.weightRecords, hasLength(1001));
 
       await tester.runAsync(() async {
         await GoogleFonts.pendingFonts().catchError((_) => const []);

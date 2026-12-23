@@ -153,9 +153,11 @@ All host measurements collected in debug `flutter test test/src/performance/phas
 ### Deterministic UI Query-Count & Lazy-Sliver Guards
 - `test/src/views/cardio_progress_history_test.dart`:
   - `ExerciseProgressScreen` single load owner for global cardio: mount = **1**, failed load stops (zero retry loop), explicit Retry = **+1**, route push + pop back = **1** reload.
-  - `CardioExerciseRecordsHistory` & `ExerciseRecordsHistory` (1,001 rows): Chart mount = **1** query (`limit: 500`) + explicit truncation `AppCallout`; Chart → List switch = **0** extra queries; lazy `SliverList.separated` builds `< 25` card widgets out of 500 loaded; pagination in pages of 50 reaches record #1,001.
+  - `CardioExerciseRecordsHistory` & `ExerciseRecordsHistory` (1,001 rows): Chart mount = **1** uncapped full-range query (`limit: null`, zero truncation callout); Chart → List switch = **0** extra queries; lazy `SliverList.separated` builds `< 25` card widgets; changing range/preset in List mode fetches 50 rows and paginates lazily; List → Chart hydrates full range only if `records.length < total`.
 - `test/src/views/weight_records_history_test.dart`:
-  - `WeightRecordsHistory` (1,001 rows): Chart mount = **1** query (`limit: 500`) + explicit truncation `AppCallout`; Chart → List switch = **0** extra queries; lazy `SliverList.separated` builds `< 25` card widgets out of 500 loaded; pagination in pages of 50 reaches record #1,001; load-more error preserves loaded rows.
+  - `WeightRecordsHistory` (1,001 rows): Chart mount = **1** uncapped full-range query (`limit: null`, zero truncation callout); multi-year ranges accepted; Chart → List switch = **0** extra queries; lazy `SliverList.separated` builds `< 25` card widgets; List-mode preset fetches 50 rows and preserves loaded rows on load-more error.
+- `test/src/widgets/app_line_chart_test.dart`:
+  - `AppLineChart` LTTB visual downsampling reduces 1,000 raw points to `180` plotted spots preserving endpoints and peaks, hides dots when `> 60` points, and switches X-axis ticks to `MMM 'yy` on multi-year spans.
 
 ### Pre-Beta Low-Memory Device Profiling Checklist (P3)
 Host benchmarks above confirm worker-isolate decoding and fail-fast FK rejection on desktop `sqflite_common_ffi`, **not** mobile frame budgets or near-limit memory headroom. Before external beta:

@@ -21,7 +21,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
-import '../../../core/utils/formatters.dart';
 import '../../view_models/states/workout_plan_record_state.dart';
 import '../../view_models/workout_plan_record_cubit.dart';
 import './single_workout_plan_record_list.dart';
@@ -45,7 +44,7 @@ class WorkoutPlanRecordHistory extends StatefulWidget {
 
 class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
   static const int _pageSize = 20;
-  late DateTimeRange _dateRange;
+  DateTimeRange? _dateRange;
 
   @override
   void initState() {
@@ -54,13 +53,19 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
     final cubit = context.read<WorkoutPlanRecordCubit>();
     final dateRange = cubit.state.pagination.dateRange;
     final now = DateTime.now();
-    _dateRange = DateTimeRange(
-      start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
-      end: dateRange?.$2 ?? now,
-    );
+    _dateRange = dateRange != null
+        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
+        : DateTimeRange(
+            start: now.subtract(
+              const Duration(days: HistoryDatePolicy.defaultRangeDays),
+            ),
+            end: now,
+          );
     cubit.getWorkoutPlanRecords(
       workoutPlanId: widget.workoutPlanId,
-      dateRange: (_dateRange.start, _dateRange.end),
+      dateRange: _dateRange != null
+          ? (_dateRange!.start, _dateRange!.end)
+          : null,
       limit: _pageSize,
       offset: 0,
     );
@@ -71,17 +76,18 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.workoutPlanId != widget.workoutPlanId) {
       final cubit = context.read<WorkoutPlanRecordCubit>();
+      final range = _dateRange;
       cubit.getWorkoutPlanRecords(
         workoutPlanId: widget.workoutPlanId,
         progressStatus: cubit.state.pagination.progressStatus,
-        dateRange: (_dateRange.start, _dateRange.end),
+        dateRange: range != null ? (range.start, range.end) : null,
         limit: _pageSize,
         offset: 0,
       );
     }
   }
 
-  Future<void> _handleRangeSelected(DateTimeRange picked) async {
+  Future<void> _handleRangeSelected(DateTimeRange? picked) async {
     if (picked == _dateRange) {
       return;
     }
@@ -90,9 +96,10 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
       _dateRange = picked;
     });
     if (mounted) {
+      final range = _dateRange;
       await context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
         workoutPlanId: widget.workoutPlanId,
-        dateRange: (_dateRange.start, _dateRange.end),
+        dateRange: range != null ? (range.start, range.end) : null,
         limit: _pageSize,
         offset: 0,
       );
@@ -103,10 +110,11 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
     if (state.isLoadingHistory || state.historyError != null) {
       return;
     }
+    final range = _dateRange;
     context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
       workoutPlanId: widget.workoutPlanId,
       progressStatus: state.pagination.progressStatus,
-      dateRange: (_dateRange.start, _dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       limit: state.pagination.limit,
       offset: state.planRecords.length,
     );
@@ -115,17 +123,31 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
   @override
   Widget build(BuildContext context) {
     final breakPoint = AppBreakPoint.fromContext(context);
-    final dateRangeText =
-        '${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}';
+    final now = DateTime.now();
+    final presets = HistoryDatePolicy.buildPresets(now: now);
+    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
+      _dateRange,
+      presets,
+    );
+    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
+      _dateRange,
+      now: now,
+    );
+    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
+      widget.units,
+      _dateRange,
+    );
 
     return RecordHistorySection(
       title: 'Plan Records',
       filterBar: AppDateRangeFilterBar(
-        selectedRange: _dateRange,
+        selectedRange: pickerInitialRange,
         formattedRange: dateRangeText,
         firstDate: HistoryDatePolicy.earliestDate,
-        lastDate: DateTime.now(),
-        selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
+        lastDate: now,
+        presets: presets,
+        activePresetLabel: activePresetLabel,
+        onPresetSelected: (preset) => _handleRangeSelected(preset.range),
         onRangeSelected: _handleRangeSelected,
       ),
       child: BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
@@ -149,7 +171,9 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
                         .getWorkoutPlanRecords(
                           workoutPlanId: widget.workoutPlanId,
                           progressStatus: state.pagination.progressStatus,
-                          dateRange: (_dateRange.start, _dateRange.end),
+                          dateRange: _dateRange != null
+                              ? (_dateRange!.start, _dateRange!.end)
+                              : null,
                           limit: _pageSize,
                           offset: 0,
                         );
@@ -183,7 +207,9 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
                 context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
                   workoutPlanId: widget.workoutPlanId,
                   progressStatus: state.pagination.progressStatus,
-                  dateRange: (_dateRange.start, _dateRange.end),
+                  dateRange: _dateRange != null
+                      ? (_dateRange!.start, _dateRange!.end)
+                      : null,
                   limit: state.pagination.limit,
                   offset: state.planRecords.length,
                 );

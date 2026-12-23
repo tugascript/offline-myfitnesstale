@@ -46,8 +46,12 @@ final class AppLineChartPoint<T> {
   int get hashCode => Object.hash(date, value, payload);
 }
 
-/// Reusable time-series `fl_chart` line chart.
+/// Reusable time-series `fl_chart` line chart with automatic LTTB visual
+/// downsampling for dense series, dense dot hiding, and multi-year X-axis
+/// labels when dates span calendar years.
 class AppLineChart<T> extends StatefulWidget {
+  static const int defaultMaxDisplayPoints = 180;
+  static const int denseDotThreshold = 60;
   static const double _fallbackXAxisPaddingMs = 43200000; // 12 hours
   static const double _fallbackXAxisIntervalMs = 86400000; // 1 day
   static const double _fallbackYAxisInterval = 1.0;
@@ -58,8 +62,10 @@ class AppLineChart<T> extends StatefulWidget {
   static const double _lineBarWidth = 3.0;
   static const double _overlayBarWidth = 2.5;
   static final DateFormat _defaultDateFormat = DateFormat.MMMd();
+  static final DateFormat _multiYearDateFormat = DateFormat("MMM ''yy");
 
   final List<AppLineChartPoint<T>> points;
+  final int maxDisplayPoints;
   final Widget yAxisLabel;
   final Widget? xAxisLabel;
   final String? defaultXAxisTitle;
@@ -94,6 +100,7 @@ class AppLineChart<T> extends StatefulWidget {
     this.overlayDashArray,
     this.semanticsLabel,
     this.overlaySemanticsLabel,
+    this.maxDisplayPoints = defaultMaxDisplayPoints,
   }) : assert(
          xAxisLabel != null || defaultXAxisTitle != null,
          'Provide either xAxisLabel or defaultXAxisTitle.',
@@ -105,7 +112,9 @@ class AppLineChart<T> extends StatefulWidget {
 
 class _AppLineChartState<T> extends State<AppLineChart<T>> {
   late List<AppLineChartPoint<T>> _sorted;
+  late List<AppLineChartPoint<T>> _plotted;
   late _ChartBounds _bounds;
+  bool _spansMultipleYears = false;
 
   @override
   void initState() {
@@ -120,7 +129,8 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
             !listEquals(oldWidget.points, widget.points)) ||
         (!identical(oldWidget.overlayPoints, widget.overlayPoints) &&
             !listEquals(oldWidget.overlayPoints, widget.overlayPoints)) ||
-        oldWidget.minY != widget.minY) {
+        oldWidget.minY != widget.minY ||
+        oldWidget.maxDisplayPoints != widget.maxDisplayPoints) {
       _recomputeData();
     }
   }
@@ -128,6 +138,8 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
   void _recomputeData() {
     if (widget.points.isEmpty) {
       _sorted = const [];
+      _plotted = const [];
+      _spansMultipleYears = false;
       _bounds = const (
         spots: [],
         overlaySpots: [],
@@ -142,7 +154,23 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     }
     _sorted = widget.points.where((p) => p.value.isFinite).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
-    _bounds = _computeBounds(_sorted);
+    if (_sorted.isEmpty) {
+      _plotted = const [];
+      _spansMultipleYears = false;
+      _bounds = _computeBounds(const []);
+      return;
+    }
+    _spansMultipleYears = _sorted.first.date.year != _sorted.last.date.year;
+    final target = widget.maxDisplayPoints;
+    _plotted = target > 2 && _sorted.length > target
+        ? _downsampleLttb<AppLineChartPoint<T>>(
+            _sorted,
+            target,
+            xOf: (p) => p.date.millisecondsSinceEpoch.toDouble(),
+            yOf: (p) => p.value,
+          )
+        : _sorted;
+    _bounds = _computeBounds(_plotted);
   }
 
   @override
@@ -231,7 +259,9 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                     barWidth: AppLineChart._lineBarWidth,
                     isStrokeCapRound: true,
                     dotData: FlDotData(
-                      show: true,
+                      show:
+                          _bounds.spots.length <=
+                          AppLineChart.denseDotThreshold,
                       getDotPainter: (spot, percent, barData, index) {
                         return FlDotCirclePainter(
                           radius: dotRadius,
@@ -278,10 +308,10 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
                       return;
                     }
                     final spotIndex = primarySpot.spotIndex;
-                    if (spotIndex < 0 || spotIndex >= _sorted.length) {
+                    if (spotIndex < 0 || spotIndex >= _plotted.length) {
                       return;
                     }
-                    widget.onPointTap!(_sorted[spotIndex]);
+                    widget.onPointTap!(_plotted[spotIndex]);
                   },
                 ),
               ),
@@ -332,7 +362,16 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
       final sortedOverlay = overlay.where((p) => p.value.isFinite).toList()
         ..sort((a, b) => a.date.compareTo(b.date));
       if (sortedOverlay.length >= 2) {
-        for (final p in sortedOverlay) {
+        final target = widget.maxDisplayPoints;
+        final plottedOverlay = target > 2 && sortedOverlay.length > target
+            ? _downsampleLttb<({DateTime date, double value})>(
+                sortedOverlay,
+                target,
+                xOf: (p) => p.date.millisecondsSinceEpoch.toDouble(),
+                yOf: (p) => p.value,
+              )
+            : sortedOverlay;
+        for (final p in plottedOverlay) {
           final x = p.date.millisecondsSinceEpoch.toDouble();
           overlaySpots.add(FlSpot(x, p.value));
           expandBounds(x, p.value);
@@ -414,7 +453,10 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
           final date = DateTime.fromMillisecondsSinceEpoch(value.toInt());
           final formatted =
               widget.xDateFormatter?.call(date) ??
-              AppLineChart._defaultDateFormat.format(date);
+              (_spansMultipleYears
+                      ? AppLineChart._multiYearDateFormat
+                      : AppLineChart._defaultDateFormat)
+                  .format(date);
           return Padding(
             padding: EdgeInsets.only(top: sizes.halfPadding),
             child: FittedBox(
@@ -483,6 +525,69 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     }
     return value;
   }
+}
+
+/// Largest-Triangle-Three-Buckets (LTTB) downsampling preserving endpoints
+/// and visual peaks/valleys for smooth rendering of dense time series.
+List<P> _downsampleLttb<P>(
+  List<P> data,
+  int threshold, {
+  required double Function(P point) xOf,
+  required double Function(P point) yOf,
+}) {
+  final n = data.length;
+  if (threshold >= n || threshold <= 2) {
+    return data;
+  }
+
+  final sampled = <P>[data.first];
+  final bucketSize = (n - 2) / (threshold - 2);
+  var a = 0;
+
+  for (var i = 0; i < threshold - 2; i++) {
+    final avgRangeStart = ((i + 1) * bucketSize).floor() + 1;
+    var avgRangeEnd = ((i + 2) * bucketSize).floor() + 1;
+    if (avgRangeEnd > n) avgRangeEnd = n;
+    final avgRangeLength = avgRangeEnd - avgRangeStart;
+
+    var avgX = 0.0;
+    var avgY = 0.0;
+    if (avgRangeLength > 0) {
+      for (var j = avgRangeStart; j < avgRangeEnd; j++) {
+        avgX += xOf(data[j]);
+        avgY += yOf(data[j]);
+      }
+      avgX /= avgRangeLength;
+      avgY /= avgRangeLength;
+    }
+
+    final rangeOffs = (i * bucketSize).floor() + 1;
+    var rangeTo = ((i + 1) * bucketSize).floor() + 1;
+    if (rangeTo > n - 1) rangeTo = n - 1;
+
+    final pointAX = xOf(data[a]);
+    final pointAY = yOf(data[a]);
+
+    var maxArea = -1.0;
+    var nextA = rangeOffs;
+    for (var j = rangeOffs; j < rangeTo; j++) {
+      final area =
+          ((pointAX - avgX) * (yOf(data[j]) - pointAY) -
+                  (pointAX - xOf(data[j])) * (avgY - pointAY))
+              .abs() *
+          0.5;
+      if (area > maxArea) {
+        maxArea = area;
+        nextA = j;
+      }
+    }
+
+    sampled.add(data[nextA]);
+    a = nextA;
+  }
+
+  sampled.add(data.last);
+  return sampled;
 }
 
 typedef _ChartBounds = ({

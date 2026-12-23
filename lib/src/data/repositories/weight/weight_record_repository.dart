@@ -437,7 +437,7 @@ final class WeightRecordRepository implements Repository {
   >
   getWeightRecords({
     (DateTime start, DateTime end)? dateRange,
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting weight records');
@@ -492,7 +492,7 @@ final class WeightRecordRepository implements Repository {
           data: records,
           mapper: (record) => WeightRecordDto.fromModel(record),
           total: total,
-          limit: limit,
+          limit: limit ?? records.length,
           offset: offset,
         ),
       );

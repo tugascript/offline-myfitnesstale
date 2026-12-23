@@ -232,7 +232,7 @@ void main() {
           HistoryDatePolicy.earliestDate,
         );
 
-        // ── Phase 2: Cardio detail (500 chart cap + lazy sliver pagination) ─
+        // ── Phase 2: Cardio detail (uncapped Chart + All preset + lazy List) ─
         harness.router.push(
           Routes.exerciseRecords.name.replaceFirst(
             ':id',
@@ -243,12 +243,32 @@ void main() {
           tester,
           find.byType(CardioExerciseRecordsChart),
         );
-        await harness.pumpUntilFound(
-          tester,
+        expect(
           find.byKey(const ValueKey('cardio-chart-truncation-callout')),
+          findsNothing,
         );
-        expect(find.textContaining('500 of 519'), findsOneWidget);
+        expect(find.byKey(const ValueKey('date-preset-1w')), findsOneWidget);
+        expect(find.byKey(const ValueKey('date-preset-1m')), findsOneWidget);
+        expect(find.byKey(const ValueKey('date-preset-3m')), findsOneWidget);
+        expect(find.byKey(const ValueKey('date-preset-1y')), findsOneWidget);
+        expect(find.byKey(const ValueKey('date-preset-all')), findsOneWidget);
 
+        // Tap "All" preset -> loads all 520 records (519 recent + 1 from 2024).
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('date-preset-all')),
+        );
+        await tester.tap(find.byKey(const ValueKey('date-preset-all')));
+        await harness.pumpUntilFound(tester, find.text('All time'));
+
+        final cardioContext = tester.element(
+          find.byType(CardioExerciseRecordsChart),
+        );
+        final exerciseRecordCubit = BlocProvider.of<ExerciseRecordCubit>(
+          cardioContext,
+        );
+        expect(exerciseRecordCubit.state.cardioRecords.length, 520);
+
+        // Switch Chart -> List: 0 extra queries, lazy sliver virtualization.
         await tester.ensureVisible(find.byType(AppIconsSwitch));
         await tester.tap(find.byType(AppIconsSwitch));
         await harness.pumpUntilFound(
@@ -260,24 +280,23 @@ void main() {
           lessThan(25),
         );
 
-        // Verify pagination past 500 reaches all 519 recent cardio records.
-        final cardioContext = tester.element(
-          find.byType(CardioExerciseRecordCard).first,
+        // Tap "3M" preset in List mode -> fetches 50 rows, then paginate once.
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('date-preset-3m')),
         );
-        final exerciseRecordCubit = BlocProvider.of<ExerciseRecordCubit>(
-          cardioContext,
-        );
-        expect(exerciseRecordCubit.state.cardioRecords.length, 500);
+        await tester.tap(find.byKey(const ValueKey('date-preset-3m')));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(exerciseRecordCubit.state.cardioRecords.length, 50);
         final activeCardioRange =
             exerciseRecordCubit.state.cardioRecordPagination.dateRange;
         await exerciseRecordCubit.getCardioExerciseRecords(
           exerciseId: seeded.cardioId,
           dateRange: activeCardioRange,
           limit: HistoryDatePolicy.detailPageSize,
-          offset: 500,
+          offset: 50,
         );
         await tester.pump(const Duration(milliseconds: 300));
-        expect(exerciseRecordCubit.state.cardioRecords.length, 519);
+        expect(exerciseRecordCubit.state.cardioRecords.length, 100);
 
         // Phase 1: Select 2024 historical window and verify old record is accessible.
         tester
@@ -291,7 +310,7 @@ void main() {
         await harness.pumpUntilFound(tester, find.textContaining('3000'));
         expect(exerciseRecordCubit.state.cardioRecords.length, 1);
 
-        // ── Phase 2: Strength detail (500 cap + EWMA trend + metric toggle) ─
+        // ── Phase 2: Strength detail (uncapped EWMA trend + metric toggle) ─
         harness.router.pop();
         await tester.pump(const Duration(milliseconds: 300));
         harness.router.push(
@@ -301,9 +320,9 @@ void main() {
           ),
         );
         await harness.pumpUntilFound(tester, find.byType(ExerciseRecordsChart));
-        await harness.pumpUntilFound(
-          tester,
+        expect(
           find.byKey(const ValueKey('strength-chart-truncation-callout')),
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey('strength-peak-metric')),
@@ -341,19 +360,28 @@ void main() {
           lessThan(25),
         );
 
-        // ── Phase 3: Weight records (500 cap + lazy sliver list) ────────────
+        // ── Phase 3: Weight records (uncapped Chart + All preset + lazy List) ─
         harness.router.push(Routes.weightRecords.name);
         await harness.pumpUntilFound(
           tester,
-          find.byKey(const ValueKey('weight-chart-truncation-callout')),
+          find.text('Weight Records History'),
         );
-        expect(find.textContaining('500 of 519'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(
+          find.byKey(const ValueKey('weight-chart-truncation-callout')),
+          findsNothing,
+        );
         expect(
           tester
               .widget<AppDateRangeFilterBar>(find.byType(AppDateRangeFilterBar))
               .firstDate,
           HistoryDatePolicy.earliestDate,
         );
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('date-preset-all')),
+        );
+        await tester.tap(find.byKey(const ValueKey('date-preset-all')));
+        await harness.pumpUntilFound(tester, find.text('All time'));
 
         await tester.ensureVisible(find.byType(AppIconsSwitch));
         await tester.tap(find.byType(AppIconsSwitch));
