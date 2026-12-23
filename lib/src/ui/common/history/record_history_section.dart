@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
+import 'record_history_header.dart';
 
 /// Shared history section shell combining a header, optional chart/list toggle,
 /// optional date-range filter bar, and content body.
@@ -45,29 +46,12 @@ class RecordHistorySection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  fontSize: sizes.titleFontSize,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            if (showChart != null && onShowChartChanged != null)
-              AppIconsSwitch(
-                offIcon: Icons.list,
-                onIcon: Icons.show_chart,
-                offTooltip: 'List view',
-                onTooltip: 'Chart view',
-                switchOn: showChart!,
-                onChanged: onShowChartChanged!,
-              ),
-          ],
+        RecordHistoryHeader(
+          title: title,
+          filterBar: filterBar,
+          showChart: showChart,
+          onShowChartChanged: onShowChartChanged,
         ),
-        if (filterBar != null) ...[SizedBox(height: sizes.spacing), filterBar!],
         SizedBox(height: sizes.spacing),
         child,
       ],

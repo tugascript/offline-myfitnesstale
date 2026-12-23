@@ -15,11 +15,10 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:math' as math;
-
 import 'package:equatable/equatable.dart';
 
 import '../repositories/weight/dtos/weight_record_dto.dart';
+import 'ewma_trend_calculator.dart';
 
 final class WeightTrendPoint extends Equatable {
   final DateTime date;
@@ -58,7 +57,7 @@ final class WeightTrendResult extends Equatable {
 /// Computes an Exponentially Weighted Moving Average (EWMA) weight trendline
 /// using gap-adjusted smoothing (`effectiveAlpha = 1 - (1 - alpha)^deltaDays`).
 abstract final class WeightTrendCalculator {
-  static const double defaultAlpha = 0.1;
+  static const double defaultAlpha = EwmaTrendCalculator.defaultAlpha;
 
   static WeightTrendResult calculate(
     List<WeightRecordDto> records, {
@@ -71,58 +70,19 @@ abstract final class WeightTrendCalculator {
       return WeightTrendResult.empty;
     }
 
-    // Group and average records on the same local calendar day using UTC
-    // midnight keys so calendar-day differences are immune to DST transitions.
-    final dailyTotals =
-        <DateTime, ({int sumGrams, int count, DateTime latestDate})>{};
-    for (final record in records) {
-      final local = record.recordDate.toLocal();
-      final day = DateTime.utc(local.year, local.month, local.day);
-      final existing = dailyTotals[day];
-      if (existing == null) {
-        dailyTotals[day] = (
-          sumGrams: record.weight,
-          count: 1,
-          latestDate: record.recordDate,
-        );
-      } else {
-        dailyTotals[day] = (
-          sumGrams: existing.sumGrams + record.weight,
-          count: existing.count + 1,
-          latestDate: record.recordDate.isAfter(existing.latestDate)
-              ? record.recordDate
-              : existing.latestDate,
-        );
-      }
-    }
+    final ewma = EwmaTrendCalculator.calculate(
+      [
+        for (final r in records)
+          (date: r.recordDate, value: r.weight.toDouble()),
+      ],
+      alpha: alpha,
+      aggregation: DailyAggregation.average,
+    );
 
-    final sortedDays = dailyTotals.keys.toList()..sort();
-    final trendPoints = <WeightTrendPoint>[];
-    final trendDayKeys = <DateTime>[];
-
-    double? trend;
-    DateTime? prevDay;
-
-    for (final day in sortedDays) {
-      final entry = dailyTotals[day]!;
-      final observed = entry.sumGrams / entry.count;
-
-      if (trend == null || prevDay == null) {
-        trend = observed;
-      } else {
-        final deltaDays = math.max(1, day.difference(prevDay).inDays);
-        final effectiveAlpha = 1.0 - math.pow(1.0 - alpha, deltaDays);
-        trend = trend + effectiveAlpha * (observed - trend);
-      }
-
-      // Emit the bucket's latest actual timestamp so overlay X coordinates
-      // align horizontally with the primary scale points.
-      trendPoints.add(
-        WeightTrendPoint(date: entry.latestDate, trendGrams: trend.round()),
-      );
-      trendDayKeys.add(day);
-      prevDay = day;
-    }
+    final trendPoints = [
+      for (final p in ewma.trendPoints)
+        WeightTrendPoint(date: p.date, trendGrams: p.value.round()),
+    ];
 
     if (trendPoints.length < 2) {
       return WeightTrendResult(
@@ -133,24 +93,28 @@ abstract final class WeightTrendCalculator {
     }
 
     final latest = trendPoints.last;
-    final latestDayKey = trendDayKeys.last;
+    // Preserve exact integer-rounded weekly rate calculation by matching the
+    // reference day offset computed by EwmaTrendCalculator.
     double? weeklyRateGrams;
-    final totalSpanDays = latestDayKey.difference(trendDayKeys.first).inDays;
-    if (totalSpanDays >= 7) {
-      // Compare against the most recent point at least 7 calendar days prior
-      // (preferring the point closest to 7 days back for responsiveness).
+    if (ewma.hasWeeklyRate) {
+      final sortedDays = <DateTime>{
+        for (final r in records)
+          DateTime.utc(
+            r.recordDate.toLocal().year,
+            r.recordDate.toLocal().month,
+            r.recordDate.toLocal().day,
+          ),
+      }.toList()..sort();
+      final latestDayKey = sortedDays.last;
       var refIndex = 0;
-      for (var i = 0; i < trendDayKeys.length; i++) {
-        final span = latestDayKey.difference(trendDayKeys[i]).inDays;
-        if (span >= 7) {
+      for (var i = 0; i < sortedDays.length; i++) {
+        if (latestDayKey.difference(sortedDays[i]).inDays >= 7) {
           refIndex = i;
         } else {
           break;
         }
       }
-      final refSpanDays = latestDayKey
-          .difference(trendDayKeys[refIndex])
-          .inDays;
+      final refSpanDays = latestDayKey.difference(sortedDays[refIndex]).inDays;
       if (refSpanDays >= 7) {
         weeklyRateGrams =
             (latest.trendGrams - trendPoints[refIndex].trendGrams) *
