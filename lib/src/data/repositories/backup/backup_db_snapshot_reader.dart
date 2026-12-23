@@ -49,6 +49,21 @@ abstract final class BackupDbSnapshotReader {
     return headerBytes[18] == 2 || headerBytes[19] == 2;
   }
 
+  static Future<bool> _hasForeignKeyViolations(Database snapshotDb) async {
+    try {
+      final rows = await snapshotDb.rawQuery(
+        'SELECT 1 FROM pragma_foreign_key_check LIMIT 1',
+      );
+      return rows.isNotEmpty;
+    } on DatabaseException catch (e) {
+      if (!e.toString().toLowerCase().contains('pragma_foreign_key_check')) {
+        rethrow;
+      }
+      final rows = await snapshotDb.rawQuery('PRAGMA foreign_key_check');
+      return rows.isNotEmpty;
+    }
+  }
+
   /// Validates the staged `.db` file read-only on `sqflite`'s native
   /// background executor (mobile `sqflite` relies on platform channels) and
   /// decodes/validates all 44 domain tables into a [BackupDecodedImport] via
@@ -141,11 +156,8 @@ abstract final class BackupDbSnapshotReader {
         );
       }
 
-      // 2. Foreign-key consistency check.
-      final fkViolations = await snapshotDb.rawQuery(
-        'PRAGMA foreign_key_check',
-      );
-      if (fkViolations.isNotEmpty) {
+      // 2. Foreign-key consistency check (fail fast at first violation).
+      if (await _hasForeignKeyViolations(snapshotDb)) {
         throw const BackupImportValidationException(
           'Database snapshot contains foreign-key violations',
         );

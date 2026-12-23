@@ -196,7 +196,7 @@ for background jobs. `BackupSettingsConfig` supports scheduled Daily/Weekly/Mont
 Google Drive (Android), iCloud Drive (iOS), or a Local Folder (both platforms), with final Google
 Drive OAuth client (`applicationId`/SHA-1), iCloud container signing, and physical-device checks
 still pending before release. Restoring a backup resets scheduled backup settings and clears local
-backup history/passkeys. SQLite snapshot restore remains incomplete. Existing pre-release development databases created before
+backup history/passkeys. SQLite `.db` snapshots are also validated read-only and restored atomically via `BackupDbSnapshotReader` (see [docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md)). Existing pre-release development databases created before
 schema additions require explicit reset/recreation; there is no version upgrade migration or
 automatic reset.
 

@@ -127,10 +127,39 @@ All measurements collected in debug `flutter test test/src/performance/phase1_ph
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | `DB_SNAPSHOT_READ_5000` (5,054 rows, ~1.3 MiB) | **Baseline** | 89,480 | 103,591 | 130,579 | **103,591** | Main-isolate JSON serialize + `utf8.decode` + `jsonDecode` round-trip |
 | `DB_SNAPSHOT_READ_5000` | Attempt 1 (unbatched) | 101,314 | 132,225 | 151,553 | 132,225 | Direct `decodeRawSnapshotInIsolate` (no JSON round-trip, added 44 `PRAGMA table_info` + WAL check) |
-| `DB_SNAPSHOT_READ_5000` | **Attempt 2 (batched)** | 53,359 | 53,298 | 52,988 | **53,298** | **Kept — 1.94x faster**; batched `PRAGMA table_info` + batched 44-table explicit-column `SELECT` + `Isolate.run` decode (zero UI freeze, zero JSON injection/blowup) |
+| `DB_SNAPSHOT_READ_5000` | **Attempt 2 (batched)** | 53,359 | 53,298 | 52,988 | **53,298** | **Kept — 1.94x faster**; batched `PRAGMA table_info` + batched 44-table explicit-column `SELECT` + `Isolate.run` decode (worker-isolate decoding pending physical low-memory `--profile` frame/RSS verification; zero JSON injection/blowup) |
 | `TRAINING_ANALYTICS_12W` (60 sessions, 1,200 sets) | **Baseline** | 8,559 | 11,294 | 9,698 | **9,698** | Exclusive transaction, 4 `SELECT *` queries; EQP used `idx_workout_records_status (status=?)` |
 | `TRAINING_ANALYTICS_12W` | **After** | 4,508 | 4,583 | 4,637 | **4,583** | **Kept — 2.12x faster**; composite `idx_workout_records_status_completed_at`, 3 lean read-only SQL queries, cached `TargetMuscles` JSON decode, SQL-aggregated cardio duration |
 | `CARDIO_HISTORY_LOAD_200` | **Baseline** | load 12,796 / create 16,433 | load 14,019 / create 20,570 | load 11,686 / create 16,980 | **12,796 / 16,980** | Duplicate chart + list fetches in UI/Cubit |
-| `CARDIO_HISTORY_LOAD_200` | **After** | load 11,961 / create 18,815 | load 13,634 / create 20,397 | load 13,971 / create 21,177 | **13,634 / 20,397** | Eliminated redundant `getCardioExerciseRecordsForChart` (halved UI/Cubit query count on history screens); `create` now runs atomic existence/type/mode checks inside the transaction |
+| `CARDIO_HISTORY_LOAD_200` | **After** | load 11,961 / create 18,815 | load 13,634 / create 20,397 | load 13,971 / create 21,177 | **13,634 / 20,397** | Eliminated redundant `getCardioExerciseRecordsForChart`; `create` retains atomic existence/type/mode checks inside the transaction (intentional safety tradeoff). **Note:** fixture previously seeded 330 rows on `cardioExIds.first` via modulo; fixed below to assert exact 200 loaded / 201 after create. |
 | `WEIGHT_CHART_REBUILD_365` (50 rebuilds) | **Baseline** | 384,436 | 447,326 | 613,807 | **447,326** | Recomputed EWMA & reallocated `points`/`overlayPoints`/`FlSpot` on every `build()` |
 | `WEIGHT_CHART_REBUILD_365` | **After** | 366,710 | 370,872 | 365,498 | **366,710** | **Kept — 1.22x faster (-18.0%)**; cached series in `WeightRecordsChart` + `WeightRecordsHistory` + `AppLineChart.overlaySpots` |
+
+---
+
+## 7. Optimize-Launch Follow-Up (`tugascript/optimize-launch`, PR #89 Review Follow-Up)
+
+All host measurements collected in debug `flutter test test/src/performance/phase1_phase2_performance_test.dart` (3 runs each, host `sqflite_common_ffi` + widget pump harness):
+
+| Benchmark | Run 1 (µs) | Run 2 (µs) | Run 3 (µs) | Median (µs) | Notes |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `DB_SNAPSHOT_READ_5000` (5,054 rows, 1.30 MiB) | cold 66,254 / warm 35,509 | cold 68,396 / warm 34,349 | cold 68,490 / warm 38,230 | **cold 68,396 / warm 35,509** | Fail-fast `pragma_foreign_key_check LIMIT 1` |
+| `TRAINING_ANALYTICS_12W` (60 sessions, 1,200 sets) | cold 9,599 / warm 3,206 | cold 10,032 / warm 3,240 | cold 10,786 / warm 3,738 | **cold 10,032 / warm 3,240** | EQP confirmed `idx_workout_records_status_completed_at` |
+| `CARDIO_HISTORY_LOAD_200` (**exact 200 loaded / 201 after create**) | load 7,275 / create 7,590 | load 6,992 / create 8,438 | load 7,734 / create 8,510 | **load 7,275 / create 8,438** | Seed fixed to exact 200 rows; atomic validation retained |
+| `WEIGHT_CHART_REBUILD_365` (50 memoized / 10 recompute) | 181,441 / 51,683 | 197,414 / 59,884 | 212,456 / 69,245 | **197,414 / 59,884** | Memoized series & overlay spots |
+| `STRENGTH_CHART_REBUILD_365` (50 memoized / 10 recompute) | 292,623 / 53,610 | 315,910 / 60,037 | 315,166 / 64,184 | **315,166 / 60,037** | Memoized `ExerciseRecordsChart` with Est. 1RM / Weight / Volume + daily-best EWMA |
+| `DB_SNAPSHOT_READ_LARGE` (25,054 rows, 4.72 MiB + 500-FK reject) | cold 162,232 / warm 156,328 / reject 41,579 | cold 167,658 / warm 165,437 / reject 43,616 | cold 170,525 / warm 162,410 / reject 44,418 | **cold 167,658 / warm 162,410 / reject 43,616** | Host RSS delta: +21.0 MiB (Run 1), +23.7 MiB (Run 2), +21.3 MiB (Run 3) |
+
+### Deterministic UI Query-Count & Lazy-Sliver Guards
+- `test/src/views/cardio_progress_history_test.dart`:
+  - `ExerciseProgressScreen` single load owner for global cardio: mount = **1**, failed load stops (zero retry loop), explicit Retry = **+1**, route push + pop back = **1** reload.
+  - `CardioExerciseRecordsHistory` & `ExerciseRecordsHistory` (1,001 rows): Chart mount = **1** query (`limit: 500`) + explicit truncation `AppCallout`; Chart → List switch = **0** extra queries; lazy `SliverList.separated` builds `< 25` card widgets out of 500 loaded; pagination in pages of 50 reaches record #1,001.
+- `test/src/views/weight_records_history_test.dart`:
+  - `WeightRecordsHistory` (1,001 rows): Chart mount = **1** query (`limit: 500`) + explicit truncation `AppCallout`; Chart → List switch = **0** extra queries; lazy `SliverList.separated` builds `< 25` card widgets out of 500 loaded; pagination in pages of 50 reaches record #1,001; load-more error preserves loaded rows.
+
+### Pre-Beta Low-Memory Device Profiling Checklist (P3)
+Host benchmarks above confirm worker-isolate decoding and fail-fast FK rejection on desktop `sqflite_common_ffi`, **not** mobile frame budgets or near-limit memory headroom. Before external beta:
+1. Prepare a valid `.db` snapshot and a malformed multi-FK `.db` snapshot near the 100 MiB cap.
+2. Run `flutter run --profile` on a low-memory physical Android device (and an older iPhone).
+3. Record peak RSS, DevTools p99 build/raster frame timings during import, total wall time, and atomic restore outcome.
+4. Keep chunked/table-by-table restore work strictly contingent on repeatable device memory/frame evidence.
