@@ -147,7 +147,11 @@ abstract final class HistoryDatePolicy {
     final effectiveRange =
         range ??
         DateTimeRange(
-          start: effectiveNow.subtract(const Duration(days: defaultRangeDays)),
+          start: DateTime(
+            effectiveNow.year,
+            effectiveNow.month,
+            effectiveNow.day - defaultRangeDays,
+          ),
           end: effectiveNow,
         );
     final initialStart = effectiveRange.start.isBefore(earliestDate)
