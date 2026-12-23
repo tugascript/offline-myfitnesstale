@@ -229,6 +229,56 @@ void main() {
     },
   );
 
+  test('food PUT keeps portion IDs stable when editing weights or adding/removing portions', () async {
+    final service = FoodRepository.create();
+    final created = await service.createFood(
+      const FoodInput(
+        name: 'Granola',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 450,
+        proteinBase: 10,
+        carbsBase: 65,
+        fatBase: 16,
+        portions: [
+          FoodPortionInput(portionName: 'Cup', gramWeight: 80),
+          FoodPortionInput(portionName: 'Spoon', gramWeight: 15),
+        ],
+      ),
+    );
+    expect(created.isOk(), isTrue);
+    final originalCup = created.value.portions.firstWhere(
+      (p) => p.portionName == 'Cup',
+    );
+    final updated = await service.updateFood(
+      created.value.id,
+      const FoodInput(
+        name: 'Granola',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 450,
+        proteinBase: 10,
+        carbsBase: 65,
+        fatBase: 16,
+        portions: [
+          FoodPortionInput(portionName: 'Cup', gramWeight: 100),
+          FoodPortionInput(portionName: 'Bowl', gramWeight: 150),
+        ],
+      ),
+    );
+    expect(updated.isOk(), isTrue);
+    final updatedCup = updated.value.portions.firstWhere(
+      (p) => p.portionName == 'Cup',
+    );
+    expect(updatedCup.id, originalCup.id);
+    expect(updatedCup.gramWeight, 100);
+    expect(
+      updated.value.portions.any((p) => p.portionName == 'Spoon'),
+      isFalse,
+    );
+    expect(updated.value.portions.any((p) => p.portionName == 'Bowl'), isTrue);
+  });
+
   test(
     'recipe PUT recalculates yield, clears fields, and rolls back failure',
     () async {
