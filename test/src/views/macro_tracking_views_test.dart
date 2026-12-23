@@ -1577,8 +1577,16 @@ void main() {
         isVisible.value = true;
         await tester.pumpAndSettle();
 
-        // Still on custom date Nov 24 (log already matches Nov 24, so no rebased fetch to Nov 26).
-        expect(macroCubit.dailyLogCalls, 2);
+        // Still on custom date Nov 24 (reloads Nov 24 to pick up external edits,
+        // without rebasing to Nov 26).
+        expect(macroCubit.dailyLogCalls, 3);
+        expect(
+          DateUtils.isSameDay(
+            macroCubit.lastDailyLogDate,
+            DateTime(2026, 11, 24),
+          ),
+          isTrue,
+        );
         expect(
           DateUtils.isSameDay(
             macroCubit.state.selectedDate,
@@ -1897,6 +1905,65 @@ void main() {
           macroCubit.state.selectedDailyLog?.date,
           today.year * 10000 + today.month * 100 + today.day,
         );
+      },
+    );
+
+    testWidgets(
+      'MacroTrackerScreen reloads daily log on activation even when cached log matches selectedDate',
+      (tester) async {
+        final today = DateUtils.dateOnly(DateTime.now());
+        final macroCubit = _TestMacroTrackingCubit(
+          hasLoadedActiveGoal: true,
+          activeGoal: _sampleActiveMacroGoal,
+          updateStateOnDailyLog: true,
+        );
+        macroCubit.seedDailyLog(
+          today,
+          DailyNutritionLogDto(
+            id: 78,
+            date: today.year * 10000 + today.month * 100 + today.day,
+            waterIntakeMl: 0,
+            totalCalories: 300,
+            totalProtein: 12,
+            totalCarbs: 54,
+            totalFat: 6,
+            totalFiber: 0,
+          ),
+        );
+        final isVisible = ValueNotifier<bool>(false);
+        final router = GoRouter(
+          initialLocation: '/',
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (context, state) => ValueListenableBuilder<bool>(
+                valueListenable: isVisible,
+                builder: (context, visible, _) =>
+                    MacroTrackerScreen(isVisible: visible),
+              ),
+            ),
+          ],
+        );
+        addTearDown(() async {
+          router.dispose();
+          isVisible.dispose();
+          await macroCubit.close();
+        });
+
+        await tester.pumpWidget(
+          BlocProvider<MacroTrackingCubit>.value(
+            value: macroCubit,
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.pump();
+        expect(macroCubit.dailyLogCalls, 0);
+
+        isVisible.value = true;
+        await tester.pumpAndSettle();
+
+        expect(macroCubit.dailyLogCalls, 1);
+        expect(DateUtils.isSameDay(macroCubit.lastDailyLogDate, today), isTrue);
       },
     );
 
