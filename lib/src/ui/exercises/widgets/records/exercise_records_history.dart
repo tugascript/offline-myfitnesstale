@@ -233,7 +233,8 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
                     exercise: widget.exercise,
                     records: records,
                     units: widget.units,
-                    isLoading: isLoading && !isLoadingMore,
+                    isLoading:
+                        state.isMutating || (isLoading && !isLoadingMore),
                   ),
                 ),
               ),
