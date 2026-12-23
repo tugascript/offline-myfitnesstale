@@ -148,7 +148,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
   }
 
   void _applyDateRange(DateTimeRange? nextRange) {
-    if (nextRange == _dateRange) {
+    if (HistoryDatePolicy.isSameCalendarRange(nextRange, _dateRange)) {
       return;
     }
     setState(() => _dateRange = nextRange);
@@ -162,20 +162,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final breakPoint = AppBreakPoint.fromContext(context);
-    final now = DateTime.now();
-    final presets = HistoryDatePolicy.buildPresets(now: now);
-    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
-      _dateRange,
-      presets,
-    );
-    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
-      _dateRange,
-      now: now,
-    );
-    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
-      widget.units,
-      _dateRange,
-    );
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -184,15 +170,10 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
           title: 'Records History',
           showChart: _showChart,
           onShowChartChanged: _onShowChartChanged,
-          filterBar: AppDateRangeFilterBar(
-            selectedRange: pickerInitialRange,
-            formattedRange: dateRangeText,
-            firstDate: HistoryDatePolicy.earliestDate,
-            lastDate: now,
-            presets: presets,
-            activePresetLabel: activePresetLabel,
-            onPresetSelected: (preset) => _applyDateRange(preset.range),
-            onRangeSelected: _applyDateRange,
+          filterBar: HistoryDateRangeFilterBar(
+            units: widget.units,
+            selectedRange: _dateRange,
+            onChanged: _applyDateRange,
           ),
         ),
       ),

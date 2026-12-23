@@ -46,6 +46,33 @@ abstract final class HistoryDatePolicy {
   static bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
+  /// Returns `true` when [a] and [b] represent the same calendar-day range
+  /// (or are both `null` for "All time").
+  static bool isSameCalendarRange(DateTimeRange? a, DateTimeRange? b) {
+    if (a == null || b == null) return a == b;
+    return _isSameDay(a.start, b.start) && _isSameDay(a.end, b.end);
+  }
+
+  /// Resolves an initial [DateTimeRange] from a cached `(start, end)` tuple,
+  /// defaulting to the last [defaultRangeDays] days anchored at [now].
+  static DateTimeRange initialRange(
+    (DateTime, DateTime)? cached, {
+    DateTime? now,
+  }) {
+    if (cached != null) {
+      return DateTimeRange(start: cached.$1, end: cached.$2);
+    }
+    final effectiveNow = now ?? DateTime.now();
+    return DateTimeRange(
+      start: effectiveNow.subtract(const Duration(days: defaultRangeDays)),
+      end: effectiveNow,
+    );
+  }
+
+  /// Converts a nullable [DateTimeRange] to a `(start, end)` record tuple.
+  static (DateTime, DateTime)? toRecord(DateTimeRange? range) =>
+      range != null ? (range.start, range.end) : null;
+
   /// Builds rolling presets (`1W · 1M · 3M · 1Y · All`) anchored at [now].
   static List<AppDateRangePreset> buildPresets({DateTime? now}) {
     final effectiveNow = now ?? DateTime.now();

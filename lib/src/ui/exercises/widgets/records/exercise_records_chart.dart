@@ -86,7 +86,8 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
     if ((!identical(oldWidget.records, widget.records) &&
             !listEquals(oldWidget.records, widget.records)) ||
         oldWidget.units != widget.units ||
-        oldWidget.exercise.id != widget.exercise.id) {
+        oldWidget.exercise.id != widget.exercise.id ||
+        oldWidget.exercise.details != widget.exercise.details) {
       _recomputeSeries();
     }
   }

@@ -63,13 +63,6 @@ abstract final class WeightTrendCalculator {
     List<WeightRecordDto> records, {
     double alpha = defaultAlpha,
   }) {
-    if (!alpha.isFinite || alpha <= 0 || alpha > 1) {
-      throw ArgumentError.value(alpha, 'alpha', 'Must be finite and in (0, 1]');
-    }
-    if (records.isEmpty) {
-      return WeightTrendResult.empty;
-    }
-
     final ewma = EwmaTrendCalculator.calculate(
       [
         for (final r in records)
@@ -78,6 +71,10 @@ abstract final class WeightTrendCalculator {
       alpha: alpha,
       aggregation: DailyAggregation.average,
     );
+
+    if (ewma.trendPoints.isEmpty) {
+      return WeightTrendResult.empty;
+    }
 
     final trendPoints = [
       for (final p in ewma.trendPoints)
@@ -93,34 +90,11 @@ abstract final class WeightTrendCalculator {
     }
 
     final latest = trendPoints.last;
-    // Preserve exact integer-rounded weekly rate calculation by matching the
-    // reference day offset computed by EwmaTrendCalculator.
-    double? weeklyRateGrams;
-    if (ewma.hasWeeklyRate) {
-      final sortedDays = <DateTime>{
-        for (final r in records)
-          DateTime.utc(
-            r.recordDate.toLocal().year,
-            r.recordDate.toLocal().month,
-            r.recordDate.toLocal().day,
-          ),
-      }.toList()..sort();
-      final latestDayKey = sortedDays.last;
-      var refIndex = 0;
-      for (var i = 0; i < sortedDays.length; i++) {
-        if (latestDayKey.difference(sortedDays[i]).inDays >= 7) {
-          refIndex = i;
-        } else {
-          break;
-        }
-      }
-      final refSpanDays = latestDayKey.difference(sortedDays[refIndex]).inDays;
-      if (refSpanDays >= 7) {
-        weeklyRateGrams =
-            (latest.trendGrams - trendPoints[refIndex].trendGrams) *
-            (7.0 / refSpanDays);
-      }
-    }
+    final ref = ewma.weeklyReference;
+    final weeklyRateGrams = ref != null
+        ? (latest.trendGrams - trendPoints[ref.index].trendGrams) *
+              (7.0 / ref.spanDays)
+        : null;
 
     return WeightTrendResult(
       trendPoints: List<WeightTrendPoint>.unmodifiable(trendPoints),

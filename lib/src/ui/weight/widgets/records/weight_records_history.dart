@@ -68,22 +68,17 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
 
     final cubit = context.read<WeightRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
-    final now = DateTime.now();
-    _dateRange = dateRange != null
-        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
-        : DateTimeRange(
-            start: now.subtract(
-              const Duration(days: HistoryDatePolicy.defaultRangeDays),
-            ),
-            end: now,
-          );
+    _dateRange = HistoryDatePolicy.initialRange(dateRange);
     final matchesCachedRange =
         dateRange != null &&
         _dateRange != null &&
         dateRange.$1 == _dateRange!.start &&
         dateRange.$2 == _dateRange!.end;
+    final hasCompleteRange =
+        matchesCachedRange &&
+        cubit.state.weightRecords.length >= cubit.state.recordPagination.total;
     widget.scrollController?.addListener(_onScroll);
-    if (cubit.state.weightRecords.isEmpty || !matchesCachedRange) {
+    if (cubit.state.weightRecords.isEmpty || !hasCompleteRange) {
       _load(limit: null, offset: 0);
     }
   }
@@ -114,9 +109,8 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
   }
 
   void _load({required int? limit, required int offset}) {
-    final range = _dateRange;
     context.read<WeightRecordCubit>().getWeightRecords(
-      dateRange: range != null ? (range.start, range.end) : null,
+      dateRange: HistoryDatePolicy.toRecord(_dateRange),
       limit: limit,
       offset: offset,
     );
@@ -146,7 +140,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
   }
 
   void _applyDateRange(DateTimeRange? nextRange) {
-    if (nextRange == _dateRange) {
+    if (HistoryDatePolicy.isSameCalendarRange(nextRange, _dateRange)) {
       return;
     }
     setState(() => _dateRange = nextRange);
@@ -158,20 +152,6 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final breakPoint = AppBreakPoint.fromContext(context);
-    final now = DateTime.now();
-    final presets = HistoryDatePolicy.buildPresets(now: now);
-    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
-      _dateRange,
-      presets,
-    );
-    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
-      _dateRange,
-      now: now,
-    );
-    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
-      widget.units,
-      _dateRange,
-    );
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -180,15 +160,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
           title: 'Weight Records History',
           showChart: _showChart,
           onShowChartChanged: _onShowChartChanged,
-          filterBar: AppDateRangeFilterBar(
-            selectedRange: pickerInitialRange,
-            formattedRange: dateRangeText,
-            firstDate: HistoryDatePolicy.earliestDate,
-            lastDate: now,
-            presets: presets,
-            activePresetLabel: activePresetLabel,
-            onPresetSelected: (preset) => _applyDateRange(preset.range),
-            onRangeSelected: _applyDateRange,
+          filterBar: HistoryDateRangeFilterBar(
+            units: widget.units,
+            selectedRange: _dateRange,
+            onChanged: _applyDateRange,
           ),
         ),
       ),

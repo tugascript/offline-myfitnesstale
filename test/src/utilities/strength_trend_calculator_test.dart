@@ -195,5 +195,22 @@ void main() {
       expect(result.peakValue, 800000);
       expect(result.averageValue, 650000);
     });
+
+    test('exposes weeklyReference matching EwmaTrendCalculator weeklyRate', () {
+      final result = EwmaTrendCalculator.calculate([
+        (date: DateTime(2026, 6, 1, 9), value: 70000),
+        (date: DateTime(2026, 6, 2, 9), value: 70200),
+        (date: DateTime(2026, 6, 9, 9), value: 71000),
+      ]);
+
+      expect(result.weeklyReference, isNotNull);
+      final ref = result.weeklyReference!;
+      expect(ref.spanDays, greaterThanOrEqualTo(7));
+      final recomputed =
+          (result.trendPoints.last.value -
+              result.trendPoints[ref.index].value) *
+          (7.0 / ref.spanDays);
+      expect(result.weeklyRate, closeTo(recomputed, 1e-9));
+    });
   });
 }

@@ -488,15 +488,16 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     final previousRecordsError = state.recordsError;
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
     final isLoadMore = offset > 0 && !dateRangeChanged;
-    if (offset == 0 || dateRangeChanged) {
+    final effectiveOffset = isLoadMore ? offset : 0;
+    if (!isLoadMore) {
       _hasActiveRecordsLimit = true;
       _activeRecordsLimit = limit;
     }
     emit(
       state.copyWith(
         recordsRequestId: requestId,
-        weightRecords: offset == 0 ? const [] : null,
-        recordPagination: offset == 0
+        weightRecords: !isLoadMore ? const [] : null,
+        recordPagination: !isLoadMore
             ? state.recordPagination.copyWith(
                 dateRange: Nullable(dateRange),
                 limit: limit,
@@ -517,7 +518,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     final result = await _weightRecordService.getWeightRecords(
       dateRange: dateRange,
       limit: limit,
-      offset: offset,
+      offset: effectiveOffset,
     );
     if (isClosed || requestId != state.recordsRequestId) return;
     if (result.isErr()) {
@@ -532,7 +533,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
           );
           emit(
             state.copyWith(
-              weightRecords: offset == 0 ? const [] : null,
+              weightRecords: !isLoadMore ? const [] : null,
               recordsError: Nullable(errorState),
               error: Nullable(errorState),
               isLoadingRecords: false,
