@@ -260,7 +260,7 @@ void main() {
           WeightRecord.table,
           const WeightRecord(
             weight: -75000,
-            fatPercentage: 150,
+            fatPercentage: 10500,
             recordDate: 1735689600,
             createdAt: 1735689600,
             updatedAt: 1735689600,
@@ -276,6 +276,29 @@ void main() {
         ),
         throwsA(isA<BackupImportValidationException>()),
       );
+
+      final goodFatPath = p.join(tempDir.path, 'good_weight_fat.db');
+      await DatabaseHelper().exportSnapshotTo(goodFatPath);
+      snap = await openDatabase(goodFatPath, singleInstance: false);
+      try {
+        await snap.insert(
+          WeightRecord.table,
+          const WeightRecord(
+            weight: 75000,
+            fatPercentage: 2000, // 20.00% stored in hundredths of a percent
+            recordDate: 1735689600,
+            createdAt: 1735689600,
+            updatedAt: 1735689600,
+          ).toMap(),
+        );
+      } finally {
+        await snap.close();
+      }
+      final validFatImport = await BackupDbSnapshotReader.readAndValidate(
+        filePath: goodFatPath,
+        expectedMigrationVersion: 1,
+      );
+      expect(validFatImport.tableCounts[WeightRecord.table], 1);
     },
   );
 
