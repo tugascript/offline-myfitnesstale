@@ -76,20 +76,13 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients) return;
-    final position = _scrollController.position;
-    if (position.maxScrollExtent <= 0) return;
-    if (position.pixels < position.maxScrollExtent * 0.9) return;
+    if (!isNearScrollBottom(_scrollController)) return;
 
     final cubit = context.read<ExerciseRecordCubit>();
     final state = cubit.state;
     if (_selectedType == ExerciseType.cardio) {
-      final isGlobal =
-          state.cardioRecordPagination.exerciseId == null &&
-          (!state.hasRequestedCardioScope ||
-              state.requestedCardioExerciseId == null);
       final hasMore =
-          isGlobal &&
+          !state.isCardioRecordsScoped &&
           state.cardioRecords.length < state.cardioRecordPagination.total;
       if (hasMore &&
           !state.isLoadingCardioRecords &&
@@ -99,12 +92,9 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
       return;
     }
 
-    final isGlobal =
-        state.recordPagination.exerciseId == null &&
-        (!state.hasRequestedRecordsScope ||
-            state.requestedRecordsExerciseId == null);
     final hasMore =
-        isGlobal && state.exerciseRecords.length < state.recordPagination.total;
+        !state.isRecordsScoped &&
+        state.exerciseRecords.length < state.recordPagination.total;
     if (hasMore && !state.isLoadingRecords && state.recordsError == null) {
       _loadGlobalStrength(offset: state.exerciseRecords.length);
     }

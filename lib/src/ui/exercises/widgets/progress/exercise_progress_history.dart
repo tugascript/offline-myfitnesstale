@@ -89,18 +89,13 @@ class ExerciseProgressHistory extends StatelessWidget {
       buildWhen: (previous, current) =>
           previous.isLoadingRecords != current.isLoadingRecords ||
           previous.isLoadingMoreRecords != current.isLoadingMoreRecords ||
-          previous.hasRequestedRecordsScope !=
-              current.hasRequestedRecordsScope ||
           previous.requestedRecordsExerciseId !=
               current.requestedRecordsExerciseId ||
           previous.recordPagination != current.recordPagination ||
           previous.exerciseRecords != current.exerciseRecords ||
           previous.recordsError != current.recordsError,
       builder: (context, state) {
-        final isScoped =
-            state.recordPagination.exerciseId != null ||
-            (state.hasRequestedRecordsScope &&
-                state.requestedRecordsExerciseId != null);
+        final isScoped = state.isRecordsScoped;
         final isLoading = state.isRecordsLoading;
         final records = !isScoped
             ? state.exerciseRecords
@@ -112,50 +107,35 @@ class ExerciseProgressHistory extends StatelessWidget {
             (state.isLoadingMoreRecords ||
                 (isLoading && records.isNotEmpty && hasMore));
 
+        final List<Widget> bodySlivers;
         if (!isLoading &&
             state.recordsError != null &&
             (isScoped || records.isEmpty)) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: ExerciseProgressErrorCard(
-                  message: state.recordsError!.description,
-                  onRetry: onRetry ?? () => _defaultRetry(context),
-                ),
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: ExerciseProgressErrorCard(
+                message: state.recordsError!.description,
+                onRetry: onRetry ?? () => _defaultRetry(context),
               ),
-            ],
-          );
-        }
-
-        if ((isLoading && !isLoadingMore && records.isEmpty) ||
+            ),
+          ];
+        } else if ((isLoading && !isLoadingMore && records.isEmpty) ||
             (isScoped && state.recordsError == null)) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
-            ],
-          );
-        }
-
-        if (!isLoading && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: AppEmptyState.list(
-                  height: AppBreakPoint.fromContext(context).height / 3,
-                  message: 'Empty history',
-                  icon: Icons.history,
-                ),
+          bodySlivers = [
+            SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
+          ];
+        } else if (!isLoading && records.isEmpty) {
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: AppEmptyState.list(
+                height: AppBreakPoint.fromContext(context).height / 3,
+                message: 'Empty history',
+                icon: Icons.history,
               ),
-            ],
-          );
-        }
-
-        return SliverMainAxisGroup(
-          slivers: [
-            headerSliver,
+            ),
+          ];
+        } else {
+          bodySlivers = [
             SliverList.separated(
               itemCount: records.length,
               separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
@@ -177,10 +157,13 @@ class ExerciseProgressHistory extends StatelessWidget {
               ),
               onLoadMore:
                   onLoadMore ?? () => _defaultLoadMore(context, records.length),
-              onRetry:
-                  onLoadMore ?? () => _defaultLoadMore(context, records.length),
             ),
-          ],
+          ];
+        }
+
+        return RecordHistorySliverShell(
+          headerSliver: headerSliver,
+          bodySlivers: bodySlivers,
         );
       },
     );

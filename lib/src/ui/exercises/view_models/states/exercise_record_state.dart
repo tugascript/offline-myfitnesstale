@@ -128,13 +128,18 @@ final class ExerciseRecordState extends Equatable {
   final bool isLoadingLatest;
   final bool isLoadingRecords;
   final bool isLoadingMoreRecords;
-  final bool hasRequestedRecordsScope;
   final int? requestedRecordsExerciseId;
   final bool isLoadingLatestCardio;
   final bool isLoadingCardioRecords;
   final bool isLoadingMoreCardioRecords;
-  final bool hasRequestedCardioScope;
   final int? requestedCardioExerciseId;
+
+  bool get isRecordsScoped =>
+      recordPagination.exerciseId != null || requestedRecordsExerciseId != null;
+
+  bool get isCardioRecordsScoped =>
+      cardioRecordPagination.exerciseId != null ||
+      requestedCardioExerciseId != null;
   final bool isLoadingActiveGoal;
   final bool hasLoadedActiveGoal;
   final bool isLoadingGoals;
@@ -202,12 +207,10 @@ final class ExerciseRecordState extends Equatable {
     this.isLoadingLatest = false,
     this.isLoadingRecords = false,
     this.isLoadingMoreRecords = false,
-    this.hasRequestedRecordsScope = false,
     this.requestedRecordsExerciseId,
     this.isLoadingLatestCardio = false,
     this.isLoadingCardioRecords = false,
     this.isLoadingMoreCardioRecords = false,
-    this.hasRequestedCardioScope = false,
     this.requestedCardioExerciseId,
     this.isLoadingActiveGoal = false,
     this.hasLoadedActiveGoal = false,
@@ -267,12 +270,10 @@ final class ExerciseRecordState extends Equatable {
     bool? isLoadingLatest,
     bool? isLoadingRecords,
     bool? isLoadingMoreRecords,
-    bool? hasRequestedRecordsScope,
     Nullable<int>? requestedRecordsExerciseId,
     bool? isLoadingLatestCardio,
     bool? isLoadingCardioRecords,
     bool? isLoadingMoreCardioRecords,
-    bool? hasRequestedCardioScope,
     Nullable<int>? requestedCardioExerciseId,
     bool? isLoadingActiveGoal,
     bool? hasLoadedActiveGoal,
@@ -338,8 +339,6 @@ final class ExerciseRecordState extends Equatable {
       isLoadingLatest: isLoadingLatest ?? this.isLoadingLatest,
       isLoadingRecords: isLoadingRecords ?? this.isLoadingRecords,
       isLoadingMoreRecords: isLoadingMoreRecords ?? this.isLoadingMoreRecords,
-      hasRequestedRecordsScope:
-          hasRequestedRecordsScope ?? this.hasRequestedRecordsScope,
       requestedRecordsExerciseId: requestedRecordsExerciseId != null
           ? requestedRecordsExerciseId.value
           : this.requestedRecordsExerciseId,
@@ -349,8 +348,6 @@ final class ExerciseRecordState extends Equatable {
           isLoadingCardioRecords ?? this.isLoadingCardioRecords,
       isLoadingMoreCardioRecords:
           isLoadingMoreCardioRecords ?? this.isLoadingMoreCardioRecords,
-      hasRequestedCardioScope:
-          hasRequestedCardioScope ?? this.hasRequestedCardioScope,
       requestedCardioExerciseId: requestedCardioExerciseId != null
           ? requestedCardioExerciseId.value
           : this.requestedCardioExerciseId,
@@ -418,12 +415,10 @@ final class ExerciseRecordState extends Equatable {
     isLoadingLatest,
     isLoadingRecords,
     isLoadingMoreRecords,
-    hasRequestedRecordsScope,
     requestedRecordsExerciseId,
     isLoadingLatestCardio,
     isLoadingCardioRecords,
     isLoadingMoreCardioRecords,
-    hasRequestedCardioScope,
     requestedCardioExerciseId,
     isLoadingActiveGoal,
     hasLoadedActiveGoal,

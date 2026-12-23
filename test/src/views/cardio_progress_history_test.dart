@@ -126,7 +126,6 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
     emit(
       state.copyWith(
         cardioRecordsRequestId: state.cardioRecordsRequestId + 1,
-        hasRequestedCardioScope: true,
         requestedCardioExerciseId: Nullable(exerciseId),
         cardioRecords: offset == 0 && scopeChanged ? const [] : null,
         isLoadingCardioRecords: true,
@@ -196,7 +195,6 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
     emit(
       state.copyWith(
         recordsRequestId: state.recordsRequestId + 1,
-        hasRequestedRecordsScope: true,
         requestedRecordsExerciseId: Nullable(exerciseId),
         exerciseRecords: offset == 0 && scopeChanged ? const [] : null,
         isLoadingRecords: true,

@@ -41,8 +41,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
   ({int? exerciseId, (DateTime start, DateTime end)? dateRange, int? limit})?
   _activeCardioRecordsScope;
-  bool _hasActiveRecordsLimit = false;
-  int? _activeRecordsLimit;
+  ({int? limit})? _activeRecordsLimit;
   int? _activeLatestCardioExerciseId;
   bool _hasActiveLatestCardioScope = false;
 
@@ -71,15 +70,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         state.exerciseRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     if (!isLoadMore) {
-      _hasActiveRecordsLimit = true;
-      _activeRecordsLimit = limit;
+      _activeRecordsLimit = (limit: limit);
     }
     emit(
       state.copyWith(
         recordsRequestId: requestId,
         isLoadingRecords: true,
         isLoadingMoreRecords: isLoadMore,
-        hasRequestedRecordsScope: true,
         requestedRecordsExerciseId: Nullable(exerciseId),
         exerciseRecords: !isLoadMore ? const [] : null,
         recordPagination: !isLoadMore
@@ -134,7 +131,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final paginatedData = result.value;
     final exerciseRecords = paginatedData.data;
     final preservedLimit = isLoadMore
-        ? (_activeRecordsLimit ?? state.recordPagination.limit)
+        ? (_activeRecordsLimit?.limit ?? state.recordPagination.limit)
         : paginatedData.limit;
     emit(
       state.copyWith(
@@ -295,8 +292,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     if (shouldRefreshRecords) {
       final recordsResult = await _exerciseRecordService.getExerciseRecords(
         exerciseId: currentPagination.exerciseId,
-        limit: _hasActiveRecordsLimit
-            ? _activeRecordsLimit
+        limit: _activeRecordsLimit != null
+            ? _activeRecordsLimit!.limit
             : currentPagination.limit,
         dateRange: currentPagination.dateRange,
       );
@@ -1218,7 +1215,6 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     emit(
       state.copyWith(
         cardioRecordsRequestId: requestId,
-        hasRequestedCardioScope: true,
         requestedCardioExerciseId: Nullable(exerciseId),
         cardioRecords: !isLoadMore ? const [] : null,
         cardioRecordPagination: !isLoadMore

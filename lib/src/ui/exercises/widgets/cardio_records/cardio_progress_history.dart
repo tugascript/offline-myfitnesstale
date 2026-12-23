@@ -91,70 +91,50 @@ class CardioProgressHistory extends StatelessWidget {
           previous.isLoadingCardioRecords != current.isLoadingCardioRecords ||
           previous.isLoadingMoreCardioRecords !=
               current.isLoadingMoreCardioRecords ||
-          previous.hasRequestedCardioScope != current.hasRequestedCardioScope ||
           previous.requestedCardioExerciseId !=
               current.requestedCardioExerciseId ||
           previous.cardioRecordPagination != current.cardioRecordPagination ||
           previous.cardioRecords != current.cardioRecords ||
           previous.cardioRecordsError != current.cardioRecordsError,
       builder: (context, state) {
-        final isScoped =
-            state.cardioRecordPagination.exerciseId != null ||
-            (state.hasRequestedCardioScope &&
-                state.requestedCardioExerciseId != null);
+        final isScoped = state.isCardioRecordsScoped;
         final isLoading = state.isLoadingCardioRecords;
         final isLoadingMore = !isScoped && state.isLoadingMoreCardioRecords;
         final records = !isScoped
             ? state.cardioRecords
             : const <CardioExerciseRecordDto>[];
 
+        final List<Widget> bodySlivers;
         if (!isLoading &&
             state.cardioRecordsError != null &&
             (isScoped || records.isEmpty)) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: ExerciseProgressErrorCard(
-                  message: state.cardioRecordsError!.description,
-                  onRetry: onRetry ?? () => _defaultRetry(context),
-                ),
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: ExerciseProgressErrorCard(
+                message: state.cardioRecordsError!.description,
+                onRetry: onRetry ?? () => _defaultRetry(context),
               ),
-            ],
-          );
-        }
-
-        if ((isLoading && !isLoadingMore && records.isEmpty) ||
+            ),
+          ];
+        } else if ((isLoading && !isLoadingMore && records.isEmpty) ||
             (isScoped && state.cardioRecordsError == null)) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
-            ],
-          );
-        }
-
-        if (!isLoading && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              const SliverToBoxAdapter(
-                child: AppEmptyState(
-                  icon: Icons.directions_run,
-                  title: 'No Cardio Records',
-                  subtitle: 'Open a cardio exercise and tap Log Progress to record a session.',
-                ),
+          bodySlivers = [
+            SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
+          ];
+        } else if (!isLoading && records.isEmpty) {
+          bodySlivers = const [
+            SliverToBoxAdapter(
+              child: AppEmptyState(
+                icon: Icons.directions_run,
+                title: 'No Cardio Records',
+                subtitle: 'Open a cardio exercise and tap Log Progress to record a session.',
               ),
-            ],
-          );
-        }
-
-        final hasMore =
-            !isScoped && records.length < state.cardioRecordPagination.total;
-
-        return SliverMainAxisGroup(
-          slivers: [
-            headerSliver,
+            ),
+          ];
+        } else {
+          final hasMore =
+              !isScoped && records.length < state.cardioRecordPagination.total;
+          bodySlivers = [
             SliverList.separated(
               itemCount: records.length,
               separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
@@ -184,10 +164,13 @@ class CardioProgressHistory extends StatelessWidget {
               ),
               onLoadMore:
                   onLoadMore ?? () => _defaultLoadMore(context, records.length),
-              onRetry:
-                  onLoadMore ?? () => _defaultLoadMore(context, records.length),
             ),
-          ],
+          ];
+        }
+
+        return RecordHistorySliverShell(
+          headerSliver: headerSliver,
+          bodySlivers: bodySlivers,
         );
       },
     );

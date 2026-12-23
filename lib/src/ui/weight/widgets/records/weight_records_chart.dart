@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/weight_trend_calculator.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import './editor/weight_record_point_details_modal.dart';
@@ -91,17 +92,12 @@ class _WeightRecordsChartState extends State<WeightRecordsChart> {
               .toList(growable: false)
         : null;
 
-    if (_trend.weeklyRateGrams != null) {
-      final rawConverted = _toDisplayWeight(
-        _trend.weeklyRateGrams!.round(),
-        isMetric,
-      );
-      final normalized = rawConverted.abs() < 0.005 ? 0.0 : rawConverted;
-      final sign = normalized > 0 ? '+' : '';
-      _rateDisplay = '$sign${normalized.toStringAsFixed(2)} $_unitLabel/wk';
-    } else {
-      _rateDisplay = 'Need 7+ days';
-    }
+    _rateDisplay = formatWeeklyRate(
+      _trend.weeklyRateGrams != null
+          ? _toDisplayWeight(_trend.weeklyRateGrams!.round(), isMetric)
+          : null,
+      _unitLabel,
+    );
   }
 
   @override
@@ -116,40 +112,13 @@ class _WeightRecordsChartState extends State<WeightRecordsChart> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (_trend.hasTrendLine) ...[
-          Wrap(
-            spacing: sizes.spacing,
-            runSpacing: sizes.halfSpacing,
-            children: [
-              AppMetricTile(
-                key: const ValueKey('weight-trend-metric'),
-                label: 'Trend',
-                value:
-                    '${_toDisplayWeight(_trend.currentTrendGrams!, isMetric).toStringAsFixed(1)} $_unitLabel',
-                icon: Icons.show_chart,
-                iconColor: colors.accentPurple,
-              ),
-              AppMetricTile(
-                key: const ValueKey('weight-weekly-rate-metric'),
-                label: 'Weekly Rate',
-                value: _rateDisplay,
-                icon: Icons.trending_flat,
-                iconColor: colors.textMuted,
-              ),
-            ],
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          Wrap(
-            spacing: sizes.spacing,
-            runSpacing: sizes.quarterSpacing,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _LegendItem(color: theme.colorScheme.primary, label: 'Scale'),
-              _LegendItem(
-                color: colors.accentPurple,
-                label: 'Trend (EWMA)',
-                isDashed: true,
-              ),
-            ],
+          EwmaTrendSummary(
+            trendMetricKey: const ValueKey('weight-trend-metric'),
+            trendValue:
+                '${_toDisplayWeight(_trend.currentTrendGrams!, isMetric).toStringAsFixed(1)} $_unitLabel',
+            weeklyRateMetricKey: const ValueKey('weight-weekly-rate-metric'),
+            weeklyRateValue: _rateDisplay,
+            primaryLegendLabel: 'Scale',
           ),
           SizedBox(height: sizes.halfSpacing),
         ],
@@ -184,58 +153,6 @@ class _WeightRecordsChartState extends State<WeightRecordsChart> {
               record: point.payload,
             );
           },
-        ),
-      ],
-    );
-  }
-}
-
-class _LegendItem extends StatelessWidget {
-  final Color color;
-  final String label;
-  final bool isDashed;
-
-  const _LegendItem({
-    required this.color,
-    required this.label,
-    this.isDashed = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
-    final strokeHeight = sizes.quarterSpacing * 0.75;
-    final dashWidth = sizes.halfSpacing;
-    final dashGap = sizes.quarterSpacing * 0.5;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (isDashed)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: dashWidth, height: strokeHeight, color: color),
-              SizedBox(width: dashGap),
-              Container(width: dashWidth, height: strokeHeight, color: color),
-            ],
-          )
-        else
-          Container(
-            width: dashWidth * 2 + dashGap,
-            height: strokeHeight,
-            color: color,
-          ),
-        SizedBox(width: sizes.quarterSpacing),
-        Flexible(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.textSubtle,
-            ),
-          ),
         ),
       ],
     );

@@ -33,8 +33,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
   final WeightRecordRepository _weightRecordService;
   final Logger _logger = Logger("WeightRecordCubit");
   int _activeMutations = 0;
-  bool _hasActiveRecordsLimit = false;
-  int? _activeRecordsLimit;
+  ({int? limit})? _activeRecordsLimit;
 
   WeightRecordCubit({required WeightRecordRepository weightRecordRepository})
     : _weightRecordService = weightRecordRepository,
@@ -495,8 +494,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         state.weightRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     if (!isLoadMore) {
-      _hasActiveRecordsLimit = true;
-      _activeRecordsLimit = limit;
+      _activeRecordsLimit = (limit: limit);
     }
     emit(
       state.copyWith(
@@ -552,7 +550,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     final paginatedData = result.value;
     final weightRecords = paginatedData.data;
     final preservedLimit = isLoadMore
-        ? (_activeRecordsLimit ?? state.recordPagination.limit)
+        ? (_activeRecordsLimit?.limit ?? state.recordPagination.limit)
         : paginatedData.limit;
 
     emit(
@@ -813,7 +811,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
 
       final recordsFuture = _weightRecordService.getWeightRecords(
         dateRange: dateRange,
-        limit: _hasActiveRecordsLimit ? _activeRecordsLimit : limit,
+        limit: _activeRecordsLimit != null ? _activeRecordsLimit!.limit : limit,
         offset: 0,
       );
       final latestFuture = _weightRecordService.getLatestRecorded();

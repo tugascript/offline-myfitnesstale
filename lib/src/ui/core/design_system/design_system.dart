@@ -34,6 +34,7 @@ export 'widgets/buttons/app_text_button.dart';
 
 export 'widgets/display/app_badge.dart';
 export 'widgets/display/app_carousel.dart';
+export 'widgets/display/app_chart_legend_item.dart';
 export 'widgets/display/app_chip.dart';
 export 'widgets/display/app_detail_number.dart';
 export 'widgets/display/app_line_chart.dart';

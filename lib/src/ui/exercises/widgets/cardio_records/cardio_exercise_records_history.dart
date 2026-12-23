@@ -94,12 +94,7 @@ class _CardioExerciseRecordsHistoryState
   }
 
   void _onScroll() {
-    if (_showChart) return;
-    final controller = widget.scrollController;
-    if (controller == null || !controller.hasClients) return;
-    final position = controller.position;
-    if (position.maxScrollExtent <= 0) return;
-    if (position.pixels < position.maxScrollExtent * 0.9) return;
+    if (_showChart || !isNearScrollBottom(widget.scrollController)) return;
     _loadMoreIfAvailable();
   }
 
@@ -151,6 +146,9 @@ class _CardioExerciseRecordsHistoryState
   void _applyDateRange(DateTimeRange? nextRange) {
     if (HistoryDatePolicy.isSameCalendarRange(nextRange, _dateRange)) return;
     setState(() => _dateRange = nextRange);
+    if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
+      widget.scrollController!.jumpTo(0);
+    }
     _load(
       limit: _showChart ? null : CardioExerciseRecordsHistory.pageSize,
       offset: 0,
@@ -225,75 +223,54 @@ class _CardioExerciseRecordsHistoryState
             : const <CardioExerciseRecordDto>[];
         final total = matchesExercise ? state.cardioRecordPagination.total : 0;
 
+        final List<Widget> bodySlivers;
         if (!isLoading && state.cardioRecordsError != null && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: ExerciseProgressErrorCard(
-                  message: state.cardioRecordsError!.description,
-                  onRetry: () => _load(
-                    limit: _showChart
-                        ? null
-                        : CardioExerciseRecordsHistory.pageSize,
-                    offset: 0,
-                  ),
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: ExerciseProgressErrorCard(
+                message: state.cardioRecordsError!.description,
+                onRetry: () => _load(
+                  limit: _showChart
+                      ? null
+                      : CardioExerciseRecordsHistory.pageSize,
+                  offset: 0,
                 ),
               ),
-            ],
-          );
-        }
-
-        if (isLoading && !isLoadingMore && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
-            ],
-          );
-        }
-
-        if (!isLoading && records.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              const SliverToBoxAdapter(
-                child: AppEmptyState(
-                  icon: Icons.history,
-                  title: 'No Records in Range',
-                  subtitle: 'Try expanding the date range or log a new record.',
+            ),
+          ];
+        } else if (isLoading && !isLoadingMore && records.isEmpty) {
+          bodySlivers = [
+            SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
+          ];
+        } else if (!isLoading && records.isEmpty) {
+          bodySlivers = const [
+            SliverToBoxAdapter(
+              child: AppEmptyState(
+                icon: Icons.history,
+                title: 'No Records in Range',
+                subtitle: 'Try expanding the date range or log a new record.',
+              ),
+            ),
+          ];
+        } else if (_showChart) {
+          bodySlivers = [
+            SliverToBoxAdapter(
+              child: AppSkeleton(
+                enabled: isLoading && !isLoadingMore,
+                child: CardioExerciseRecordsChart(
+                  exercise: widget.exercise,
+                  records: records,
+                  units: widget.units,
+                  isLoading: state.isMutating,
+                  onEdit: _openEditModal,
+                  onDelete: (record) => _confirmDelete(record.id),
                 ),
               ),
-            ],
-          );
-        }
-
-        if (_showChart) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
-              SliverToBoxAdapter(
-                child: AppSkeleton(
-                  enabled: isLoading && !isLoadingMore,
-                  child: CardioExerciseRecordsChart(
-                    exercise: widget.exercise,
-                    records: records,
-                    units: widget.units,
-                    isLoading: state.isMutating,
-                    onEdit: _openEditModal,
-                    onDelete: (record) => _confirmDelete(record.id),
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
-
-        final hasMore = matchesExercise && records.length < total;
-
-        return SliverMainAxisGroup(
-          slivers: [
-            headerSliver,
+            ),
+          ];
+        } else {
+          final hasMore = matchesExercise && records.length < total;
+          bodySlivers = [
             SliverList.separated(
               itemCount: records.length,
               separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
@@ -321,12 +298,13 @@ class _CardioExerciseRecordsHistoryState
                 limit: CardioExerciseRecordsHistory.pageSize,
                 offset: records.length,
               ),
-              onRetry: () => _load(
-                limit: CardioExerciseRecordsHistory.pageSize,
-                offset: records.length,
-              ),
             ),
-          ],
+          ];
+        }
+
+        return RecordHistorySliverShell(
+          headerSliver: headerSliver,
+          bodySlivers: bodySlivers,
         );
       },
     );

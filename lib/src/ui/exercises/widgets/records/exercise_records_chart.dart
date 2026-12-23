@@ -23,6 +23,7 @@ import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../../data/utils/strength_trend_calculator.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import './editors/exercise_record_point_details_modal.dart';
@@ -140,14 +141,12 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
       _trendDisplay = '-';
     }
 
-    if (_trend.weeklyRateGrams != null) {
-      final rawConverted = _toDisplayWeight(_trend.weeklyRateGrams!, isMetric);
-      final normalized = rawConverted.abs() < 0.005 ? 0.0 : rawConverted;
-      final sign = normalized > 0 ? '+' : '';
-      _rateDisplay = '$sign${normalized.toStringAsFixed(2)} $_unitLabel/wk';
-    } else {
-      _rateDisplay = 'Need 7+ days';
-    }
+    _rateDisplay = formatWeeklyRate(
+      _trend.weeklyRateGrams != null
+          ? _toDisplayWeight(_trend.weeklyRateGrams!, isMetric)
+          : null,
+      _unitLabel,
+    );
 
     if (_trend.averageValue != null) {
       _avgVolumeDisplay =
@@ -224,61 +223,49 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
         ),
         SizedBox(height: sizes.spacing),
         if (widget.records.isNotEmpty) ...[
-          Wrap(
-            spacing: sizes.spacing,
-            runSpacing: sizes.halfSpacing,
-            children: [
-              AppMetricTile(
-                key: const ValueKey('strength-peak-metric'),
-                label: isVolume
-                    ? 'Peak Set'
-                    : (isNegative ? 'Lowest Assist' : 'Peak'),
-                value: _peakDisplay,
-                icon: isNegative ? Icons.arrow_downward : Icons.emoji_events,
-                iconColor: colors.primaryEmphasis,
-              ),
-              if (isVolume)
+          if (!isVolume && _trend.hasTrendLine)
+            EwmaTrendSummary(
+              leadingMetrics: [
                 AppMetricTile(
-                  key: const ValueKey('strength-avg-volume-metric'),
-                  label: 'Avg Set',
-                  value: _avgVolumeDisplay,
-                  icon: Icons.bar_chart,
-                  iconColor: colors.textMuted,
-                ),
-              if (!isVolume && _trend.hasTrendLine) ...[
-                AppMetricTile(
-                  key: const ValueKey('strength-trend-metric'),
-                  label: 'Trend',
-                  value: _trendDisplay,
-                  icon: Icons.show_chart,
-                  iconColor: colors.accentPurple,
-                ),
-                AppMetricTile(
-                  key: const ValueKey('strength-weekly-rate-metric'),
-                  label: 'Weekly Rate',
-                  value: _rateDisplay,
-                  icon: Icons.trending_flat,
-                  iconColor: colors.textMuted,
+                  key: const ValueKey('strength-peak-metric'),
+                  label: isNegative ? 'Lowest Assist' : 'Peak',
+                  value: _peakDisplay,
+                  icon: isNegative ? Icons.arrow_downward : Icons.emoji_events,
+                  iconColor: colors.primaryEmphasis,
                 ),
               ],
-            ],
-          ),
-          if (!isVolume && _trend.hasTrendLine) ...[
-            SizedBox(height: sizes.halfSpacing),
+              trendMetricKey: const ValueKey('strength-trend-metric'),
+              trendValue: _trendDisplay,
+              weeklyRateMetricKey: const ValueKey(
+                'strength-weekly-rate-metric',
+              ),
+              weeklyRateValue: _rateDisplay,
+              primaryLegendLabel: 'Logged',
+            )
+          else
             Wrap(
               spacing: sizes.spacing,
-              runSpacing: sizes.quarterSpacing,
-              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: sizes.halfSpacing,
               children: [
-                _LegendItem(color: theme.colorScheme.primary, label: 'Logged'),
-                _LegendItem(
-                  color: colors.accentPurple,
-                  label: 'Trend (EWMA)',
-                  isDashed: true,
+                AppMetricTile(
+                  key: const ValueKey('strength-peak-metric'),
+                  label: isVolume
+                      ? 'Peak Set'
+                      : (isNegative ? 'Lowest Assist' : 'Peak'),
+                  value: _peakDisplay,
+                  icon: isNegative ? Icons.arrow_downward : Icons.emoji_events,
+                  iconColor: colors.primaryEmphasis,
                 ),
+                if (isVolume)
+                  AppMetricTile(
+                    key: const ValueKey('strength-avg-volume-metric'),
+                    label: 'Avg Set',
+                    value: _avgVolumeDisplay,
+                    icon: Icons.bar_chart,
+                    iconColor: colors.textMuted,
+                  ),
               ],
             ),
-          ],
           SizedBox(height: sizes.halfSpacing),
         ],
         AppLineChart<ExerciseRecordDto>(
@@ -319,58 +306,6 @@ class _ExerciseRecordsChartState extends State<ExerciseRecordsChart> {
               isLoading: widget.isLoading,
             );
           },
-        ),
-      ],
-    );
-  }
-}
-
-class _LegendItem extends StatelessWidget {
-  final Color color;
-  final String label;
-  final bool isDashed;
-
-  const _LegendItem({
-    required this.color,
-    required this.label,
-    this.isDashed = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
-    final strokeHeight = sizes.quarterSpacing * 0.75;
-    final dashWidth = sizes.halfSpacing;
-    final dashGap = sizes.quarterSpacing * 0.5;
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (isDashed)
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(width: dashWidth, height: strokeHeight, color: color),
-              SizedBox(width: dashGap),
-              Container(width: dashWidth, height: strokeHeight, color: color),
-            ],
-          )
-        else
-          Container(
-            width: dashWidth * 2 + dashGap,
-            height: strokeHeight,
-            color: color,
-          ),
-        SizedBox(width: sizes.quarterSpacing),
-        Flexible(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.textSubtle,
-            ),
-          ),
         ),
       ],
     );
