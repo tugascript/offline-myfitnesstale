@@ -91,8 +91,8 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
   int getCardioRecordsCalls = 0;
   int getStrengthRecordsCalls = 0;
   int getLatestStrengthCalls = 0;
-  final List<({int? exerciseId, int limit, int offset})> cardioRequests = [];
-  final List<({int? exerciseId, int limit, int offset})> strengthRequests = [];
+  final List<({int? exerciseId, int? limit, int offset})> cardioRequests = [];
+  final List<({int? exerciseId, int? limit, int offset})> strengthRequests = [];
 
   bool failCardio = false;
   bool failStrength = false;
@@ -115,7 +115,7 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
   Future<void> getCardioExerciseRecords({
     int? exerciseId,
     (DateTime start, DateTime end)? dateRange,
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     getCardioRecordsCalls += 1;
@@ -154,14 +154,19 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
       return;
     }
 
-    final slice = cardioDataset.skip(offset).take(limit).toList();
+    final slice = limit == null
+        ? cardioDataset.skip(offset).toList()
+        : cardioDataset.skip(offset).take(limit).toList();
+    final nextRecords = isLoadMore ? [...state.cardioRecords, ...slice] : slice;
     emit(
       state.copyWith(
-        cardioRecords: isLoadMore ? [...state.cardioRecords, ...slice] : slice,
+        cardioRecords: nextRecords,
         cardioRecordPagination: ExerciseRecordPagination(
           exerciseId: exerciseId,
           dateRange: dateRange,
-          limit: isLoadMore ? state.cardioRecordPagination.limit : limit,
+          limit: isLoadMore
+              ? state.cardioRecordPagination.limit
+              : (limit ?? nextRecords.length),
           offset: offset,
           total: cardioDataset.length,
         ),
@@ -174,7 +179,7 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
 
   @override
   Future<void> getExerciseRecords({
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
@@ -219,16 +224,21 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
       return;
     }
 
-    final slice = strengthDataset.skip(offset).take(limit).toList();
+    final slice = limit == null
+        ? strengthDataset.skip(offset).toList()
+        : strengthDataset.skip(offset).take(limit).toList();
+    final nextRecords = isLoadMore
+        ? [...state.exerciseRecords, ...slice]
+        : slice;
     emit(
       state.copyWith(
-        exerciseRecords: isLoadMore
-            ? [...state.exerciseRecords, ...slice]
-            : slice,
+        exerciseRecords: nextRecords,
         recordPagination: ExerciseRecordPagination(
           exerciseId: exerciseId,
           dateRange: dateRange,
-          limit: isLoadMore ? state.recordPagination.limit : limit,
+          limit: isLoadMore
+              ? state.recordPagination.limit
+              : (limit ?? nextRecords.length),
           offset: offset,
           total: strengthDataset.length,
         ),
@@ -361,7 +371,7 @@ void main() {
   );
 
   testWidgets(
-    'Cardio history filter bars allow selecting historical dates back to 2000 while rejecting ranges > 365 days',
+    'Cardio history filter bars allow multi-year ranges and quick presets back to 2000',
     (tester) async {
       final cubit = _SpyCardioCubit()..failCardio = true;
       addTearDown(cubit.close);
@@ -398,20 +408,30 @@ void main() {
       expect(filterBars, hasLength(2));
       for (final bar in filterBars) {
         expect(bar.firstDate, HistoryDatePolicy.earliestDate);
+        expect(bar.presets.map((p) => p.label).toList(), [
+          '1W',
+          '1M',
+          '3M',
+          '1Y',
+          'All',
+        ]);
       }
 
+      // Multi-year range (>365 days) is now accepted and fires 1 load.
       final callsBefore = cubit.getCardioRecordsCalls;
       filterBars.last.onRangeSelected(
         DateTimeRange(start: DateTime(2020, 1, 1), end: DateTime(2022, 1, 1)),
       );
-      await tester.pump();
-      expect(cubit.getCardioRecordsCalls, callsBefore);
-
-      filterBars.last.onRangeSelected(
-        DateTimeRange(start: DateTime(2024, 1, 1), end: DateTime(2024, 6, 1)),
-      );
       await tester.pumpAndSettle();
       expect(cubit.getCardioRecordsCalls, callsBefore + 1);
+
+      // Tapping All preset fires 1 load with dateRange: null.
+      final allChip = find.byKey(const ValueKey('date-preset-all')).last;
+      await tester.ensureVisible(allChip);
+      await tester.tap(allChip);
+      await tester.pumpAndSettle();
+      expect(cubit.getCardioRecordsCalls, callsBefore + 2);
+      expect(cubit.state.cardioRecordPagination.dateRange, isNull);
 
       await tester.runAsync(() async {
         await GoogleFonts.pendingFonts().catchError((_) => const []);
@@ -421,7 +441,7 @@ void main() {
   );
 
   testWidgets(
-    'CardioExerciseRecordsHistory caps chart at 500 with notice, lazily renders List with 0 extra queries, and paginates past 1,001 rows',
+    'CardioExerciseRecordsHistory loads uncapped full range in Chart mode, lazily renders List with 0 extra queries, and paginates List in pages of 50',
     (tester) async {
       final controller = ScrollController();
       addTearDown(controller.dispose);
@@ -449,14 +469,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1 query on Chart mount with limit 500 + explicit truncation notice.
+      // 1 full-range query on Chart mount (limit: null), zero truncation notice.
       expect(cubit.getCardioRecordsCalls, 1);
-      expect(cubit.cardioRequests.single.limit, 500);
+      expect(cubit.cardioRequests.single.limit, isNull);
+      expect(cubit.state.cardioRecords, hasLength(1001));
       expect(
         find.byKey(const ValueKey('cardio-chart-truncation-callout')),
-        findsOneWidget,
+        findsNothing,
       );
-      expect(find.textContaining('500 of 1001'), findsOneWidget);
 
       // Switch Chart -> List: 0 extra queries, lazy sliver virtualization.
       await tester.tap(find.byType(AppIconsSwitch));
@@ -467,46 +487,41 @@ void main() {
           .length;
       expect(builtCards, lessThan(25));
 
-      // Verify load-more failure preserves loaded rows and exposes Retry.
+      // Changing preset while in List mode fetches 50 rows and preserves rows on load-more error.
+      await tester.tap(find.byKey(const ValueKey('date-preset-1y')));
+      await tester.pumpAndSettle();
+      expect(cubit.cardioRequests.last.limit, 50);
+      expect(cubit.state.cardioRecords, hasLength(50));
+
       final activeRange = cubit.state.cardioRecordPagination.dateRange;
       cubit.failCardioLoadMore = true;
       await cubit.getCardioExerciseRecords(
         exerciseId: _cardioExercise.id,
         dateRange: activeRange,
         limit: CardioExerciseRecordsHistory.pageSize,
-        offset: 500,
+        offset: 50,
       );
       await tester.pumpAndSettle();
-      expect(cubit.state.cardioRecords, hasLength(500));
+      expect(cubit.state.cardioRecords, hasLength(50));
 
-      // Retry succeeds and appends page past 500.
+      // Retry succeeds and appends page.
       cubit.failCardioLoadMore = false;
       await cubit.getCardioExerciseRecords(
         exerciseId: _cardioExercise.id,
         dateRange: activeRange,
         limit: CardioExerciseRecordsHistory.pageSize,
-        offset: 500,
+        offset: 50,
       );
       await tester.pumpAndSettle();
-      expect(cubit.state.cardioRecords, hasLength(550));
+      expect(cubit.state.cardioRecords, hasLength(100));
 
-      // Load remaining pages to reach record #1,001.
-      while (cubit.state.cardioRecords.length < 1001) {
-        await cubit.getCardioExerciseRecords(
-          exerciseId: _cardioExercise.id,
-          dateRange: activeRange,
-          limit: CardioExerciseRecordsHistory.pageSize,
-          offset: cubit.state.cardioRecords.length,
-        );
-      }
-      await tester.pumpAndSettle();
-      expect(cubit.state.cardioRecords, hasLength(1001));
-
-      // Switching back to Chart when >500 rows are loaded does 0 extra queries.
+      // Switching back to Chart when records.length < total hydrates full range.
       final callsBeforeSwitch = cubit.getCardioRecordsCalls;
       await tester.tap(find.byType(AppIconsSwitch));
       await tester.pumpAndSettle();
-      expect(cubit.getCardioRecordsCalls, callsBeforeSwitch);
+      expect(cubit.getCardioRecordsCalls, callsBeforeSwitch + 1);
+      expect(cubit.cardioRequests.last.limit, isNull);
+      expect(cubit.state.cardioRecords, hasLength(1001));
 
       await tester.runAsync(() async {
         await GoogleFonts.pendingFonts().catchError((_) => const []);
@@ -516,7 +531,7 @@ void main() {
   );
 
   testWidgets(
-    'ExerciseRecordsHistory caps chart at 500, lazily renders List, and ExerciseRecordsChart switches metrics with EWMA tiles',
+    'ExerciseRecordsHistory loads uncapped Chart with EWMA tiles, lazily renders List, and switches metrics',
     (tester) async {
       final controller = ScrollController();
       addTearDown(controller.dispose);
@@ -547,10 +562,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(cubit.getStrengthRecordsCalls, 1);
-      expect(cubit.strengthRequests.single.limit, 500);
+      expect(cubit.strengthRequests.single.limit, isNull);
+      expect(cubit.state.exerciseRecords, hasLength(1001));
       expect(
         find.byKey(const ValueKey('strength-chart-truncation-callout')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.byKey(const ValueKey('strength-peak-metric')),

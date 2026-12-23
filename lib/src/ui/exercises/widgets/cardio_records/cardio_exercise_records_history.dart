@@ -24,7 +24,6 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
-import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
@@ -32,11 +31,10 @@ import 'cardio_exercise_record_card.dart';
 import 'cardio_exercise_records_chart.dart';
 import 'edit_cardio_exercise_record_modal.dart';
 
-/// Sliver displaying exercise-scoped cardio history with a 500-record chart
-/// cap (plus truncation callout) and lazy 50-row List pagination past 1,000+
-/// rows.
+/// Sliver displaying exercise-scoped cardio history with uncapped full-range
+/// Chart loading (visually downsampled by [AppLineChart]) and lazy 50-row List
+/// pagination.
 class CardioExerciseRecordsHistory extends StatefulWidget {
-  static const int chartMaxRecords = HistoryDatePolicy.chartMaxRecords;
   static const int pageSize = HistoryDatePolicy.detailPageSize;
 
   final ExerciseDto exercise;
@@ -58,18 +56,20 @@ class CardioExerciseRecordsHistory extends StatefulWidget {
 class _CardioExerciseRecordsHistoryState
     extends State<CardioExerciseRecordsHistory> {
   bool _showChart = true;
-  late DateTimeRange _dateRange;
+  DateTimeRange? _dateRange;
 
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
     _dateRange = DateTimeRange(
-      start: now.subtract(const Duration(days: 90)),
+      start: now.subtract(
+        const Duration(days: HistoryDatePolicy.defaultRangeDays),
+      ),
       end: now,
     );
     widget.scrollController?.addListener(_onScroll);
-    _load(limit: CardioExerciseRecordsHistory.chartMaxRecords, offset: 0);
+    _load(limit: null, offset: 0);
   }
 
   @override
@@ -81,9 +81,7 @@ class _CardioExerciseRecordsHistoryState
     }
     if (oldWidget.exercise.id != widget.exercise.id) {
       _load(
-        limit: _showChart
-            ? CardioExerciseRecordsHistory.chartMaxRecords
-            : CardioExerciseRecordsHistory.pageSize,
+        limit: _showChart ? null : CardioExerciseRecordsHistory.pageSize,
         offset: 0,
       );
     }
@@ -105,10 +103,11 @@ class _CardioExerciseRecordsHistoryState
     _loadMoreIfAvailable();
   }
 
-  void _load({required int limit, required int offset}) {
+  void _load({required int? limit, required int offset}) {
+    final range = _dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
       exerciseId: widget.exercise.id,
-      dateRange: (_dateRange.start, _dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       limit: limit,
       offset: offset,
     );
@@ -140,32 +139,20 @@ class _CardioExerciseRecordsHistoryState
     final matchesExercise =
         state.cardioRecordPagination.exerciseId == widget.exercise.id;
     if (!matchesExercise) {
-      _load(limit: CardioExerciseRecordsHistory.chartMaxRecords, offset: 0);
+      _load(limit: null, offset: 0);
       return;
     }
-    final needsHydration =
-        state.cardioRecords.length < state.cardioRecordPagination.total &&
-        state.cardioRecords.length <
-            CardioExerciseRecordsHistory.chartMaxRecords;
-    if (needsHydration && !state.isLoadingCardioRecords) {
-      _load(limit: CardioExerciseRecordsHistory.chartMaxRecords, offset: 0);
+    if (state.cardioRecords.length < state.cardioRecordPagination.total &&
+        !state.isLoadingCardioRecords) {
+      _load(limit: null, offset: 0);
     }
   }
 
-  void _onRangeSelected(DateTimeRange picked) {
-    if (picked == _dateRange) return;
-    if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
-      AppSnackBar.showError(
-        context,
-        'Please select a range of one year or less.',
-      );
-      return;
-    }
-    setState(() => _dateRange = picked);
+  void _applyDateRange(DateTimeRange? nextRange) {
+    if (nextRange == _dateRange) return;
+    setState(() => _dateRange = nextRange);
     _load(
-      limit: _showChart
-          ? CardioExerciseRecordsHistory.chartMaxRecords
-          : CardioExerciseRecordsHistory.pageSize,
+      limit: _showChart ? null : CardioExerciseRecordsHistory.pageSize,
       offset: 0,
     );
   }
@@ -202,13 +189,19 @@ class _CardioExerciseRecordsHistoryState
     final sizes = context.appSizes;
     final details = widget.exercise.details as CardioExerciseDetails;
     final now = DateTime.now();
-    final clampedRange = HistoryDatePolicy.clampInitialRange(
+    final presets = HistoryDatePolicy.buildPresets(now: now);
+    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
+      _dateRange,
+      presets,
+    );
+    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
       _dateRange,
       now: now,
     );
-    final dateRangeText =
-        '${Formatters.formatDate(widget.units, _dateRange.start)} - '
-        '${Formatters.formatDate(widget.units, _dateRange.end)}';
+    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
+      widget.units,
+      _dateRange,
+    );
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -218,12 +211,14 @@ class _CardioExerciseRecordsHistoryState
           showChart: _showChart,
           onShowChartChanged: _onShowChartChanged,
           filterBar: AppDateRangeFilterBar(
-            selectedRange: clampedRange,
+            selectedRange: pickerInitialRange,
             formattedRange: dateRangeText,
             firstDate: HistoryDatePolicy.earliestDate,
             lastDate: now,
-            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
-            onRangeSelected: _onRangeSelected,
+            presets: presets,
+            activePresetLabel: activePresetLabel,
+            onPresetSelected: (preset) => _applyDateRange(preset.range),
+            onRangeSelected: _applyDateRange,
           ),
         ),
       ),
@@ -258,7 +253,7 @@ class _CardioExerciseRecordsHistoryState
                   message: state.cardioRecordsError!.description,
                   onRetry: () => _load(
                     limit: _showChart
-                        ? CardioExerciseRecordsHistory.chartMaxRecords
+                        ? null
                         : CardioExerciseRecordsHistory.pageSize,
                     offset: 0,
                   ),
@@ -293,42 +288,20 @@ class _CardioExerciseRecordsHistoryState
         }
 
         if (_showChart) {
-          final isTruncated =
-              total > CardioExerciseRecordsHistory.chartMaxRecords;
-          final chartRecords =
-              records.length > CardioExerciseRecordsHistory.chartMaxRecords
-              ? records.sublist(0, CardioExerciseRecordsHistory.chartMaxRecords)
-              : records;
-
           return SliverMainAxisGroup(
             slivers: [
               headerSliver,
               SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (isTruncated) ...[
-                      AppCallout(
-                        key: const ValueKey('cardio-chart-truncation-callout'),
-                        tone: AppCalloutTone.info,
-                        icon: Icons.info_outline,
-                        message:
-                            'Showing the latest ${CardioExerciseRecordsHistory.chartMaxRecords} of $total sessions in chart. Narrow the date range or switch to List view to access all records.',
-                      ),
-                      SizedBox(height: sizes.spacing),
-                    ],
-                    AppSkeleton(
-                      enabled: isLoading && !isLoadingMore,
-                      child: CardioExerciseRecordsChart(
-                        exercise: widget.exercise,
-                        records: chartRecords,
-                        units: widget.units,
-                        isLoading: state.isMutating,
-                        onEdit: _openEditModal,
-                        onDelete: (record) => _confirmDelete(record.id),
-                      ),
-                    ),
-                  ],
+                child: AppSkeleton(
+                  enabled: isLoading && !isLoadingMore,
+                  child: CardioExerciseRecordsChart(
+                    exercise: widget.exercise,
+                    records: records,
+                    units: widget.units,
+                    isLoading: state.isMutating,
+                    onEdit: _openEditModal,
+                    onDelete: (record) => _confirmDelete(record.id),
+                  ),
                 ),
               ),
             ],

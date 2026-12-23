@@ -23,28 +23,15 @@ import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
-import '../../../core/utils/formatters.dart';
 import '../../view_models/states/weight_record_state.dart';
 import '../../view_models/weight_record_cubit.dart';
 import './weight_record_card.dart';
 import './weight_records_chart.dart';
 
-const int maxWeightHistoryRangeDays = HistoryDatePolicy.maxRangeDays;
-
-bool isWeightHistoryRangeDaySelectable(
-  DateTime day,
-  DateTime? selectedStartDay,
-  DateTime? selectedEndDay,
-) => HistoryDatePolicy.isRangeDaySelectable(
-  day,
-  selectedStartDay,
-  selectedEndDay,
-);
-
-/// Sliver displaying body-weight history with a 500-record chart cap (plus
-/// truncation callout) and lazy 50-row List pagination past 1,000+ rows.
+/// Sliver displaying body-weight history with uncapped full-range Chart
+/// loading (visually downsampled by [AppLineChart]) and lazy 50-row List
+/// pagination.
 class WeightRecordsHistory extends StatefulWidget {
-  static const int chartMaxRecords = HistoryDatePolicy.chartMaxRecords;
   static const int pageSize = HistoryDatePolicy.detailPageSize;
 
   final Units units;
@@ -62,18 +49,15 @@ class WeightRecordsHistory extends StatefulWidget {
 
 class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
   bool _showChart = true;
-  late DateTimeRange _dateRange;
+  DateTimeRange? _dateRange;
   List<WeightRecordDto>? _cachedSourceRecords;
   List<WeightRecordDto> _cachedReversedChartRecords = const [];
 
-  List<WeightRecordDto> _reversedChartSlice(List<WeightRecordDto> source) {
-    final slice = source.length > WeightRecordsHistory.chartMaxRecords
-        ? source.sublist(0, WeightRecordsHistory.chartMaxRecords)
-        : source;
-    if (!identical(_cachedSourceRecords, slice) &&
-        !listEquals(_cachedSourceRecords, slice)) {
-      _cachedSourceRecords = slice;
-      _cachedReversedChartRecords = slice.reversed.toList(growable: false);
+  List<WeightRecordDto> _reversedChartRecords(List<WeightRecordDto> source) {
+    if (!identical(_cachedSourceRecords, source) &&
+        !listEquals(_cachedSourceRecords, source)) {
+      _cachedSourceRecords = source;
+      _cachedReversedChartRecords = source.reversed.toList(growable: false);
     }
     return _cachedReversedChartRecords;
   }
@@ -85,20 +69,22 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     final cubit = context.read<WeightRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
     final now = DateTime.now();
-    final initialRange = DateTimeRange(
-      start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
-      end: dateRange?.$2 ?? now,
-    );
-    _dateRange = HistoryDatePolicy.clampRangeToMaxWindow(
-      HistoryDatePolicy.clampInitialRange(initialRange, now: now),
-    );
+    _dateRange = dateRange != null
+        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
+        : DateTimeRange(
+            start: now.subtract(
+              const Duration(days: HistoryDatePolicy.defaultRangeDays),
+            ),
+            end: now,
+          );
     final matchesCachedRange =
         dateRange != null &&
-        dateRange.$1 == _dateRange.start &&
-        dateRange.$2 == _dateRange.end;
+        _dateRange != null &&
+        dateRange.$1 == _dateRange!.start &&
+        dateRange.$2 == _dateRange!.end;
     widget.scrollController?.addListener(_onScroll);
     if (cubit.state.weightRecords.isEmpty || !matchesCachedRange) {
-      _load(limit: WeightRecordsHistory.chartMaxRecords, offset: 0);
+      _load(limit: null, offset: 0);
     }
   }
 
@@ -127,9 +113,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     _loadMoreIfAvailable();
   }
 
-  void _load({required int limit, required int offset}) {
+  void _load({required int? limit, required int offset}) {
+    final range = _dateRange;
     context.read<WeightRecordCubit>().getWeightRecords(
-      dateRange: (_dateRange.start, _dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       limit: limit,
       offset: offset,
     );
@@ -152,26 +139,18 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     setState(() => _showChart = showChart);
     if (!showChart) return;
     final state = context.read<WeightRecordCubit>().state;
-    final needsHydration =
-        state.weightRecords.length < state.recordPagination.total &&
-        state.weightRecords.length < WeightRecordsHistory.chartMaxRecords;
-    if (needsHydration && !state.isLoadingRecords) {
-      _load(limit: WeightRecordsHistory.chartMaxRecords, offset: 0);
+    if (state.weightRecords.length < state.recordPagination.total &&
+        !state.isLoadingRecords) {
+      _load(limit: null, offset: 0);
     }
   }
 
-  void _handleRangeSelected(DateTimeRange picked) {
-    final clamped = HistoryDatePolicy.clampRangeToMaxWindow(picked);
-    if (clamped == _dateRange) {
+  void _applyDateRange(DateTimeRange? nextRange) {
+    if (nextRange == _dateRange) {
       return;
     }
-    setState(() => _dateRange = clamped);
-    _load(
-      limit: _showChart
-          ? WeightRecordsHistory.chartMaxRecords
-          : WeightRecordsHistory.pageSize,
-      offset: 0,
-    );
+    setState(() => _dateRange = nextRange);
+    _load(limit: _showChart ? null : WeightRecordsHistory.pageSize, offset: 0);
   }
 
   @override
@@ -180,13 +159,19 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     final colors = context.appColors;
     final breakPoint = AppBreakPoint.fromContext(context);
     final now = DateTime.now();
-    final clampedRange = HistoryDatePolicy.clampInitialRange(
+    final presets = HistoryDatePolicy.buildPresets(now: now);
+    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
+      _dateRange,
+      presets,
+    );
+    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
       _dateRange,
       now: now,
     );
-    final dateRangeText =
-        '${Formatters.formatDate(widget.units, _dateRange.start)} - '
-        '${Formatters.formatDate(widget.units, _dateRange.end)}';
+    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
+      widget.units,
+      _dateRange,
+    );
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -196,12 +181,14 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
           showChart: _showChart,
           onShowChartChanged: _onShowChartChanged,
           filterBar: AppDateRangeFilterBar(
-            selectedRange: clampedRange,
+            selectedRange: pickerInitialRange,
             formattedRange: dateRangeText,
             firstDate: HistoryDatePolicy.earliestDate,
             lastDate: now,
-            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
-            onRangeSelected: _handleRangeSelected,
+            presets: presets,
+            activePresetLabel: activePresetLabel,
+            onPresetSelected: (preset) => _applyDateRange(preset.range),
+            onRangeSelected: _applyDateRange,
           ),
         ),
       ),
@@ -237,9 +224,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
                       'weight-records-history-retry',
                     ),
                     onAction: () => _load(
-                      limit: _showChart
-                          ? WeightRecordsHistory.chartMaxRecords
-                          : WeightRecordsHistory.pageSize,
+                      limit: _showChart ? null : WeightRecordsHistory.pageSize,
                       offset: 0,
                     ),
                   ),
@@ -295,40 +280,23 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
         }
 
         if (_showChart) {
-          final isTruncated = total > WeightRecordsHistory.chartMaxRecords;
-
           return SliverMainAxisGroup(
             slivers: [
               headerSliver,
               SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (isTruncated) ...[
-                      AppCallout(
-                        key: const ValueKey('weight-chart-truncation-callout'),
-                        tone: AppCalloutTone.info,
-                        icon: Icons.info_outline,
-                        message:
-                            'Showing the latest ${WeightRecordsHistory.chartMaxRecords} of $total weigh-ins in chart. Narrow the date range or switch to List view to access all records.',
-                      ),
-                      SizedBox(height: sizes.spacing),
-                    ],
-                    AppCard(
-                      fullWidth: true,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: sizes.padding,
-                        vertical: sizes.doublePadding,
-                      ),
-                      child: AppSkeleton(
-                        enabled: isLoading && !isLoadingMore,
-                        child: WeightRecordsChart(
-                          records: _reversedChartSlice(records),
-                          units: widget.units,
-                        ),
-                      ),
+                child: AppCard(
+                  fullWidth: true,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: sizes.padding,
+                    vertical: sizes.doublePadding,
+                  ),
+                  child: AppSkeleton(
+                    enabled: isLoading && !isLoadingMore,
+                    child: WeightRecordsChart(
+                      records: _reversedChartRecords(records),
+                      units: widget.units,
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],

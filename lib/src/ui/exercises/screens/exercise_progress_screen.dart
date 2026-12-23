@@ -45,7 +45,7 @@ class ExerciseProgressScreen extends StatefulWidget {
 
 class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
   final ScrollController _scrollController = ScrollController();
-  late DateTimeRange _dateRange;
+  DateTimeRange? _dateRange;
   late ExerciseType _selectedType;
 
   @override
@@ -57,13 +57,14 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
         ? cubit.state.cardioRecordPagination.dateRange
         : cubit.state.recordPagination.dateRange;
     final now = DateTime.now();
-    _dateRange = HistoryDatePolicy.clampInitialRange(
-      DateTimeRange(
-        start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
-        end: dateRange?.$2 ?? now,
-      ),
-      now: now,
-    );
+    _dateRange = dateRange != null
+        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
+        : DateTimeRange(
+            start: now.subtract(
+              const Duration(days: HistoryDatePolicy.defaultRangeDays),
+            ),
+            end: now,
+          );
     _scrollController.addListener(_onScroll);
     _loadActiveTab(offset: 0);
   }
@@ -116,29 +117,26 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
     return _loadGlobalStrength(offset: offset);
   }
 
-  Future<void> _loadGlobalStrength({required int offset}) =>
-      context.read<ExerciseRecordCubit>().getExerciseRecords(
-        dateRange: (_dateRange.start, _dateRange.end),
-        limit: HistoryDatePolicy.globalPageSize,
-        offset: offset,
-      );
+  Future<void> _loadGlobalStrength({required int offset}) {
+    final range = _dateRange;
+    return context.read<ExerciseRecordCubit>().getExerciseRecords(
+      dateRange: range != null ? (range.start, range.end) : null,
+      limit: HistoryDatePolicy.globalPageSize,
+      offset: offset,
+    );
+  }
 
-  Future<void> _loadGlobalCardio({required int offset}) =>
-      context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
-        dateRange: (_dateRange.start, _dateRange.end),
-        limit: HistoryDatePolicy.globalPageSize,
-        offset: offset,
-      );
+  Future<void> _loadGlobalCardio({required int offset}) {
+    final range = _dateRange;
+    return context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
+      dateRange: range != null ? (range.start, range.end) : null,
+      limit: HistoryDatePolicy.globalPageSize,
+      offset: offset,
+    );
+  }
 
-  Future<void> _onDateRangeChanged(DateTimeRange picked) async {
+  Future<void> _onDateRangeChanged(DateTimeRange? picked) async {
     if (picked == _dateRange) return;
-    if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
-      AppSnackBar.showError(
-        context,
-        'Please select a range of one year or less.',
-      );
-      return;
-    }
     setState(() => _dateRange = picked);
     await _loadActiveTab(offset: 0);
   }

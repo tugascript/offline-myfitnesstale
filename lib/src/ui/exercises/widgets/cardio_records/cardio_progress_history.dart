@@ -23,7 +23,6 @@ import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
-import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
@@ -34,9 +33,9 @@ import 'cardio_exercise_record_card.dart';
 class CardioProgressHistory extends StatelessWidget {
   static const int pageSize = HistoryDatePolicy.globalPageSize;
 
-  final DateTimeRange dateRange;
+  final DateTimeRange? dateRange;
   final Units units;
-  final ValueChanged<DateTimeRange> onDateRangeChanged;
+  final ValueChanged<DateTimeRange?> onDateRangeChanged;
   final ValueChanged<int> onOpenExerciseRecords;
   final VoidCallback? onRetry;
   final VoidCallback? onLoadMore;
@@ -52,16 +51,18 @@ class CardioProgressHistory extends StatelessWidget {
   });
 
   void _defaultRetry(BuildContext context) {
+    final range = dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
-      dateRange: (dateRange.start, dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       limit: pageSize,
       offset: 0,
     );
   }
 
   void _defaultLoadMore(BuildContext context, int offset) {
+    final range = dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
-      dateRange: (dateRange.start, dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       limit: pageSize,
       offset: offset,
     );
@@ -71,13 +72,16 @@ class CardioProgressHistory extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final now = DateTime.now();
-    final clampedRange = HistoryDatePolicy.clampInitialRange(
+    final presets = HistoryDatePolicy.buildPresets(now: now);
+    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
+      dateRange,
+      presets,
+    );
+    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
       dateRange,
       now: now,
     );
-    final dateRangeText =
-        '${Formatters.formatDate(units, dateRange.start)} - '
-        '${Formatters.formatDate(units, dateRange.end)}';
+    final dateRangeText = HistoryDatePolicy.formatRangeLabel(units, dateRange);
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -85,20 +89,18 @@ class CardioProgressHistory extends StatelessWidget {
         child: RecordHistoryHeader(
           title: 'Recent Cardio Records',
           filterBar: AppDateRangeFilterBar(
-            selectedRange: clampedRange,
+            selectedRange: pickerInitialRange,
             formattedRange: dateRangeText,
             firstDate: HistoryDatePolicy.earliestDate,
             lastDate: now,
-            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
+            presets: presets,
+            activePresetLabel: activePresetLabel,
+            onPresetSelected: (preset) {
+              if (preset.range == dateRange) return;
+              onDateRangeChanged(preset.range);
+            },
             onRangeSelected: (picked) {
               if (picked == dateRange) return;
-              if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
-                AppSnackBar.showError(
-                  context,
-                  'Please select a range of one year or less.',
-                );
-                return;
-              }
               onDateRangeChanged(picked);
             },
           ),

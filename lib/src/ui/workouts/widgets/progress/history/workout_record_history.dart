@@ -21,7 +21,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
-import '../../../../core/utils/formatters.dart';
 import '../../../view_models/states/workout_record_state.dart';
 import '../../../view_models/workout_record_cubit.dart';
 import './single_workout_record_list.dart';
@@ -45,7 +44,7 @@ class WorkoutRecordHistory extends StatefulWidget {
 }
 
 class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
-  late DateTimeRange _dateRange;
+  DateTimeRange? _dateRange;
 
   @override
   void initState() {
@@ -54,13 +53,19 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
     final cubit = context.read<WorkoutRecordCubit>();
     final dateRange = cubit.state.pagination.dateRange;
     final now = DateTime.now();
-    _dateRange = DateTimeRange(
-      start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
-      end: dateRange?.$2 ?? now,
-    );
+    _dateRange = dateRange != null
+        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
+        : DateTimeRange(
+            start: now.subtract(
+              const Duration(days: HistoryDatePolicy.defaultRangeDays),
+            ),
+            end: now,
+          );
     cubit.getWorkoutRecords(
       workoutId: widget.workoutId,
-      dateRange: (_dateRange.start, _dateRange.end),
+      dateRange: _dateRange != null
+          ? (_dateRange!.start, _dateRange!.end)
+          : null,
       skipSkipped: true,
       limit: 20,
       offset: 0,
@@ -71,9 +76,10 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
   void didUpdateWidget(covariant WorkoutRecordHistory oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.workoutId != widget.workoutId) {
+      final range = _dateRange;
       context.read<WorkoutRecordCubit>().getWorkoutRecords(
         workoutId: widget.workoutId,
-        dateRange: (_dateRange.start, _dateRange.end),
+        dateRange: range != null ? (range.start, range.end) : null,
         skipSkipped: true,
         limit: 20,
         offset: 0,
@@ -81,7 +87,7 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
     }
   }
 
-  Future<void> _onDateRangeSelected(DateTimeRange picked) async {
+  Future<void> _onDateRangeSelected(DateTimeRange? picked) async {
     if (picked == _dateRange) {
       return;
     }
@@ -89,9 +95,10 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
       _dateRange = picked;
     });
     if (mounted) {
+      final range = _dateRange;
       await context.read<WorkoutRecordCubit>().getWorkoutRecords(
         workoutId: widget.workoutId,
-        dateRange: (_dateRange.start, _dateRange.end),
+        dateRange: range != null ? (range.start, range.end) : null,
         skipSkipped: true,
         limit: 20,
         offset: 0,
@@ -102,17 +109,31 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final dateRangeText =
-        '${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}';
+    final now = DateTime.now();
+    final presets = HistoryDatePolicy.buildPresets(now: now);
+    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
+      _dateRange,
+      presets,
+    );
+    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
+      _dateRange,
+      now: now,
+    );
+    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
+      widget.units,
+      _dateRange,
+    );
 
     return RecordHistorySection(
       title: 'Workout Records',
       filterBar: AppDateRangeFilterBar(
-        selectedRange: _dateRange,
+        selectedRange: pickerInitialRange,
         formattedRange: dateRangeText,
         firstDate: HistoryDatePolicy.earliestDate,
-        lastDate: DateTime.now(),
-        selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
+        lastDate: now,
+        presets: presets,
+        activePresetLabel: activePresetLabel,
+        onPresetSelected: (preset) => _onDateRangeSelected(preset.range),
         onRangeSelected: _onDateRangeSelected,
       ),
       child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
@@ -129,9 +150,12 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
                   label: 'Retry',
                   icon: Icons.refresh,
                   onPressed: () {
+                    final range = _dateRange;
                     context.read<WorkoutRecordCubit>().getWorkoutRecords(
                       workoutId: widget.workoutId,
-                      dateRange: (_dateRange.start, _dateRange.end),
+                      dateRange: range != null
+                          ? (range.start, range.end)
+                          : null,
                       skipSkipped: true,
                       limit: 20,
                       offset: 0,
@@ -163,7 +187,9 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
               onLoadMore: () {
                 context.read<WorkoutRecordCubit>().getWorkoutRecords(
                   workoutId: widget.workoutId,
-                  dateRange: (_dateRange.start, _dateRange.end),
+                  dateRange: _dateRange != null
+                      ? (_dateRange!.start, _dateRange!.end)
+                      : null,
                   skipSkipped: true,
                   limit: 20,
                   offset: state.workoutRecords.length,

@@ -30,18 +30,28 @@ const int kMaxSqlVariables = 900;
 final _logger = Logger('Repository Helpers');
 
 /// Fetches a paginated slice of rows and its total matching count, skipping
-/// the `COUNT(*)` query when the first page returns fewer rows than [limit].
+/// the `COUNT(*)` query when the first page returns fewer rows than [limit]
+/// or when [limit] is `null` (full range).
 Future<Result<(List<T>, int), ServiceError<E>>>
 fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
   required E failureType,
   required Dao<T> dao,
-  required int limit,
+  required int? limit,
   required int offset,
   String? where,
   List<Object?>? whereArgs,
   List<String>? orderBy,
 }) async {
   try {
+    if (limit == null) {
+      final rows = await dao.selectMany(
+        where: where,
+        whereArgs: whereArgs,
+        orderBy: orderBy,
+      );
+      return ok((rows, rows.length));
+    }
+
     if (offset == 0 && limit > 0) {
       final rows = await dao.selectPaginated(
         limit: limit,

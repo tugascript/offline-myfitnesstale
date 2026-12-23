@@ -23,18 +23,16 @@ import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
-import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
 import './exercise_record_card.dart';
 import './exercise_records_chart.dart';
 
-/// Sliver displaying exercise-scoped strength history with a 500-record chart
-/// cap (plus truncation callout) and lazy 50-row List pagination past 1,000+
-/// rows.
+/// Sliver displaying exercise-scoped strength history with uncapped full-range
+/// Chart loading (visually downsampled by [AppLineChart]) and lazy 50-row List
+/// pagination.
 class ExerciseRecordsHistory extends StatefulWidget {
-  static const int chartMaxRecords = HistoryDatePolicy.chartMaxRecords;
   static const int pageSize = HistoryDatePolicy.detailPageSize;
 
   final Units units;
@@ -54,7 +52,7 @@ class ExerciseRecordsHistory extends StatefulWidget {
 
 class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
   bool _showChart = true;
-  late DateTimeRange _dateRange;
+  DateTimeRange? _dateRange;
 
   @override
   void initState() {
@@ -63,15 +61,16 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     final cubit = context.read<ExerciseRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
     final now = DateTime.now();
-    _dateRange = HistoryDatePolicy.clampInitialRange(
-      DateTimeRange(
-        start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
-        end: dateRange?.$2 ?? now,
-      ),
-      now: now,
-    );
+    _dateRange = dateRange != null
+        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
+        : DateTimeRange(
+            start: now.subtract(
+              const Duration(days: HistoryDatePolicy.defaultRangeDays),
+            ),
+            end: now,
+          );
     widget.scrollController?.addListener(_onScroll);
-    _load(limit: ExerciseRecordsHistory.chartMaxRecords, offset: 0);
+    _load(limit: null, offset: 0);
   }
 
   @override
@@ -83,9 +82,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     }
     if (oldWidget.exercise.id != widget.exercise.id) {
       _load(
-        limit: _showChart
-            ? ExerciseRecordsHistory.chartMaxRecords
-            : ExerciseRecordsHistory.pageSize,
+        limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
         offset: 0,
       );
     }
@@ -107,9 +104,10 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     _loadMoreIfAvailable();
   }
 
-  void _load({required int limit, required int offset}) {
+  void _load({required int? limit, required int offset}) {
+    final range = _dateRange;
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: (_dateRange.start, _dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       exerciseId: widget.exercise.id,
       limit: limit,
       offset: offset,
@@ -140,34 +138,22 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     final matchesExercise =
         state.recordPagination.exerciseId == widget.exercise.id;
     if (!matchesExercise) {
-      _load(limit: ExerciseRecordsHistory.chartMaxRecords, offset: 0);
+      _load(limit: null, offset: 0);
       return;
     }
-    final needsHydration =
-        state.exerciseRecords.length < state.recordPagination.total &&
-        state.exerciseRecords.length < ExerciseRecordsHistory.chartMaxRecords;
-    if (needsHydration && !state.isRecordsLoading) {
-      _load(limit: ExerciseRecordsHistory.chartMaxRecords, offset: 0);
+    if (state.exerciseRecords.length < state.recordPagination.total &&
+        !state.isRecordsLoading) {
+      _load(limit: null, offset: 0);
     }
   }
 
-  void _onRangeSelected(DateTimeRange picked) {
-    if (picked == _dateRange) {
+  void _applyDateRange(DateTimeRange? nextRange) {
+    if (nextRange == _dateRange) {
       return;
     }
-    if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
-      AppSnackBar.showError(
-        context,
-        'Please select a range of one year or less.',
-      );
-      return;
-    }
-
-    setState(() => _dateRange = picked);
+    setState(() => _dateRange = nextRange);
     _load(
-      limit: _showChart
-          ? ExerciseRecordsHistory.chartMaxRecords
-          : ExerciseRecordsHistory.pageSize,
+      limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
       offset: 0,
     );
   }
@@ -177,13 +163,19 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     final sizes = context.appSizes;
     final breakPoint = AppBreakPoint.fromContext(context);
     final now = DateTime.now();
-    final clampedRange = HistoryDatePolicy.clampInitialRange(
+    final presets = HistoryDatePolicy.buildPresets(now: now);
+    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
+      _dateRange,
+      presets,
+    );
+    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
       _dateRange,
       now: now,
     );
-    final dateRangeText =
-        '${Formatters.formatDate(widget.units, _dateRange.start)} - '
-        '${Formatters.formatDate(widget.units, _dateRange.end)}';
+    final dateRangeText = HistoryDatePolicy.formatRangeLabel(
+      widget.units,
+      _dateRange,
+    );
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -193,12 +185,14 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
           showChart: _showChart,
           onShowChartChanged: _onShowChartChanged,
           filterBar: AppDateRangeFilterBar(
-            selectedRange: clampedRange,
+            selectedRange: pickerInitialRange,
             formattedRange: dateRangeText,
             firstDate: HistoryDatePolicy.earliestDate,
             lastDate: now,
-            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
-            onRangeSelected: _onRangeSelected,
+            presets: presets,
+            activePresetLabel: activePresetLabel,
+            onPresetSelected: (preset) => _applyDateRange(preset.range),
+            onRangeSelected: _applyDateRange,
           ),
         ),
       ),
@@ -230,9 +224,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
                 child: ExerciseProgressErrorCard(
                   message: state.recordsError!.description,
                   onRetry: () => _load(
-                    limit: _showChart
-                        ? ExerciseRecordsHistory.chartMaxRecords
-                        : ExerciseRecordsHistory.pageSize,
+                    limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
                     offset: 0,
                   ),
                 ),
@@ -266,47 +258,24 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
         }
 
         if (_showChart) {
-          final isTruncated = total > ExerciseRecordsHistory.chartMaxRecords;
-          final chartRecords =
-              records.length > ExerciseRecordsHistory.chartMaxRecords
-              ? records.sublist(0, ExerciseRecordsHistory.chartMaxRecords)
-              : records;
-
           return SliverMainAxisGroup(
             slivers: [
               headerSliver,
               SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (isTruncated) ...[
-                      AppCallout(
-                        key: const ValueKey(
-                          'strength-chart-truncation-callout',
-                        ),
-                        tone: AppCalloutTone.info,
-                        icon: Icons.info_outline,
-                        message:
-                            'Showing the latest ${ExerciseRecordsHistory.chartMaxRecords} of $total sessions in chart. Narrow the date range or switch to List view to access all records.',
-                      ),
-                      SizedBox(height: sizes.spacing),
-                    ],
-                    AppCard(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: sizes.padding,
-                        vertical: sizes.doublePadding,
-                      ),
-                      child: AppSkeleton(
-                        enabled: isLoading && !isLoadingMore,
-                        child: ExerciseRecordsChart(
-                          exercise: widget.exercise,
-                          records: chartRecords,
-                          units: widget.units,
-                          isLoading: isLoading && !isLoadingMore,
-                        ),
-                      ),
+                child: AppCard(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: sizes.padding,
+                    vertical: sizes.doublePadding,
+                  ),
+                  child: AppSkeleton(
+                    enabled: isLoading && !isLoadingMore,
+                    child: ExerciseRecordsChart(
+                      exercise: widget.exercise,
+                      records: records,
+                      units: widget.units,
+                      isLoading: isLoading && !isLoadingMore,
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],

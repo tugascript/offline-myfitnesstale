@@ -109,7 +109,7 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
 
   @override
   Future<void> getExerciseRecords({
-    int limit = 25,
+    int? limit = 25,
     int offset = 0,
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,

@@ -22,7 +22,6 @@ import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
-import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import './exercise_progress_error_card.dart';
@@ -34,8 +33,8 @@ class ExerciseProgressHistory extends StatelessWidget {
   static const int pageSize = HistoryDatePolicy.globalPageSize;
 
   final Units units;
-  final DateTimeRange dateRange;
-  final ValueChanged<DateTimeRange> onDateRangeChanged;
+  final DateTimeRange? dateRange;
+  final ValueChanged<DateTimeRange?> onDateRangeChanged;
   final Future<void> Function(int exerciseId) onOpenExerciseRecords;
   final VoidCallback? onRetry;
   final VoidCallback? onLoadMore;
@@ -51,16 +50,18 @@ class ExerciseProgressHistory extends StatelessWidget {
   });
 
   void _defaultRetry(BuildContext context) {
+    final range = dateRange;
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: (dateRange.start, dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       limit: pageSize,
       offset: 0,
     );
   }
 
   void _defaultLoadMore(BuildContext context, int offset) {
+    final range = dateRange;
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: (dateRange.start, dateRange.end),
+      dateRange: range != null ? (range.start, range.end) : null,
       limit: pageSize,
       offset: offset,
     );
@@ -70,13 +71,16 @@ class ExerciseProgressHistory extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final now = DateTime.now();
-    final clampedRange = HistoryDatePolicy.clampInitialRange(
+    final presets = HistoryDatePolicy.buildPresets(now: now);
+    final activePresetLabel = HistoryDatePolicy.matchingPresetLabel(
+      dateRange,
+      presets,
+    );
+    final pickerInitialRange = HistoryDatePolicy.clampInitialRange(
       dateRange,
       now: now,
     );
-    final dateRangeText =
-        '${Formatters.formatDate(units, dateRange.start)} - '
-        '${Formatters.formatDate(units, dateRange.end)}';
+    final dateRangeText = HistoryDatePolicy.formatRangeLabel(units, dateRange);
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -84,20 +88,18 @@ class ExerciseProgressHistory extends StatelessWidget {
         child: RecordHistoryHeader(
           title: 'Exercise Records',
           filterBar: AppDateRangeFilterBar(
-            selectedRange: clampedRange,
+            selectedRange: pickerInitialRange,
             formattedRange: dateRangeText,
             firstDate: HistoryDatePolicy.earliestDate,
             lastDate: now,
-            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
+            presets: presets,
+            activePresetLabel: activePresetLabel,
+            onPresetSelected: (preset) {
+              if (preset.range == dateRange) return;
+              onDateRangeChanged(preset.range);
+            },
             onRangeSelected: (picked) {
               if (picked == dateRange) return;
-              if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
-                AppSnackBar.showError(
-                  context,
-                  'Please select a range of one year or less.',
-                );
-                return;
-              }
               onDateRangeChanged(picked);
             },
           ),

@@ -256,7 +256,7 @@ final class ExerciseRecordRepository implements Repository {
   getExerciseRecords({
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting exercise records');
@@ -326,7 +326,7 @@ final class ExerciseRecordRepository implements Repository {
             data: records,
             mapper: ExerciseRecordDto.fromModel,
             total: total,
-            limit: limit,
+            limit: limit ?? records.length,
             offset: offset,
           ),
         );
@@ -369,7 +369,7 @@ final class ExerciseRecordRepository implements Repository {
             exercise: exerciseMap[record.exerciseId],
           ),
           total: total,
-          limit: limit,
+          limit: limit ?? records.length,
           offset: offset,
         ),
       );
@@ -886,7 +886,7 @@ final class ExerciseRecordRepository implements Repository {
   getCardioExerciseRecords({
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
-    int limit = kDefaultLimit,
+    int? limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting cardio exercise records');
@@ -955,7 +955,7 @@ final class ExerciseRecordRepository implements Repository {
             data: records,
             mapper: CardioExerciseRecordDto.fromModel,
             total: total,
-            limit: limit,
+            limit: limit ?? records.length,
             offset: offset,
           ),
         );
@@ -1003,7 +1003,7 @@ final class ExerciseRecordRepository implements Repository {
             exercise: exerciseDtosById[record.exerciseId],
           ),
           total: total,
-          limit: limit,
+          limit: limit ?? records.length,
           offset: offset,
         ),
       );

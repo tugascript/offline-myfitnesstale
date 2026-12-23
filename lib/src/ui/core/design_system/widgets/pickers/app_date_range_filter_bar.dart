@@ -20,6 +20,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../tokens/build_context_tokens.dart';
 import '../buttons/app_icon_button.dart';
 import '../buttons/app_outlined_button.dart';
+import '../display/app_chip.dart';
+
+/// Immutable date-range preset descriptor for [AppDateRangeFilterBar].
+/// A `null` [range] represents the unbounded "All time" filter.
+@immutable
+final class AppDateRangePreset {
+  final String label;
+  final DateTimeRange? range;
+
+  const AppDateRangePreset({required this.label, required this.range});
+}
 
 class AppDateRangeFilterBar extends StatelessWidget {
   final DateTimeRange? selectedRange;
@@ -31,6 +42,9 @@ class AppDateRangeFilterBar extends StatelessWidget {
   final SelectableDayForRangePredicate? selectableDayPredicate;
   final VoidCallback? onClear;
   final bool enabled;
+  final List<AppDateRangePreset> presets;
+  final String? activePresetLabel;
+  final ValueChanged<AppDateRangePreset>? onPresetSelected;
 
   const AppDateRangeFilterBar({
     super.key,
@@ -43,6 +57,9 @@ class AppDateRangeFilterBar extends StatelessWidget {
     this.placeholderLabel = 'Filter by date',
     this.onClear,
     this.enabled = true,
+    this.presets = const [],
+    this.activePresetLabel,
+    this.onPresetSelected,
   });
 
   @override
@@ -50,40 +67,66 @@ class AppDateRangeFilterBar extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: AppOutlinedButton(
-            label: formattedRange ?? placeholderLabel,
-            icon: Icons.date_range,
-            color: colors.textMuted,
-            isDense: true,
-            uppercase: false,
-            onPressed: enabled
-                ? () async {
-                    final picked = await showDateRangePicker(
-                      context: context,
-                      firstDate: firstDate,
-                      lastDate: lastDate,
-                      initialDateRange: selectedRange,
-                      selectableDayPredicate: selectableDayPredicate,
-                    );
-                    if (!context.mounted) return;
-                    if (picked != null) {
-                      onRangeSelected(picked);
-                    }
-                  }
-                : null,
+        if (presets.isNotEmpty) ...[
+          Wrap(
+            spacing: sizes.quarterSpacing,
+            runSpacing: sizes.quarterSpacing,
+            children: [
+              for (final preset in presets)
+                AppChip(
+                  key: ValueKey('date-preset-${preset.label.toLowerCase()}'),
+                  label: preset.label,
+                  isCompact: true,
+                  showCheckmark: false,
+                  selected: activePresetLabel == preset.label,
+                  onSelected: enabled && onPresetSelected != null
+                      ? (_) => onPresetSelected!(preset)
+                      : null,
+                ),
+            ],
           ),
-        ),
-        if (selectedRange != null && onClear != null) ...[
-          SizedBox(width: sizes.quarterSpacing),
-          AppIconButton(
-            icon: Icons.clear,
-            tooltip: 'Clear date filter',
-            onPressed: enabled ? onClear : null,
-          ),
+          SizedBox(height: sizes.halfSpacing),
         ],
+        Row(
+          children: [
+            Expanded(
+              child: AppOutlinedButton(
+                label: formattedRange ?? placeholderLabel,
+                icon: Icons.date_range,
+                color: colors.textMuted,
+                isDense: true,
+                uppercase: false,
+                onPressed: enabled
+                    ? () async {
+                        final picked = await showDateRangePicker(
+                          context: context,
+                          firstDate: firstDate,
+                          lastDate: lastDate,
+                          initialDateRange: selectedRange,
+                          selectableDayPredicate: selectableDayPredicate,
+                        );
+                        if (!context.mounted) return;
+                        if (picked != null) {
+                          onRangeSelected(picked);
+                        }
+                      }
+                    : null,
+              ),
+            ),
+            if (selectedRange != null && onClear != null) ...[
+              SizedBox(width: sizes.quarterSpacing),
+              AppIconButton(
+                icon: Icons.clear,
+                tooltip: 'Clear date filter',
+                onPressed: enabled ? onClear : null,
+              ),
+            ],
+          ],
+        ),
       ],
     );
   }
