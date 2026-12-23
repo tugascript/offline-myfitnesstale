@@ -489,6 +489,7 @@ class _TestMacroTrackingCubit extends MacroTrackingCubit {
     required int foodId,
     int? portionId,
     required int amount,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     if (logFoodError != null && !isClosed) {
       emit(state.copyWith(isLoading: true));

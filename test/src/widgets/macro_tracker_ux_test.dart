@@ -95,6 +95,7 @@ class _TestMacroCubit extends MacroTrackingCubit {
     required int foodId,
     int? portionId,
     required int amount,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     logFoodCalls++;
     if (logFoodSuccess) {
@@ -124,6 +125,7 @@ class _TestMacroCubit extends MacroTrackingCubit {
         items: [newItem],
       );
       _fakeLastLoggedMeal = newMeal;
+      onSaved?.call(newMeal);
       final nextMeals = [...existingMeals, newMeal];
       emit(
         state.copyWith(
@@ -1628,6 +1630,146 @@ void main() {
       await tester.pump();
       expect(find.text('250 kcal'), findsOneWidget);
       expect(find.text('(Saved snapshot)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'LogNutritionSearchList dims and disables stale rows during delayed reset, retries failed reset, and appends page 2',
+    (tester) async {
+      final delayedCompleter = Completer<LogSearchFetchResult<FoodDto>>();
+      var tapped = 0;
+      var fetchCount = 0;
+      var failNextReset = false;
+
+      final page1Items = List.generate(
+        20,
+        (i) => FoodDto(
+          id: i + 1,
+          name: 'Food ${i + 1}',
+          category: FoodCategory.other,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 100,
+          proteinBase: 10,
+          carbsBase: 10,
+          fatBase: 2,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+        ),
+      );
+      final page2Item = FoodDto(
+        id: 21,
+        name: 'Food 21',
+        category: FoodCategory.other,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 100,
+        proteinBase: 10,
+        carbsBase: 10,
+        fatBase: 2,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: LogNutritionSearchList<FoodDto>(
+              searchHint: 'Search foods...',
+              searchInputKey: const ValueKey('stale-search'),
+              entityName: 'foods',
+              errorTitle: 'Error',
+              emptyMessage: 'Empty',
+              filteredEmptyMessage: 'No matches',
+              createButtonLabel: 'Create',
+              createButtonKey: const ValueKey('stale-create'),
+              hasActiveFilters: false,
+              filterReloadVersion: 0,
+              fetchPage: (search, limit, offset) async {
+                fetchCount++;
+                if (search == 'delay') {
+                  return delayedCompleter.future;
+                }
+                if (failNextReset && offset == 0) {
+                  failNextReset = false;
+                  return (
+                    items: null,
+                    total: 0,
+                    error: const ErrorState(
+                      type: 'operationFailure',
+                      description: 'Reset failed',
+                    ),
+                  );
+                }
+                if (offset == 0) {
+                  return (items: page1Items, total: 21, error: null);
+                }
+                return (items: [page2Item], total: 21, error: null);
+              },
+              itemBuilder: (_, item) =>
+                  ListTile(title: Text(item.name), onTap: () => tapped++),
+              headerBuilder: (_, field) => field,
+              onCreateNew: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Food 1'), findsOneWidget);
+      expect(fetchCount, 1);
+
+      // Typing triggers debounce -> rows immediately become stale (non-tappable).
+      await tester.enterText(
+        find.byKey(const ValueKey('stale-search')),
+        'delay',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Food 1'), warnIfMissed: false);
+      expect(tapped, 0);
+
+      // After debounce fires, progress bar is shown while waiting on delayed response.
+      await tester.pump(const Duration(milliseconds: 260));
+      expect(
+        find.byKey(const ValueKey('log-search-updating-bar')),
+        findsOneWidget,
+      );
+
+      // Fail reset -> error callout + Retry button appear while keeping prior items.
+      delayedCompleter.complete((
+        items: null,
+        total: 0,
+        error: const ErrorState(
+          type: 'operationFailure',
+          description: 'Reset failed',
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset failed'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('log-search-retry-btn')),
+        findsOneWidget,
+      );
+
+      // Clear search -> succeeds and restores fresh selectable rows.
+      await tester.enterText(find.byKey(const ValueKey('stale-search')), '');
+      await tester.pump(const Duration(milliseconds: 260));
+      await tester.pumpAndSettle();
+      expect(find.text('Reset failed'), findsNothing);
+      await tester.tap(find.text('Food 1'));
+      expect(tapped, 1);
+
+      // Scroll to bottom -> appends page 2.
+      final listFinder = find
+          .descendant(
+            of: find.byType(ListView),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Food 21'),
+        400,
+        scrollable: listFinder,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Food 21'), findsOneWidget);
     },
   );
 }

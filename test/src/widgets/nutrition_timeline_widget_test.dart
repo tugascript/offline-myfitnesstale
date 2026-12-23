@@ -143,6 +143,7 @@ class _Macros extends MacroTrackingCubit {
     QuickFoodLogInput input, {
     DateTime? logTime,
     MealType mealType = MealType.snack,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     quickInput = input;
     loggedTime = logTime;
@@ -172,6 +173,7 @@ class _Macros extends MacroTrackingCubit {
     required int foodId,
     int? portionId,
     required int amount,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     foodCalls++;
     loggedTime = logTime;
@@ -190,6 +192,7 @@ class _Macros extends MacroTrackingCubit {
     required MealType mealType,
     required int recipeId,
     int servings = 1,
+    void Function(MealLogDto savedMeal)? onSaved,
   }) async {
     recipeCalls++;
     loggedTime = logTime;

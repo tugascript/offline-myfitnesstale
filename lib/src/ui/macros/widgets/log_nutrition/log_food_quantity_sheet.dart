@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/foods/dtos/food_dto.dart';
+import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../utils/macro_entry_helpers.dart';
@@ -121,17 +122,19 @@ class _LogFoodQuantitySheetState extends State<LogFoodQuantitySheet> {
       _error = null;
     });
 
+    MealLogDto? savedMeal;
     final success = await cubit.logFoodItem(
       mealType: widget.mealType,
       foodId: widget.food.id,
       amount: amount,
       portionId: _selectedPortionId,
       logTime: widget.logDateTime,
+      onSaved: (meal) => savedMeal = meal,
     );
     if (!mounted) return;
 
     if (success) {
-      final created = cubit.lastLoggedMeal?.items.lastOrNull;
+      final created = savedMeal?.items.lastOrNull;
       final quantityLabel = portion != null
           ? '$amount × ${portion.portionName}'
           : '${amount}g';
