@@ -39,7 +39,7 @@ import 'package:myfitnesstale/src/ui/exercises/screens/exercise_progress_screen.
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_record_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_head.dart';
-import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_records_list.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/progress/exercise_progress_history.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/states/profile_state.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
@@ -304,7 +304,7 @@ void main() {
       );
       expect(
         find.descendant(
-          of: find.byType(ExerciseProgressRecordsList),
+          of: find.byType(ExerciseProgressHistory),
           matching: find.byWidgetPredicate(
             (w) => w is Skeletonizer && w.enabled,
           ),
@@ -334,10 +334,7 @@ void main() {
       );
       expect(firstListCard.dy, lessThan(secondListCard.dy));
 
-      final listScrollable = find.descendant(
-        of: find.byType(ExerciseProgressRecordsList),
-        matching: find.byType(Scrollable),
-      );
+      final listScrollable = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('exercise-progress-record-3')),
         100,
@@ -386,10 +383,7 @@ void main() {
       expect(exerciseRecordCubit.latestCalls, 2);
       expect(exerciseRecordCubit.listCalls, 2);
 
-      final listScrollable = find.descendant(
-        of: find.byType(ExerciseProgressRecordsList),
-        matching: find.byType(Scrollable),
-      );
+      final listScrollable = find.byType(Scrollable).first;
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('exercise-progress-record-3')),
         100,
@@ -445,7 +439,7 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(
       find.descendant(
-        of: find.byType(ExerciseProgressRecordsList),
+        of: find.byType(ExerciseProgressHistory),
         matching: find.byWidgetPredicate((w) => w is Skeletonizer && w.enabled),
       ),
       findsOneWidget,

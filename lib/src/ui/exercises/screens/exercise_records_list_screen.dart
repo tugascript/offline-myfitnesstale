@@ -46,6 +46,8 @@ class ExerciseRecordsListScreen extends StatefulWidget {
 }
 
 class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -64,6 +66,12 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
         cubit.getExercise(widget.exerciseId);
       }
     }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -98,7 +106,7 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
             return AppScaffold(
               title: "${selectedExercise.name} Records",
               isEntity: true,
-              scrollable: true,
+              scrollable: false,
               body: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
                 listenWhen: (previous, current) =>
                     (ModalRoute.of(context)?.isCurrent ?? true) &&
@@ -109,35 +117,55 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
                     AppSnackBar.showError(context, state.error!.description);
                   }
                 },
-                child: Padding(
-                  padding: EdgeInsets.all(sizes.viewPadding),
-                  child: selectedExercise.type == ExerciseType.cardio
-                      ? Column(
-                          children: [
-                            LatestCardioExerciseRecord(
-                              exercise: selectedExercise,
-                              units: units,
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.all(sizes.viewPadding),
+                      sliver: SliverMainAxisGroup(
+                        slivers: [
+                          if (selectedExercise.type == ExerciseType.cardio) ...[
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: sizes.doubleSpacing,
+                                ),
+                                child: LatestCardioExerciseRecord(
+                                  exercise: selectedExercise,
+                                  units: units,
+                                ),
+                              ),
                             ),
-                            SizedBox(height: sizes.doubleSpacing),
                             CardioExerciseRecordsHistory(
                               exercise: selectedExercise,
                               units: units,
+                              scrollController: _scrollController,
                             ),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            LatestExerciseRecord(
-                              units: units,
-                              exercise: selectedExercise,
+                          ] else ...[
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: sizes.doubleSpacing,
+                                ),
+                                child: LatestExerciseRecord(
+                                  units: units,
+                                  exercise: selectedExercise,
+                                ),
+                              ),
                             ),
-                            SizedBox(height: sizes.doubleSpacing),
                             ExerciseRecordsHistory(
                               units: units,
                               exercise: selectedExercise,
+                              scrollController: _scrollController,
                             ),
                           ],
-                        ),
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: sizes.buttonSize * 1.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               floatingActionButton: AppFab(
