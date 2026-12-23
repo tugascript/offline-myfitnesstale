@@ -32,13 +32,13 @@ checks remain manual steps in [RELEASE.md](RELEASE.md).
 
 Repository facts at this review:
 
-- 715 Dart source files under `lib/`;
+- 717 Dart source files under `lib/`;
 - 49 SQLite tables (`migrations` created before transactional schema setup, plus 48 domain/backup/draft/seed tables in the frozen v1 create schema, including `cardio_exercise_records`, `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
 - database schema version 1 (44 exported user/app tables);
 - app version `0.1.0+1` (`com.kiwiscript.myfitnesstale`), exact pinned direct dependencies in `pubspec.yaml`, brand icons & light/dark native splash screens generated via `tool/generate_brand_assets.sh`;
 - bundled JSON seed assets under `assets/seeds/` (`equipment.json`, `exercises.json`, `workouts.json`, `workout_plans.json`, `foods.json`, `recipes.json`), loaded via `SeedAssetLoader` and tracked in `seed_packs` (including `source = local_json`);
 - 4 selectable, dependency-aware starter data packs during onboarding (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`), all enabled by default, with an additive-by-name **Starter Data Packs** section in **Profile → Settings** for installing skipped packs or applying pack updates without overwriting user-edited items;
-- 167 host test files and 28 device journey files (plus the shared integration harness);
+- 168 host test files and 29 device journey files (plus the shared integration harness);
 - GitHub Actions CI configured in `.github/workflows/ci.yml` (format, analyze, host tests, Android debug APK build);
 - no backend implementation in the current working tree.
 
@@ -1226,14 +1226,16 @@ PR #36 review follow-up:
   - iOS Simulator (`iPhone 18 Pro`, `4BCE7A10-9B93-47B5-A6D5-9D8FEF529D06`, iOS 27.2):
     `flutter test integration_test/phase1_phase2_features_journey_test.dart -d 4BCE7A10-9B93-47B5-A6D5-9D8FEF529D06`
     passed (`00:41 +1: All tests passed!`).
-- Host verification baseline (after fixing `dao_transaction_test.dart` cold-start
-  temp-dir isolation):
+- Post-rebase verification baseline (on `origin/master` `ed4ead18`):
   - `flutter pub get --enforce-lockfile`: passed;
   - `dart format --output=none --set-exit-if-changed lib test integration_test`:
-    920 files (0 changed);
+    924 files (0 changed);
   - `dart analyze`: no issues found;
-  - `flutter test --reporter compact`: 1,671 passed, 1 skipped, 0 failed;
-  - `git diff --check`: clean.
+  - `flutter test --reporter compact`: 1,684 passed, 1 skipped; one pre-existing
+    `pr87_blockers_regression_test.dart` test (`MacroGoalEditScreen atomically rolls back goal creation on draft delete failure and publishes once after restart`)
+    hit a transient `!timersPending` flake under parallel load and passed
+    standalone (`47/47`);
+  - `git diff --check origin/master...HEAD`: clean.
 - Added `ValueKey('exercise-log-progress-button')` to both strength and cardio
   `Log Progress` buttons in `ExerciseDetailScreen` (uncovered by the E2E test).
 - Performance benchmark regressions/improvements are tracked in [PERF.md](PERF.md)
@@ -1243,7 +1245,7 @@ PR #36 review follow-up:
 
 UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md):
 
-- **`lib/src/ui/core/design_system/`**: Domain-agnostic design tokens (`AppColorsExtension`, `AppSizes`, `AppBarTokens`, `AppSizesScope`, and `context.appColors` / `context.appSizes` / `context.appBarTokens` / `context.appTheme` extensions) plus normalized `App*` primitives (`AppCard`, `AppCallout`, `AppElevatedButton`, `AppOutlinedButton`, `AppTextButton`, `AppIconButton`, `AppEditIconButton`, `AppDeleteIconButton`, `AppFab`, `AppSegmentedButton`, `AppTextFormField`, `AppDropdown`, `AppSwitch`, `AppSwitchTile`, `AppCheckboxTile`, `AppIconsSwitch`, `AppWheelPickerSheet`/`Field`, `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar`, `AppModal`, `AppConfirmationDialog`, `AppBottomSheet`, `AppSnackBar`, `AppBadge`, `AppChip`, `AppMetricTile`, `AppLinearProgressBar`, `AppCarousel`, `AppPaginatedList`/`Grid`, `AppLineChart`, `AppEmptyState`, `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen`, `AppSkeleton`, `AppScaffold`, `AppSection`, `AppExpandingSection`, `AppResponsiveFields`) exported via `design_system.dart`.
+- **`lib/src/ui/core/design_system/`**: Domain-agnostic design tokens (`AppColorsExtension`, `AppSizes`, `AppBarTokens`, `AppSizesScope`, and `context.appColors` / `context.appSizes` / `context.appBarTokens` / `context.appTheme` extensions) plus normalized `App*` primitives (`AppCard`, `AppCallout`, `AppElevatedButton`, `AppOutlinedButton`, `AppTextButton`, `AppIconButton`, `AppEditIconButton`, `AppDeleteIconButton`, `AppFab`, `AppSegmentedButton`, `AppTextFormField`, `AppDropdown`, `AppSwitch`, `AppSwitchTile`, `AppCheckboxTile`, `AppIconsSwitch`, `AppWheelPickerSheet`/`Field`, `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar`, `AppModal`, `AppConfirmationDialog`, `AppBottomSheet`, `AppSnackBar`, `AppBadge`, `AppChip`, `AppMetricTile`, `AppLinearProgressBar`, `AppCarousel`, `AppPaginatedList`/`Grid`, `AppLineChart`, `AppEmptyState`, `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen`, `AppSkeleton`, `AppScaffold`, `AppSection`, `AppFormSection`, `AppFormSectionHeader`, `AppExpandingSection`, `AppResponsiveFields`) exported via `design_system.dart`.
 - **`lib/src/ui/common/`**: Shared fitness-domain widgets and multi-feature shells (`DifficultyBadge`, `SetTypeBadge`, `CardioSetTypeBadge`, `GoalPhaseBadge`, `ProgressStatusBadge`, `OptionalBadge`, `MuscleBadge`, `MuscleGroupBadge`, `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`, `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`, `EntityHeaderEditCard`, `LatestRecordCard`, `ActiveGoalCard`, `WorkoutSetSummary`, `RecordHistorySection`, `ChartPointDetailsModal`, `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `EditorWorkspace`, `EditorItem`, `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`, `AppPicture`, `AppPictureEditor`, `AppVideoPlayer`, `YoutubeVideoPlayer`) exported via `common.dart`.
 - **`lib/src/ui/<feature>/`**: All eight feature folders (`foods`, `recipes`, `weight`, `macros`, `home`, `workout_plans`, `exercises`, `workouts`) compose screens and widgets on top of `core/design_system/` and `common/` without `sizes` prop-drilling.
 - **Automated enforcement**: `test/src/architecture/design_system_guard_test.dart` runs in `flutter test` and verifies layer import isolation, zero rounded-corner/circular geometry usage, zero `MediaQuery.of` usage, zero `ThemeData`/`AppSizes`/`AppColorsExtension` widget constructor fields, zero hardcoded `Colors.*` outside `core/`, and zero unapproved raw Material primitives outside `core/design_system/` (requiring explicit `// design-system-allow: <reason>` comments for genuinely custom exceptions).
