@@ -23,6 +23,7 @@ import '../../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/repositories/macros/inputs/quick_food_log_input.dart';
 import '../../../../data/repositories/recipes/dtos/recipe_dto.dart';
+import '../../../../data/utils/dates.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/converters.dart';
 import '../../../foods/view_models/food_cubit.dart';
@@ -69,6 +70,8 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
 
   final _formKey = GlobalKey<FormState>();
   late DateTime _logDateTime;
+  DateTime? _filedDate;
+  bool _timeChanged = false;
   late _EditEntryMode _mode;
   bool _isLoadingSource = false;
   String? _loadSourceError;
@@ -78,6 +81,8 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
   // Lazily allocated controllers per active mode.
   FoodDto? _food;
   int? _selectedPortionId;
+  bool _needsUnitConfirmation = false;
+  bool _unitConfirmed = false;
   TextEditingController? _amountController;
 
   RecipeDto? _recipe;
@@ -94,6 +99,14 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
   void initState() {
     super.initState();
     _logDateTime = widget.meal.logTime.toLocal();
+    final selectedDailyLog = context
+        .read<MacroTrackingCubit>()
+        .state
+        .selectedDailyLog;
+    if (selectedDailyLog != null &&
+        selectedDailyLog.id == widget.meal.dailyLogId) {
+      _filedDate = DateUtilities.convertNumericDate(selectedDailyLog.date);
+    }
     _selectedPortionId = widget.item.portionId;
 
     if (widget.meal.recipeId != null) {
@@ -170,10 +183,31 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
 
   void _applyLoadedFood(FoodDto loaded) {
     _food = loaded;
-    if (_selectedPortionId != null &&
-        !loaded.portions.any((p) => p.id == _selectedPortionId)) {
+    final originalPortionId = widget.item.portionId;
+    final hasMissingPortion =
+        originalPortionId != null &&
+        !loaded.portions.any((p) => p.id == originalPortionId);
+    if (hasMissingPortion) {
       _selectedPortionId = null;
     }
+
+    var suspectedLostPortion = false;
+    if (originalPortionId == null &&
+        widget.item.amount > 0 &&
+        widget.item.loggedCalories > 0) {
+      final gramsPreview = calculateFoodMacroPreview(
+        food: loaded,
+        amountText: widget.item.amount.toString(),
+        portionId: null,
+      );
+      if (gramsPreview == null ||
+          gramsPreview.calories == 0 ||
+          widget.item.loggedCalories >= gramsPreview.calories * 2) {
+        suspectedLostPortion = true;
+      }
+    }
+    _needsUnitConfirmation = hasMissingPortion || suspectedLostPortion;
+    _unitConfirmed = false;
     _ensureFoodControllers();
   }
 
@@ -264,11 +298,13 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
 
   void _onTimeSelected(TimeOfDay time) {
     if (_isSubmitting || !mounted) return;
+    final baseDate = _filedDate ?? _logDateTime;
     setState(() {
+      _timeChanged = true;
       _logDateTime = DateTime(
-        _logDateTime.year,
-        _logDateTime.month,
-        _logDateTime.day,
+        baseDate.year,
+        baseDate.month,
+        baseDate.day,
         time.hour,
         time.minute,
       );
@@ -279,6 +315,24 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
     if (_isSubmitting || _isLoadingSource) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    final effectiveLogTime = _timeChanged ? _logDateTime : null;
+    int? parsedFoodAmount;
+    int? effectiveFoodPortionId = _selectedPortionId;
+    if (_mode == _EditEntryMode.food) {
+      parsedFoodAmount = int.parse(_amountController!.text.trim());
+      if (_needsUnitConfirmation && !_unitConfirmed) {
+        if (parsedFoodAmount == widget.item.amount) {
+          // Preserve the stored nutrition snapshot when only saving time.
+          effectiveFoodPortionId = widget.item.portionId;
+        } else {
+          setState(() {
+            _error = 'Confirm the unit (grams or a portion) before changing the amount.';
+          });
+          return;
+        }
+      }
+    }
+
     final cubit = context.read<MacroTrackingCubit>();
     setState(() {
       _isSubmitting = true;
@@ -288,18 +342,18 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
     final bool success = switch (_mode) {
       _EditEntryMode.food => await cubit.updateLoggedFoodItem(
         itemId: widget.item.id,
-        amount: int.parse(_amountController!.text.trim()),
-        portionId: _selectedPortionId,
-        logTime: _logDateTime,
+        amount: parsedFoodAmount!,
+        portionId: effectiveFoodPortionId,
+        logTime: effectiveLogTime,
       ),
       _EditEntryMode.recipe => await cubit.updateLoggedRecipeItem(
         itemId: widget.item.id,
         servings: int.parse(_servingsController!.text.trim()),
-        logTime: _logDateTime,
+        logTime: effectiveLogTime,
       ),
       _EditEntryMode.quickAdd => await cubit.updateQuickFoodItem(
         itemId: widget.item.id,
-        logTime: _logDateTime,
+        logTime: effectiveLogTime,
         input: QuickFoodLogInput(
           name: _nameController!.text.trim(),
           calories: int.parse(_caloriesController!.text.trim()),
@@ -427,24 +481,53 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
                         ),
                         SizedBox(height: sizes.spacing),
                         switch (_mode) {
-                          _EditEntryMode.food => FoodQuantityFields(
-                            food: _food!,
-                            amountController: _amountController!,
-                            selectedPortionId: _selectedPortionId,
-                            isLoading: _isSubmitting,
-                            portionDropdownKey: const ValueKey(
-                              'edit-log-portion-dropdown',
-                            ),
-                            amountInputKey: const ValueKey(
-                              'edit-log-amount-input',
-                            ),
-                            previewKey: const ValueKey(
-                              'edit-log-macro-preview',
-                            ),
-                            onPortionChanged: (val) => setState(() {
-                              _selectedPortionId = val;
-                              _error = null;
-                            }),
+                          _EditEntryMode.food => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_needsUnitConfirmation &&
+                                  !_unitConfirmed) ...[
+                                AppCallout(
+                                  key: const ValueKey('edit-log-unit-warning'),
+                                  tone: AppCalloutTone.warning,
+                                  icon: Icons.warning_amber_outlined,
+                                  message: 'The original portion unit may have changed or been removed. Confirm the unit before changing the amount.',
+                                ),
+                                SizedBox(height: sizes.halfSpacing),
+                                AppOutlinedButton(
+                                  key: const ValueKey(
+                                    'edit-log-confirm-grams-btn',
+                                  ),
+                                  isLoading: _isSubmitting,
+                                  label: 'Confirm Grams',
+                                  onPressed: () => setState(() {
+                                    _selectedPortionId = null;
+                                    _unitConfirmed = true;
+                                    _error = null;
+                                  }),
+                                ),
+                                SizedBox(height: sizes.spacing),
+                              ],
+                              FoodQuantityFields(
+                                food: _food!,
+                                amountController: _amountController!,
+                                selectedPortionId: _selectedPortionId,
+                                isLoading: _isSubmitting,
+                                portionDropdownKey: const ValueKey(
+                                  'edit-log-portion-dropdown',
+                                ),
+                                amountInputKey: const ValueKey(
+                                  'edit-log-amount-input',
+                                ),
+                                previewKey: const ValueKey(
+                                  'edit-log-macro-preview',
+                                ),
+                                onPortionChanged: (val) => setState(() {
+                                  _selectedPortionId = val;
+                                  _unitConfirmed = true;
+                                  _error = null;
+                                }),
+                              ),
+                            ],
                           ),
                           _EditEntryMode.recipe => RecipeServingsFields(
                             recipe: _recipe!,

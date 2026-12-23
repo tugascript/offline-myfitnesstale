@@ -1547,6 +1547,17 @@ final class MacroTrackingRepository implements Repository {
           );
         }
 
+        final quantityChanged =
+            existingItem.amount != amount ||
+            existingItem.portionId != portionId;
+        if (!quantityChanged) {
+          return _recomputeAndLoadMealLog(
+            txn,
+            existingItem.mealLogId,
+            logTime: logTime,
+          );
+        }
+
         final food = await _foodDao.selectOne(foodId, txn);
         if (food == null) {
           return err(
@@ -1664,6 +1675,15 @@ final class MacroTrackingRepository implements Repository {
                     type: SingleErrorTypes.invalidInput,
                     description: 'Logged item is not a recipe entry',
                   ),
+                );
+              }
+
+              final servingsChanged = existingItem.amount != servings;
+              if (!servingsChanged) {
+                return _recomputeAndLoadMealLog(
+                  txn,
+                  existingItem.mealLogId,
+                  logTime: logTime,
                 );
               }
 

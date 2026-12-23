@@ -1201,4 +1201,229 @@ void main() {
       expect(find.text('Chicken Breast'), findsOneWidget);
     },
   );
+
+  test('time-only edits preserve food and recipe snapshots after source changes', () async {
+    final foodRepo = FoodRepository.create();
+    final recipeRepo = RecipeRepository.create();
+    final macroRepo = MacroTrackingRepository.create();
+
+    final food = (await foodRepo.createFood(
+      const FoodInput(
+        name: 'Rice',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 130,
+        proteinBase: 3,
+        carbsBase: 28,
+        fatBase: 1,
+        portions: [FoodPortionInput(portionName: 'Cup', gramWeight: 150)],
+      ),
+    )).value;
+    final cupId = food.portions.single.id;
+    final recipe = (await recipeRepo.createRecipe(
+      RecipeInput(
+        name: 'Rice Bowl',
+        servingsYield: 1,
+        items: [RecipeItemInput(foodId: food.id, amount: 100)],
+      ),
+    )).value;
+
+    final logTime = DateTime(2026, 6, 20, 8, 0);
+    final movedTime = DateTime(2026, 6, 20, 12, 30);
+    final loggedFood = (await macroRepo.logFoodItem(
+      mealType: MealType.breakfast,
+      foodId: food.id,
+      portionId: cupId,
+      amount: 2,
+      logTime: logTime,
+    )).value;
+    final loggedRecipe = (await macroRepo.logRecipe(
+      mealType: MealType.lunch,
+      recipeId: recipe.id,
+      servings: 1,
+      logTime: logTime,
+    )).value;
+
+    // Modify both source food and source recipe after logging.
+    await foodRepo.updateFood(
+      food.id,
+      const FoodInput(
+        name: 'Rice v2',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 500,
+        proteinBase: 20,
+        carbsBase: 80,
+        fatBase: 10,
+        portions: [FoodPortionInput(portionName: 'Cup', gramWeight: 200)],
+      ),
+    );
+    await recipeRepo.updateRecipe(
+      recipe.id,
+      RecipeInput(
+        name: 'Rice Bowl v2',
+        servingsYield: 1,
+        items: [RecipeItemInput(foodId: food.id, amount: 200)],
+      ),
+    );
+
+    final updatedFood = await macroRepo.updateLoggedFoodItem(
+      itemId: loggedFood.items.single.id,
+      amount: 2,
+      portionId: cupId,
+      logTime: movedTime,
+    );
+    expect(updatedFood.isOk(), isTrue);
+    expect(updatedFood.value.totalCalories, loggedFood.totalCalories);
+    expect(updatedFood.value.items.single.loggedFoodName, 'Rice');
+    expect(updatedFood.value.logTime.toLocal().hour, 12);
+
+    final updatedRecipe = await macroRepo.updateLoggedRecipeItem(
+      itemId: loggedRecipe.items.single.id,
+      servings: 1,
+      logTime: movedTime,
+    );
+    expect(updatedRecipe.isOk(), isTrue);
+    expect(updatedRecipe.value.totalCalories, loggedRecipe.totalCalories);
+    expect(
+      updatedRecipe.value.items.single.loggedFoodName,
+      'Rice Bowl (1 serving)',
+    );
+    expect(updatedRecipe.value.logTime.toLocal().hour, 12);
+
+    // Omitting logTime succeeds even if stored meal logTime is on another date
+    // (simulating a timezone shift).
+    final crossDaySave = await macroRepo.updateLoggedFoodItem(
+      itemId: loggedFood.items.single.id,
+      amount: 2,
+      portionId: cupId,
+    );
+    expect(crossDaySave.isOk(), isTrue);
+  });
+
+  testWidgets(
+    'EditMealLogItemSheet warns on suspected lost portion and omits unchanged logTime',
+    (tester) async {
+      final food = FoodDto(
+        id: 77,
+        name: 'Oats',
+        category: FoodCategory.grainsAndCereals,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 100,
+        proteinBase: 4,
+        carbsBase: 18,
+        fatBase: 2,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        portions: const [
+          FoodPortionDto(
+            id: 10,
+            foodId: 77,
+            portionName: 'Cup',
+            gramWeight: 150,
+          ),
+        ],
+      );
+      final macroCubit = _TestMacroCubit();
+      final foodCubit = _TestFoodCubit([food]);
+      final recipeCubit = _TestRecipeCubit(const []);
+      addTearDown(macroCubit.close);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      final meal = MealLogDto(
+        id: 1,
+        dailyLogId: 1,
+        mealType: MealType.breakfast,
+        logTime: DateTime(2026, 6, 20, 8, 0),
+        totalCalories: 300,
+        totalProtein: 12,
+        totalCarbs: 54,
+        totalFat: 6,
+        items: const [
+          MealLogItemDto(
+            id: 50,
+            mealLogId: 1,
+            foodId: 77,
+            portionId: null,
+            amount: 2,
+            loggedFoodName: 'Oats',
+            loggedCalories: 300,
+            loggedProtein: 12,
+            loggedCarbs: 54,
+            loggedFat: 6,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macroCubit),
+            BlocProvider<FoodCubit>.value(value: foodCubit),
+            BlocProvider<RecipeCubit>.value(value: recipeCubit),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () => EditMealLogItemSheet.show(
+                    context,
+                    meal: meal,
+                    item: meal.items.single,
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      // Shows warning about possibly lost portion unit.
+      expect(
+        find.byKey(const ValueKey('edit-log-unit-warning')),
+        findsOneWidget,
+      );
+
+      // Saving without changing amount preserves snapshot and omits logTime.
+      final saveBtn = find.byKey(const ValueKey('edit-log-save-btn'));
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+      expect(macroCubit.updatedFoodItemId, 50);
+      expect(macroCubit.updatedFoodAmount, 2);
+      expect(macroCubit.updatedFoodPortionId, isNull);
+      expect(macroCubit.updatedFoodTime, isNull);
+
+      // Re-open, change amount without confirming unit -> blocked with error.
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('edit-log-amount-input')),
+        '3',
+      );
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('edit-log-error')), findsOneWidget);
+
+      // Confirm Grams -> allows saving with updated amount and omitted logTime.
+      final confirmBtn = find.byKey(
+        const ValueKey('edit-log-confirm-grams-btn'),
+      );
+      await tester.ensureVisible(confirmBtn);
+      await tester.tap(confirmBtn);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(saveBtn);
+      await tester.tap(saveBtn);
+      await tester.pumpAndSettle();
+      expect(macroCubit.updatedFoodAmount, 3);
+      expect(macroCubit.updatedFoodPortionId, isNull);
+      expect(macroCubit.updatedFoodTime, isNull);
+    },
+  );
 }
