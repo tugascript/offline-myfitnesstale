@@ -53,18 +53,19 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
     super.initState();
     _selectedType = widget.initialType;
     final cubit = context.read<ExerciseRecordCubit>();
-    final dateRange = _selectedType == ExerciseType.cardio
+    final isCardio = _selectedType == ExerciseType.cardio;
+    final dateRange = isCardio
         ? cubit.state.cardioRecordPagination.dateRange
         : cubit.state.recordPagination.dateRange;
-    final now = DateTime.now();
-    _dateRange = dateRange != null
-        ? DateTimeRange(start: dateRange.$1, end: dateRange.$2)
-        : DateTimeRange(
-            start: now.subtract(
-              const Duration(days: HistoryDatePolicy.defaultRangeDays),
-            ),
-            end: now,
-          );
+    final hasCached = isCardio
+        ? cubit.state.cardioRecords.isNotEmpty ||
+              cubit.state.cardioRecordPagination.total > 0
+        : cubit.state.exerciseRecords.isNotEmpty ||
+              cubit.state.recordPagination.total > 0;
+    _dateRange = HistoryDatePolicy.initialRange(
+      dateRange,
+      preserveNull: hasCached,
+    );
     _scrollController.addListener(_onScroll);
     _loadActiveTab(offset: 0);
   }
