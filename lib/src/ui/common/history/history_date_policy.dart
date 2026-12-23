@@ -70,7 +70,11 @@ abstract final class HistoryDatePolicy {
     }
     final effectiveNow = now ?? DateTime.now();
     return DateTimeRange(
-      start: effectiveNow.subtract(const Duration(days: defaultRangeDays)),
+      start: DateTime(
+        effectiveNow.year,
+        effectiveNow.month,
+        effectiveNow.day - defaultRangeDays,
+      ),
       end: effectiveNow,
     );
   }

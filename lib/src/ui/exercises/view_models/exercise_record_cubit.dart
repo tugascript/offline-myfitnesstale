@@ -66,7 +66,6 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         !scopeChanged &&
         !dateRangeChanged &&
         !state.isLoadingRecords &&
-        state.recordsError == null &&
         state.exerciseRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     if (!isLoadMore) {
@@ -472,6 +471,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     }
 
     final recordsUnchanged = state.recordsRequestId == initialRecordsRequestId;
+    final reloadInFlight = !recordsUnchanged && state.isLoadingRecords;
     final latestUnchanged = state.latestRequestId == initialLatestRequestId;
     final wasInPage = state.exerciseRecords.any((r) => r.id == id);
     final shouldUpdateRecords = recordsUnchanged || wasInPage;
@@ -505,6 +505,16 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         error: latestUnchanged ? Nullable(nextLatestError) : null,
       ),
     );
+    if (reloadInFlight && !shouldUpdateRecords) {
+      await getExerciseRecords(
+        exerciseId: state.recordPagination.exerciseId,
+        dateRange: state.recordPagination.dateRange,
+        limit: _activeRecordsLimit != null
+            ? _activeRecordsLimit!.limit
+            : state.recordPagination.limit,
+        offset: 0,
+      );
+    }
     return true;
   }
 
@@ -1213,7 +1223,6 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         !scopeChanged &&
         !dateRangeChanged &&
         !state.isLoadingCardioRecords &&
-        state.cardioRecordsError == null &&
         state.cardioRecords.isNotEmpty;
     final effectiveOffset = isLoadMore ? offset : 0;
     final effectiveLimit = isLoadMore && _activeCardioRecordsScope != null
