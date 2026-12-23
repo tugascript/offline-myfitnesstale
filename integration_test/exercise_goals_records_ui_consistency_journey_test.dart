@@ -242,7 +242,7 @@ void main() {
       );
       await harness.pumpUntilFound(tester, find.textContaining('80.00 KG'));
       await harness.pumpUntilFound(tester, find.byType(ExerciseRecordsChart));
-      expect(find.text('Est. Max (kg)'), findsOneWidget);
+      expect(find.text('Est. 1RM (kg)'), findsOneWidget);
       expect(
         find.descendant(
           of: find.byType(ExerciseRecordsChart),

@@ -427,4 +427,49 @@ void main() {
       throwsA(isA<BackupImportValidationException>()),
     );
   });
+
+  test('rejects snapshot with 500 orphaned foreign-key violations via fail-fast check', () async {
+    final db = await DatabaseHelper().db;
+    await _seedMinimalProfileAndSystem(db, 'FK User');
+    final snapshotPath = p.join(tempDir.path, 'many_fk_violations.db');
+    await DatabaseHelper().exportSnapshotTo(snapshotPath);
+
+    final snap = await openDatabase(snapshotPath, singleInstance: false);
+    try {
+      await snap.execute('PRAGMA foreign_keys = OFF');
+      final batch = snap.batch();
+      for (var i = 0; i < 500; i++) {
+        batch.insert(
+          CardioExerciseRecord.table,
+          CardioExerciseRecord(
+            exerciseId: 999999 + i,
+            mode: CardioBaseMode.units,
+            quantity: 1000,
+            durationSecs: 600,
+            rpe: 5,
+            recordDate: 1735689600,
+            createdAt: 1735689600,
+            updatedAt: 1735689600,
+          ).toMap(),
+        );
+      }
+      await batch.commit(noResult: true);
+    } finally {
+      await snap.close();
+    }
+
+    await expectLater(
+      () => BackupDbSnapshotReader.readAndValidate(
+        filePath: snapshotPath,
+        expectedMigrationVersion: 1,
+      ),
+      throwsA(
+        isA<BackupImportValidationException>().having(
+          (e) => e.message,
+          'message',
+          contains('foreign-key violations'),
+        ),
+      ),
+    );
+  });
 }

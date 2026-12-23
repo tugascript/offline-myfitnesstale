@@ -35,7 +35,7 @@ Top-level object:
 - **Import (`BackupDbSnapshotReader`):** Never replaces `app.db` directly. Staged `.db` files are verified **read-only** (`singleInstance: false`) before touching the live database:
   1. Size between 100 bytes and 100 MiB, valid `SQLite format 3\0` header, and non-WAL journal header (bytes 18–19 != `2`).
   2. `PRAGMA integrity_check == 'ok'`.
-  3. Empty `PRAGMA foreign_key_check`.
+  3. Empty `SELECT 1 FROM pragma_foreign_key_check LIMIT 1` (fail-fast at first violation, with `PRAGMA foreign_key_check` fallback on older SQLite builds).
   4. `PRAGMA user_version` matches the app's migration version (`1`).
   5. All 44 domain tables, their required columns (`PRAGMA table_info`), and `migrations` exist.
   6. Latest applied `up` migration (`ORDER BY version DESC, id DESC`) matches the app's schema version.
@@ -44,6 +44,7 @@ Top-level object:
 ## Compatibility & Restore Invariants
 
 - **Strict schema-version match:** In v1, imports require `migrationVersion == 1`. Malformed, truncated, WAL-mode, tampered, or incompatible files are rejected **before** opening any write transaction on `app.db`. Cross-table exercise-subtype and target-reference integrity checks run inside the atomic restore transaction and roll back completely on any violation.
+- **Pre-cardio v1 `.db` snapshot boundary:** Pre-release development `.db` snapshots exported before `cardio_exercise_records` existed fail the strict 44-table check despite sharing schema version `1` (whereas `.json`, `.umftbackup`, and `.emftbackup` treat missing tables as empty). Prior app versions did not expose `.db` import.
 - **Atomic restore:** All 44 tables are cleared and reinserted inside a single SQLite transaction in FK-safe order, followed by `PRAGMA foreign_key_check` and exercise-subtype/reference integrity checks (`BackupSnapshotStore`). Any error rolls back the entire transaction.
 - **Post-restore safety:** Restoring any backup clears `backup_configs`, `backups`, and `backup_passkeys`, deletes any stored scheduled passkey, disables scheduled backups, and reconciles local reminder schedules.
 - **Post-beta migration guarantee:** Schema v1 is frozen at **49 tables** (`migrations` + 48 create-schema tables). Starting with the first external beta, any future schema increment will include ordered migrations, upgrade fixtures, and backward-compatible import tests.

@@ -39,6 +39,9 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_record
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_db_snapshot_reader.dart';
+import 'package:myfitnesstale/src/data/repositories/backup/backup_json_codec.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_exercise_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/dtos/weight_record_dto.dart';
@@ -46,9 +49,11 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repo
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_records_chart.dart';
 import 'package:myfitnesstale/src/ui/weight/widgets/records/weight_records_chart.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:path/path.dart' as p;
@@ -374,12 +379,12 @@ Future<({List<int> strengthExIds, List<int> cardioExIds})> _seedDataset(
     await cBatch.commit(noResult: true);
   }
 
-  // 1,500 cardio exercise records (200 on cardioExIds.first).
+  // 1,500 cardio exercise records (exact 200 on cardioExIds.first).
   final cardioRecBatch = db.batch();
   for (var i = 0; i < 1500; i++) {
     final exId = i < 200
         ? cardioExIds.first
-        : cardioExIds[i % cardioExIds.length];
+        : cardioExIds[1 + (i % (cardioExIds.length - 1))];
     final d = now.subtract(Duration(days: i % 360));
     final u = DateUtilities.getDateUnix(d);
     cardioRecBatch.insert(
@@ -547,6 +552,7 @@ void main() {
       offset: 0,
     );
     swLoad.stop();
+    expect(cubit.state.cardioRecords.length, 200);
 
     final swCreate = Stopwatch()..start();
     final created = await cubit.createCardioExerciseRecord(
@@ -562,6 +568,7 @@ void main() {
     swCreate.stop();
 
     expect(created, isNotNull);
+    expect(cubit.state.cardioRecords.length, 201);
     // ignore: avoid_print
     print(
       'BENCH CARDIO_HISTORY_LOAD_200: load_us=${swLoad.elapsedMicroseconds} '
@@ -636,6 +643,195 @@ void main() {
     print(
       'BENCH WEIGHT_CHART_REBUILD_365: memoized_50_us=${swMemoized.elapsedMicroseconds} '
       'recompute_10_us=${swRecompute.elapsedMicroseconds}',
+    );
+  });
+
+  testWidgets('STRENGTH_CHART_REBUILD_365', (tester) async {
+    const exercise = ExerciseDto(
+      id: 1,
+      name: 'Bench Strength',
+      description: 'Compound lift',
+      difficulty: Difficulty.intermediate,
+      createdBy: CreatedBy.user,
+      details: StrengthExerciseDetails(
+        muscleGroup: MuscleGroup.push,
+        muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        weightProgress: ExerciseWeightProgress.positive,
+      ),
+    );
+    final now = DateTime(2026, 12, 20, 12, 0);
+    final records = List<ExerciseRecordDto>.generate(365, (i) {
+      final d = now.subtract(Duration(days: 364 - i));
+      final weight = 80000 + (i * 50) + ((i % 4) * 1000);
+      return ExerciseRecordDto(
+        id: i + 1,
+        exerciseId: 1,
+        weight: weight,
+        reps: 5,
+        maxStrength: (weight * (1 + 5 / 30)).round(),
+        recordDate: d,
+        exercise: exercise,
+      );
+    });
+
+    VoidCallback? triggerRebuild;
+    VoidCallback? toggleUnits;
+    var counter = 0;
+    var units = Units.metric;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light().copyWith(
+          extensions: [AppColorsExtension.light],
+        ),
+        home: AppSizesScope(
+          sizes: AppSizes.forScreenSize(AppScreenSize.md),
+          appBarTokens: AppBarTokens.forScreenSize(AppScreenSize.md),
+          child: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) {
+                triggerRebuild = () => setState(() => counter++);
+                toggleUnits = () => setState(
+                  () => units = units == Units.metric
+                      ? Units.imperial
+                      : Units.metric,
+                );
+                return SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      Text('$counter'),
+                      ExerciseRecordsChart(
+                        units: units,
+                        records: records,
+                        exercise: exercise,
+                        isLoading: false,
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final swMemoized = Stopwatch()..start();
+    for (var i = 0; i < 50; i++) {
+      triggerRebuild!();
+      await tester.pump();
+    }
+    swMemoized.stop();
+
+    final swRecompute = Stopwatch()..start();
+    for (var i = 0; i < 10; i++) {
+      toggleUnits!();
+      await tester.pump();
+    }
+    swRecompute.stop();
+
+    expect(find.byType(ExerciseRecordsChart), findsOneWidget);
+    // ignore: avoid_print
+    print(
+      'BENCH STRENGTH_CHART_REBUILD_365: memoized_50_us=${swMemoized.elapsedMicroseconds} '
+      'recompute_10_us=${swRecompute.elapsedMicroseconds}',
+    );
+  });
+
+  test('DB_SNAPSHOT_READ_LARGE', () async {
+    final db = await DatabaseHelper().db;
+    await _seedDataset(db);
+
+    // Grow dataset to ~25,000 rows by inserting 20,000 additional foods.
+    final nowUnix = DateUtilities.getDateUnix(DateTime(2026, 12, 20, 12, 0));
+    final batch = db.batch();
+    for (var i = 0; i < 20000; i++) {
+      batch.insert(
+        Food.table,
+        Food(
+          name: 'Large Bench Food $i',
+          category: FoodCategory.meatAndPoultry,
+          servingSizeBaseGrams: 100,
+          caloriesBase: 150 + (i % 400),
+          proteinBase: 15,
+          carbsBase: 20,
+          fatBase: 4,
+          createdBy: CreatedBy.user,
+          createdAt: nowUnix,
+          updatedAt: nowUnix,
+        ).toMap(),
+      );
+    }
+    await batch.commit(noResult: true);
+
+    final snapshotPath = p.join(tempDir.path, 'large_snapshot.db');
+    await DatabaseHelper().exportSnapshotTo(snapshotPath);
+    final fileBytes = await File(snapshotPath).length();
+
+    final rssBefore = ProcessInfo.currentRss;
+    final swCold = Stopwatch()..start();
+    final coldDecoded = await BackupDbSnapshotReader.readAndValidate(
+      filePath: snapshotPath,
+      expectedMigrationVersion: 1,
+    );
+    swCold.stop();
+    final rssAfter = ProcessInfo.currentRss;
+
+    final swWarm = Stopwatch()..start();
+    final warmDecoded = await BackupDbSnapshotReader.readAndValidate(
+      filePath: snapshotPath,
+      expectedMigrationVersion: 1,
+    );
+    swWarm.stop();
+
+    expect(coldDecoded.totalRows, greaterThan(24000));
+    expect(warmDecoded.totalRows, coldDecoded.totalRows);
+
+    // Inject 500 orphaned FK violations and time fail-fast rejection.
+    final badSnapshotPath = p.join(tempDir.path, 'large_bad_fk.db');
+    await File(snapshotPath).copy(badSnapshotPath);
+    final badDb = await openDatabase(badSnapshotPath, singleInstance: false);
+    try {
+      await badDb.execute('PRAGMA foreign_keys = OFF');
+      final fkBatch = badDb.batch();
+      for (var i = 0; i < 500; i++) {
+        fkBatch.insert(
+          CardioExerciseRecord.table,
+          CardioExerciseRecord(
+            exerciseId: 888888 + i,
+            mode: CardioBaseMode.units,
+            quantity: 1000,
+            durationSecs: 600,
+            rpe: 5,
+            recordDate: nowUnix,
+            createdAt: nowUnix,
+            updatedAt: nowUnix,
+          ).toMap(),
+        );
+      }
+      await fkBatch.commit(noResult: true);
+    } finally {
+      await badDb.close();
+    }
+
+    final swReject = Stopwatch()..start();
+    await expectLater(
+      () => BackupDbSnapshotReader.readAndValidate(
+        filePath: badSnapshotPath,
+        expectedMigrationVersion: 1,
+      ),
+      throwsA(isA<BackupImportValidationException>()),
+    );
+    swReject.stop();
+
+    // ignore: avoid_print
+    print(
+      'BENCH DB_SNAPSHOT_READ_LARGE: cold_us=${swCold.elapsedMicroseconds} '
+      'warm_us=${swWarm.elapsedMicroseconds} '
+      'reject_fk_us=${swReject.elapsedMicroseconds} '
+      'total_rows=${coldDecoded.totalRows} file_bytes=$fileBytes '
+      'rss_before_bytes=$rssBefore rss_after_bytes=$rssAfter',
     );
   });
 }
