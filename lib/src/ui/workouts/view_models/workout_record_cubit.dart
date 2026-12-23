@@ -63,7 +63,7 @@ class WorkoutRecordCubit extends Cubit<WorkoutRecordState> {
 
     final result = await _workoutRecordService.getWorkoutRecords(
       workoutId: workoutId,
-      dateRange: dateRange ?? state.pagination.dateRange,
+      dateRange: dateRange,
       skipSkipped: resolvedSkipSkipped,
       limit: limit ?? state.pagination.limit,
       offset: offset ?? state.pagination.offset,
@@ -110,7 +110,7 @@ class WorkoutRecordCubit extends Cubit<WorkoutRecordState> {
             : workoutRecords,
         pagination: state.pagination.copyWith(
           workoutId: Nullable(workoutId),
-          dateRange: dateRange != null ? Nullable(dateRange) : null,
+          dateRange: Nullable(dateRange),
           skipSkipped: resolvedSkipSkipped,
           total: paginatedData.total,
           limit: paginatedData.limit,

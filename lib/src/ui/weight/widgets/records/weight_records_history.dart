@@ -68,7 +68,12 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
 
     final cubit = context.read<WeightRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
-    _dateRange = HistoryDatePolicy.initialRange(dateRange);
+    _dateRange = HistoryDatePolicy.initialRange(
+      dateRange,
+      preserveNull:
+          cubit.state.weightRecords.isNotEmpty ||
+          cubit.state.recordPagination.total > 0,
+    );
     widget.scrollController?.addListener(_onScroll);
     _load(limit: null, offset: 0);
   }
