@@ -25,6 +25,8 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             git diff --check "${{ github.event.pull_request.base.sha }}...HEAD"
+          elif [ -n "${{ github.event.before }}" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            git diff --check "${{ github.event.before }}...HEAD"
           elif git rev-parse HEAD^ >/dev/null 2>&1; then
             git diff --check HEAD^ HEAD
           else
@@ -69,16 +71,18 @@ jobs:
         run: flutter build apk --debug
       - name: Verify release build fails closed without keystore
         run: |
-          set +e
-          output="$(./android/gradlew -p android :app:assembleRelease --dry-run 2>&1)"
-          status=$?
-          set -e
-          echo "$output"
-          if [ "$status" -eq 0 ]; then
-            echo "ERROR: release build did not fail closed without keystore"
-            exit 1
-          fi
-          if ! echo "$output" | grep -q "Release signing is not configured"; then
-            echo "ERROR: release build failed for an unexpected reason"
-            exit 1
-          fi
+          for task in :app:assembleRelease :app:bundleRelease; do
+            set +e
+            output="$(./android/gradlew -p android "$task" --dry-run 2>&1)"
+            status=$?
+            set -e
+            echo "$output"
+            if [ "$status" -eq 0 ]; then
+              echo "ERROR: $task did not fail closed without keystore"
+              exit 1
+            fi
+            if ! echo "$output" | grep -q "Release signing is not configured"; then
+              echo "ERROR: $task failed for an unexpected reason"
+              exit 1
+            fi
+          done

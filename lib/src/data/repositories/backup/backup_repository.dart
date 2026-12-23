@@ -821,8 +821,15 @@ final class BackupRepository implements Repository {
           ),
         );
       }
+      final containedPath = await _resolveContainedStagedImport(stagedFile);
+      if (containedPath == null) {
+        shouldCleanup = false;
+        throw const BackupImportValidationException(
+          'Selected backup file path is outside the imports directory',
+        );
+      }
       final inspectedFormat = await BackupBinaryCodec.inspectFileFormat(
-        filePath: staged.filePath,
+        filePath: containedPath,
         originalFileName: staged.originalFileName,
       );
       if (inspectedFormat != staged.format) {
@@ -950,30 +957,64 @@ final class BackupRepository implements Repository {
     }
   }
 
-  Future<void> _deleteContainedStagedImport(File stagedFile) async {
+  Future<String?> _resolveContainedStagedImport(File stagedFile) async {
+    final importsDir = await _fileStorageService.getImportsDirectory();
+    final canonicalImports = p.canonicalize(importsDir.path);
+    final realImports = await Directory(canonicalImports).exists()
+        ? Directory(canonicalImports).resolveSymbolicLinksSync()
+        : canonicalImports;
+    final canonicalTarget = p.canonicalize(stagedFile.path);
+    if (!p.isWithin(canonicalImports, canonicalTarget)) {
+      _logger.warning('Refused staged import path outside imports directory');
+      return null;
+    }
+    if (await FileSystemEntity.isLink(canonicalTarget)) {
+      _logger.warning('Refused symlink staged import path');
+      return null;
+    }
+    final parentDir = File(canonicalTarget).parent;
+    final realParent = await parentDir.exists()
+        ? parentDir.resolveSymbolicLinksSync()
+        : p.canonicalize(parentDir.path);
+    final realTarget = p.join(realParent, p.basename(canonicalTarget));
+    if (!p.isWithin(realImports, realTarget)) {
+      _logger.warning(
+        'Refused staged import path resolving outside imports directory',
+      );
+      return null;
+    }
+    return realTarget;
+  }
+
+  Future<bool> _deleteContainedStagedImport(File stagedFile) async {
     try {
-      final importsDir = await _fileStorageService.getImportsDirectory();
-      final canonicalImports = p.canonicalize(importsDir.path);
-      final canonicalTarget = p.canonicalize(stagedFile.path);
-      if (!p.isWithin(canonicalImports, canonicalTarget)) {
-        _logger.warning(
-          'Refused to delete staged import path outside imports directory',
-        );
-        return;
+      final containedPath = await _resolveContainedStagedImport(stagedFile);
+      if (containedPath == null) {
+        return false;
       }
       await _fileStorageService.deleteFileQuietly(
-        File(canonicalTarget),
+        File(containedPath),
         'staged import file',
       );
+      return !await File(containedPath).exists();
     } catch (e, st) {
       _logger.warning('Failed to delete staged import file', e, st);
+      return false;
     }
   }
 
   Future<Result<void, ServiceError<OperationErrorTypes>>> cancelStagedImport(
     StagedImportDto staged,
   ) => _guardOp('Failed to clean up staged backup import', () async {
-    await _deleteContainedStagedImport(File(staged.filePath));
+    final deleted = await _deleteContainedStagedImport(File(staged.filePath));
+    if (!deleted) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to clean up staged backup import',
+        ),
+      );
+    }
     return ok(null);
   });
 
