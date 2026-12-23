@@ -656,8 +656,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: SizedBox(
-              height: 300,
+            body: SingleChildScrollView(
               child: ExerciseRecordsChart(
                 units: Units.metric,
                 records: [oldRecord],

@@ -44,23 +44,103 @@ class ExerciseProgressScreen extends StatefulWidget {
 }
 
 class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
+  final ScrollController _scrollController = ScrollController();
   late DateTimeRange _dateRange;
   late ExerciseType _selectedType;
 
   @override
   void initState() {
     super.initState();
-
     _selectedType = widget.initialType;
     final cubit = context.read<ExerciseRecordCubit>();
     final dateRange = _selectedType == ExerciseType.cardio
         ? cubit.state.cardioRecordPagination.dateRange
         : cubit.state.recordPagination.dateRange;
     final now = DateTime.now();
-    _dateRange = DateTimeRange(
-      start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
-      end: dateRange?.$2 ?? now,
+    _dateRange = HistoryDatePolicy.clampInitialRange(
+      DateTimeRange(
+        start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
+        end: dateRange?.$2 ?? now,
+      ),
+      now: now,
     );
+    _scrollController.addListener(_onScroll);
+    _loadActiveTab(offset: 0);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.maxScrollExtent <= 0) return;
+    if (position.pixels < position.maxScrollExtent * 0.9) return;
+
+    final cubit = context.read<ExerciseRecordCubit>();
+    final state = cubit.state;
+    if (_selectedType == ExerciseType.cardio) {
+      final isGlobal =
+          state.cardioRecordPagination.exerciseId == null &&
+          (!state.hasRequestedCardioScope ||
+              state.requestedCardioExerciseId == null);
+      final hasMore =
+          isGlobal &&
+          state.cardioRecords.length < state.cardioRecordPagination.total;
+      if (hasMore &&
+          !state.isLoadingCardioRecords &&
+          state.cardioRecordsError == null) {
+        _loadGlobalCardio(offset: state.cardioRecords.length);
+      }
+      return;
+    }
+
+    final isGlobal =
+        state.recordPagination.exerciseId == null &&
+        (!state.hasRequestedRecordsScope ||
+            state.requestedRecordsExerciseId == null);
+    final hasMore =
+        isGlobal && state.exerciseRecords.length < state.recordPagination.total;
+    if (hasMore && !state.isLoadingRecords && state.recordsError == null) {
+      _loadGlobalStrength(offset: state.exerciseRecords.length);
+    }
+  }
+
+  Future<void> _loadActiveTab({required int offset}) {
+    if (_selectedType == ExerciseType.cardio) {
+      return _loadGlobalCardio(offset: offset);
+    }
+    return _loadGlobalStrength(offset: offset);
+  }
+
+  Future<void> _loadGlobalStrength({required int offset}) =>
+      context.read<ExerciseRecordCubit>().getExerciseRecords(
+        dateRange: (_dateRange.start, _dateRange.end),
+        limit: HistoryDatePolicy.globalPageSize,
+        offset: offset,
+      );
+
+  Future<void> _loadGlobalCardio({required int offset}) =>
+      context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
+        dateRange: (_dateRange.start, _dateRange.end),
+        limit: HistoryDatePolicy.globalPageSize,
+        offset: offset,
+      );
+
+  Future<void> _onDateRangeChanged(DateTimeRange picked) async {
+    if (picked == _dateRange) return;
+    if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
+      AppSnackBar.showError(
+        context,
+        'Please select a range of one year or less.',
+      );
+      return;
+    }
+    setState(() => _dateRange = picked);
+    await _loadActiveTab(offset: 0);
   }
 
   Future<void> _openExerciseRecords(int exerciseId) async {
@@ -73,20 +153,12 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
 
     final cubit = context.read<ExerciseRecordCubit>();
     if (_selectedType == ExerciseType.cardio) {
-      await cubit.getCardioExerciseRecords(
-        dateRange: (_dateRange.start, _dateRange.end),
-        limit: CardioProgressHistory.pageSize,
-        offset: 0,
-      );
+      await _loadGlobalCardio(offset: 0);
       return;
     }
     await Future.wait([
       cubit.getLatestExerciseRecord(),
-      cubit.getExerciseRecords(
-        dateRange: (_dateRange.start, _dateRange.end),
-        limit: ExerciseProgressHistory.pageSize,
-        offset: 0,
-      ),
+      _loadGlobalStrength(offset: 0),
     ]);
   }
 
@@ -96,63 +168,99 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
 
     return AppScaffold(
       title: 'Exercise Progress',
-      scrollable: true,
+      scrollable: false,
       body: BlocBuilder<ProfileCubit, ProfileState>(
         buildWhen: (previous, current) =>
             previous.system?.units != current.system?.units,
         builder: (context, profileState) {
           final units = profileState.system?.units ?? Units.metric;
 
-          return Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
-              listenWhen: (previous, current) =>
-                  (ModalRoute.of(context)?.isCurrent ?? true) &&
-                  current.error != null &&
-                  current.error != previous.error,
-              listener: (context, state) {
-                if (state.error != null) {
-                  AppSnackBar.showError(context, state.error!.description);
-                }
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.max,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ExerciseTypeToggle(
-                    key: const ValueKey('exercise-progress-type-toggle'),
-                    selectedType: _selectedType,
-                    onChanged: (type) {
-                      setState(() => _selectedType = type);
-                    },
+          return BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
+            listenWhen: (previous, current) =>
+                (ModalRoute.of(context)?.isCurrent ?? true) &&
+                current.error != null &&
+                current.error != previous.error,
+            listener: (context, state) {
+              if (state.error != null) {
+                AppSnackBar.showError(context, state.error!.description);
+              }
+            },
+            child: CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.all(sizes.viewPadding),
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ExerciseTypeToggle(
+                              key: const ValueKey(
+                                'exercise-progress-type-toggle',
+                              ),
+                              selectedType: _selectedType,
+                              onChanged: (type) {
+                                if (type == _selectedType) return;
+                                setState(() => _selectedType = type);
+                                _loadActiveTab(offset: 0);
+                              },
+                            ),
+                            SizedBox(height: sizes.spacing),
+                          ],
+                        ),
+                      ),
+                      if (_selectedType == ExerciseType.strength) ...[
+                        SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              LatestExerciseProgressRecord(
+                                units: units,
+                                onOpenExerciseRecords: _openExerciseRecords,
+                              ),
+                              SizedBox(height: sizes.spacing),
+                            ],
+                          ),
+                        ),
+                        ExerciseProgressHistory(
+                          units: units,
+                          dateRange: _dateRange,
+                          onDateRangeChanged: _onDateRangeChanged,
+                          onOpenExerciseRecords: _openExerciseRecords,
+                          onRetry: () => _loadGlobalStrength(offset: 0),
+                          onLoadMore: () => _loadGlobalStrength(
+                            offset: context
+                                .read<ExerciseRecordCubit>()
+                                .state
+                                .exerciseRecords
+                                .length,
+                          ),
+                        ),
+                      ] else ...[
+                        CardioProgressHistory(
+                          dateRange: _dateRange,
+                          units: units,
+                          onDateRangeChanged: _onDateRangeChanged,
+                          onOpenExerciseRecords: _openExerciseRecords,
+                          onRetry: () => _loadGlobalCardio(offset: 0),
+                          onLoadMore: () => _loadGlobalCardio(
+                            offset: context
+                                .read<ExerciseRecordCubit>()
+                                .state
+                                .cardioRecords
+                                .length,
+                          ),
+                        ),
+                      ],
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: sizes.doubleSpacing),
+                      ),
+                    ],
                   ),
-                  SizedBox(height: sizes.spacing),
-                  if (_selectedType == ExerciseType.strength) ...[
-                    LatestExerciseProgressRecord(
-                      units: units,
-                      onOpenExerciseRecords: _openExerciseRecords,
-                    ),
-                    SizedBox(height: sizes.spacing),
-                    ExerciseProgressHistory(
-                      units: units,
-                      dateRange: _dateRange,
-                      onDateRangeChanged: (range) {
-                        setState(() => _dateRange = range);
-                      },
-                      onOpenExerciseRecords: _openExerciseRecords,
-                    ),
-                  ] else ...[
-                    CardioProgressHistory(
-                      dateRange: _dateRange,
-                      units: units,
-                      onDateRangeChanged: (range) {
-                        setState(() => _dateRange = range);
-                      },
-                      onOpenExerciseRecords: _openExerciseRecords,
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
           );
         },

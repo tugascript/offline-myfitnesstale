@@ -27,17 +27,25 @@ import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
+import './exercise_record_card.dart';
 import './exercise_records_chart.dart';
-import './exercise_records_list.dart';
 
+/// Sliver displaying exercise-scoped strength history with a 500-record chart
+/// cap (plus truncation callout) and lazy 50-row List pagination past 1,000+
+/// rows.
 class ExerciseRecordsHistory extends StatefulWidget {
+  static const int chartMaxRecords = HistoryDatePolicy.chartMaxRecords;
+  static const int pageSize = HistoryDatePolicy.detailPageSize;
+
   final Units units;
   final ExerciseDto exercise;
+  final ScrollController? scrollController;
 
   const ExerciseRecordsHistory({
     super.key,
     required this.units,
     required this.exercise,
+    this.scrollController,
   });
 
   @override
@@ -55,58 +63,113 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     final cubit = context.read<ExerciseRecordCubit>();
     final dateRange = cubit.state.recordPagination.dateRange;
     final now = DateTime.now();
-    _dateRange = DateTimeRange(
-      start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
-      end: dateRange?.$2 ?? now,
+    _dateRange = HistoryDatePolicy.clampInitialRange(
+      DateTimeRange(
+        start: dateRange?.$1 ?? now.subtract(const Duration(days: 90)),
+        end: dateRange?.$2 ?? now,
+      ),
+      now: now,
     );
-    cubit.getExerciseRecords(
-      dateRange: (_dateRange.start, _dateRange.end),
-      exerciseId: widget.exercise.id,
-      limit: 1000,
-      offset: 0,
-    );
+    widget.scrollController?.addListener(_onScroll);
+    _load(limit: ExerciseRecordsHistory.chartMaxRecords, offset: 0);
   }
 
   @override
   void didUpdateWidget(covariant ExerciseRecordsHistory oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController?.removeListener(_onScroll);
+      widget.scrollController?.addListener(_onScroll);
+    }
     if (oldWidget.exercise.id != widget.exercise.id) {
-      context.read<ExerciseRecordCubit>().getExerciseRecords(
-        dateRange: (_dateRange.start, _dateRange.end),
-        exerciseId: widget.exercise.id,
-        limit: 1000,
+      _load(
+        limit: _showChart
+            ? ExerciseRecordsHistory.chartMaxRecords
+            : ExerciseRecordsHistory.pageSize,
         offset: 0,
       );
     }
   }
 
-  Future<void> _onRangeSelected(DateTimeRange picked) async {
+  @override
+  void dispose() {
+    widget.scrollController?.removeListener(_onScroll);
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_showChart) return;
+    final controller = widget.scrollController;
+    if (controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    if (position.maxScrollExtent <= 0) return;
+    if (position.pixels < position.maxScrollExtent * 0.9) return;
+    _loadMoreIfAvailable();
+  }
+
+  void _load({required int limit, required int offset}) {
+    context.read<ExerciseRecordCubit>().getExerciseRecords(
+      dateRange: (_dateRange.start, _dateRange.end),
+      exerciseId: widget.exercise.id,
+      limit: limit,
+      offset: offset,
+    );
+  }
+
+  void _loadMoreIfAvailable() {
+    final state = context.read<ExerciseRecordCubit>().state;
+    final matchesExercise =
+        state.recordPagination.exerciseId == widget.exercise.id;
+    final hasMore =
+        matchesExercise &&
+        state.exerciseRecords.length < state.recordPagination.total;
+    if (!hasMore || state.isRecordsLoading || state.recordsError != null) {
+      return;
+    }
+    _load(
+      limit: ExerciseRecordsHistory.pageSize,
+      offset: state.exerciseRecords.length,
+    );
+  }
+
+  void _onShowChartChanged(bool showChart) {
+    if (showChart == _showChart) return;
+    setState(() => _showChart = showChart);
+    if (!showChart) return;
+    final state = context.read<ExerciseRecordCubit>().state;
+    final matchesExercise =
+        state.recordPagination.exerciseId == widget.exercise.id;
+    if (!matchesExercise) {
+      _load(limit: ExerciseRecordsHistory.chartMaxRecords, offset: 0);
+      return;
+    }
+    final needsHydration =
+        state.exerciseRecords.length < state.recordPagination.total &&
+        state.exerciseRecords.length < ExerciseRecordsHistory.chartMaxRecords;
+    if (needsHydration && !state.isRecordsLoading) {
+      _load(limit: ExerciseRecordsHistory.chartMaxRecords, offset: 0);
+    }
+  }
+
+  void _onRangeSelected(DateTimeRange picked) {
     if (picked == _dateRange) {
       return;
     }
-
-    final difference = picked.end.difference(picked.start).inDays;
-    if (difference > 365) {
-      if (mounted) {
-        AppSnackBar.showError(
-          context,
-          'Please select a range of one year or less.',
-        );
-      }
+    if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
+      AppSnackBar.showError(
+        context,
+        'Please select a range of one year or less.',
+      );
       return;
     }
 
-    setState(() {
-      _dateRange = picked;
-    });
-    if (mounted) {
-      await context.read<ExerciseRecordCubit>().getExerciseRecords(
-        exerciseId: widget.exercise.id,
-        dateRange: (_dateRange.start, _dateRange.end),
-        limit: 1000,
-        offset: 0,
-      );
-    }
+    setState(() => _dateRange = picked);
+    _load(
+      limit: _showChart
+          ? ExerciseRecordsHistory.chartMaxRecords
+          : ExerciseRecordsHistory.pageSize,
+      offset: 0,
+    );
   }
 
   @override
@@ -114,92 +177,177 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     final sizes = context.appSizes;
     final breakPoint = AppBreakPoint.fromContext(context);
     final now = DateTime.now();
-    final oneYearAgo = now.subtract(const Duration(days: 365));
-    final firstDate = DateTime(2025).isAfter(oneYearAgo)
-        ? DateTime(2025)
-        : oneYearAgo;
-    final initialStart = _dateRange.start.isBefore(firstDate)
-        ? firstDate
-        : (_dateRange.start.isAfter(now) ? now : _dateRange.start);
-    final initialEnd = _dateRange.end.isAfter(now)
-        ? now
-        : (_dateRange.end.isBefore(initialStart)
-              ? initialStart
-              : _dateRange.end);
+    final clampedRange = HistoryDatePolicy.clampInitialRange(
+      _dateRange,
+      now: now,
+    );
     final dateRangeText =
-        "${Formatters.formatDate(widget.units, _dateRange.start)} - ${Formatters.formatDate(widget.units, _dateRange.end)}";
+        '${Formatters.formatDate(widget.units, _dateRange.start)} - '
+        '${Formatters.formatDate(widget.units, _dateRange.end)}';
 
-    return RecordHistorySection(
-      title: 'Records History',
-      showChart: _showChart,
-      onShowChartChanged: (value) {
-        setState(() {
-          _showChart = value;
-        });
-      },
-      filterBar: AppDateRangeFilterBar(
-        selectedRange: DateTimeRange(start: initialStart, end: initialEnd),
-        formattedRange: dateRangeText,
-        firstDate: firstDate,
-        lastDate: now,
-        onRangeSelected: _onRangeSelected,
+    final headerSliver = SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: sizes.spacing),
+        child: RecordHistoryHeader(
+          title: 'Records History',
+          showChart: _showChart,
+          onShowChartChanged: _onShowChartChanged,
+          filterBar: AppDateRangeFilterBar(
+            selectedRange: clampedRange,
+            formattedRange: dateRangeText,
+            firstDate: HistoryDatePolicy.earliestDate,
+            lastDate: now,
+            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
+            onRangeSelected: _onRangeSelected,
+          ),
+        ),
       ),
-      child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-        builder: (context, state) {
-          final isLoading = state.isRecordsLoading;
-          final records =
-              state.recordPagination.exerciseId == widget.exercise.id
-              ? state.exerciseRecords
-              : const <ExerciseRecordDto>[];
+    );
 
-          if (!isLoading && state.recordsError != null) {
-            return ExerciseProgressErrorCard(
-              message: state.recordsError!.description,
-              onRetry: () {
-                context.read<ExerciseRecordCubit>().getExerciseRecords(
-                  dateRange: (_dateRange.start, _dateRange.end),
-                  exerciseId: widget.exercise.id,
-                  limit: 1000,
-                  offset: 0,
-                );
-              },
-            );
-          }
+    return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isLoadingRecords != current.isLoadingRecords ||
+          previous.isLoadingMoreRecords != current.isLoadingMoreRecords ||
+          previous.recordPagination != current.recordPagination ||
+          previous.exerciseRecords != current.exerciseRecords ||
+          previous.recordsError != current.recordsError ||
+          previous.isMutating != current.isMutating,
+      builder: (context, state) {
+        final matchesExercise =
+            state.recordPagination.exerciseId == widget.exercise.id;
+        final isLoading = state.isRecordsLoading;
+        final isLoadingMore = matchesExercise && state.isLoadingMoreRecords;
+        final records = matchesExercise
+            ? state.exerciseRecords
+            : const <ExerciseRecordDto>[];
+        final total = matchesExercise ? state.recordPagination.total : 0;
 
-          if (!isLoading && records.isEmpty) {
-            return AppEmptyState.list(
-              height: breakPoint.height / 3,
-              message: 'Empty history',
-              icon: _showChart ? Icons.auto_graph : Icons.history,
-            );
-          }
-
-          return SizedBox(
-            height: breakPoint.height / 2.375,
-            width: double.infinity,
-            child: !_showChart
-                ? ExerciseRecordsList(
-                    units: widget.units,
-                    exercise: widget.exercise,
-                    records: records,
-                    isLoading: isLoading,
-                    isMutating: state.isLoading,
-                  )
-                : AppCard(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: sizes.padding,
-                      vertical: sizes.doublePadding,
-                    ),
-                    child: ExerciseRecordsChart(
-                      exercise: widget.exercise,
-                      records: records,
-                      units: widget.units,
-                      isLoading: isLoading,
-                    ),
+        if (!isLoading && state.recordsError != null && records.isEmpty) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: ExerciseProgressErrorCard(
+                  message: state.recordsError!.description,
+                  onRetry: () => _load(
+                    limit: _showChart
+                        ? ExerciseRecordsHistory.chartMaxRecords
+                        : ExerciseRecordsHistory.pageSize,
+                    offset: 0,
                   ),
+                ),
+              ),
+            ],
           );
-        },
-      ),
+        }
+
+        if (isLoading && !isLoadingMore && records.isEmpty) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
+            ],
+          );
+        }
+
+        if (!isLoading && records.isEmpty) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: AppEmptyState.list(
+                  height: breakPoint.height / 3,
+                  message: 'Empty history',
+                  icon: _showChart ? Icons.auto_graph : Icons.history,
+                ),
+              ),
+            ],
+          );
+        }
+
+        if (_showChart) {
+          final isTruncated = total > ExerciseRecordsHistory.chartMaxRecords;
+          final chartRecords =
+              records.length > ExerciseRecordsHistory.chartMaxRecords
+              ? records.sublist(0, ExerciseRecordsHistory.chartMaxRecords)
+              : records;
+
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (isTruncated) ...[
+                      AppCallout(
+                        key: const ValueKey(
+                          'strength-chart-truncation-callout',
+                        ),
+                        tone: AppCalloutTone.info,
+                        icon: Icons.info_outline,
+                        message:
+                            'Showing the latest ${ExerciseRecordsHistory.chartMaxRecords} of $total sessions in chart. Narrow the date range or switch to List view to access all records.',
+                      ),
+                      SizedBox(height: sizes.spacing),
+                    ],
+                    AppCard(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: sizes.padding,
+                        vertical: sizes.doublePadding,
+                      ),
+                      child: AppSkeleton(
+                        enabled: isLoading && !isLoadingMore,
+                        child: ExerciseRecordsChart(
+                          exercise: widget.exercise,
+                          records: chartRecords,
+                          units: widget.units,
+                          isLoading: isLoading && !isLoadingMore,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+
+        final hasMore = matchesExercise && records.length < total;
+
+        return SliverMainAxisGroup(
+          slivers: [
+            headerSliver,
+            SliverList.separated(
+              itemCount: records.length,
+              separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
+              itemBuilder: (context, index) => ExerciseRecordCard(
+                units: widget.units,
+                exercise: widget.exercise,
+                record: records[index],
+                isLoading: state.isMutating,
+              ),
+            ),
+            RecordHistorySliverFooter(
+              isLoadingMore: isLoadingMore,
+              hasMore: hasMore,
+              errorMessage: matchesExercise
+                  ? state.recordsError?.description
+                  : null,
+              loadMoreButtonKey: const ValueKey('strength-detail-load-more'),
+              retryButtonKey: const ValueKey('strength-detail-load-more-retry'),
+              onLoadMore: () => _load(
+                limit: ExerciseRecordsHistory.pageSize,
+                offset: records.length,
+              ),
+              onRetry: () => _load(
+                limit: ExerciseRecordsHistory.pageSize,
+                offset: records.length,
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

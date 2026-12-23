@@ -26,15 +26,19 @@ import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
 import './exercise_progress_error_card.dart';
-import './exercise_progress_records_list.dart';
+import './exercise_progress_record_card.dart';
 
-class ExerciseProgressHistory extends StatefulWidget {
-  static const int pageSize = 20;
+/// Stateless sliver displaying global strength exercise records. Load ownership
+/// belongs to the parent screen (`ExerciseProgressScreen`).
+class ExerciseProgressHistory extends StatelessWidget {
+  static const int pageSize = HistoryDatePolicy.globalPageSize;
 
   final Units units;
   final DateTimeRange dateRange;
   final ValueChanged<DateTimeRange> onDateRangeChanged;
   final Future<void> Function(int exerciseId) onOpenExerciseRecords;
+  final VoidCallback? onRetry;
+  final VoidCallback? onLoadMore;
 
   const ExerciseProgressHistory({
     super.key,
@@ -42,163 +46,164 @@ class ExerciseProgressHistory extends StatefulWidget {
     required this.dateRange,
     required this.onDateRangeChanged,
     required this.onOpenExerciseRecords,
+    this.onRetry,
+    this.onLoadMore,
   });
 
-  @override
-  State<ExerciseProgressHistory> createState() =>
-      _ExerciseProgressHistoryState();
-}
-
-class _ExerciseProgressHistoryState extends State<ExerciseProgressHistory> {
-  final ScrollController _scrollController = ScrollController();
-  bool _refetchTriggered = false;
-  bool _waitingForPostFrame = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_onScroll);
+  void _defaultRetry(BuildContext context) {
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: (widget.dateRange.start, widget.dateRange.end),
-      limit: ExerciseProgressHistory.pageSize,
+      dateRange: (dateRange.start, dateRange.end),
+      limit: pageSize,
       offset: 0,
     );
   }
 
-  @override
-  void dispose() {
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!_scrollController.hasClients) {
-      return;
-    }
-
-    final cubit = context.read<ExerciseRecordCubit>();
-    final state = cubit.state;
-    final isNearBottom =
-        _scrollController.offset >=
-        _scrollController.position.maxScrollExtent * 0.9;
-    final hasMore = state.exerciseRecords.length < state.recordPagination.total;
-
-    if (isNearBottom &&
-        hasMore &&
-        !state.isRecordsLoading &&
-        state.recordsError == null) {
-      cubit.getExerciseRecords(
-        dateRange: (widget.dateRange.start, widget.dateRange.end),
-        limit: state.recordPagination.limit,
-        offset: state.exerciseRecords.length,
-      );
-    }
-  }
-
-  Future<void> _onRangeSelected(DateTimeRange picked) async {
-    if (picked == widget.dateRange) {
-      return;
-    }
-    widget.onDateRangeChanged(picked);
-    if (mounted) {
-      await context.read<ExerciseRecordCubit>().getExerciseRecords(
-        dateRange: (picked.start, picked.end),
-        limit: ExerciseProgressHistory.pageSize,
-        offset: 0,
-      );
-    }
-  }
-
-  void _retryLoad() {
-    _refetchTriggered = false;
+  void _defaultLoadMore(BuildContext context, int offset) {
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: (widget.dateRange.start, widget.dateRange.end),
-      limit: ExerciseProgressHistory.pageSize,
-      offset: 0,
+      dateRange: (dateRange.start, dateRange.end),
+      limit: pageSize,
+      offset: offset,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final breakPoint = AppBreakPoint.fromContext(context);
+    final sizes = context.appSizes;
+    final now = DateTime.now();
+    final clampedRange = HistoryDatePolicy.clampInitialRange(
+      dateRange,
+      now: now,
+    );
     final dateRangeText =
-        "${Formatters.formatDate(widget.units, widget.dateRange.start)} - ${Formatters.formatDate(widget.units, widget.dateRange.end)}";
+        '${Formatters.formatDate(units, dateRange.start)} - '
+        '${Formatters.formatDate(units, dateRange.end)}';
 
-    return RecordHistorySection(
-      title: 'Exercise Records',
-      filterBar: AppDateRangeFilterBar(
-        selectedRange: widget.dateRange,
-        formattedRange: dateRangeText,
-        firstDate: DateTime(2025),
-        lastDate: DateTime.now(),
-        onRangeSelected: _onRangeSelected,
-      ),
-      child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-        builder: (context, state) {
-          final isLoading = state.isRecordsLoading;
-          final isScoped = state.recordPagination.exerciseId != null;
-          final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
-          if (!isScoped) {
-            _refetchTriggered = false;
-            _waitingForPostFrame = false;
-          } else if (!isLoading && isCurrentRoute && !_refetchTriggered) {
-            _refetchTriggered = true;
-            _waitingForPostFrame = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (!mounted) return;
-              _waitingForPostFrame = false;
-              context.read<ExerciseRecordCubit>().getExerciseRecords(
-                dateRange: (widget.dateRange.start, widget.dateRange.end),
-                limit: ExerciseProgressHistory.pageSize,
-                offset: 0,
-              );
-            });
-          }
-
-          final records = !isScoped
-              ? state.exerciseRecords
-              : const <ExerciseRecordDto>[];
-          final effectiveLoading =
-              isLoading ||
-              _waitingForPostFrame ||
-              (isScoped && state.recordsError == null);
-          if (!effectiveLoading &&
-              state.recordsError != null &&
-              (isScoped || records.isEmpty)) {
-            return ExerciseProgressErrorCard(
-              message: state.recordsError!.description,
-              onRetry: _retryLoad,
-            );
-          }
-          if (!effectiveLoading && records.isEmpty) {
-            return AppEmptyState.list(
-              height: breakPoint.height / 3,
-              message: 'Empty history',
-              icon: Icons.history,
-            );
-          }
-
-          return SizedBox(
-            height: breakPoint.height / 2.35,
-            child: ExerciseProgressRecordsList(
-              units: widget.units,
-              isLoading: effectiveLoading,
-              exerciseRecords: records,
-              pagination: state.recordPagination,
-              scrollController: _scrollController,
-              onTapExercise: widget.onOpenExerciseRecords,
-              loadMoreError: !isScoped ? state.recordsError?.description : null,
-              onRetryLoadMore: () {
-                context.read<ExerciseRecordCubit>().getExerciseRecords(
-                  dateRange: (widget.dateRange.start, widget.dateRange.end),
-                  limit: state.recordPagination.limit,
-                  offset: state.exerciseRecords.length,
+    final headerSliver = SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: sizes.spacing),
+        child: RecordHistoryHeader(
+          title: 'Exercise Records',
+          filterBar: AppDateRangeFilterBar(
+            selectedRange: clampedRange,
+            formattedRange: dateRangeText,
+            firstDate: HistoryDatePolicy.earliestDate,
+            lastDate: now,
+            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
+            onRangeSelected: (picked) {
+              if (picked == dateRange) return;
+              if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
+                AppSnackBar.showError(
+                  context,
+                  'Please select a range of one year or less.',
                 );
-              },
-            ),
-          );
-        },
+                return;
+              }
+              onDateRangeChanged(picked);
+            },
+          ),
+        ),
       ),
+    );
+
+    return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isLoadingRecords != current.isLoadingRecords ||
+          previous.isLoadingMoreRecords != current.isLoadingMoreRecords ||
+          previous.hasRequestedRecordsScope !=
+              current.hasRequestedRecordsScope ||
+          previous.requestedRecordsExerciseId !=
+              current.requestedRecordsExerciseId ||
+          previous.recordPagination != current.recordPagination ||
+          previous.exerciseRecords != current.exerciseRecords ||
+          previous.recordsError != current.recordsError ||
+          previous.isMutating != current.isMutating,
+      builder: (context, state) {
+        final isScoped =
+            state.recordPagination.exerciseId != null ||
+            (state.hasRequestedRecordsScope &&
+                state.requestedRecordsExerciseId != null);
+        final isLoading = state.isRecordsLoading;
+        final records = !isScoped
+            ? state.exerciseRecords
+            : const <ExerciseRecordDto>[];
+        final hasMore =
+            !isScoped && records.length < state.recordPagination.total;
+        final isLoadingMore =
+            !isScoped &&
+            (state.isLoadingMoreRecords ||
+                (isLoading && records.isNotEmpty && hasMore));
+
+        if (!isLoading &&
+            state.recordsError != null &&
+            (isScoped || records.isEmpty)) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: ExerciseProgressErrorCard(
+                  message: state.recordsError!.description,
+                  onRetry: onRetry ?? () => _defaultRetry(context),
+                ),
+              ),
+            ],
+          );
+        }
+
+        if ((isLoading && !isLoadingMore && records.isEmpty) ||
+            (isScoped && state.recordsError == null)) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
+            ],
+          );
+        }
+
+        if (!isLoading && records.isEmpty) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: AppEmptyState.list(
+                  height: AppBreakPoint.fromContext(context).height / 3,
+                  message: 'Empty history',
+                  icon: Icons.history,
+                ),
+              ),
+            ],
+          );
+        }
+
+        return SliverMainAxisGroup(
+          slivers: [
+            headerSliver,
+            SliverList.separated(
+              itemCount: records.length,
+              separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
+              itemBuilder: (context, index) => ExerciseProgressRecordCard(
+                units: units,
+                record: records[index],
+                onTapExercise: onOpenExerciseRecords,
+              ),
+            ),
+            RecordHistorySliverFooter(
+              isLoadingMore: isLoadingMore,
+              hasMore: hasMore,
+              errorMessage: !isScoped ? state.recordsError?.description : null,
+              loadMoreButtonKey: const ValueKey(
+                'exercise-progress-history-load-more',
+              ),
+              retryButtonKey: const ValueKey(
+                'exercise-progress-history-load-more-retry',
+              ),
+              onLoadMore:
+                  onLoadMore ?? () => _defaultLoadMore(context, records.length),
+              onRetry:
+                  onLoadMore ?? () => _defaultLoadMore(context, records.length),
+            ),
+          ],
+        );
+      },
     );
   }
 }

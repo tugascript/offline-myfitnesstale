@@ -21,6 +21,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../data/repositories/exercises/dtos/cardio_exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/utils/formatters.dart';
 import '../../view_models/exercise_record_cubit.dart';
@@ -28,13 +29,17 @@ import '../../view_models/states/exercise_record_state.dart';
 import '../progress/exercise_progress_error_card.dart';
 import 'cardio_exercise_record_card.dart';
 
-class CardioProgressHistory extends StatefulWidget {
-  static const int pageSize = 20;
+/// Stateless sliver displaying global cardio exercise records. Load ownership
+/// belongs to the parent screen (`ExerciseProgressScreen`).
+class CardioProgressHistory extends StatelessWidget {
+  static const int pageSize = HistoryDatePolicy.globalPageSize;
 
   final DateTimeRange dateRange;
   final Units units;
   final ValueChanged<DateTimeRange> onDateRangeChanged;
   final ValueChanged<int> onOpenExerciseRecords;
+  final VoidCallback? onRetry;
+  final VoidCallback? onLoadMore;
 
   const CardioProgressHistory({
     super.key,
@@ -42,27 +47,22 @@ class CardioProgressHistory extends StatefulWidget {
     this.units = Units.metric,
     required this.onDateRangeChanged,
     required this.onOpenExerciseRecords,
+    this.onRetry,
+    this.onLoadMore,
   });
 
-  @override
-  State<CardioProgressHistory> createState() => _CardioProgressHistoryState();
-}
-
-class _CardioProgressHistoryState extends State<CardioProgressHistory> {
-  bool _refetchTriggered = false;
-  bool _waitingForPostFrame = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load(offset: 0);
+  void _defaultRetry(BuildContext context) {
+    context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
+      dateRange: (dateRange.start, dateRange.end),
+      limit: pageSize,
+      offset: 0,
+    );
   }
 
-  void _load({required int offset}) {
-    _refetchTriggered = false;
+  void _defaultLoadMore(BuildContext context, int offset) {
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
-      dateRange: (widget.dateRange.start, widget.dateRange.end),
-      limit: CardioProgressHistory.pageSize,
+      dateRange: (dateRange.start, dateRange.end),
+      limit: pageSize,
       offset: offset,
     );
   }
@@ -71,154 +71,146 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final now = DateTime.now();
-    final firstDate = DateTime(2000);
-    final initialStart = widget.dateRange.start.isBefore(firstDate)
-        ? firstDate
-        : (widget.dateRange.start.isAfter(now) ? now : widget.dateRange.start);
-    final initialEnd = widget.dateRange.end.isAfter(now)
-        ? now
-        : (widget.dateRange.end.isBefore(initialStart)
-              ? initialStart
-              : widget.dateRange.end);
+    final clampedRange = HistoryDatePolicy.clampInitialRange(
+      dateRange,
+      now: now,
+    );
     final dateRangeText =
-        '${Formatters.formatDate(widget.units, widget.dateRange.start)} - '
-        '${Formatters.formatDate(widget.units, widget.dateRange.end)}';
+        '${Formatters.formatDate(units, dateRange.start)} - '
+        '${Formatters.formatDate(units, dateRange.end)}';
 
-    return AppSection(
-      title: 'Recent Cardio Records',
-      wrapInCard: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppDateRangeFilterBar(
-            selectedRange: DateTimeRange(start: initialStart, end: initialEnd),
+    final headerSliver = SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: sizes.spacing),
+        child: RecordHistoryHeader(
+          title: 'Recent Cardio Records',
+          filterBar: AppDateRangeFilterBar(
+            selectedRange: clampedRange,
             formattedRange: dateRangeText,
-            firstDate: firstDate,
+            firstDate: HistoryDatePolicy.earliestDate,
             lastDate: now,
+            selectableDayPredicate: HistoryDatePolicy.isRangeDaySelectable,
             onRangeSelected: (picked) {
-              if (picked == widget.dateRange) return;
-              if (picked.end.difference(picked.start).inDays > 365) {
+              if (picked == dateRange) return;
+              if (!HistoryDatePolicy.isWithinMaxRange(picked)) {
                 AppSnackBar.showError(
                   context,
                   'Please select a range of one year or less.',
                 );
                 return;
               }
-              widget.onDateRangeChanged(picked);
-              context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
-                dateRange: (picked.start, picked.end),
-                limit: CardioProgressHistory.pageSize,
-                offset: 0,
-              );
+              onDateRangeChanged(picked);
             },
           ),
-          SizedBox(height: sizes.spacing),
-          BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-            buildWhen: (previous, current) =>
-                previous.isLoadingCardioRecords !=
-                    current.isLoadingCardioRecords ||
-                previous.cardioRecordPagination !=
-                    current.cardioRecordPagination ||
-                previous.cardioRecords != current.cardioRecords ||
-                previous.cardioRecordsError != current.cardioRecordsError ||
-                previous.isMutating != current.isMutating,
-            builder: (context, state) {
-              final isLoading = state.isLoadingCardioRecords;
-              final isScoped = state.cardioRecordPagination.exerciseId != null;
-              final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
-              if (!isScoped) {
-                _refetchTriggered = false;
-                _waitingForPostFrame = false;
-              } else if (!isLoading && isCurrentRoute && !_refetchTriggered) {
-                _refetchTriggered = true;
-                _waitingForPostFrame = true;
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted) return;
-                  _waitingForPostFrame = false;
-                  context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
-                    dateRange: (widget.dateRange.start, widget.dateRange.end),
-                    limit: CardioProgressHistory.pageSize,
-                    offset: 0,
-                  );
-                });
-              }
+        ),
+      ),
+    );
 
-              final records = !isScoped
-                  ? state.cardioRecords
-                  : const <CardioExerciseRecordDto>[];
-              final effectiveLoading =
-                  isLoading ||
-                  _waitingForPostFrame ||
-                  (isScoped && state.cardioRecordsError == null);
+    return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isLoadingCardioRecords != current.isLoadingCardioRecords ||
+          previous.isLoadingMoreCardioRecords !=
+              current.isLoadingMoreCardioRecords ||
+          previous.hasRequestedCardioScope != current.hasRequestedCardioScope ||
+          previous.requestedCardioExerciseId !=
+              current.requestedCardioExerciseId ||
+          previous.cardioRecordPagination != current.cardioRecordPagination ||
+          previous.cardioRecords != current.cardioRecords ||
+          previous.cardioRecordsError != current.cardioRecordsError ||
+          previous.isMutating != current.isMutating,
+      builder: (context, state) {
+        final isScoped =
+            state.cardioRecordPagination.exerciseId != null ||
+            (state.hasRequestedCardioScope &&
+                state.requestedCardioExerciseId != null);
+        final isLoading = state.isLoadingCardioRecords;
+        final isLoadingMore = !isScoped && state.isLoadingMoreCardioRecords;
+        final records = !isScoped
+            ? state.cardioRecords
+            : const <CardioExerciseRecordDto>[];
 
-              if (!effectiveLoading &&
-                  state.cardioRecordsError != null &&
-                  (isScoped || records.isEmpty)) {
-                return ExerciseProgressErrorCard(
+        if (!isLoading &&
+            state.cardioRecordsError != null &&
+            (isScoped || records.isEmpty)) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: ExerciseProgressErrorCard(
                   message: state.cardioRecordsError!.description,
-                  onRetry: () {
-                    context
-                        .read<ExerciseRecordCubit>()
-                        .getCardioExerciseRecords(
-                          dateRange: (
-                            widget.dateRange.start,
-                            widget.dateRange.end,
-                          ),
-                          limit: CardioProgressHistory.pageSize,
-                          offset: 0,
-                        );
-                  },
-                );
-              }
+                  onRetry: onRetry ?? () => _defaultRetry(context),
+                ),
+              ),
+            ],
+          );
+        }
 
-              if (!effectiveLoading && records.isEmpty) {
-                return const AppEmptyState(
+        if ((isLoading && !isLoadingMore && records.isEmpty) ||
+            (isScoped && state.cardioRecordsError == null)) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
+            ],
+          );
+        }
+
+        if (!isLoading && records.isEmpty) {
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              const SliverToBoxAdapter(
+                child: AppEmptyState(
                   icon: Icons.directions_run,
                   title: 'No Cardio Records',
                   subtitle: 'Open a cardio exercise and tap Log Progress to record a session.',
-                );
-              }
-
-              if (effectiveLoading && records.isEmpty) {
-                return AppSkeleton.listPlaceholder();
-              }
-
-              final hasMore =
-                  !isScoped &&
-                  records.length < state.cardioRecordPagination.total;
-
-              return AppSkeleton(
-                enabled: effectiveLoading,
-                child: Column(
-                  children: [
-                    for (final record in records) ...[
-                      CardioExerciseRecordCard(
-                        record: record,
-                        unit: record.exercise?.details is CardioExerciseDetails
-                            ? (record.exercise!.details
-                                      as CardioExerciseDetails)
-                                  .unit
-                            : 'units',
-                        units: widget.units,
-                        onTap: () =>
-                            widget.onOpenExerciseRecords(record.exerciseId),
-                      ),
-                      SizedBox(height: sizes.halfSpacing),
-                    ],
-                    if (hasMore)
-                      AppOutlinedButton(
-                        fullWidth: true,
-                        isLoading: effectiveLoading,
-                        label: 'Load More',
-                        onPressed: () => _load(offset: records.length),
-                      ),
-                  ],
                 ),
-              );
-            },
-          ),
-        ],
-      ),
+              ),
+            ],
+          );
+        }
+
+        final hasMore =
+            !isScoped && records.length < state.cardioRecordPagination.total;
+
+        return SliverMainAxisGroup(
+          slivers: [
+            headerSliver,
+            SliverList.separated(
+              itemCount: records.length,
+              separatorBuilder: (_, _) => SizedBox(height: sizes.halfSpacing),
+              itemBuilder: (context, index) {
+                final record = records[index];
+                return CardioExerciseRecordCard(
+                  record: record,
+                  unit: record.exercise?.details is CardioExerciseDetails
+                      ? (record.exercise!.details as CardioExerciseDetails).unit
+                      : 'units',
+                  units: units,
+                  onTap: () => onOpenExerciseRecords(record.exerciseId),
+                );
+              },
+            ),
+            RecordHistorySliverFooter(
+              isLoadingMore: isLoadingMore,
+              hasMore: hasMore,
+              errorMessage: !isScoped
+                  ? state.cardioRecordsError?.description
+                  : null,
+              loadMoreButtonKey: const ValueKey(
+                'cardio-progress-history-load-more',
+              ),
+              retryButtonKey: const ValueKey(
+                'cardio-progress-history-load-more-retry',
+              ),
+              onLoadMore:
+                  onLoadMore ?? () => _defaultLoadMore(context, records.length),
+              onRetry:
+                  onLoadMore ?? () => _defaultLoadMore(context, records.length),
+            ),
+          ],
+        );
+      },
     );
   }
 }

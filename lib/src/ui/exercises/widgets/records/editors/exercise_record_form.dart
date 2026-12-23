@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/utils/enums.dart';
+import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../core/utils/converters.dart';
 import '../../../../core/utils/formatters.dart';
@@ -246,10 +247,7 @@ class _ExerciseRecordFormState extends State<ExerciseRecordForm> {
             labelText: 'Date',
             displayValue: Formatters.formatDate(widget.units, _data.date),
             initialDate: _data.date,
-            firstDate:
-                _data.date.isBefore(now.subtract(const Duration(days: 365)))
-                ? _data.date
-                : now.subtract(const Duration(days: 365)),
+            firstDate: HistoryDatePolicy.formFirstDate(_data.date),
             lastDate: _data.date.isAfter(now) ? _data.date : now,
             prefixIcon: Icons.calendar_month,
             filled: true,

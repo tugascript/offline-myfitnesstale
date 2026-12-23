@@ -272,9 +272,13 @@ void main() {
           home: Scaffold(
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
-              child: ExerciseRecordsHistory(
-                units: Units.metric,
-                exercise: exerciseB,
+              child: CustomScrollView(
+                slivers: [
+                  ExerciseRecordsHistory(
+                    units: Units.metric,
+                    exercise: exerciseB,
+                  ),
+                ],
               ),
             ),
           ),
@@ -648,27 +652,34 @@ void main() {
           home: Scaffold(
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
-              child: Column(
-                children: [
-                  LatestExerciseProgressRecord(
-                    units: Units.metric,
-                    onOpenExerciseRecords: (_) async {},
-                  ),
-                  Expanded(
-                    child: ExerciseProgressHistory(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: LatestExerciseProgressRecord(
                       units: Units.metric,
-                      dateRange: DateTimeRange(
-                        start: DateTime(2026, 1, 1),
-                        end: DateTime(2026, 3, 1),
-                      ),
-                      onDateRangeChanged: (_) {},
                       onOpenExerciseRecords: (_) async {},
                     ),
+                  ),
+                  ExerciseProgressHistory(
+                    units: Units.metric,
+                    dateRange: DateTimeRange(
+                      start: DateTime(2026, 1, 1),
+                      end: DateTime(2026, 3, 1),
+                    ),
+                    onDateRangeChanged: (_) {},
+                    onOpenExerciseRecords: (_) async {},
                   ),
                 ],
               ),
             ),
           ),
+        ),
+      );
+      unawaited(
+        cubit.getExerciseRecords(
+          dateRange: (DateTime(2026, 1, 1), DateTime(2026, 3, 1)),
+          limit: ExerciseProgressHistory.pageSize,
+          offset: 0,
         ),
       );
       await tester.pumpAndSettle();
@@ -825,27 +836,34 @@ void main() {
           home: Scaffold(
             body: BlocProvider<ExerciseRecordCubit>.value(
               value: cubit,
-              child: Column(
-                children: [
-                  LatestExerciseProgressRecord(
-                    units: Units.metric,
-                    onOpenExerciseRecords: (_) async {},
-                  ),
-                  Expanded(
-                    child: ExerciseProgressHistory(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: LatestExerciseProgressRecord(
                       units: Units.metric,
-                      dateRange: DateTimeRange(
-                        start: DateTime(2026, 1, 1),
-                        end: DateTime(2026, 3, 1),
-                      ),
-                      onDateRangeChanged: (_) {},
                       onOpenExerciseRecords: (_) async {},
                     ),
+                  ),
+                  ExerciseProgressHistory(
+                    units: Units.metric,
+                    dateRange: DateTimeRange(
+                      start: DateTime(2026, 1, 1),
+                      end: DateTime(2026, 3, 1),
+                    ),
+                    onDateRangeChanged: (_) {},
+                    onOpenExerciseRecords: (_) async {},
                   ),
                 ],
               ),
             ),
           ),
+        ),
+      );
+      unawaited(
+        cubit.getExerciseRecords(
+          dateRange: (DateTime(2026, 1, 1), DateTime(2026, 3, 1)),
+          limit: ExerciseProgressHistory.pageSize,
+          offset: 0,
         ),
       );
       await tester.pump();
