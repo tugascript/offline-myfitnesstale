@@ -379,4 +379,29 @@ void main() {
       );
     }
   });
+
+  test('rejects REAL 0.0 / 1.0 values in strict boolean columns', () {
+    expect(
+      () => BackupJsonCodec.decodeRawSnapshot(
+        migrationVersion: 1,
+        expectedMigrationVersion: 1,
+        tableRows: {
+          for (final table in BackupJsonCodec.importTableNames)
+            table: table == System.table
+                ? [
+                    {
+                      'id': 1,
+                      'units': 'metric',
+                      'theme': 'dark',
+                      'notifications_on': 1.0,
+                      'created_at': 1735689600,
+                      'updated_at': 1735689600,
+                    },
+                  ]
+                : const [],
+        },
+      ),
+      throwsA(isA<BackupImportValidationException>()),
+    );
+  });
 }

@@ -688,7 +688,7 @@ sealed class BackupJsonCodec {
           if (boolCols != null) {
             for (final col in boolCols) {
               final value = item[col];
-              if (value != 0 && value != 1) {
+              if (value is! int || (value != 0 && value != 1)) {
                 throw FormatException(
                   'Invalid boolean integer in "${spec.tableName}.$col"',
                 );

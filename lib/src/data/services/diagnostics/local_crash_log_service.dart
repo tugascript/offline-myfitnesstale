@@ -17,10 +17,12 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
 
 import '../storage/local_file_storage_service.dart';
 
@@ -53,10 +55,14 @@ final class LocalCrashLogService {
   }) : _fileStorageService =
            fileStorageService ?? LocalCrashLogService._defaultStorage;
 
+  static final LocalCrashLogService shared = LocalCrashLogService();
+
   static final LocalFileStorageService _defaultStorage =
       LocalFileStorageService();
 
-  factory LocalCrashLogService.create() => LocalCrashLogService();
+  static final Random _random = Random();
+
+  factory LocalCrashLogService.create() => shared;
 
   static final RegExp _bearerOrAuthRegex = RegExp(
     r'(?:(?:Proxy-)?Authorization|Set-Cookie|Cookie)\s*:\s*[^\r\n]+|Bearer\s+[A-Za-z0-9\-._~+/]+=*',
@@ -192,8 +198,9 @@ final class LocalCrashLogService {
       final dir = await _getLogsDirectory();
       final now = DateTime.now().toUtc();
       final seq = (++_writeSequence).toString().padLeft(6, '0');
+      final nonce = _random.nextInt(0xFFFFFF).toRadixString(16).padLeft(6, '0');
       final stamp = _formatFixedUtcStamp(now);
-      final fileName = 'crash_${stamp}_$seq.log';
+      final fileName = 'crash_${stamp}_${seq}_$nonce.log';
       final file = File(p.join(dir.path, fileName));
 
       final rawBody = StringBuffer()
@@ -206,13 +213,23 @@ final class LocalCrashLogService {
         final cappedContext = _capRaw(context.trim(), _maxRawContextChars);
         rawBody.writeln('context: ${sanitize(cappedContext)}');
       }
-      final cappedMessage = _capRaw(error.toString(), _maxRawMessageChars);
+      final String sanitizedMessage;
+      if (error is DatabaseException) {
+        final code = error.getResultCode();
+        sanitizedMessage = code != null
+            ? 'DatabaseException (sqlite_code=$code, details redacted)'
+            : 'DatabaseException (details redacted)';
+      } else {
+        sanitizedMessage = sanitize(
+          _capRaw(error.toString(), _maxRawMessageChars),
+        );
+      }
       final cappedStack = _capRaw(
         stackTrace?.toString() ?? '(none)',
         _maxRawStackChars,
       );
       rawBody
-        ..writeln('message: ${sanitize(cappedMessage)}')
+        ..writeln('message: $sanitizedMessage')
         ..writeln('stack_trace:')
         ..writeln(sanitize(cappedStack));
 
@@ -268,26 +285,31 @@ final class LocalCrashLogService {
   Future<bool> hasCrashLogs() async => (await listCrashLogs()).isNotEmpty;
 
   /// Merges all local crash logs into a single `.txt` file and presents the
-  /// native save/share sheet.
-  Future<CrashLogExportResult> exportCrashLogs() => _serialized(() async {
-    final dir = await _getLogsDirectory();
-    final files = await _listLogsInternal(dir);
-    if (files.isEmpty) return CrashLogExportResult.empty;
+  /// native save/share sheet. Releases `_opQueue` before presenting the native
+  /// sheet so concurrent error writes are not blocked.
+  Future<CrashLogExportResult> exportCrashLogs() async {
+    final staged = await _serialized<File?>(() async {
+      final dir = await _getLogsDirectory();
+      final files = await _listLogsInternal(dir);
+      if (files.isEmpty) return null;
 
-    final buffer = StringBuffer();
-    for (var i = 0; i < files.length; i++) {
-      if (i > 0) {
-        buffer.writeln('\n${'=' * 48}\n');
+      final buffer = StringBuffer();
+      for (var i = 0; i < files.length; i++) {
+        if (i > 0) {
+          buffer.writeln('\n${'=' * 48}\n');
+        }
+        if (!await files[i].exists()) continue;
+        buffer.write(await files[i].readAsString());
       }
-      if (!await files[i].exists()) continue;
-      buffer.write(await files[i].readAsString());
-    }
 
-    final staged = await _fileStorageService.saveExportBytes(
-      Uint8List.fromList(utf8.encode(buffer.toString())),
-      extension: 'txt',
-      prefix: 'my_fitness_tale_crash_logs',
-    );
+      return _fileStorageService.saveExportBytes(
+        Uint8List.fromList(utf8.encode(buffer.toString())),
+        extension: 'txt',
+        prefix: 'my_fitness_tale_crash_logs',
+      );
+    });
+    if (staged == null) return CrashLogExportResult.empty;
+
     try {
       final exported = await _fileStorageService.presentExportFile(
         staged,
@@ -302,7 +324,7 @@ final class LocalCrashLogService {
         'staged crash log export',
       );
     }
-  });
+  }
 
   /// Deletes all locally saved crash logs. Returns `true` only if every log
   /// file was deleted successfully.

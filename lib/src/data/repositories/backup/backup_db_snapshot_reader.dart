@@ -273,9 +273,9 @@ abstract final class BackupDbSnapshotReader {
       );
     } on BackupImportValidationException {
       rethrow;
-    } on DatabaseException catch (e) {
-      throw BackupImportValidationException(
-        'Database snapshot could not be read: ${e.toString()}',
+    } on DatabaseException {
+      throw const BackupImportValidationException(
+        'Database snapshot could not be read',
       );
     } on FileSystemException {
       throw const BackupImportValidationException(

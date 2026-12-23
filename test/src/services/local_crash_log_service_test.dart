@@ -135,4 +135,11 @@ void main() {
     expect(match, isNotNull);
     expect(LocalCrashLogService.appVersion, match!.group(1));
   });
+
+  test('LocalCrashLogService.create returns shared singleton', () {
+    expect(
+      identical(LocalCrashLogService.create(), LocalCrashLogService.create()),
+      isTrue,
+    );
+  });
 }

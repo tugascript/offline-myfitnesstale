@@ -2994,18 +2994,16 @@ final class WorkoutRecordRepository implements Repository {
 
   Future<Result<TrainingAnalyticsDto, ServiceError<SingleErrorTypes>>>
   getTrainingAnalytics({required int weeks, DateTime? now}) async {
-    final safeWeeks = weeks <= 0 ? 4 : weeks;
-    final referenceNow = now ?? DateTime.now();
-    final windowStart = TrainingAnalyticsCalculator.windowStartFor(
-      referenceNow,
-      safeWeeks,
-    );
-    final windowEndExclusive =
-        TrainingAnalyticsCalculator.windowEndExclusiveFor(referenceNow);
-    final windowStartUnix = DateUtilities.getDateUnix(windowStart);
-    final windowEndUnix = DateUtilities.getDateUnix(windowEndExclusive);
-
     try {
+      final safeWeeks = (weeks == 4 || weeks == 8 || weeks == 12) ? weeks : 4;
+      final referenceNow = now ?? DateTime.now();
+      final windowStart = TrainingAnalyticsCalculator.windowStartFor(
+        referenceNow,
+        safeWeeks,
+      );
+      final windowStartUnix = DateUtilities.getDateUnix(windowStart);
+      final windowEndUnix = DateUtilities.getDateUnix(referenceNow) + 1;
+
       return await _workoutRecordDao.startTransaction((txn) async {
         // 1. Completed sessions joined with originating workout template; if
         // template version lookup misses, fall back to cardio set records.
