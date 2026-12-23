@@ -584,6 +584,12 @@ above a keyboard inset.
 - Remaining limitations from PR #91: `MacroTrackingRepository.deleteMealLogItem` and `MacroTrackingCubit.deleteMealLogItem`
   still recompute meal totals separately; `MacroTrackingCubit.lastLoggedMeal` remains available for backward
   compatibility, though the UI submission flows now read the saved meal via per-call `onSaved` callbacks.
+- Legacy grouped meals: When editing an item from an older multi-item meal, `EditMealLogItemSheet` checks `item.foodId`
+  before `meal.recipeId` and only uses recipe recalculation for single-item meals (falling back to manual snapshot
+  editing for ambiguous grouped non-food items). `MacroTrackingRepository.updateLoggedRecipeItem` rejects food items
+  and grouped-meal recalculations. Changing one grouped item's time splits only that item into a new `MealLog` row
+  (`recipeId: null`) inside the transaction, recomputes both meal totals without moving siblings, and triggers an
+  authoritative daily reload in `MacroTrackingCubit`.
 - Existing diary entries retain their stored timestamps; older entries previously merged by category share the original
   meal timestamp because individual item times were never stored. No schema change or data reset is required.
 - Quick Add: `LogNutritionScreen` includes a third tab for a one-time name and total protein/carbs/fat, with calories

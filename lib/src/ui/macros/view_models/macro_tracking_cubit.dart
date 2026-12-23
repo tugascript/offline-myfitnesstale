@@ -584,7 +584,16 @@ class MacroTrackingCubit extends Cubit<MacroTrackingState> {
 
     final current = state.selectedDailyLog;
     final targetNumericDate = DateUtilities.getNumericDate(effectiveDate);
-    if (current != null &&
+    final savedItemIds = {for (final item in savedMeal.items) item.id};
+    final splitFromExistingMeal =
+        current != null &&
+        current.meals.any(
+          (meal) =>
+              meal.id != savedMeal.id &&
+              meal.items.any((item) => savedItemIds.contains(item.id)),
+        );
+    if (!splitFromExistingMeal &&
+        current != null &&
         current.date == targetNumericDate &&
         savedMeal.dailyLogId == current.id) {
       _invalidatePendingDailyLogIfMatches(targetNumericDate);

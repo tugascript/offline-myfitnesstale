@@ -22,6 +22,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/meal_log_item_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/meal_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
@@ -35,6 +37,8 @@ import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
@@ -1770,6 +1774,245 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Food 21'), findsOneWidget);
+    },
+  );
+
+  test('legacy grouped meals reject recipe overwrite of food/ambiguous items and split item on time change', () async {
+    final foodRepo = FoodRepository.create();
+    final recipeRepo = RecipeRepository.create();
+    final macroRepo = MacroTrackingRepository.create();
+
+    final food = (await foodRepo.createFood(
+      const FoodInput(
+        name: 'Legacy Chicken',
+        category: FoodCategory.meatAndPoultry,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 150,
+        proteinBase: 30,
+        carbsBase: 0,
+        fatBase: 3,
+        portions: [],
+      ),
+    )).value;
+    final recipe = (await recipeRepo.createRecipe(
+      RecipeInput(
+        name: 'Legacy Shake',
+        servingsYield: 1,
+        items: [RecipeItemInput(foodId: food.id, amount: 200)],
+      ),
+    )).value;
+
+    // Seed a legacy grouped meal at 08:00 containing a food item + a recipe
+    // item under one shared parent carrying the recipe's ID.
+    final db = await DatabaseHelper().db;
+    final logDate = DateTime(2026, 6, 22, 8, 0);
+    final numericDate = DateUtilities.getNumericDate(logDate);
+    final now = DateUtilities.getNowUtcUnix();
+    final dailyLogId = await db.insert(DailyNutritionLog.table, {
+      DailyNutritionLogColumns.date.value: numericDate,
+      DailyNutritionLogColumns.waterIntakeMl.value: 0,
+      DailyNutritionLogColumns.createdAt.value: now,
+      DailyNutritionLogColumns.updatedAt.value: now,
+    });
+    final legacyMealId = await db.insert(MealLog.table, {
+      MealLogColumns.dailyLogId.value: dailyLogId,
+      MealLogColumns.mealType.value: MealType.lunch.value,
+      MealLogColumns.recipeId.value: recipe.id,
+      MealLogColumns.logTime.value: DateUtilities.getDateUnix(logDate.toUtc()),
+      MealLogColumns.totalCalories.value: 450,
+      MealLogColumns.totalProtein.value: 90,
+      MealLogColumns.totalCarbs.value: 0,
+      MealLogColumns.totalFat.value: 9,
+      MealLogColumns.createdAt.value: now,
+      MealLogColumns.updatedAt.value: now,
+    });
+    final foodItemId = await db.insert(MealLogItem.table, {
+      MealLogItemColumns.mealLogId.value: legacyMealId,
+      MealLogItemColumns.foodId.value: food.id,
+      MealLogItemColumns.amount.value: 100,
+      MealLogItemColumns.loggedFoodName.value: 'Legacy Chicken',
+      MealLogItemColumns.loggedCalories.value: 150,
+      MealLogItemColumns.loggedProtein.value: 30,
+      MealLogItemColumns.loggedCarbs.value: 0,
+      MealLogItemColumns.loggedFat.value: 3,
+      MealLogItemColumns.createdAt.value: now,
+      MealLogItemColumns.updatedAt.value: now,
+    });
+    final recipeItemId = await db.insert(MealLogItem.table, {
+      MealLogItemColumns.mealLogId.value: legacyMealId,
+      MealLogItemColumns.amount.value: 1,
+      MealLogItemColumns.loggedFoodName.value: 'Legacy Shake (1 serving)',
+      MealLogItemColumns.loggedCalories.value: 300,
+      MealLogItemColumns.loggedProtein.value: 60,
+      MealLogItemColumns.loggedCarbs.value: 0,
+      MealLogItemColumns.loggedFat.value: 6,
+      MealLogItemColumns.createdAt.value: now,
+      MealLogItemColumns.updatedAt.value: now,
+    });
+
+    // R4: Recipe update on a food item fails without mutating SQLite.
+    final badFoodAsRecipe = await macroRepo.updateLoggedRecipeItem(
+      itemId: foodItemId,
+      servings: 2,
+    );
+    expect(badFoodAsRecipe.isErr(), isTrue);
+
+    // R4: Recipe recalculation on an ambiguous grouped non-food item fails.
+    final badGroupedRecipe = await macroRepo.updateLoggedRecipeItem(
+      itemId: recipeItemId,
+      servings: 2,
+    );
+    expect(badGroupedRecipe.isErr(), isTrue);
+
+    final beforeSplit = await macroRepo.getDailyLogByDate(logDate);
+    expect(beforeSplit.isOk(), isTrue);
+    expect(beforeSplit.value.totalCalories, 450);
+
+    // R5: Moving only the food item's time splits it into a new meal at 10:00
+    // while leaving the sibling at 08:00 untouched and updating Cubit state.
+    final cubit = MacroTrackingCubit(macroTrackingRepository: macroRepo);
+    addTearDown(cubit.close);
+    await cubit.getDailyLog(logDate);
+    final moved = await cubit.updateLoggedFoodItem(
+      itemId: foodItemId,
+      amount: 100,
+      logTime: DateTime(2026, 6, 22, 10, 0),
+    );
+    expect(moved, isTrue);
+
+    final refreshed = cubit.state.selectedDailyLog!;
+    expect(refreshed.totalCalories, 450);
+    expect(refreshed.meals.length, 2);
+
+    final movedMeal = refreshed.meals.firstWhere(
+      (m) => m.items.any((i) => i.id == foodItemId),
+    );
+    final siblingMeal = refreshed.meals.firstWhere(
+      (m) => m.items.any((i) => i.id == recipeItemId),
+    );
+    expect(movedMeal.id, isNot(siblingMeal.id));
+    expect(movedMeal.recipeId, isNull);
+    expect(movedMeal.logTime.toLocal().hour, 10);
+    expect(movedMeal.totalCalories, 150);
+    expect(siblingMeal.logTime.toLocal().hour, 8);
+    expect(siblingMeal.totalCalories, 300);
+  });
+
+  testWidgets(
+    'EditMealLogItemSheet opens food controls for food item and quick-add for ambiguous item in legacy grouped meal',
+    (tester) async {
+      final food = FoodDto(
+        id: 201,
+        name: 'Chicken',
+        category: FoodCategory.meatAndPoultry,
+        servingSizeBaseGrams: 100,
+        caloriesBase: 150,
+        proteinBase: 30,
+        carbsBase: 0,
+        fatBase: 3,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+      );
+      const recipe = RecipeDto(
+        id: 202,
+        name: 'Shake',
+        servingsYield: 1,
+        servingCalories: 300,
+        servingProtein: 60,
+        servingCarbs: 0,
+        servingFat: 6,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+      );
+      const foodItem = MealLogItemDto(
+        id: 301,
+        mealLogId: 400,
+        foodId: 201,
+        amount: 100,
+        loggedFoodName: 'Chicken',
+        loggedCalories: 150,
+        loggedProtein: 30,
+        loggedCarbs: 0,
+        loggedFat: 3,
+      );
+      const ambiguousItem = MealLogItemDto(
+        id: 302,
+        mealLogId: 400,
+        amount: 1,
+        loggedFoodName: 'Shake (1 serving)',
+        loggedCalories: 300,
+        loggedProtein: 60,
+        loggedCarbs: 0,
+        loggedFat: 6,
+      );
+      final groupedMeal = MealLogDto(
+        id: 400,
+        dailyLogId: 1,
+        recipeId: 202,
+        mealType: MealType.lunch,
+        logTime: DateTime(2026, 6, 22, 8, 0),
+        totalCalories: 450,
+        totalProtein: 90,
+        totalCarbs: 0,
+        totalFat: 9,
+        items: const [foodItem, ambiguousItem],
+      );
+
+      final macroCubit = _TestMacroCubit();
+      final foodCubit = _TestFoodCubit([food]);
+      final recipeCubit = _TestRecipeCubit([recipe]);
+      addTearDown(macroCubit.close);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macroCubit),
+            BlocProvider<FoodCubit>.value(value: foodCubit),
+            BlocProvider<RecipeCubit>.value(value: recipeCubit),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    ElevatedButton(
+                      onPressed: () => EditMealLogItemSheet.show(
+                        context,
+                        meal: groupedMeal,
+                        item: foodItem,
+                      ),
+                      child: const Text('Edit Food'),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => EditMealLogItemSheet.show(
+                        context,
+                        meal: groupedMeal,
+                        item: ambiguousItem,
+                      ),
+                      child: const Text('Edit Ambiguous'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Edit Food'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('edit-log-amount-input')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Edit Ambiguous'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('edit-log-name-input')), findsOneWidget);
     },
   );
 }

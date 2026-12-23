@@ -109,7 +109,21 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
     }
     _selectedPortionId = widget.item.portionId;
 
-    if (widget.meal.recipeId != null) {
+    if (widget.item.foodId != null) {
+      _mode = _EditEntryMode.food;
+      final cached = context
+          .read<FoodCubit>()
+          .state
+          .foods
+          .where((f) => f.id == widget.item.foodId)
+          .firstOrNull;
+      if (cached != null) {
+        _applyLoadedFood(cached);
+      } else {
+        _isLoadingSource = true;
+        _loadFoodSource(widget.item.foodId!);
+      }
+    } else if (widget.meal.recipeId != null && widget.meal.items.length == 1) {
       _mode = _EditEntryMode.recipe;
       final cached = context
           .read<RecipeCubit>()
@@ -123,20 +137,6 @@ class _EditMealLogItemSheetState extends State<EditMealLogItemSheet> {
       } else {
         _isLoadingSource = true;
         _loadRecipeSource(widget.meal.recipeId!);
-      }
-    } else if (widget.item.foodId != null) {
-      _mode = _EditEntryMode.food;
-      final cached = context
-          .read<FoodCubit>()
-          .state
-          .foods
-          .where((f) => f.id == widget.item.foodId)
-          .firstOrNull;
-      if (cached != null) {
-        _applyLoadedFood(cached);
-      } else {
-        _isLoadingSource = true;
-        _loadFoodSource(widget.item.foodId!);
       }
     } else {
       _mode = _EditEntryMode.quickAdd;
