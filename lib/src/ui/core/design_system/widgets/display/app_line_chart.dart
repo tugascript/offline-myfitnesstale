@@ -140,7 +140,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
       );
       return;
     }
-    _sorted = List<AppLineChartPoint<T>>.from(widget.points)
+    _sorted = widget.points.where((p) => p.value.isFinite).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     _bounds = _computeBounds(_sorted);
   }
@@ -313,13 +313,17 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
     var minX = finitePrimary.first.date.millisecondsSinceEpoch.toDouble();
     var maxX = minX;
 
+    void expandBounds(double x, double y) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+
     for (final p in finitePrimary) {
       final x = p.date.millisecondsSinceEpoch.toDouble();
       spots.add(FlSpot(x, p.value));
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (p.value < minY) minY = p.value;
-      if (p.value > maxY) maxY = p.value;
+      expandBounds(x, p.value);
     }
 
     final overlay = widget.overlayPoints;
@@ -331,10 +335,7 @@ class _AppLineChartState<T> extends State<AppLineChart<T>> {
         for (final p in sortedOverlay) {
           final x = p.date.millisecondsSinceEpoch.toDouble();
           overlaySpots.add(FlSpot(x, p.value));
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (p.value < minY) minY = p.value;
-          if (p.value > maxY) maxY = p.value;
+          expandBounds(x, p.value);
         }
       }
     }

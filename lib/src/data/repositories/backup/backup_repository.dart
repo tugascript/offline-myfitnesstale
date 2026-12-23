@@ -961,7 +961,7 @@ final class BackupRepository implements Repository {
     final importsDir = await _fileStorageService.getImportsDirectory();
     final canonicalImports = p.canonicalize(importsDir.path);
     final realImports = await Directory(canonicalImports).exists()
-        ? Directory(canonicalImports).resolveSymbolicLinksSync()
+        ? await Directory(canonicalImports).resolveSymbolicLinks()
         : canonicalImports;
     final canonicalTarget = p.canonicalize(stagedFile.path);
     if (!p.isWithin(canonicalImports, canonicalTarget)) {
@@ -974,7 +974,7 @@ final class BackupRepository implements Repository {
     }
     final parentDir = File(canonicalTarget).parent;
     final realParent = await parentDir.exists()
-        ? parentDir.resolveSymbolicLinksSync()
+        ? await parentDir.resolveSymbolicLinks()
         : p.canonicalize(parentDir.path);
     final realTarget = p.join(realParent, p.basename(canonicalTarget));
     if (!p.isWithin(realImports, realTarget)) {

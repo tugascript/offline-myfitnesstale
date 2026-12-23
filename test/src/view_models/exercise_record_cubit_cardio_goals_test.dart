@@ -17,10 +17,12 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_exercise_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
@@ -48,6 +50,7 @@ void main() {
   tearDown(() async {
     final db = await testDatabase.db;
     await db.transaction((txn) async {
+      await txn.delete(CardioExerciseRecord.table);
       await txn.delete(CardioGoal.table);
       await txn.delete(CardioExercise.table);
       await txn.delete(StrengthExercise.table);
@@ -377,6 +380,97 @@ void main() {
       // Cross-tab cardio error is cleared when strength goals load.
       await cubit.getStrengthGoals();
       expect(cubit.state.error, isNull);
+    });
+
+    test('cardio save while scoped load is in-flight preserves exercise scope', () async {
+      final db = await testDatabase.db;
+      final runId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: uniqueName('scoped_run'),
+          type: ExerciseType.cardio,
+        ),
+        details: const CardioExerciseDetails(
+          defaultMode: CardioBaseMode.units,
+          unitType: CardioUnitType.distance,
+          unit: 'm',
+        ),
+      );
+      final cycleId = await insertExerciseWithDetails(
+        db,
+        exercise: Exercise.create(
+          name: uniqueName('other_cycle'),
+          type: ExerciseType.cardio,
+        ),
+        details: const CardioExerciseDetails(
+          defaultMode: CardioBaseMode.time,
+          unitType: CardioUnitType.distance,
+          unit: 'km',
+        ),
+      );
+      final repo = ExerciseRecordRepository.create();
+      // Seed a newer record for another exercise.
+      await repo.createCardioExerciseRecord(
+        CardioExerciseRecordInput(
+          exerciseId: cycleId,
+          mode: CardioBaseMode.time,
+          quantity: 20,
+          durationSecs: 2400,
+          recordDate: DateTime(2026, 12, 10),
+        ),
+      );
+
+      final cubit = ExerciseRecordCubit(exerciseRecordRepository: repo);
+      addTearDown(cubit.close);
+
+      // Previous screen left global scope in state.
+      await cubit.getCardioExerciseRecords(limit: 10, offset: 0);
+      await cubit.getLatestCardioExerciseRecord();
+      expect(cubit.state.cardioRecordPagination.exerciseId, isNull);
+      expect(cubit.state.latestCardioExerciseId, isNull);
+
+      // Open scoped screen and start initial queries without awaiting.
+      final pendingHistory = cubit.getCardioExerciseRecords(
+        exerciseId: runId,
+        dateRange: (DateTime(2026, 11, 1), DateTime(2026, 12, 31)),
+        limit: 1000,
+        offset: 0,
+      );
+      final pendingLatest = cubit.getLatestCardioExerciseRecord(
+        exerciseId: runId,
+      );
+
+      // Save a backdated record for runId while initial queries are in-flight.
+      final created = await cubit.createCardioExerciseRecord(
+        CardioExerciseRecordInput(
+          exerciseId: runId,
+          mode: CardioBaseMode.units,
+          quantity: 5000,
+          durationSecs: 1500,
+          recordDate: DateTime(2026, 11, 15),
+        ),
+      );
+      await Future.wait([pendingHistory, pendingLatest]);
+
+      expect(created, isNotNull);
+      expect(cubit.state.cardioRecordPagination.exerciseId, runId);
+      expect(cubit.state.cardioRecords, hasLength(1));
+      expect(cubit.state.cardioRecords.single.id, created!.id);
+      expect(cubit.state.latestCardioExerciseId, runId);
+      expect(cubit.state.latestCardioRecord?.id, created.id);
+
+      // Deleting while latest is still loading must refresh latest.
+      final reloadLatest = cubit.getLatestCardioExerciseRecord(
+        exerciseId: runId,
+      );
+      final deleted = await cubit.deleteCardioExerciseRecord(
+        created.id,
+        exerciseId: runId,
+      );
+      await reloadLatest;
+      expect(deleted, isTrue);
+      expect(cubit.state.cardioRecords, isEmpty);
+      expect(cubit.state.latestCardioRecord, isNull);
     });
   });
 }

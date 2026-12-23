@@ -117,6 +117,14 @@ class _CardioProgressHistoryState extends State<CardioProgressHistory> {
           ),
           SizedBox(height: sizes.spacing),
           BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+            buildWhen: (previous, current) =>
+                previous.isLoadingCardioRecords !=
+                    current.isLoadingCardioRecords ||
+                previous.cardioRecordPagination !=
+                    current.cardioRecordPagination ||
+                previous.cardioRecords != current.cardioRecords ||
+                previous.cardioRecordsError != current.cardioRecordsError ||
+                previous.isMutating != current.isMutating,
             builder: (context, state) {
               final isLoading = state.isLoadingCardioRecords;
               final isScoped = state.cardioRecordPagination.exerciseId != null;

@@ -39,6 +39,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   final ExerciseRecordRepository _exerciseRecordService;
   final Logger _logger = Logger("ExerciseRecordCubit");
 
+  ({int? exerciseId, (DateTime start, DateTime end)? dateRange, int limit})?
+  _activeCardioRecordsScope;
+  int? _activeLatestCardioExerciseId;
+  bool _hasActiveLatestCardioScope = false;
+
   ExerciseRecordCubit({
     required ExerciseRecordRepository exerciseRecordRepository,
   }) : _exerciseRecordService = exerciseRecordRepository,
@@ -473,15 +478,16 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   }
 
   void cancelGoalRequests(ExerciseType type) {
+    final current = state.error;
     switch (type) {
       case ExerciseType.strength:
         final clearError =
-            state.error != null &&
+            current != null &&
             (state.errorGoalType == ExerciseType.strength ||
-                (state.error != state.activeCardioGoalError &&
-                    state.error != state.cardioGoalsError &&
-                    (state.error == state.activeGoalError ||
-                        state.error == state.goalsError)));
+                (current != state.activeCardioGoalError &&
+                    current != state.cardioGoalsError &&
+                    (current == state.activeGoalError ||
+                        current == state.goalsError)));
         emit(
           state.copyWith(
             activeGoalRequestId: state.activeGoalRequestId + 1,
@@ -493,12 +499,12 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         );
       case ExerciseType.cardio:
         final clearError =
-            state.error != null &&
+            current != null &&
             (state.errorGoalType == ExerciseType.cardio ||
-                (state.error != state.activeGoalError &&
-                    state.error != state.goalsError &&
-                    (state.error == state.activeCardioGoalError ||
-                        state.error == state.cardioGoalsError)));
+                (current != state.activeGoalError &&
+                    current != state.goalsError &&
+                    (current == state.activeCardioGoalError ||
+                        current == state.cardioGoalsError)));
         emit(
           state.copyWith(
             activeCardioGoalRequestId: state.activeCardioGoalRequestId + 1,
@@ -1157,6 +1163,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final scopeChanged = state.cardioRecordPagination.exerciseId != exerciseId;
     final dateRangeChanged =
         state.cardioRecordPagination.dateRange != dateRange;
+    _activeCardioRecordsScope = (
+      exerciseId: exerciseId,
+      dateRange: dateRange,
+      limit: limit,
+    );
     emit(
       state.copyWith(
         cardioRecordsRequestId: requestId,
@@ -1218,6 +1229,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   Future<void> getLatestCardioExerciseRecord({int? exerciseId}) async {
     final requestId = state.latestCardioRequestId + 1;
     final previousError = state.latestCardioError;
+    _hasActiveLatestCardioScope = true;
+    _activeLatestCardioExerciseId = exerciseId;
     emit(
       state.copyWith(
         latestCardioRequestId: requestId,
@@ -1228,6 +1241,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     final result = await _exerciseRecordService.getLatestCardioExerciseRecord(
       exerciseId: exerciseId,
+      includeExercise: exerciseId == null,
     );
     if (isClosed || state.latestCardioRequestId != requestId) return;
 
@@ -1262,71 +1276,88 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
   Future<CardioExerciseRecordDto?> createCardioExerciseRecord(
     CardioExerciseRecordInput input,
-  ) async {
-    emit(state.copyWith(isLoading: true, error: const Nullable(null)));
-
-    final result = await _exerciseRecordService.createCardioExerciseRecord(
-      input,
-    );
-    if (isClosed) return null;
-
-    if (result.isErr()) {
-      emit(
-        state.copyWith(
-          isLoading: false,
-          error: Nullable(
-            ErrorState(
-              type: result.error.type.name,
-              description: result.error.description,
-            ),
-          ),
-        ),
-      );
-      return null;
-    }
-
-    final targetExerciseId = state.cardioRecordPagination.exerciseId;
-    final shouldRefreshLatest =
-        state.latestCardioExerciseId == null ||
-        state.latestCardioExerciseId == input.exerciseId;
-    final goalActiveExerciseId = state.cardioGoalPagination.exerciseId != null
-        ? input.exerciseId
-        : null;
-    try {
-      await Future.wait([
-        if (shouldRefreshLatest)
-          getLatestCardioExerciseRecord(
-            exerciseId: state.latestCardioExerciseId,
-          ),
-        getCardioExerciseRecords(
-          exerciseId: targetExerciseId,
-          dateRange: state.cardioRecordPagination.dateRange,
-          limit: state.cardioRecordPagination.limit,
-          offset: 0,
-        ),
-        _refreshCardioGoals(
-          activeExerciseId: goalActiveExerciseId,
-          updateParentFlags: false,
-        ),
-      ]);
-    } finally {
-      if (!isClosed) {
-        emit(state.copyWith(isLoading: false));
-      }
-    }
-    return result.value;
-  }
+  ) => _saveCardioExerciseRecord(
+    input,
+    () => _exerciseRecordService.createCardioExerciseRecord(input),
+  );
 
   Future<CardioExerciseRecordDto?> updateCardioExerciseRecord(
     int id,
     CardioExerciseRecordInput input,
+  ) => _saveCardioExerciseRecord(
+    input,
+    () => _exerciseRecordService.updateCardioExerciseRecord(id, input),
+  );
+
+  Future<void> _refreshCardioAfterMutation({
+    required int? exerciseId,
+    required bool refreshGoals,
+    required bool refreshLatest,
+  }) async {
+    final recordScope = _activeCardioRecordsScope;
+    final targetExerciseId = recordScope != null
+        ? recordScope.exerciseId
+        : state.cardioRecordPagination.exerciseId;
+    final targetDateRange = recordScope != null
+        ? recordScope.dateRange
+        : state.cardioRecordPagination.dateRange;
+    final targetLimit = recordScope != null
+        ? recordScope.limit
+        : state.cardioRecordPagination.limit;
+    final shouldRefreshRecords =
+        targetExerciseId == null ||
+        exerciseId == null ||
+        targetExerciseId == exerciseId;
+
+    final targetLatestExerciseId = _hasActiveLatestCardioScope
+        ? _activeLatestCardioExerciseId
+        : state.latestCardioExerciseId;
+    final shouldRefreshLatest =
+        refreshLatest &&
+        (targetLatestExerciseId == null ||
+            exerciseId == null ||
+            targetLatestExerciseId == exerciseId);
+
+    final goalActiveExerciseId =
+        refreshGoals &&
+            state.cardioGoalPagination.exerciseId != null &&
+            exerciseId != null
+        ? exerciseId
+        : null;
+
+    try {
+      await Future.wait([
+        if (shouldRefreshLatest)
+          getLatestCardioExerciseRecord(exerciseId: targetLatestExerciseId),
+        if (shouldRefreshRecords)
+          getCardioExerciseRecords(
+            exerciseId: targetExerciseId,
+            dateRange: targetDateRange,
+            limit: targetLimit,
+            offset: 0,
+          ),
+        if (refreshGoals)
+          _refreshCardioGoals(
+            activeExerciseId: goalActiveExerciseId,
+            updateParentFlags: false,
+          ),
+      ]);
+    } finally {
+      if (!isClosed) {
+        emit(state.copyWith(isLoading: false));
+      }
+    }
+  }
+
+  Future<CardioExerciseRecordDto?> _saveCardioExerciseRecord(
+    CardioExerciseRecordInput input,
+    Future<Result<CardioExerciseRecordDto, ServiceError<SingleErrorTypes>>>
+    Function()
+    run,
   ) async {
     emit(state.copyWith(isLoading: true, error: const Nullable(null)));
 
-    final result = await _exerciseRecordService.updateCardioExerciseRecord(
-      id,
-      input,
-    );
+    final result = await run();
     if (isClosed) return null;
 
     if (result.isErr()) {
@@ -1344,35 +1375,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       return null;
     }
 
-    final targetExerciseId = state.cardioRecordPagination.exerciseId;
-    final shouldRefreshLatest =
-        state.latestCardioExerciseId == null ||
-        state.latestCardioExerciseId == input.exerciseId;
-    final goalActiveExerciseId = state.cardioGoalPagination.exerciseId != null
-        ? input.exerciseId
-        : null;
-    try {
-      await Future.wait([
-        if (shouldRefreshLatest)
-          getLatestCardioExerciseRecord(
-            exerciseId: state.latestCardioExerciseId,
-          ),
-        getCardioExerciseRecords(
-          exerciseId: targetExerciseId,
-          dateRange: state.cardioRecordPagination.dateRange,
-          limit: state.cardioRecordPagination.limit,
-          offset: 0,
-        ),
-        _refreshCardioGoals(
-          activeExerciseId: goalActiveExerciseId,
-          updateParentFlags: false,
-        ),
-      ]);
-    } finally {
-      if (!isClosed) {
-        emit(state.copyWith(isLoading: false));
-      }
-    }
+    await _refreshCardioAfterMutation(
+      exerciseId: input.exerciseId,
+      refreshGoals: true,
+      refreshLatest: true,
+    );
     return result.value;
   }
 
@@ -1397,28 +1404,21 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       return false;
     }
 
-    final shouldRefreshLatest =
-        state.latestCardioExerciseId == null ||
-        exerciseId == null ||
-        state.latestCardioExerciseId == exerciseId;
-    try {
-      await Future.wait([
-        if (shouldRefreshLatest)
-          getLatestCardioExerciseRecord(
-            exerciseId: state.latestCardioExerciseId,
-          ),
-        getCardioExerciseRecords(
-          exerciseId: state.cardioRecordPagination.exerciseId,
-          dateRange: state.cardioRecordPagination.dateRange,
-          limit: state.cardioRecordPagination.limit,
-          offset: 0,
-        ),
-      ]);
-    } finally {
-      if (!isClosed) {
-        emit(state.copyWith(isLoading: false));
-      }
-    }
+    final targetLatestExerciseId = _hasActiveLatestCardioScope
+        ? _activeLatestCardioExerciseId
+        : state.latestCardioExerciseId;
+    final confirmedNotLatest =
+        !state.isLoadingLatestCardio &&
+        state.latestCardioError == null &&
+        state.latestCardioExerciseId == targetLatestExerciseId &&
+        state.latestCardioRecord != null &&
+        state.latestCardioRecord!.id != id;
+
+    await _refreshCardioAfterMutation(
+      exerciseId: exerciseId,
+      refreshGoals: false,
+      refreshLatest: !confirmedNotLatest,
+    );
     return true;
   }
 }

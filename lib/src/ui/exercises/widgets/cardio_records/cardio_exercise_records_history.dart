@@ -142,6 +142,12 @@ class _CardioExerciseRecordsHistoryState
         onRangeSelected: _onRangeSelected,
       ),
       child: BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+        buildWhen: (previous, current) =>
+            previous.isLoadingCardioRecords != current.isLoadingCardioRecords ||
+            previous.cardioRecordPagination != current.cardioRecordPagination ||
+            previous.cardioRecords != current.cardioRecords ||
+            previous.cardioRecordsError != current.cardioRecordsError ||
+            previous.isMutating != current.isMutating,
         builder: (context, state) {
           final isLoading = state.isLoadingCardioRecords;
           final records =
