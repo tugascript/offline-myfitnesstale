@@ -232,50 +232,56 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
       ),
     );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            sizes.viewPadding,
-            sizes.halfSpacing,
-            sizes.viewPadding,
-            sizes.halfSpacing,
-          ),
-          child: widget.headerBuilder(context, searchField),
-        ),
-        if (_isLoading && _items.isNotEmpty)
-          const AppLinearProgressBar(
-            key: ValueKey('log-search-updating-bar'),
-            value: null,
-          ),
-        if (_error != null && _items.isNotEmpty)
-          Padding(
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
             padding: EdgeInsets.fromLTRB(
               sizes.viewPadding,
               sizes.halfSpacing,
               sizes.viewPadding,
-              0,
+              sizes.halfSpacing,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppCallout(
-                  tone: AppCalloutTone.danger,
-                  icon: Icons.error_outline,
-                  message: _error!,
-                ),
-                SizedBox(height: sizes.halfSpacing),
-                AppOutlinedButton(
-                  key: const ValueKey('log-search-retry-btn'),
-                  label: 'Retry',
-                  icon: Icons.refresh,
-                  onPressed: () => _loadPage(reset: true),
-                ),
-              ],
+            child: widget.headerBuilder(context, searchField),
+          ),
+        ),
+        if (_isLoading && _items.isNotEmpty)
+          const SliverToBoxAdapter(
+            child: AppLinearProgressBar(
+              key: ValueKey('log-search-updating-bar'),
+              value: null,
             ),
           ),
-        Expanded(
+        if (_error != null && _items.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                sizes.viewPadding,
+                sizes.halfSpacing,
+                sizes.viewPadding,
+                0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppCallout(
+                    tone: AppCalloutTone.danger,
+                    icon: Icons.error_outline,
+                    message: _error!,
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                  AppOutlinedButton(
+                    key: const ValueKey('log-search-retry-btn'),
+                    label: 'Retry',
+                    icon: Icons.refresh,
+                    onPressed: () => _loadPage(reset: true),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        SliverFillRemaining(
+          hasScrollBody: true,
           child: _error != null && _items.isEmpty && !_isLoading
               ? AppErrorState(
                   title: widget.errorTitle,

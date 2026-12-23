@@ -366,49 +366,48 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
               onPressed: _requestClose,
             ),
           ],
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Material(
-                color: context.appColors.surface,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [_buildHeader(context), _buildTabBar(context)],
+          body: NestedScrollView(
+            headerSliverBuilder: (context, _) => [
+              SliverToBoxAdapter(
+                child: Material(
+                  color: context.appColors.surface,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [_buildHeader(context), _buildTabBar(context)],
+                  ),
                 ),
               ),
-              const AppDivider(height: 1),
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  physics: _isSubmitting
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-                  children: [
-                    LogFoodSearchTab(
-                      enabled: !_isSubmitting,
-                      onFoodSelected: _onFoodSelected,
-                    ),
-                    LogRecipeSearchTab(
-                      enabled: !_isSubmitting,
-                      onRecipeSelected: _onRecipeSelected,
-                    ),
-                    SingleChildScrollView(
-                      padding: EdgeInsets.all(sizes.viewPadding),
-                      child: QuickAddFoodForm(
-                        resetOnSuccess: true,
-                        onSubmit: _logQuickFood,
-                        onDirtyChanged: (dirty) {
-                          if (_isQuickAddDirty != dirty && mounted) {
-                            setState(() => _isQuickAddDirty = dirty);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const SliverToBoxAdapter(child: AppDivider(height: 1)),
             ],
+            body: TabBarView(
+              controller: _tabController,
+              physics: _isSubmitting
+                  ? const NeverScrollableScrollPhysics()
+                  : null,
+              children: [
+                LogFoodSearchTab(
+                  enabled: !_isSubmitting,
+                  onFoodSelected: _onFoodSelected,
+                ),
+                LogRecipeSearchTab(
+                  enabled: !_isSubmitting,
+                  onRecipeSelected: _onRecipeSelected,
+                ),
+                SingleChildScrollView(
+                  padding: EdgeInsets.all(sizes.viewPadding),
+                  child: QuickAddFoodForm(
+                    resetOnSuccess: true,
+                    onSubmit: _logQuickFood,
+                    onDirtyChanged: (dirty) {
+                      if (_isQuickAddDirty != dirty && mounted) {
+                        setState(() => _isQuickAddDirty = dirty);
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

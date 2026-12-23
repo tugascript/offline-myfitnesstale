@@ -2171,4 +2171,46 @@ void main() {
     expect(editedFresh.isOk(), isTrue);
     expect(editedFresh.value.totalCalories, 300);
   });
+
+  testWidgets(
+    'LogNutritionScreen scrolls header cleanly on short 200% scaled viewport with keyboard open',
+    (tester) async {
+      final macroCubit = _TestMacroCubit();
+      final foodCubit = _TestFoodCubit([_sampleFood]);
+      final recipeCubit = _TestRecipeCubit(const []);
+      addTearDown(macroCubit.close);
+      addTearDown(foodCubit.close);
+      addTearDown(recipeCubit.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<MacroTrackingCubit>.value(value: macroCubit),
+            BlocProvider<FoodCubit>.value(value: foodCubit),
+            BlocProvider<RecipeCubit>.value(value: recipeCubit),
+          ],
+          child: MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 480),
+                viewInsets: EdgeInsets.only(bottom: 240),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: LogNutritionScreen(
+                selectedDate: DateTime(2026, 6, 15, 12, 0),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(NestedScrollView), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('log-food-search-input')),
+        findsOneWidget,
+      );
+    },
+  );
 }
