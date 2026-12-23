@@ -61,7 +61,7 @@ class WaterIntakeModal extends StatefulWidget {
 class _WaterIntakeModalState extends State<WaterIntakeModal> {
   static const int _minWaterMl = 0;
   static const int _maxWaterMl = 100000;
-  static const List<int> _addPresets = [100, 250, 500];
+  static const List<int> _addPresets = [50, 100, 250, 500];
 
   final _formKey = GlobalKey<FormState>();
   WaterIntakeMode _mode = WaterIntakeMode.add;
@@ -196,24 +196,51 @@ class _WaterIntakeModalState extends State<WaterIntakeModal> {
               if (_mode == WaterIntakeMode.add) ...[
                 ValueListenableBuilder<TextEditingValue>(
                   valueListenable: _amountController,
-                  builder: (_, value, _) {
+                  builder: (context, value, _) {
                     final selectedPreset = int.tryParse(value.text.trim());
-                    return Wrap(
-                      spacing: sizes.halfSpacing,
-                      runSpacing: sizes.halfSpacing,
-                      children: [
-                        for (final preset in _addPresets)
-                          AppChip(
-                            key: ValueKey('water-intake-preset-$preset'),
-                            label: '+$preset ml',
-                            color: colors.water,
-                            selected: selectedPreset == preset,
-                            onSelected: _isSubmitting
-                                ? null
-                                : (_) => _amountController.text = preset
-                                      .toString(),
-                          ),
-                      ],
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textScaler = MediaQuery.textScalerOf(context);
+                        final minTileWidth =
+                            textScaler.scale(sizes.smallFontSize * 5.2) +
+                            sizes.padding;
+                        final spacing = sizes.halfSpacing;
+                        final columns =
+                            (constraints.maxWidth - spacing * 3) / 4 >=
+                                minTileWidth
+                            ? 4
+                            : (constraints.maxWidth - spacing) / 2 >=
+                                  minTileWidth
+                            ? 2
+                            : 1;
+                        final itemWidth =
+                            (constraints.maxWidth - spacing * (columns - 1)) /
+                            columns;
+
+                        return Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: [
+                            for (final preset in _addPresets)
+                              SizedBox(
+                                width: itemWidth,
+                                child: AppChip(
+                                  key: ValueKey('water-intake-preset-$preset'),
+                                  label: '+$preset ml',
+                                  color: colors.water,
+                                  isCompact: columns == 4,
+                                  showCheckmark: false,
+                                  expand: true,
+                                  selected: selectedPreset == preset,
+                                  onSelected: _isSubmitting
+                                      ? null
+                                      : (_) => _amountController.text = preset
+                                            .toString(),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     );
                   },
                 ),
