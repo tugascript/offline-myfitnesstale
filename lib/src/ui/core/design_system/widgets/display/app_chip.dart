@@ -30,6 +30,8 @@ class AppChip extends StatelessWidget {
   final ValueChanged<bool>? onSelected;
   final VoidCallback? onDeleted;
   final bool isCompact;
+  final bool showCheckmark;
+  final bool expand;
 
   const AppChip({
     super.key,
@@ -41,6 +43,8 @@ class AppChip extends StatelessWidget {
     this.onSelected,
     this.onDeleted,
     this.isCompact = false,
+    this.showCheckmark = true,
+    this.expand = false,
   });
 
   @override
@@ -53,12 +57,26 @@ class AppChip extends StatelessWidget {
     final avatar = icon != null
         ? Icon(icon, size: sizes.iconSm, color: color ?? colors.primary)
         : null;
+    final labelWidget = expand
+        ? SizedBox(
+            width: double.infinity,
+            child: Text(
+              label,
+              style: textStyle,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+            ),
+          )
+        : Text(label, style: textStyle);
 
     if (onSelected != null || selected != null) {
       return FilterChip(
-        label: Text(label, style: textStyle),
+        label: labelWidget,
         avatar: avatar,
         selected: selected ?? false,
+        showCheckmark: showCheckmark,
         onSelected: onSelected,
         backgroundColor: backgroundColor,
         selectedColor: (color ?? colors.primary).withValues(alpha: 0.2),
@@ -71,7 +89,7 @@ class AppChip extends StatelessWidget {
     }
 
     return Chip(
-      label: Text(label, style: textStyle),
+      label: labelWidget,
       avatar: avatar,
       onDeleted: onDeleted,
       backgroundColor: backgroundColor ?? colors.surfaceVariant,
