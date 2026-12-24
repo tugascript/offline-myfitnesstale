@@ -32,6 +32,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository_helpers.dart';
 import './dtos/workout_set_exercise_target_dto.dart';
 import './inputs/workout_set_exercise_target_input.dart';
@@ -506,7 +507,7 @@ final class WorkoutTargetStore {
 
   Future<
     Result<
-      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      PaginatedDto<WorkoutSetExerciseTargetDto>,
       ServiceError<SingleErrorTypes>
     >
   >
@@ -566,8 +567,7 @@ final class WorkoutTargetStore {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: SingleErrorTypes.operationFailure,
         dao: _setExerciseTargetDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: query.where,
         whereArgs: query.args,
         orderBy: [

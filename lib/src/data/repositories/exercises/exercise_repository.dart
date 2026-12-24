@@ -40,6 +40,7 @@ import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/equipment_dto.dart';
@@ -346,12 +347,7 @@ final class ExerciseRepository implements Repository {
     return ok(null);
   }
 
-  Future<
-    Result<
-      PaginatedDto<ExerciseDto, Exercise>,
-      ServiceError<OperationErrorTypes>
-    >
-  >
+  Future<Result<PaginatedDto<ExerciseDto>, ServiceError<OperationErrorTypes>>>
   getExercises({
     String? name,
     ExerciseType? type,
@@ -383,12 +379,20 @@ final class ExerciseRepository implements Repository {
       return err(filterResult.error);
     }
 
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
+
     try {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _exerciseDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: query.where,
         whereArgs: query.args,
         orderBy: [ExerciseColumns.name.orderCaseInsensitiveAsc],
@@ -405,7 +409,7 @@ final class ExerciseRepository implements Repository {
       final detailsMap = detailsResult.value;
       _logger.info("Found ${exercises.length} exercises");
       return ok(
-        PaginatedDto<ExerciseDto, Exercise>.mapData(
+        PaginatedDto.mapData<ExerciseDto, Exercise>(
           data: exercises,
           mapper: (e) => ExerciseDto.fromModel(e, details: detailsMap[e.id!]!),
           limit: limit,
@@ -1271,12 +1275,7 @@ final class ExerciseRepository implements Repository {
     }
   }
 
-  Future<
-    Result<
-      PaginatedDto<EquipmentDto, Equipment>,
-      ServiceError<OperationErrorTypes>
-    >
-  >
+  Future<Result<PaginatedDto<EquipmentDto>, ServiceError<OperationErrorTypes>>>
   getEquipments({
     String? name,
     EquipmentRarity? rarity,
@@ -1301,12 +1300,20 @@ final class ExerciseRepository implements Repository {
       query.and(EquipmentColumns.createdBy.equal, createdBy.value);
     }
 
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
+
     try {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _equipmentDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: query.where,
         whereArgs: query.args,
         orderBy: [EquipmentColumns.name.orderCaseInsensitiveAsc],
@@ -1315,7 +1322,7 @@ final class ExerciseRepository implements Repository {
       final (equipments, total) = pageResult.value;
       _logger.info('Got ${equipments.length} equipments');
       return ok(
-        PaginatedDto<EquipmentDto, Equipment>.mapData(
+        PaginatedDto.mapData<EquipmentDto, Equipment>(
           data: equipments,
           mapper: (equipment) => EquipmentDto.fromModel(equipment),
           total: total,

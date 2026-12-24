@@ -38,6 +38,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/workout_plan_day_record_dto.dart';
@@ -238,7 +239,7 @@ final class WorkoutPlanRecordRepository implements Repository {
 
   Future<
     Result<
-      PaginatedDto<WorkoutPlanRecordDto, WorkoutPlanRecord>,
+      PaginatedDto<WorkoutPlanRecordDto>,
       ServiceError<OperationErrorTypes>
     >
   >
@@ -250,6 +251,14 @@ final class WorkoutPlanRecordRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workout plan records');
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     final query = _buildHistoryWhere(
       workoutPlanId: workoutPlanId,
       status: status,
@@ -260,8 +269,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutPlanRecordDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutPlanRecordColumns.createdAt.orderDesc],
@@ -271,7 +279,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       _logger.info('Got ${records.length} workout plan records');
       if (workoutPlanId != null || records.isEmpty) {
         return ok(
-          PaginatedDto<WorkoutPlanRecordDto, WorkoutPlanRecord>.mapData(
+          PaginatedDto.mapData<WorkoutPlanRecordDto, WorkoutPlanRecord>(
             data: records,
             mapper: (record) => WorkoutPlanRecordDto.fromModel(record),
             total: total,
@@ -295,7 +303,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       };
 
       return ok(
-        PaginatedDto<WorkoutPlanRecordDto, WorkoutPlanRecord>.mapData(
+        PaginatedDto.mapData<WorkoutPlanRecordDto, WorkoutPlanRecord>(
           data: records,
           mapper: (record) => WorkoutPlanRecordDto.fromModel(
             record,

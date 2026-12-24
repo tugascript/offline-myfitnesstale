@@ -25,6 +25,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
@@ -106,11 +107,12 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
 
   @override
   Future<void> getExerciseRecords({
-    int? limit = 25,
-    int offset = 0,
+    PageRequest? pagination = const PageRequest(limit: 25),
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
   }) async {
+    final limit = pagination?.limit;
+    final offset = pagination?.offset ?? 0;
     listCalls++;
     requestedDateRanges.add(dateRange);
     emit(state.copyWith(isLoadingRecords: true));

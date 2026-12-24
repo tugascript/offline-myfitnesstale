@@ -27,8 +27,6 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/view_models/food_cubit.dart';
 import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dart';
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
@@ -74,15 +72,14 @@ class _Foods extends FoodCubit {
     );
   }
   @override
-  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
-  searchFoodsPage({
+  Future<({PaginatedDto<FoodDto>? page, ErrorState? error})> searchFoodsPage({
     String? search,
     FoodCategory? category,
     bool isFavorite = false,
     int limit = 20,
     int offset = 0,
   }) async => (
-    page: PaginatedDto<FoodDto, Food>(
+    page: PaginatedDto<FoodDto>(
       data: offset == 0 ? state.foods : const [],
       total: state.foods.length,
       limit: limit,
@@ -113,14 +110,14 @@ class _Recipes extends RecipeCubit {
   }
 
   @override
-  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  Future<({PaginatedDto<RecipeDto>? page, ErrorState? error})>
   searchRecipesPage({
     String? search,
     bool isFavorite = false,
     int limit = 20,
     int offset = 0,
   }) async => (
-    page: PaginatedDto<RecipeDto, Recipe>(
+    page: PaginatedDto<RecipeDto>(
       data: offset == 0 ? state.recipes : const [],
       total: state.recipes.length,
       limit: limit,

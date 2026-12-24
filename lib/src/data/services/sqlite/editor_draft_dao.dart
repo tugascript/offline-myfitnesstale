@@ -33,19 +33,21 @@ class EditorDraftDao {
         fromMap: EditorDraft.fromMap,
       );
 
-  Future<String?> read(String scope) async {
+  Future<String?> read(String scope, [Transaction? trx]) async {
     final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
     final rows = await _dao.selectMany(
       where: where.where,
       whereArgs: where.args,
       limit: 1,
+      trx: trx,
     );
     return rows.firstOrNull?.payload;
   }
 
   Future<List<({String scope, String payload})>> readUnpublished(
-    List<String> prefixes,
-  ) async {
+    List<String> prefixes, [
+    Transaction? trx,
+  ]) async {
     final uniquePrefixes = prefixes.toSet();
     if (uniquePrefixes.isEmpty) return const [];
     final where = WhereBuilder();
@@ -60,6 +62,7 @@ class EditorDraftDao {
       where: where.where,
       whereArgs: where.args,
       orderBy: [EditorDraftColumns.updatedAt.orderDesc],
+      trx: trx,
     );
     return [for (final row in rows) (scope: row.scope, payload: row.payload)];
   }
@@ -73,34 +76,40 @@ class EditorDraftDao {
     );
   }
 
-  Future<void> write(String scope, String? payload) async {
-    if (payload == null) {
-      await delete(scope);
-      return;
-    }
+  Future<void> _writeInExecutor(
+    DatabaseExecutor executor,
+    String scope,
+    String payload,
+  ) async {
     final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
     final now = DateUtilities.getNowUtcUnix();
-    await _dao.startTransaction((txn) async {
-      final updated = await txn.update(
+    final updated = await executor.update(
+      EditorDraft.table,
+      {
+        EditorDraftColumns.payload.value: payload,
+        EditorDraftColumns.updatedAt.value: now,
+      },
+      where: where.where,
+      whereArgs: where.args,
+    );
+    if (updated == 0) {
+      await executor.insert(
         EditorDraft.table,
-        {
-          EditorDraftColumns.payload.value: payload,
-          EditorDraftColumns.updatedAt.value: now,
-        },
-        where: where.where,
-        whereArgs: where.args,
+        EditorDraft(
+          scope: scope,
+          payload: payload,
+          createdAt: now,
+          updatedAt: now,
+        ).toMap(),
       );
-      if (updated == 0) {
-        await txn.insert(
-          EditorDraft.table,
-          EditorDraft(
-            scope: scope,
-            payload: payload,
-            createdAt: now,
-            updatedAt: now,
-          ).toMap(),
-        );
-      }
-    });
+    }
+  }
+
+  Future<void> write(String scope, String payload, [Transaction? trx]) async {
+    if (trx != null) {
+      await _writeInExecutor(trx, scope, payload);
+      return;
+    }
+    await _dao.startTransaction((txn) => _writeInExecutor(txn, scope, payload));
   }
 }

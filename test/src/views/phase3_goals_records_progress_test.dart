@@ -23,6 +23,7 @@ import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_goal_d
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/strength_goal_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
@@ -303,8 +304,7 @@ class _FakeExerciseRecordCubit extends Cubit<ExerciseRecordState>
   Future<void> getExerciseRecords({
     int? exerciseId,
     (DateTime, DateTime)? dateRange,
-    int? limit,
-    int? offset,
+    PageRequest? pagination = const PageRequest(),
   }) async {}
 
   @override

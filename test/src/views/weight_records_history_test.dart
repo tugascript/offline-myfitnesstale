@@ -19,9 +19,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/dtos/weight_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/weight_record_repository.dart';
-import 'package:myfitnesstale/src/data/services/common.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
@@ -45,9 +45,10 @@ class _SpyWeightRecordCubit extends WeightRecordCubit {
   @override
   Future<void> getWeightRecords({
     (DateTime start, DateTime end)? dateRange,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
+    final limit = pagination?.limit;
+    final offset = pagination?.offset ?? 0;
     getWeightRecordsCalls += 1;
     requests.add((limit: limit, offset: offset));
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
@@ -195,8 +196,10 @@ void main() {
       cubit.failLoadMore = true;
       await cubit.getWeightRecords(
         dateRange: null,
-        limit: WeightRecordsHistory.pageSize,
-        offset: 50,
+        pagination: const PageRequest(
+          limit: WeightRecordsHistory.pageSize,
+          offset: 50,
+        ),
       );
       await tester.pumpAndSettle();
       expect(cubit.state.weightRecords, hasLength(50));
@@ -204,8 +207,10 @@ void main() {
       cubit.failLoadMore = false;
       await cubit.getWeightRecords(
         dateRange: null,
-        limit: WeightRecordsHistory.pageSize,
-        offset: 50,
+        pagination: const PageRequest(
+          limit: WeightRecordsHistory.pageSize,
+          offset: 50,
+        ),
       );
       await tester.pumpAndSettle();
       expect(cubit.state.weightRecords, hasLength(100));
@@ -233,8 +238,7 @@ void main() {
       final cachedRange = (DateTime(2020, 1, 1), DateTime(2026, 12, 20));
       await cubit.getWeightRecords(
         dateRange: cachedRange,
-        limit: WeightRecordsHistory.pageSize,
-        offset: 0,
+        pagination: const PageRequest(limit: WeightRecordsHistory.pageSize),
       );
       expect(cubit.state.weightRecords, hasLength(50));
       expect(cubit.state.recordPagination.total, 1001);

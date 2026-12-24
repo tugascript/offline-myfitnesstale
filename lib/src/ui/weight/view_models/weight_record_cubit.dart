@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/repositories/core/inputs/page_request.dart';
 import '../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../data/repositories/weight/inputs/weight_goal_input.dart';
 import '../../../data/repositories/weight/inputs/weight_record_input.dart';
@@ -33,12 +34,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
   final WeightRecordRepository _weightRecordService;
   final Logger _logger = Logger("WeightRecordCubit");
   int _activeMutations = 0;
-  ({int? limit})? _activeRecordsLimit;
+  ({PageRequest? pagination})? _activeRecordsScope;
 
   bool get hasUncappedRecordsLimit =>
-      _activeRecordsLimit != null && _activeRecordsLimit!.limit == null;
+      _activeRecordsScope != null && _activeRecordsScope!.pagination == null;
 
-  bool get hasRequestedRecordsRange => _activeRecordsLimit != null;
+  bool get hasRequestedRecordsRange => _activeRecordsScope != null;
 
   WeightRecordCubit({required WeightRecordRepository weightRecordRepository})
     : _weightRecordService = weightRecordRepository,
@@ -484,21 +485,25 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
 
   Future<void> getWeightRecords({
     (DateTime start, DateTime end)? dateRange,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
     _logger.info("Getting weight records");
     final requestId = state.recordsRequestId + 1;
     final previousRecordsError = state.recordsError;
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
     final isLoadMore =
-        offset > 0 &&
+        pagination != null &&
+        pagination.offset > 0 &&
         !dateRangeChanged &&
         !state.isLoadingRecords &&
         state.weightRecords.isNotEmpty;
-    final effectiveOffset = isLoadMore ? offset : 0;
+    final effectivePagination = pagination == null
+        ? null
+        : isLoadMore
+        ? pagination
+        : pagination.copyWith(offset: 0);
     if (!isLoadMore) {
-      _activeRecordsLimit = (limit: limit);
+      _activeRecordsScope = (pagination: effectivePagination);
     }
     emit(
       state.copyWith(
@@ -507,7 +512,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         recordPagination: !isLoadMore
             ? state.recordPagination.copyWith(
                 dateRange: Nullable(dateRange),
-                limit: limit,
+                limit: effectivePagination?.limit ?? 0,
                 offset: 0,
                 total: 0,
               )
@@ -524,8 +529,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     _logger.info("Fetching paginated weight records");
     final result = await _weightRecordService.getWeightRecords(
       dateRange: dateRange,
-      limit: limit,
-      offset: effectiveOffset,
+      pagination: effectivePagination,
     );
     if (isClosed || requestId != state.recordsRequestId) return;
     if (result.isErr()) {
@@ -554,7 +558,8 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     final paginatedData = result.value;
     final weightRecords = paginatedData.data;
     final preservedLimit = isLoadMore
-        ? (_activeRecordsLimit?.limit ?? state.recordPagination.limit)
+        ? (_activeRecordsScope?.pagination?.limit ??
+              state.recordPagination.limit)
         : paginatedData.limit;
 
     emit(
@@ -815,8 +820,11 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
 
       final recordsFuture = _weightRecordService.getWeightRecords(
         dateRange: dateRange,
-        limit: _activeRecordsLimit != null ? _activeRecordsLimit!.limit : limit,
-        offset: 0,
+        pagination: _activeRecordsScope != null
+            ? _activeRecordsScope!.pagination
+            : limit > 0
+            ? PageRequest(limit: limit, offset: 0)
+            : null,
       );
       final latestFuture = _weightRecordService.getLatestRecorded();
 

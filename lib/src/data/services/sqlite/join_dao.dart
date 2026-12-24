@@ -116,7 +116,7 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
     return rowsAffected > 0;
   }
 
-  Future<T?> selectOne(int pk1, int pk2) async {
+  Future<T?> selectOne(int pk1, int pk2, [Transaction? trx]) async {
     _logger.info('selectOne: $pk1, $pk2');
     final WhereBuilder whereBuilder = WhereBuilder();
     final (String key1, String key2) = _primaryKeys;
@@ -124,11 +124,12 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
     whereBuilder.and('$key1 = ?', pk1);
     whereBuilder.and('$key2 = ?', pk2);
 
-    final DatabaseExecutor db = await _databaseHelper.db;
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.query(
       _tableName,
       where: whereBuilder.where,
       whereArgs: whereBuilder.args,
+      limit: 1,
     );
     if (maps.isEmpty) {
       _logger.info('selectOne: null');
@@ -146,13 +147,16 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
   ]) async {
     _logger.info('selectJoined: $pk1, $orderBy');
     final (String key1, String key2) = _primaryKeys;
+    final orderClause = (orderBy != null && orderBy.isNotEmpty)
+        ? ' ORDER BY j.${orderBy.join(", j.")}'
+        : '';
 
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.rawQuery(
       """
       SELECT j.* FROM $_tableName m
-      LEFT JOIN $_joinTableName j ON j.id = m.$key2
-      WHERE $key1 = ?${orderBy != null ? ' ORDER BY j.${orderBy.join(", j.")}' : ''};
+      INNER JOIN $_joinTableName j ON j.id = m.$key2
+      WHERE m.$key1 = ?$orderClause;
       """,
       [pk1],
     );
@@ -161,16 +165,23 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
     return maps.map((map) => _joinFromMap(map)).toList();
   }
 
-  Future<List<R>> selectReverseJoined(int pk2, [List<String>? orderBy]) async {
+  Future<List<R>> selectReverseJoined(
+    int pk2, [
+    List<String>? orderBy,
+    Transaction? trx,
+  ]) async {
     _logger.info('selectReverseJoined: $pk2, $orderBy');
     final (String key1, String key2) = _primaryKeys;
+    final orderClause = (orderBy != null && orderBy.isNotEmpty)
+        ? ' ORDER BY r.${orderBy.join(", r.")}'
+        : '';
 
-    final DatabaseExecutor db = await _databaseHelper.db;
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.rawQuery(
       """
       SELECT r.* FROM $_tableName m
-      LEFT JOIN $_reverseTableName r ON r.id = m.$key1
-      WHERE $key2 = ?${orderBy != null ? ' ORDER BY r.${orderBy.join(", r.")}' : ''};
+      INNER JOIN $_reverseTableName r ON r.id = m.$key1
+      WHERE m.$key2 = ?$orderClause;
       """,
       [pk2],
     );
@@ -179,11 +190,11 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
     return maps.map((map) => _reverseFromMap(map)).toList();
   }
 
-  Future<List<T>> selectAllByPk1(int pk1) async {
+  Future<List<T>> selectAllByPk1(int pk1, [Transaction? trx]) async {
     _logger.info('selectAllByPk1: $pk1');
     final String key1 = _primaryKeys.$1;
 
-    final DatabaseExecutor db = await _databaseHelper.db;
+    final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, Object?>> maps = await db.query(
       _tableName,
       where: '$key1 = ?',
@@ -207,7 +218,9 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
       _tableName,
       where: where,
       whereArgs: whereArgs,
-      orderBy: orderBy?.join(', '),
+      orderBy: (orderBy != null && orderBy.isNotEmpty)
+          ? orderBy.join(', ')
+          : null,
       limit: limit,
     );
 

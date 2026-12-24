@@ -29,6 +29,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_week_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/equipment_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
@@ -1262,8 +1263,7 @@ void main() {
       // not discard the pending read and leave history empty.
       final pendingEditReload = cubit.getWeightRecords(
         dateRange: range,
-        limit: 1000,
-        offset: 0,
+        pagination: const PageRequest(limit: 1000),
       );
       expect(cubit.state.isLoadingRecords, isTrue);
       expect(cubit.state.weightRecords, isEmpty);
@@ -1283,8 +1283,7 @@ void main() {
       // Same check for delete while a history reload is pending.
       final pendingDeleteReload = cubit.getWeightRecords(
         dateRange: range,
-        limit: 1000,
-        offset: 0,
+        pagination: const PageRequest(limit: 1000),
       );
       expect(cubit.state.weightRecords, isEmpty);
 

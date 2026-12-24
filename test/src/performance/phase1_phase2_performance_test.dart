@@ -42,6 +42,7 @@ import 'package:myfitnesstale/src/data/repositories/backup/backup_db_snapshot_re
 import 'package:myfitnesstale/src/data/repositories/backup/backup_json_codec.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_exercise_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/dtos/weight_record_dto.dart';
@@ -548,8 +549,7 @@ void main() {
     final swLoad = Stopwatch()..start();
     await cubit.getCardioExerciseRecords(
       exerciseId: exId,
-      limit: 1000,
-      offset: 0,
+      pagination: const PageRequest(limit: 1000),
     );
     swLoad.stop();
     expect(cubit.state.cardioRecords.length, 200);

@@ -41,6 +41,7 @@ import '../../utils/exercise_details.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../exercises/dtos/exercise_dto.dart';
@@ -174,9 +175,7 @@ class WorkoutRepository implements Repository {
     );
   }
 
-  Future<
-    Result<PaginatedDto<WorkoutDto, Workout>, ServiceError<OperationErrorTypes>>
-  >
+  Future<Result<PaginatedDto<WorkoutDto>, ServiceError<OperationErrorTypes>>>
   getWorkouts({
     String? name,
     ExerciseType? type,
@@ -188,6 +187,14 @@ class WorkoutRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workouts');
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     final WhereBuilder query = WhereBuilder();
 
     if (name != null && name.isNotEmpty) {
@@ -220,8 +227,7 @@ class WorkoutRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutColumns.name.orderCaseInsensitiveAsc],
@@ -230,7 +236,7 @@ class WorkoutRepository implements Repository {
       final (workouts, total) = pageResult.value;
       _logger.info('Got ${workouts.length} workouts');
       return ok(
-        PaginatedDto<WorkoutDto, Workout>.mapData(
+        PaginatedDto.mapData<WorkoutDto, Workout>(
           data: workouts,
           mapper: (workout) => WorkoutDto.fromModel(workout),
           total: total,
@@ -2471,7 +2477,7 @@ class WorkoutRepository implements Repository {
 
   Future<
     Result<
-      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      PaginatedDto<WorkoutSetExerciseTargetDto>,
       ServiceError<SingleErrorTypes>
     >
   >
