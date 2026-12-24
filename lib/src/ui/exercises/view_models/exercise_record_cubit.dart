@@ -45,6 +45,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   int? _activeLatestCardioExerciseId;
   bool _hasActiveLatestCardioScope = false;
 
+  bool get hasUncappedRecordsLimit =>
+      _activeRecordsLimit != null && _activeRecordsLimit!.limit == null;
+
+  bool get hasUncappedCardioRecordsLimit =>
+      _activeCardioRecordsScope != null &&
+      _activeCardioRecordsScope!.limit == null;
+
   ExerciseRecordCubit({
     required ExerciseRecordRepository exerciseRecordRepository,
   }) : _exerciseRecordService = exerciseRecordRepository,

@@ -630,6 +630,7 @@ List<P> _downsampleLttb<P>(
     final pointAY = ys[a];
 
     var maxArea = -1.0;
+    var maxYDiff = -1.0;
     var nextA = rangeOffs;
     for (var j = rangeOffs; j < rangeTo; j++) {
       final area =
@@ -637,8 +638,12 @@ List<P> _downsampleLttb<P>(
                   (pointAX - xs[j]) * (avgY - pointAY))
               .abs() *
           0.5;
-      if (area > maxArea) {
+      // When points share the same timestamp (zero-area triangles), prefer the
+      // largest vertical excursion from the previous anchor to retain extrema.
+      final yDiff = (ys[j] - pointAY).abs();
+      if (area > maxArea || (area == maxArea && yDiff > maxYDiff)) {
         maxArea = area;
+        maxYDiff = yDiff;
         nextA = j;
       }
     }
