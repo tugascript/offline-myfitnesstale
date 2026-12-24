@@ -216,7 +216,7 @@ final class Food extends Equatable implements Model {
       sodiumBase: json[FoodColumns.sodiumBase.value] as int?,
       micros: rawMicros == null
           ? null
-          : rawMicros is Map<String, dynamic>
+          : rawMicros is Map<String, Object?>
           ? Micronutrients.fromMap(rawMicros)
           : Micronutrients.fromJson(rawMicros as String),
       isFavorite: rawIsFavorite == null

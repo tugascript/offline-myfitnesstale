@@ -120,6 +120,22 @@ final class ExerciseRecordRepository implements Repository {
   Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
   createExerciseRecord(ExerciseRecordInput input) async {
     _logger.info('Creating exercise record for exercise ${input.exerciseId}');
+    if (input.weight < 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Weight cannot be negative',
+        ),
+      );
+    }
+    if (input.reps <= 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Reps must be greater than zero',
+        ),
+      );
+    }
     try {
       final Exercise? exercise = await _exerciseDao.selectOne(input.exerciseId);
       if (exercise == null) {
@@ -128,6 +144,15 @@ final class ExerciseRecordRepository implements Repository {
           ServiceError(
             type: SingleErrorTypes.notFound,
             description: "Exercise with id ${input.exerciseId} not found",
+          ),
+        );
+      }
+      if (exercise.type != ExerciseType.strength) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Exercise with id ${input.exerciseId} is not a strength exercise',
           ),
         );
       }
@@ -446,6 +471,22 @@ final class ExerciseRecordRepository implements Repository {
   Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
   updateExerciseRecord(int id, ExerciseRecordInput input) async {
     _logger.info('Updating exercise record with id $id');
+    if (input.weight < 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Weight cannot be negative',
+        ),
+      );
+    }
+    if (input.reps <= 0) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Reps must be greater than zero',
+        ),
+      );
+    }
     try {
       final ExerciseRecord? exerciseRecord = await _exerciseRecordDao.selectOne(
         id,
@@ -467,6 +508,15 @@ final class ExerciseRecordRepository implements Repository {
           ServiceError(
             type: SingleErrorTypes.notFound,
             description: 'Exercise with id ${input.exerciseId} not found',
+          ),
+        );
+      }
+      if (exercise.type != ExerciseType.strength) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Exercise with id ${input.exerciseId} is not a strength exercise',
           ),
         );
       }
