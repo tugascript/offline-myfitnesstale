@@ -158,12 +158,12 @@ final class ExerciseRecord extends Equatable implements Model {
       maxStrength: json[ExerciseRecordColumns.maxStrength.value] as int,
       picture: rawPicture == null
           ? null
-          : rawPicture is Map<String, dynamic>
+          : rawPicture is Map<String, Object?>
           ? PictureData.fromMap(rawPicture)
           : PictureData.fromJson(rawPicture as String),
       video: rawVideo == null
           ? null
-          : rawVideo is Map<String, dynamic>
+          : rawVideo is Map<String, Object?>
           ? VideoData.fromMap(rawVideo)
           : VideoData.fromJson(rawVideo as String),
       recordDate: json[ExerciseRecordColumns.recordDate.value] as int,

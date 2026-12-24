@@ -25,7 +25,7 @@ sealed class MaxStrengthCalculator {
   }
 
   static int calculateMaxStrength(int reps, int weight) {
-    if (reps == 0 || weight == 0 || reps > 10) {
+    if (reps <= 0 || weight <= 0 || reps > 10) {
       return 0;
     }
 

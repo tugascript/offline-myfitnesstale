@@ -188,7 +188,7 @@ final class MealLogItem extends Equatable implements Model {
       loggedFat: json[MealLogItemColumns.loggedFat.value] as int,
       loggedMicros: rawMicros == null
           ? null
-          : rawMicros is Map<String, dynamic>
+          : rawMicros is Map<String, Object?>
           ? Micronutrients.fromMap(rawMicros)
           : Micronutrients.fromJson(rawMicros as String),
       createdAt: json[MealLogItemColumns.createdAt.value] as int,

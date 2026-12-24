@@ -282,11 +282,17 @@ final class Micronutrients extends Equatable implements JsonData {
     return diff <= 0 ? null : diff;
   }
 
-  static int? _scaleField(int? value, num factor) =>
-      value == null ? null : (value * factor).round();
+  static int? _scaleField(int? value, num factor) {
+    if (value == null) return null;
+    final scaled = (value * factor).round();
+    return scaled <= 0 ? null : scaled;
+  }
 
-  static int? _divideField(int? value, num divisor) =>
-      value == null ? null : (value / divisor).round();
+  static int? _divideField(int? value, num divisor) {
+    if (value == null) return null;
+    final divided = (value / divisor).round();
+    return divided <= 0 ? null : divided;
+  }
 
   Micronutrients sum(Micronutrients other) => Micronutrients(
     potassiumMg: _addField(potassiumMg, other.potassiumMg),

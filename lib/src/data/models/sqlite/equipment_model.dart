@@ -138,7 +138,7 @@ final class Equipment extends Equatable implements Model {
       name: json[EquipmentColumns.name.value] as String,
       picture: rawPicture == null
           ? null
-          : rawPicture is Map<String, dynamic>
+          : rawPicture is Map<String, Object?>
           ? PictureData.fromMap(rawPicture)
           : PictureData.fromJson(rawPicture as String),
       isFavorite: rawIsFavorite is bool

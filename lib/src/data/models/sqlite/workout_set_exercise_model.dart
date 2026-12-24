@@ -193,7 +193,7 @@ final class WorkoutSetExercise extends Equatable implements Model {
       toMaxReps: rawToMaxReps is bool ? rawToMaxReps : rawToMaxReps as int == 1,
       difficulty: rawDifficulty == null
           ? null
-          : rawDifficulty is Map<String, dynamic>
+          : rawDifficulty is Map<String, Object?>
           ? WorkoutSetExerciseDifficulty.fromMap(rawDifficulty)
           : WorkoutSetExerciseDifficulty.fromJson(rawDifficulty as String),
       createdBy: CreatedBy.fromValue(

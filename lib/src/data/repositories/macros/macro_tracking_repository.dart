@@ -1152,6 +1152,14 @@ final class MacroTrackingRepository implements Repository {
     required int waterIntakeMl,
     bool includeMeals = true,
   }) async {
+    if (waterIntakeMl < _minWaterMl || waterIntakeMl > _maxWaterMl) {
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.invalidInput,
+          description: 'Water intake must be between 0 and 100000 ml',
+        ),
+      );
+    }
     final numericDate = DateUtilities.getNumericDate(date);
     _logger.info('Updating water intake for $numericDate to $waterIntakeMl ml');
     try {
@@ -1870,6 +1878,41 @@ final class MacroTrackingRepository implements Repository {
                     description: 'Meal log item not found',
                   ),
                 );
+              }
+              if (existingItem.foodId != null) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.invalidInput,
+                    description: 'Meal log item is not a quick food entry',
+                  ),
+                );
+              }
+              final mealLog = await _mealLogDao.selectOne(
+                existingItem.mealLogId,
+                txn,
+              );
+              if (mealLog == null) {
+                return err(
+                  const ServiceError(
+                    type: SingleErrorTypes.notFound,
+                    description: 'Meal log not found',
+                  ),
+                );
+              }
+              if (mealLog.recipeId != null) {
+                final siblingCount = await _mealLogItemDao.count(
+                  where: MealLogItemColumns.mealLogId.equal,
+                  whereArgs: [existingItem.mealLogId],
+                  trx: txn,
+                );
+                if (siblingCount <= 1) {
+                  return err(
+                    const ServiceError(
+                      type: SingleErrorTypes.invalidInput,
+                      description: 'Meal log item is not a quick food entry',
+                    ),
+                  );
+                }
               }
 
               final updatedItem = existingItem.copyWith(

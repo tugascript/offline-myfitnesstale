@@ -143,10 +143,18 @@ final class Profile extends Equatable implements Model {
   }
 
   @override
-  List<Object?> get props => [id, name, height, gender, createdAt, updatedAt];
+  List<Object?> get props => [
+    id,
+    name,
+    height,
+    birthdate,
+    gender,
+    createdAt,
+    updatedAt,
+  ];
 
   @override
   String toString() {
-    return 'Profile{id: $id, name: $name, height: $height, gender: $gender, createdAt: $createdAt, updatedAt: $updatedAt}';
+    return 'Profile{id: $id, name: $name, height: $height, birthdate: $birthdate, gender: $gender, createdAt: $createdAt, updatedAt: $updatedAt}';
   }
 }

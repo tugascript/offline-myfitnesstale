@@ -226,12 +226,12 @@ final class Workout extends Equatable implements Model {
       description: json[WorkoutColumns.description.value] as String?,
       picture: rawPicture == null
           ? null
-          : rawPicture is Map<String, dynamic>
+          : rawPicture is Map<String, Object?>
           ? PictureData.fromMap(rawPicture)
           : PictureData.fromJson(rawPicture as String),
       video: rawVideo == null
           ? null
-          : rawVideo is Map<String, dynamic>
+          : rawVideo is Map<String, Object?>
           ? VideoData.fromMap(rawVideo)
           : VideoData.fromJson(rawVideo as String),
       muscleGroups: rawMuscleGroups is List<dynamic>
@@ -245,7 +245,7 @@ final class Workout extends Equatable implements Model {
           : <MuscleGroup>{},
       muscles: rawMuscles == null
           ? const TargetMuscles(primary: {}, secondary: {})
-          : rawMuscles is Map<String, dynamic>
+          : rawMuscles is Map<String, Object?>
           ? TargetMuscles.fromMap(rawMuscles)
           : TargetMuscles.fromJson(rawMuscles as String),
       isFavorite: rawIsFavorite is bool

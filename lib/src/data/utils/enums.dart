@@ -543,8 +543,7 @@ enum BackupProvider {
 
   const BackupProvider(this.value);
 
-  bool get isCloudProvider =>
-      this == BackupProvider.googleDrive || this == BackupProvider.iCloud;
+  bool get isCloudProvider => this != BackupProvider.localFile;
 
   String get displayName => switch (this) {
     BackupProvider.googleDrive => 'Google Drive',
