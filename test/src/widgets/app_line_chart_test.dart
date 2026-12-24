@@ -134,4 +134,40 @@ void main() {
       expect(find.text('Dec 24'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'AppLineChart preserves both global min and max when timestamps are identical',
+    (tester) async {
+      final sameTime = DateTime(2026, 6, 1, 12, 0);
+      final points = List.generate(1000, (i) {
+        final value = switch (i) {
+          500 => 120.0,
+          501 => 20.0,
+          _ => 80.0,
+        };
+        return AppLineChartPoint<int>(date: sameTime, value: value, payload: i);
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.defaultTheme,
+          home: Scaffold(
+            body: AppLineChart<int>(
+              points: points,
+              yAxisLabel: const Text('Weight (kg)'),
+              defaultXAxisTitle: 'Date',
+              emptyMessage: 'Empty',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final chart = tester.widget<LineChart>(find.byType(LineChart));
+      final ys = chart.data.lineBarsData.first.spots.map((s) => s.y).toList();
+      expect(ys, hasLength(AppLineChart.defaultMaxDisplayPoints));
+      expect(ys, contains(120.0));
+      expect(ys, contains(20.0));
+    },
+  );
 }

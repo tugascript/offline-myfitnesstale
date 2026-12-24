@@ -592,16 +592,21 @@ List<P> _downsampleLttb<P>(
   }
 
   // Precompute numeric coordinates once to avoid repeated closure/epoch calls
-  // inside the LTTB inner loops.
+  // inside the LTTB inner loops, and track global extrema indices.
   final xs = Float64List(n);
   final ys = Float64List(n);
+  var minIndex = 0;
+  var maxIndex = 0;
   for (var i = 0; i < n; i++) {
     final point = data[i];
     xs[i] = xOf(point);
-    ys[i] = yOf(point);
+    final y = yOf(point);
+    ys[i] = y;
+    if (y < ys[minIndex]) minIndex = i;
+    if (y > ys[maxIndex]) maxIndex = i;
   }
 
-  final sampled = <P>[data.first];
+  final sampledIndices = <int>[0];
   final bucketSize = (n - 2) / (threshold - 2);
   var a = 0;
 
@@ -648,12 +653,38 @@ List<P> _downsampleLttb<P>(
       }
     }
 
-    sampled.add(data[nextA]);
+    sampledIndices.add(nextA);
     a = nextA;
   }
 
-  sampled.add(data.last);
-  return sampled;
+  sampledIndices.add(n - 1);
+
+  // Guarantee both global extrema are retained (even when competing peaks and
+  // valleys share the same timestamp inside a single LTTB bucket) without
+  // exceeding `threshold`.
+  void ensureIncluded(int target, int pinnedOther) {
+    if (sampledIndices.contains(target)) return;
+    var replacePos = -1;
+    var minDist = n;
+    for (var k = 1; k < sampledIndices.length - 1; k++) {
+      final idx = sampledIndices[k];
+      if (idx == pinnedOther) continue;
+      final dist = (idx - target).abs();
+      if (dist < minDist) {
+        minDist = dist;
+        replacePos = k;
+      }
+    }
+    if (replacePos != -1) {
+      sampledIndices[replacePos] = target;
+      sampledIndices.sort();
+    }
+  }
+
+  ensureIncluded(minIndex, maxIndex);
+  ensureIncluded(maxIndex, minIndex);
+
+  return [for (final idx in sampledIndices) data[idx]];
 }
 
 typedef _ChartBounds = ({
