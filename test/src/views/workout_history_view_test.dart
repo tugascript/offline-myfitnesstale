@@ -245,4 +245,32 @@ void main() {
       expect(find.text('Empty history'), findsOneWidget);
     },
   );
+
+  test('WorkoutRecordCubit clears pagination.dateRange immediately on All-time request', () async {
+    final cubit = WorkoutRecordCubit(
+      workoutRecordRepository: WorkoutRecordRepository.create(),
+    );
+    addTearDown(cubit.close);
+
+    final range = (DateTime(2026, 1, 1), DateTime(2026, 3, 1));
+    await cubit.getWorkoutRecords(
+      workoutId: 99999,
+      dateRange: range,
+      limit: 20,
+      offset: 0,
+    );
+    expect(cubit.hasRequestedRecordsRange, isTrue);
+    expect(cubit.state.pagination.dateRange, range);
+
+    final pending = cubit.getWorkoutRecords(
+      workoutId: 99999,
+      dateRange: null,
+      limit: 20,
+      offset: 0,
+    );
+    expect(cubit.state.pagination.dateRange, isNull);
+    expect(cubit.hasRequestedRecordsRange, isTrue);
+    await pending;
+    expect(cubit.state.pagination.dateRange, isNull);
+  });
 }

@@ -56,6 +56,15 @@ class WorkoutRecordCubit extends Cubit<WorkoutRecordState> {
       state.copyWith(
         recordsRequestId: requestId,
         workoutRecords: !isLoadMore ? const [] : null,
+        pagination: !isLoadMore
+            ? state.pagination.copyWith(
+                workoutId: Nullable(workoutId),
+                dateRange: Nullable(dateRange),
+                skipSkipped: resolvedSkipSkipped,
+                offset: 0,
+                total: 0,
+              )
+            : null,
         isLoadingRecords: true,
         recordsError: const Nullable(null),
         error:
