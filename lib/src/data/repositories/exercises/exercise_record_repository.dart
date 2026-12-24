@@ -149,24 +149,27 @@ final class ExerciseRecordRepository implements Repository {
         video: input.video.value,
         recordDate: DateUtilities.getDateUnix(input.recordDate),
       );
-      final int id = await _exerciseRecordDao.startTransaction((txn) async {
-        final int recordId = await _exerciseRecordDao.insert(
-          exerciseRecord,
-          txn,
-        );
-        if (details case final StrengthExerciseDetails strengthDetails) {
-          final completionResult = await _completeMatchingStrengthGoals(
-            txn,
-            input,
-            strengthDetails.weightProgress,
-          );
-          if (completionResult.isErr()) {
-            throw completionResult.error;
-          }
-        }
+      final txResult = await _exerciseRecordDao
+          .startResultTransaction<int, SingleErrorTypes>((txn) async {
+            final int recordId = await _exerciseRecordDao.insert(
+              exerciseRecord,
+              txn,
+            );
+            if (details case final StrengthExerciseDetails strengthDetails) {
+              final completionResult = await _completeMatchingStrengthGoals(
+                txn,
+                input,
+                strengthDetails.weightProgress,
+              );
+              if (completionResult.isErr()) {
+                return err(completionResult.error);
+              }
+            }
 
-        return recordId;
-      });
+            return ok(recordId);
+          });
+      if (txResult.isErr()) return err(txResult.error);
+      final int id = txResult.value;
       _logger.info('Created exercise record with id $id');
       return ok(
         ExerciseRecordDto.fromModel(
@@ -175,9 +178,6 @@ final class ExerciseRecordRepository implements Repository {
         ),
       );
     } catch (e) {
-      if (e is ServiceError<SingleErrorTypes>) {
-        return err(e);
-      }
       _logger.severe('Failed to create exercise record', e);
       return err(
         ServiceError(
@@ -489,19 +489,22 @@ final class ExerciseRecordRepository implements Repository {
         recordDate: DateUtilities.getDateUnix(input.recordDate),
         updatedAt: DateUtilities.getNowUtcUnix(),
       );
-      await _exerciseRecordDao.startTransaction((txn) async {
-        await _exerciseRecordDao.update(updatedExerciseRecord, txn);
-        if (details case final StrengthExerciseDetails strengthDetails) {
-          final completionResult = await _completeMatchingStrengthGoals(
-            txn,
-            input,
-            strengthDetails.weightProgress,
-          );
-          if (completionResult.isErr()) {
-            throw completionResult.error;
-          }
-        }
-      });
+      final txResult = await _exerciseRecordDao
+          .startResultTransaction<void, SingleErrorTypes>((txn) async {
+            await _exerciseRecordDao.update(updatedExerciseRecord, txn);
+            if (details case final StrengthExerciseDetails strengthDetails) {
+              final completionResult = await _completeMatchingStrengthGoals(
+                txn,
+                input,
+                strengthDetails.weightProgress,
+              );
+              if (completionResult.isErr()) {
+                return err(completionResult.error);
+              }
+            }
+            return ok(null);
+          });
+      if (txResult.isErr()) return err(txResult.error);
       _logger.info('Updated exercise record with id $id');
       return ok(
         ExerciseRecordDto.fromModel(
@@ -510,9 +513,6 @@ final class ExerciseRecordRepository implements Repository {
         ),
       );
     } catch (e) {
-      if (e is ServiceError<SingleErrorTypes>) {
-        return err(e);
-      }
       _logger.severe('Failed to update exercise record with id $id', e);
       return err(
         ServiceError(
@@ -762,49 +762,52 @@ final class ExerciseRecordRepository implements Repository {
     if (validation.isErr()) return err(validation.error);
 
     try {
-      final created = await _cardioExerciseRecordDao.startTransaction((
-        txn,
-      ) async {
-        final validatedResult = await _loadValidatedCardioExercise(
-          input.exerciseId,
-          txn,
-        );
-        if (validatedResult.isErr()) throw validatedResult.error;
-        final validated = validatedResult.value;
+      final createdResult = await _cardioExerciseRecordDao
+          .startResultTransaction<CardioExerciseRecordDto, SingleErrorTypes>((
+            txn,
+          ) async {
+            final validatedResult = await _loadValidatedCardioExercise(
+              input.exerciseId,
+              txn,
+            );
+            if (validatedResult.isErr()) return err(validatedResult.error);
+            final validated = validatedResult.value;
 
-        final CardioExerciseRecord record = CardioExerciseRecord.create(
-          exerciseId: input.exerciseId,
-          mode: input.mode,
-          quantity: input.quantity,
-          durationSecs: input.durationSecs,
-          rpe: input.rpe.value,
-          recordDate: DateUtilities.getDateUnix(input.recordDate),
-        );
+            final CardioExerciseRecord record = CardioExerciseRecord.create(
+              exerciseId: input.exerciseId,
+              mode: input.mode,
+              quantity: input.quantity,
+              durationSecs: input.durationSecs,
+              rpe: input.rpe.value,
+              recordDate: DateUtilities.getDateUnix(input.recordDate),
+            );
 
-        final int recordId = await _cardioExerciseRecordDao.insert(record, txn);
-        if (recordId <= 0) {
-          throw const ServiceError(
-            type: SingleErrorTypes.operationFailure,
-            description: 'Failed to insert cardio exercise record',
-          );
-        }
-        final dtoResult = await _completeCardioGoalsAndBuildDto(
-          txn: txn,
-          record: record.copyWith(id: Nullable(recordId)),
-          input: input,
-          exercise: validated.exercise,
-          details: validated.details,
-        );
-        if (dtoResult.isErr()) throw dtoResult.error;
-        return dtoResult.value;
-      });
-
-      _logger.info('Created cardio exercise record with id ${created.id}');
-      return ok(created);
+            final int recordId = await _cardioExerciseRecordDao.insert(
+              record,
+              txn,
+            );
+            if (recordId <= 0) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.operationFailure,
+                  description: 'Failed to insert cardio exercise record',
+                ),
+              );
+            }
+            return _completeCardioGoalsAndBuildDto(
+              txn: txn,
+              record: record.copyWith(id: Nullable(recordId)),
+              input: input,
+              exercise: validated.exercise,
+              details: validated.details,
+            );
+          });
+      if (createdResult.isErr()) return err(createdResult.error);
+      _logger.info(
+        'Created cardio exercise record with id ${createdResult.value.id}',
+      );
+      return createdResult;
     } catch (e) {
-      if (e is ServiceError<SingleErrorTypes>) {
-        return err(e);
-      }
       _logger.severe('Failed to create cardio exercise record', e);
       return err(
         const ServiceError(
@@ -822,62 +825,62 @@ final class ExerciseRecordRepository implements Repository {
     if (validation.isErr()) return err(validation.error);
 
     try {
-      final updatedDto = await _cardioExerciseRecordDao.startTransaction((
-        txn,
-      ) async {
-        final CardioExerciseRecord? existing = await _cardioExerciseRecordDao
-            .selectOne(id, txn);
-        if (existing == null) {
-          throw ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Cardio exercise record with id $id not found',
-          );
-        }
+      final updatedResult = await _cardioExerciseRecordDao
+          .startResultTransaction<CardioExerciseRecordDto, SingleErrorTypes>((
+            txn,
+          ) async {
+            final CardioExerciseRecord? existing =
+                await _cardioExerciseRecordDao.selectOne(id, txn);
+            if (existing == null) {
+              return err(
+                ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Cardio exercise record with id $id not found',
+                ),
+              );
+            }
 
-        final validatedResult = await _loadValidatedCardioExercise(
-          input.exerciseId,
-          txn,
-        );
-        if (validatedResult.isErr()) throw validatedResult.error;
-        final validated = validatedResult.value;
+            final validatedResult = await _loadValidatedCardioExercise(
+              input.exerciseId,
+              txn,
+            );
+            if (validatedResult.isErr()) return err(validatedResult.error);
+            final validated = validatedResult.value;
 
-        final CardioExerciseRecord updated = existing.copyWith(
-          exerciseId: input.exerciseId,
-          mode: input.mode,
-          quantity: input.quantity,
-          durationSecs: input.durationSecs,
-          rpe: input.rpe,
-          recordDate: DateUtilities.getDateUnix(input.recordDate),
-          updatedAt: DateUtilities.getNowUtcUnix(),
-        );
+            final CardioExerciseRecord updated = existing.copyWith(
+              exerciseId: input.exerciseId,
+              mode: input.mode,
+              quantity: input.quantity,
+              durationSecs: input.durationSecs,
+              rpe: input.rpe,
+              recordDate: DateUtilities.getDateUnix(input.recordDate),
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
 
-        final bool didUpdate = await _cardioExerciseRecordDao.update(
-          updated,
-          txn,
-        );
-        if (!didUpdate) {
-          throw ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Cardio exercise record with id $id not found',
-          );
-        }
-        final dtoResult = await _completeCardioGoalsAndBuildDto(
-          txn: txn,
-          record: updated,
-          input: input,
-          exercise: validated.exercise,
-          details: validated.details,
-        );
-        if (dtoResult.isErr()) throw dtoResult.error;
-        return dtoResult.value;
-      });
-
+            final bool didUpdate = await _cardioExerciseRecordDao.update(
+              updated,
+              txn,
+            );
+            if (!didUpdate) {
+              return err(
+                ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Cardio exercise record with id $id not found',
+                ),
+              );
+            }
+            return _completeCardioGoalsAndBuildDto(
+              txn: txn,
+              record: updated,
+              input: input,
+              exercise: validated.exercise,
+              details: validated.details,
+            );
+          });
+      if (updatedResult.isErr()) return err(updatedResult.error);
       _logger.info('Updated cardio exercise record with id $id');
-      return ok(updatedDto);
+      return updatedResult;
     } catch (e) {
-      if (e is ServiceError<SingleErrorTypes>) {
-        return err(e);
-      }
       _logger.severe('Failed to update cardio exercise record with id $id', e);
       return err(
         const ServiceError(

@@ -205,8 +205,6 @@ final class OnboardingRepository implements Repository {
         }
       }
       return result;
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (error, stackTrace) {
       _logger.severe('Onboarding failed unexpectedly', error, stackTrace);
       return err(

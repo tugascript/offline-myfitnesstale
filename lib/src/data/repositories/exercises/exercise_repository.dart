@@ -627,7 +627,7 @@ final class ExerciseRepository implements Repository {
           failureDescription: 'Failed to create exercise',
         );
         if (detailsInsertResult.isErr()) {
-          throw detailsInsertResult.error;
+          return err(detailsInsertResult.error);
         }
 
         if (input.equipmentIds.isNotEmpty) {
@@ -656,8 +656,6 @@ final class ExerciseRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe("Failed to create exercise", e);
       return err(
@@ -747,7 +745,7 @@ final class ExerciseRepository implements Repository {
           failureDescription: 'Failed to duplicate exercise',
         );
         if (detailsInsertResult.isErr()) {
-          throw detailsInsertResult.error;
+          return err(detailsInsertResult.error);
         }
 
         if (equipments.isNotEmpty) {
@@ -772,8 +770,6 @@ final class ExerciseRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e, stackTrace) {
       _logger.severe(
         'Failed to duplicate exercise with id: $id',
@@ -941,8 +937,6 @@ final class ExerciseRepository implements Repository {
         transaction: transaction,
         action: create,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe("Failed to create exercises", e);
       return err(
@@ -1541,8 +1535,6 @@ final class ExerciseRepository implements Repository {
 
       _logger.info('Created ${equipments.length} equipments');
       return ok(equipments.map((e) => EquipmentDto.fromModel(e)).toList());
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe("Failed to create equipments", e);
       return err(

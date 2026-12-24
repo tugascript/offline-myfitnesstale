@@ -264,8 +264,6 @@ final class FoodRepository implements Repository {
         transaction: transaction,
         action: create,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e, st) {
       _logger.severe('Failed to create foods', e, st);
       return err(
