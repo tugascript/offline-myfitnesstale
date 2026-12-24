@@ -38,7 +38,6 @@ import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
-import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/macro_tracking_dto.dart';
@@ -423,8 +422,9 @@ final class MacroTrackingRepository implements Repository {
               ),
             );
           });
-      if (dtoResult.isErr()) return err(dtoResult.error);
-      _logger.info('Created macro goal with id: ${dtoResult.value.id}');
+      if (dtoResult.isOk()) {
+        _logger.info('Created macro goal with id: ${dtoResult.value.id}');
+      }
       return dtoResult;
     } catch (e) {
       _logger.severe('Failed to create macro goal', e);
@@ -668,19 +668,17 @@ final class MacroTrackingRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting macro goals history');
-    if (limit <= 0 || offset < 0) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.invalidInput,
-          description: 'Invalid pagination parameters',
-        ),
-      );
-    }
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     try {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _weekMacroGoalDao,
-        pagination: PageRequest(limit: limit, offset: offset),
+        pagination: pageRequestResult.value,
         orderBy: [WeekMacroGoalColumns.createdAt.orderDesc],
       );
       if (pageResult.isErr()) return err(pageResult.error);
@@ -1868,18 +1866,43 @@ final class MacroTrackingRepository implements Repository {
 
     try {
       return await _dailyLogDao
-          .startTransaction<Result<MealLogDto, ServiceError<SingleErrorTypes>>>(
-            (txn) async {
-              final existingItem = await _mealLogItemDao.selectOne(itemId, txn);
-              if (existingItem == null) {
-                return err(
-                  const ServiceError(
-                    type: SingleErrorTypes.notFound,
-                    description: 'Meal log item not found',
-                  ),
-                );
-              }
-              if (existingItem.foodId != null) {
+          .startResultTransaction<MealLogDto, SingleErrorTypes>((txn) async {
+            final existingItem = await _mealLogItemDao.selectOne(itemId, txn);
+            if (existingItem == null) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Meal log item not found',
+                ),
+              );
+            }
+            if (existingItem.foodId != null) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.invalidInput,
+                  description: 'Meal log item is not a quick food entry',
+                ),
+              );
+            }
+            final mealLog = await _mealLogDao.selectOne(
+              existingItem.mealLogId,
+              txn,
+            );
+            if (mealLog == null) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Meal log not found',
+                ),
+              );
+            }
+            if (mealLog.recipeId != null) {
+              final siblingCount = await _mealLogItemDao.count(
+                where: MealLogItemColumns.mealLogId.equal,
+                whereArgs: [existingItem.mealLogId],
+                trx: txn,
+              );
+              if (siblingCount <= 1) {
                 return err(
                   const ServiceError(
                     type: SingleErrorTypes.invalidInput,
@@ -1887,52 +1910,25 @@ final class MacroTrackingRepository implements Repository {
                   ),
                 );
               }
-              final mealLog = await _mealLogDao.selectOne(
-                existingItem.mealLogId,
-                txn,
-              );
-              if (mealLog == null) {
-                return err(
-                  const ServiceError(
-                    type: SingleErrorTypes.notFound,
-                    description: 'Meal log not found',
-                  ),
-                );
-              }
-              if (mealLog.recipeId != null) {
-                final siblingCount = await _mealLogItemDao.count(
-                  where: MealLogItemColumns.mealLogId.equal,
-                  whereArgs: [existingItem.mealLogId],
-                  trx: txn,
-                );
-                if (siblingCount <= 1) {
-                  return err(
-                    const ServiceError(
-                      type: SingleErrorTypes.invalidInput,
-                      description: 'Meal log item is not a quick food entry',
-                    ),
-                  );
-                }
-              }
+            }
 
-              final updatedItem = existingItem.copyWith(
-                loggedFoodName: input.name.trim(),
-                loggedCalories: input.calories,
-                loggedProtein: input.protein,
-                loggedCarbs: input.carbs,
-                loggedFat: input.fat,
-                updatedAt: DateUtilities.getNowUtcUnix(),
-              );
-              await _mealLogItemDao.update(updatedItem, txn);
+            final updatedItem = existingItem.copyWith(
+              loggedFoodName: input.name.trim(),
+              loggedCalories: input.calories,
+              loggedProtein: input.protein,
+              loggedCarbs: input.carbs,
+              loggedFat: input.fat,
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
+            await _mealLogItemDao.update(updatedItem, txn);
 
-              return _recomputeAndLoadMealLog(
-                txn,
-                existingItem.mealLogId,
-                splitItemId: itemId,
-                logTime: logTime,
-              );
-            },
-          );
+            return _recomputeAndLoadMealLog(
+              txn,
+              existingItem.mealLogId,
+              splitItemId: itemId,
+              logTime: logTime,
+            );
+          });
     } catch (e) {
       _logger.severe('Failed to update quick food item $itemId', e);
       return err(

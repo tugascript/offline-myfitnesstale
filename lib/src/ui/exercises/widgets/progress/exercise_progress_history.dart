@@ -18,8 +18,8 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/repositories/core/inputs/page_request.dart';
+import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';

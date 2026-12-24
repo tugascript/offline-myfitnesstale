@@ -38,7 +38,6 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
-import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/workout_plan_day_record_dto.dart';
@@ -251,14 +250,12 @@ final class WorkoutPlanRecordRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workout plan records');
-    if (limit <= 0 || offset < 0) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.invalidInput,
-          description: 'Invalid pagination parameters',
-        ),
-      );
-    }
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final query = _buildHistoryWhere(
       workoutPlanId: workoutPlanId,
       status: status,
@@ -269,7 +266,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutPlanRecordDao,
-        pagination: PageRequest(limit: limit, offset: offset),
+        pagination: pageRequestResult.value,
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutPlanRecordColumns.createdAt.orderDesc],

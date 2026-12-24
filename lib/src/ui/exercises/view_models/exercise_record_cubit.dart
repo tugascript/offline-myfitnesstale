@@ -63,6 +63,15 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
   bool get hasRequestedCardioRecordsRange => _activeCardioRecordsScope != null;
 
+  PageRequest? _resolveRefreshPagination({
+    required bool hasScope,
+    required PageRequest? scopedPagination,
+    required int fallbackLimit,
+  }) {
+    if (hasScope) return scopedPagination;
+    return fallbackLimit > 0 ? PageRequest(limit: fallbackLimit) : null;
+  }
+
   ExerciseRecordCubit({
     required ExerciseRecordRepository exerciseRecordRepository,
   }) : _exerciseRecordService = exerciseRecordRepository,
@@ -85,11 +94,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         !dateRangeChanged &&
         !state.isLoadingRecords &&
         state.exerciseRecords.isNotEmpty;
-    final effectivePagination = pagination == null
-        ? null
-        : isLoadMore
+    final effectivePagination = isLoadMore
         ? pagination
-        : pagination.copyWith(offset: 0);
+        : pagination?.copyWith(offset: 0);
     if (!isLoadMore) {
       _activeRecordsScope = (pagination: effectivePagination);
     }
@@ -322,11 +329,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       );
       final recordsResult = await _exerciseRecordService.getExerciseRecords(
         exerciseId: currentPagination.exerciseId,
-        pagination: _activeRecordsScope != null
-            ? _activeRecordsScope!.pagination
-            : currentPagination.limit > 0
-            ? PageRequest(limit: currentPagination.limit, offset: 0)
-            : null,
+        pagination: _resolveRefreshPagination(
+          hasScope: _activeRecordsScope != null,
+          scopedPagination: _activeRecordsScope?.pagination,
+          fallbackLimit: currentPagination.limit,
+        ),
         dateRange: currentPagination.dateRange,
       );
       if (isClosed) return;
@@ -549,11 +556,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       await getExerciseRecords(
         exerciseId: state.recordPagination.exerciseId,
         dateRange: state.recordPagination.dateRange,
-        pagination: _activeRecordsScope != null
-            ? _activeRecordsScope!.pagination
-            : state.recordPagination.limit > 0
-            ? PageRequest(limit: state.recordPagination.limit, offset: 0)
-            : null,
+        pagination: _resolveRefreshPagination(
+          hasScope: _activeRecordsScope != null,
+          scopedPagination: _activeRecordsScope?.pagination,
+          fallbackLimit: state.recordPagination.limit,
+        ),
       );
     }
     return true;
@@ -1265,11 +1272,9 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         !dateRangeChanged &&
         !state.isLoadingCardioRecords &&
         state.cardioRecords.isNotEmpty;
-    final effectiveRequestPagination = pagination == null
-        ? null
-        : isLoadMore
+    final effectiveRequestPagination = isLoadMore
         ? pagination
-        : pagination.copyWith(offset: 0);
+        : pagination?.copyWith(offset: 0);
     final effectiveScopePagination =
         isLoadMore && _activeCardioRecordsScope != null
         ? _activeCardioRecordsScope!.pagination
@@ -1423,11 +1428,11 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     final targetDateRange = recordScope != null
         ? recordScope.dateRange
         : state.cardioRecordPagination.dateRange;
-    final targetPagination = recordScope != null
-        ? recordScope.pagination
-        : state.cardioRecordPagination.limit > 0
-        ? PageRequest(limit: state.cardioRecordPagination.limit, offset: 0)
-        : null;
+    final targetPagination = _resolveRefreshPagination(
+      hasScope: recordScope != null,
+      scopedPagination: recordScope?.pagination,
+      fallbackLimit: state.cardioRecordPagination.limit,
+    );
     final shouldRefreshRecords =
         targetExerciseId == null ||
         exerciseId == null ||

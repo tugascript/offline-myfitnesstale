@@ -30,6 +30,24 @@ import 'inputs/page_request.dart';
 const int kMaxSqlVariables = 900;
 final _logger = Logger('Repository Helpers');
 
+/// Validates non-negative [offset] and positive [limit] and returns a
+/// [PageRequest], or a typed [ServiceError] using [invalidInputType].
+Result<PageRequest, ServiceError<E>> validatePageRequest<E extends ErrorTypes>({
+  required int limit,
+  required int offset,
+  required E invalidInputType,
+}) {
+  if (limit <= 0 || offset < 0) {
+    return err(
+      ServiceError(
+        type: invalidInputType,
+        description: 'Invalid pagination parameters',
+      ),
+    );
+  }
+  return ok(PageRequest(limit: limit, offset: offset));
+}
+
 /// Fetches a paginated slice of rows and its total matching count, skipping
 /// the `COUNT(*)` query when the first page returns fewer rows than
 /// [PageRequest.limit] or when [pagination] is `null` (full range).

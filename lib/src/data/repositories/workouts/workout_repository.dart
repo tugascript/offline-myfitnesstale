@@ -41,7 +41,6 @@ import '../../utils/exercise_details.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
-import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../exercises/dtos/exercise_dto.dart';
@@ -187,14 +186,12 @@ class WorkoutRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workouts');
-    if (limit <= 0 || offset < 0) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.invalidInput,
-          description: 'Invalid pagination parameters',
-        ),
-      );
-    }
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final WhereBuilder query = WhereBuilder();
 
     if (name != null && name.isNotEmpty) {
@@ -227,7 +224,7 @@ class WorkoutRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutDao,
-        pagination: PageRequest(limit: limit, offset: offset),
+        pagination: pageRequestResult.value,
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutColumns.name.orderCaseInsensitiveAsc],

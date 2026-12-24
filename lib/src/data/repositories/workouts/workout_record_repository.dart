@@ -44,7 +44,6 @@ import '../../utils/json_data.dart';
 import '../../utils/training_analytics_calculator.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
-import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../exercises/dtos/exercise_dto.dart';
@@ -192,14 +191,12 @@ final class WorkoutRecordRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workout records');
-    if (limit <= 0 || offset < 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Invalid pagination parameters',
-        ),
-      );
-    }
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: SingleErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final WhereBuilder query = WhereBuilder();
 
     if (skipSkipped) {
@@ -255,7 +252,7 @@ final class WorkoutRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: SingleErrorTypes.operationFailure,
         dao: _workoutRecordDao,
-        pagination: PageRequest(limit: limit, offset: offset),
+        pagination: pageRequestResult.value,
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutRecordColumns.startedAt.orderDesc],
@@ -1034,8 +1031,9 @@ final class WorkoutRecordRepository implements Repository {
             CardioExerciseDetails() => null,
           };
 
-      return await _workoutRecordDao.startTransaction<
-        Result<WorkoutSetExerciseRecordDto, ServiceError<OperationErrorTypes>>
+      return await _workoutRecordDao.startResultTransaction<
+        WorkoutSetExerciseRecordDto,
+        OperationErrorTypes
       >((trx) async {
         final WorkoutRecord? workoutRecord = await _workoutRecordDao.selectOne(
           input.workoutRecordId,
@@ -2490,10 +2488,11 @@ final class WorkoutRecordRepository implements Repository {
                 ),
               );
             });
-        if (createdResult.isErr()) return err(createdResult.error);
-        _logger.info(
-          'Batch created cardio workout record with id ${createdResult.value.id}',
-        );
+        if (createdResult.isOk()) {
+          _logger.info(
+            'Batch created cardio workout record with id ${createdResult.value.id}',
+          );
+        }
         return createdResult;
       }
 
@@ -2547,10 +2546,11 @@ final class WorkoutRecordRepository implements Repository {
               ),
             );
           });
-      if (createdResult.isErr()) return err(createdResult.error);
-      _logger.info(
-        'Batch created workout record with id ${createdResult.value.id}',
-      );
+      if (createdResult.isOk()) {
+        _logger.info(
+          'Batch created workout record with id ${createdResult.value.id}',
+        );
+      }
       return createdResult;
     } catch (e) {
       _logger.severe('Failed to batch create workout record', e);
@@ -2678,10 +2678,11 @@ final class WorkoutRecordRepository implements Repository {
                 ),
               );
             });
-        if (updatedDto.isErr()) return err(updatedDto.error);
-        _logger.info(
-          'Batch updated cardio workout record with id $workoutRecordId',
-        );
+        if (updatedDto.isOk()) {
+          _logger.info(
+            'Batch updated cardio workout record with id $workoutRecordId',
+          );
+        }
         return updatedDto;
       }
 
@@ -2763,8 +2764,9 @@ final class WorkoutRecordRepository implements Repository {
               ),
             );
           });
-      if (updatedDto.isErr()) return err(updatedDto.error);
-      _logger.info('Batch updated workout record with id $workoutRecordId');
+      if (updatedDto.isOk()) {
+        _logger.info('Batch updated workout record with id $workoutRecordId');
+      }
       return updatedDto;
     } catch (e) {
       _logger.severe('Failed to batch update workout record', e);

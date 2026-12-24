@@ -36,7 +36,6 @@ import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
-import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/recipe_dto.dart';
@@ -406,14 +405,12 @@ final class RecipeRepository implements Repository {
     _logger.info(
       'Getting recipes with search: $search, isFavorite: $isFavorite',
     );
-    if (limit <= 0 || offset < 0) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.invalidInput,
-          description: 'Invalid pagination parameters',
-        ),
-      );
-    }
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     try {
       final where = WhereBuilder();
       if (search != null && search.trim().isNotEmpty) {
@@ -426,7 +423,7 @@ final class RecipeRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _recipeDao,
-        pagination: PageRequest(limit: limit, offset: offset),
+        pagination: pageRequestResult.value,
         where: where.where,
         whereArgs: where.args,
         orderBy: [RecipeColumns.name.orderCaseInsensitiveAsc],
@@ -496,9 +493,7 @@ final class RecipeRepository implements Repository {
       final prepared = preparedResult.value;
 
       return await _recipeDao
-          .startTransaction<Result<RecipeDto, ServiceError<SingleErrorTypes>>>((
-            txn,
-          ) async {
+          .startResultTransaction<RecipeDto, SingleErrorTypes>((txn) async {
             await _itemDao.deleteMany(
               where: RecipeItemColumns.recipeId.equal,
               whereArgs: [id],
@@ -596,9 +591,7 @@ final class RecipeRepository implements Repository {
     _logger.info('Duplicating recipe with id $id');
     try {
       return await _recipeDao
-          .startTransaction<Result<RecipeDto, ServiceError<SingleErrorTypes>>>((
-            txn,
-          ) async {
+          .startResultTransaction<RecipeDto, SingleErrorTypes>((txn) async {
             final Recipe? source = await _recipeDao.selectOne(id, txn);
             if (source == null) {
               return err(
