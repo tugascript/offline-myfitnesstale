@@ -342,6 +342,9 @@ class _FakeRecordCubit extends Cubit<ExerciseRecordState>
   bool get hasRequestedRecordsRange => false;
 
   @override
+  bool get lastRecordsErrorIsLoadMore => false;
+
+  @override
   bool get hasUncappedCardioRecordsLimit => false;
 
   @override

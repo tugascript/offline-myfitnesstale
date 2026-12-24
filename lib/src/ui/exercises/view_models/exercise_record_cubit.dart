@@ -44,11 +44,14 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   ({int? limit})? _activeRecordsLimit;
   int? _activeLatestCardioExerciseId;
   bool _hasActiveLatestCardioScope = false;
+  bool _lastRecordsErrorIsLoadMore = false;
 
   bool get hasUncappedRecordsLimit =>
       _activeRecordsLimit != null && _activeRecordsLimit!.limit == null;
 
   bool get hasRequestedRecordsRange => _activeRecordsLimit != null;
+
+  bool get lastRecordsErrorIsLoadMore => _lastRecordsErrorIsLoadMore;
 
   bool get hasUncappedCardioRecordsLimit =>
       _activeCardioRecordsScope != null &&
@@ -125,6 +128,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
             type: error.type.name,
             description: "Failed to get exercise records",
           );
+          _lastRecordsErrorIsLoadMore = isLoadMore;
           emit(
             state.copyWith(
               exerciseRecords: !isLoadMore ? const [] : null,
@@ -324,12 +328,14 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
           recordsErr,
         );
         if (state.recordsRequestId == effectiveRecordsRequestId) {
+          _lastRecordsErrorIsLoadMore = false;
           refreshRecordsError = ErrorState(
             type: recordsErr.type.name,
             description: "Failed to get exercise records",
           );
         }
       } else if (state.recordsRequestId == effectiveRecordsRequestId) {
+        _lastRecordsErrorIsLoadMore = false;
         final paginatedData = recordsResult.value;
         refreshedRecords = paginatedData.data;
         refreshedPagination = currentPagination.copyWith(

@@ -239,9 +239,22 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
                 ),
               ),
             ),
+            if (matchesExercise && state.recordsError != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.only(top: sizes.spacing),
+                  child: ExerciseProgressErrorCard(
+                    message: state.recordsError!.description,
+                    onRetry: () => _load(limit: null, offset: 0),
+                  ),
+                ),
+              ),
           ];
         } else {
           final hasMore = matchesExercise && records.length < total;
+          final lastErrorIsLoadMore = context
+              .read<ExerciseRecordCubit>()
+              .lastRecordsErrorIsLoadMore;
           bodySlivers = [
             SliverList.separated(
               itemCount: records.length,
@@ -265,6 +278,15 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
                 limit: ExerciseRecordsHistory.pageSize,
                 offset: records.length,
               ),
+              onRetry: lastErrorIsLoadMore
+                  ? () => _load(
+                      limit: ExerciseRecordsHistory.pageSize,
+                      offset: records.length,
+                    )
+                  : () => _load(
+                      limit: ExerciseRecordsHistory.pageSize,
+                      offset: 0,
+                    ),
             ),
           ];
         }
