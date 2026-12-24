@@ -257,8 +257,6 @@ final class RecipeRepository implements Repository {
         transaction: transaction,
         action: create,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e, st) {
       _logger.severe('Failed to create recipes', e, st);
       return err(
@@ -294,9 +292,7 @@ final class RecipeRepository implements Repository {
       final prepared = preparedResult.value;
 
       return await _recipeDao
-          .startTransaction<Result<RecipeDto, ServiceError<SingleErrorTypes>>>((
-            txn,
-          ) async {
+          .startResultTransaction<RecipeDto, SingleErrorTypes>((txn) async {
             final recipe = Recipe.create(
               name: name,
               description: description,
@@ -317,8 +313,7 @@ final class RecipeRepository implements Repository {
               portionNames: prepared.portionNames,
               txn: txn,
             );
-            // Throw inside the transaction to roll back earlier writes.
-            if (savedChildren.isErr()) throw savedChildren.error;
+            if (savedChildren.isErr()) return err(savedChildren.error);
             if (draftScope != null && draftScope.isNotEmpty) {
               await _editorDraftDao.delete(draftScope, txn);
             }
@@ -332,8 +327,6 @@ final class RecipeRepository implements Repository {
               ),
             );
           });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to create recipe', e);
       return err(
@@ -392,8 +385,6 @@ final class RecipeRepository implements Repository {
       if (itemsResult.isErr()) return err(itemsResult.error);
       final itemDtos = itemsResult.value;
       return ok(RecipeDto.fromModel(recipe, items: itemDtos));
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to get recipe with id $id', e);
       return err(
@@ -521,8 +512,7 @@ final class RecipeRepository implements Repository {
               portionNames: prepared.portionNames,
               txn: txn,
             );
-            // Throw inside the transaction to roll back earlier writes.
-            if (savedChildren.isErr()) throw savedChildren.error;
+            if (savedChildren.isErr()) return err(savedChildren.error);
             final itemDtos = savedChildren.value;
 
             final updated = existing.copyWith(
@@ -544,8 +534,6 @@ final class RecipeRepository implements Repository {
             _logger.info('Updated recipe with id $id');
             return ok(RecipeDto.fromModel(updated, items: itemDtos));
           });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to update recipe with id $id', e);
       return err(
@@ -691,7 +679,7 @@ final class RecipeRepository implements Repository {
               portionNames: portionNameById,
               txn: txn,
             );
-            if (savedChildren.isErr()) throw savedChildren.error;
+            if (savedChildren.isErr()) return err(savedChildren.error);
 
             return ok(
               RecipeDto.fromModel(
@@ -700,8 +688,6 @@ final class RecipeRepository implements Repository {
               ),
             );
           });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e, st) {
       _logger.severe('Failed to duplicate recipe with id $id', e, st);
       return err(
@@ -750,8 +736,6 @@ final class RecipeRepository implements Repository {
 
       _logger.info('Deleted recipe with id $id');
       return ok(null);
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to delete recipe with id $id', e);
       return err(

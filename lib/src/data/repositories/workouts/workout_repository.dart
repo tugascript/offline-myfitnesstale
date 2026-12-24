@@ -939,8 +939,6 @@ class WorkoutRepository implements Repository {
         transaction: transaction,
         action: create,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe("Failed to create workouts", e);
       return err(

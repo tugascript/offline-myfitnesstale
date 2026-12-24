@@ -397,38 +397,35 @@ final class MacroTrackingRepository implements Repository {
         isActive: input.isActive,
       );
 
-      final dto = await _weekMacroGoalDao.startTransaction<MacroGoalDto>((
-        txn,
-      ) async {
-        if (input.isActive) {
-          final deactivation = await _deactivateActiveMacroGoals(txn);
-          // A daily goal update can fail after the weekly goals were updated.
-          if (deactivation.isErr()) throw deactivation.error;
-        }
+      final dtoResult = await _weekMacroGoalDao
+          .startResultTransaction<MacroGoalDto, SingleErrorTypes>((txn) async {
+            if (input.isActive) {
+              final deactivation = await _deactivateActiveMacroGoals(txn);
+              if (deactivation.isErr()) return err(deactivation.error);
+            }
 
-        final weekId = await _weekMacroGoalDao.insert(weekGoal, txn);
-        final daysResult = await _insertDayMacroGoals(
-          txn,
-          weekId,
-          input,
-          dayInputs,
-        );
-        // Roll back the parent write and any changes to existing goals.
-        if (daysResult.isErr()) throw daysResult.error;
-        if (draftScope != null && draftScope.isNotEmpty) {
-          await _editorDraftDao.delete(draftScope, txn);
-        }
+            final weekId = await _weekMacroGoalDao.insert(weekGoal, txn);
+            final daysResult = await _insertDayMacroGoals(
+              txn,
+              weekId,
+              input,
+              dayInputs,
+            );
+            if (daysResult.isErr()) return err(daysResult.error);
+            if (draftScope != null && draftScope.isNotEmpty) {
+              await _editorDraftDao.delete(draftScope, txn);
+            }
 
-        return MacroGoalDto.fromWeekModel(
-          weekGoal.copyWith(id: Nullable(weekId)),
-          daysResult.value,
-        );
-      });
-
-      _logger.info('Created macro goal with id: ${dto.id}');
-      return ok(dto);
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
+            return ok(
+              MacroGoalDto.fromWeekModel(
+                weekGoal.copyWith(id: Nullable(weekId)),
+                daysResult.value,
+              ),
+            );
+          });
+      if (dtoResult.isErr()) return err(dtoResult.error);
+      _logger.info('Created macro goal with id: ${dtoResult.value.id}');
+      return dtoResult;
     } catch (e) {
       _logger.severe('Failed to create macro goal', e);
       return err(
@@ -464,56 +461,51 @@ final class MacroTrackingRepository implements Repository {
       final dayInputs = dayInputsResult.value;
       final totals = _computeWeeklyTotals(dayInputs);
 
-      return await _weekMacroGoalDao.startTransaction<
-        Result<MacroGoalDto, ServiceError<SingleErrorTypes>>
-      >((txn) async {
-        if (input.isActive) {
-          final deactivation = await _deactivateActiveMacroGoals(
-            txn,
-            excludeWeekId: id,
-          );
-          // A daily goal update can fail after the weekly goals were updated.
-          if (deactivation.isErr()) throw deactivation.error;
-        }
+      return await _weekMacroGoalDao
+          .startResultTransaction<MacroGoalDto, SingleErrorTypes>((txn) async {
+            if (input.isActive) {
+              final deactivation = await _deactivateActiveMacroGoals(
+                txn,
+                excludeWeekId: id,
+              );
+              if (deactivation.isErr()) return err(deactivation.error);
+            }
 
-        final updated = existing.copyWith(
-          name: Nullable(input.name),
-          totalTargetCalories: totals.calories,
-          totalTargetProtein: totals.protein,
-          totalTargetCarbs: totals.carbs,
-          totalTargetFat: totals.fat,
-          totalTargetFiber: Nullable(totals.fiber),
-          totalTargetSodium: Nullable(totals.sodium),
-          totalTargetWaterIntakeMl: Nullable(totals.water),
-          goalType: input.goalType,
-          phase: input.phase,
-          isActive: input.isActive,
-          updatedAt: DateUtilities.getNowUtcUnix(),
-        );
+            final updated = existing.copyWith(
+              name: Nullable(input.name),
+              totalTargetCalories: totals.calories,
+              totalTargetProtein: totals.protein,
+              totalTargetCarbs: totals.carbs,
+              totalTargetFat: totals.fat,
+              totalTargetFiber: Nullable(totals.fiber),
+              totalTargetSodium: Nullable(totals.sodium),
+              totalTargetWaterIntakeMl: Nullable(totals.water),
+              goalType: input.goalType,
+              phase: input.phase,
+              isActive: input.isActive,
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
 
-        await _weekMacroGoalDao.update(updated, txn);
-        await _dayMacroGoalDao.deleteMany(
-          where: DayMacroGoalColumns.weekMacroGoalId.equal,
-          whereArgs: [id],
-          trx: txn,
-        );
+            await _weekMacroGoalDao.update(updated, txn);
+            await _dayMacroGoalDao.deleteMany(
+              where: DayMacroGoalColumns.weekMacroGoalId.equal,
+              whereArgs: [id],
+              trx: txn,
+            );
 
-        final daysResult = await _insertDayMacroGoals(
-          txn,
-          id,
-          input,
-          dayInputs,
-        );
-        // Roll back the parent write and any changes to existing goals.
-        if (daysResult.isErr()) throw daysResult.error;
-        if (draftScope != null && draftScope.isNotEmpty) {
-          await _editorDraftDao.delete(draftScope, txn);
-        }
+            final daysResult = await _insertDayMacroGoals(
+              txn,
+              id,
+              input,
+              dayInputs,
+            );
+            if (daysResult.isErr()) return err(daysResult.error);
+            if (draftScope != null && draftScope.isNotEmpty) {
+              await _editorDraftDao.delete(draftScope, txn);
+            }
 
-        return ok(MacroGoalDto.fromWeekModel(updated, daysResult.value));
-      });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
+            return ok(MacroGoalDto.fromWeekModel(updated, daysResult.value));
+          });
     } catch (e) {
       _logger.severe('Failed to update macro goal with id $id', e);
       return err(

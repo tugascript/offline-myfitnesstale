@@ -661,8 +661,6 @@ final class WorkoutPlanRepository implements Repository {
 
       _logger.info('Created ${createdPlans.length} workout plans');
       return ok(createdPlans);
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to create workout plans', e);
       return err(
@@ -1406,13 +1404,10 @@ final class WorkoutPlanRepository implements Repository {
           workoutPlanId: week.workoutPlanId,
           planVersion: week.planVersion,
         );
-        // Throw inside the SQLite callback so the preceding write rolls back.
-        if (planTotals.isErr()) throw planTotals.error;
+        if (planTotals.isErr()) return err(planTotals.error);
         _logger.info('Updated workout plan week with id $weekId');
         return ok(WorkoutPlanWeekDto.fromModel(updatedWeek));
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to update workout plan week with id $weekId', e);
       return err(
@@ -1454,12 +1449,10 @@ final class WorkoutPlanRepository implements Repository {
           workoutPlanId: week.workoutPlanId,
           planVersion: week.planVersion,
         );
-        if (planTotals.isErr()) throw planTotals.error;
+        if (planTotals.isErr()) return err(planTotals.error);
         _logger.info('Deleted workout plan week with id $weekId');
         return ok(null);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to delete workout plan week with id $weekId', e);
       return err(
@@ -1825,7 +1818,7 @@ final class WorkoutPlanRepository implements Repository {
           workoutPlanId: week.workoutPlanId,
           planVersion: week.planVersion,
         );
-        if (totalsResult.isErr()) throw totalsResult.error;
+        if (totalsResult.isErr()) return err(totalsResult.error);
 
         _logger.info('Created workout plan day with id $planDayId');
         return ok(
@@ -1842,8 +1835,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to create workout plan day for workout week with id $workoutPlanWeekId and day $day',
@@ -2006,21 +1997,19 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         } else if (day != oldDay && week.scheduleMode.isMoving) {
           final planTotals = await _refreshPlanScheduleTotals(
             txn,
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (planTotals.isErr()) throw planTotals.error;
+          if (planTotals.isErr()) return err(planTotals.error);
         }
 
         _logger.info('Updated workout plan day with id $workoutPlanDayId');
         return ok(dayDtosResult.value.first);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to update workout plan day with id $workoutPlanDayId',
@@ -2108,7 +2097,7 @@ final class WorkoutPlanRepository implements Repository {
             txn,
             workoutPlanWeekId: planDay.workoutPlanWeekId,
           );
-          if (weekTotals.isErr()) throw weekTotals.error;
+          if (weekTotals.isErr()) return err(weekTotals.error);
         }
         if (!planDay.isRestDay || isMovingWeek) {
           final planTotals = await _refreshPlanScheduleTotals(
@@ -2116,14 +2105,12 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (planTotals.isErr()) throw planTotals.error;
+          if (planTotals.isErr()) return err(planTotals.error);
         }
 
         _logger.info('Deleted workout plan day with id $workoutPlanDayId');
         return ok(null);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to delete workout plan day with id $workoutPlanDayId',
@@ -2407,7 +2394,7 @@ final class WorkoutPlanRepository implements Repository {
           txn,
           workoutPlanDayId: workoutPlanDayId,
         );
-        if (dayTotals.isErr()) throw dayTotals.error;
+        if (dayTotals.isErr()) return err(dayTotals.error);
         if (!planDay.isRestDay) {
           final totalsResult = await _refreshWeekAndPlanScheduleTotals(
             txn,
@@ -2415,7 +2402,7 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         }
 
         _logger.info(
@@ -2428,8 +2415,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to create workout plan workout for workout plan day with id $workoutPlanDayId',
@@ -2582,7 +2567,7 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planWorkout.workoutPlanId,
             planVersion: planWorkout.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         }
 
         _logger.info(
@@ -2595,8 +2580,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to update workout plan workout with id $workoutPlanWorkoutId',
@@ -2687,7 +2670,7 @@ final class WorkoutPlanRepository implements Repository {
           txn,
           workoutPlanDayId: planWorkout.workoutPlanDayId,
         );
-        if (dayTotals.isErr()) throw dayTotals.error;
+        if (dayTotals.isErr()) return err(dayTotals.error);
         final WorkoutPlanDay? planDay = await _dayDao.selectOne(
           planWorkout.workoutPlanDayId,
           txn,
@@ -2699,7 +2682,7 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planWorkout.workoutPlanId,
             planVersion: planWorkout.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         }
 
         _logger.info(
@@ -2707,8 +2690,6 @@ final class WorkoutPlanRepository implements Repository {
         );
         return ok(null);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to delete workout plan workout with id $workoutPlanWorkoutId',
