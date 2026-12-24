@@ -126,14 +126,16 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     if (showChart == _showChart) return;
     setState(() => _showChart = showChart);
     if (!showChart) return;
-    final state = context.read<ExerciseRecordCubit>().state;
+    final cubit = context.read<ExerciseRecordCubit>();
+    final state = cubit.state;
     final matchesExercise =
         state.recordPagination.exerciseId == widget.exercise.id;
     if (!matchesExercise) {
       _load(limit: null, offset: 0);
       return;
     }
-    if (state.isLoadingMoreRecords ||
+    if (state.isLoadingRecords ||
+        !cubit.hasUncappedRecordsLimit ||
         state.exerciseRecords.length < state.recordPagination.total) {
       _load(limit: null, offset: 0);
     }

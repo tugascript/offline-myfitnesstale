@@ -122,8 +122,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     if (showChart == _showChart) return;
     setState(() => _showChart = showChart);
     if (!showChart) return;
-    final state = context.read<WeightRecordCubit>().state;
-    if (state.isLoadingMoreRecords ||
+    final cubit = context.read<WeightRecordCubit>();
+    final state = cubit.state;
+    if (state.isLoadingRecords ||
+        !cubit.hasUncappedRecordsLimit ||
         state.weightRecords.length < state.recordPagination.total) {
       _load(limit: null, offset: 0);
     }

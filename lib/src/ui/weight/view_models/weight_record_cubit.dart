@@ -35,6 +35,9 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
   int _activeMutations = 0;
   ({int? limit})? _activeRecordsLimit;
 
+  bool get hasUncappedRecordsLimit =>
+      _activeRecordsLimit != null && _activeRecordsLimit!.limit == null;
+
   WeightRecordCubit({required WeightRecordRepository weightRecordRepository})
     : _weightRecordService = weightRecordRepository,
       super(WeightRecordState.initial());
