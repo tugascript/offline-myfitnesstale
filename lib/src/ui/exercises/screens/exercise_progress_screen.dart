@@ -57,14 +57,11 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
     final dateRange = isCardio
         ? cubit.state.cardioRecordPagination.dateRange
         : cubit.state.recordPagination.dateRange;
-    final hasCached = isCardio
-        ? cubit.state.cardioRecords.isNotEmpty ||
-              cubit.state.cardioRecordPagination.total > 0
-        : cubit.state.exerciseRecords.isNotEmpty ||
-              cubit.state.recordPagination.total > 0;
     _dateRange = HistoryDatePolicy.initialRange(
       dateRange,
-      preserveNull: hasCached,
+      preserveNull: isCardio
+          ? cubit.hasRequestedCardioRecordsRange
+          : cubit.hasRequestedRecordsRange,
     );
     _scrollController.addListener(_onScroll);
     _loadActiveTab(offset: 0);

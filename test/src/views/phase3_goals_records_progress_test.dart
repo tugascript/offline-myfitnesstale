@@ -175,6 +175,18 @@ class _FakeExerciseRecordCubit extends Cubit<ExerciseRecordState>
   final List<int> fetchedLatestExerciseIds = [];
 
   @override
+  bool get hasUncappedRecordsLimit => true;
+
+  @override
+  bool get hasRequestedRecordsRange => false;
+
+  @override
+  bool get hasUncappedCardioRecordsLimit => true;
+
+  @override
+  bool get hasRequestedCardioRecordsRange => false;
+
+  @override
   Future<ExerciseRecordDto?> fetchLatestExerciseRecord(int exerciseId) async {
     fetchedLatestExerciseIds.add(exerciseId);
     return fetchedLatest;

@@ -65,9 +65,7 @@ class _CardioExerciseRecordsHistoryState
     final dateRange = cubit.state.cardioRecordPagination.dateRange;
     _dateRange = HistoryDatePolicy.initialRange(
       dateRange,
-      preserveNull:
-          cubit.state.cardioRecords.isNotEmpty ||
-          cubit.state.cardioRecordPagination.total > 0,
+      preserveNull: cubit.hasRequestedCardioRecordsRange,
     );
     widget.scrollController?.addListener(_onScroll);
     _load(limit: null, offset: 0);
