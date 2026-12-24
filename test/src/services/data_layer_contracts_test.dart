@@ -16,10 +16,14 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_equipment_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/meal_log_item_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/meal_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
@@ -38,6 +42,7 @@ import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_reposi
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/common.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
@@ -56,9 +61,19 @@ import '../../support/test_database.dart';
 
 void main() {
   final testDb = TestDatabase();
+  final helper = DatabaseHelper();
 
   setUpAll(testDb.initialize);
-  tearDown(testDb.clearOnboardingTables);
+  tearDown(() async {
+    final db = await testDb.db;
+    await db.transaction((txn) async {
+      await txn.delete(EditorDraft.table);
+      await txn.delete(MealLogItem.table);
+      await txn.delete(MealLog.table);
+      await txn.delete(DailyNutritionLog.table);
+    });
+    await testDb.clearOnboardingTables();
+  });
   tearDownAll(testDb.destroy);
 
   group('Result sealed contract', () {
@@ -92,7 +107,25 @@ void main() {
       expect(defaults.offset, kDefaultOffset);
       expect(defaults.copyWith(offset: 20), const PageRequest(offset: 20));
       expect(defaults, const PageRequest());
+      expect(() => PageRequest(limit: 0), throwsA(isA<AssertionError>()));
+      expect(() => PageRequest(offset: -1), throwsA(isA<AssertionError>()));
     });
+
+    test(
+      'validatePageRequest guards invalid repository pagination inputs',
+      () async {
+        final exerciseRepo = ExerciseRepository.create(helper);
+        final workoutRepo = WorkoutRepository.create(helper);
+        expect(
+          (await exerciseRepo.getExercises(limit: 0)).error.type,
+          OperationErrorTypes.invalidInput,
+        );
+        expect(
+          (await workoutRepo.getWorkouts(offset: -1)).error.type,
+          OperationErrorTypes.invalidInput,
+        );
+      },
+    );
 
     test('PaginatedDto.mapData maps models without exposing model type', () {
       final PaginatedDto<String> mapped = PaginatedDto.mapData<String, int>(
@@ -119,18 +152,23 @@ void main() {
       expect(wb.where, '(a IS NOT NULL) AND (b = ?) OR (c = ?)');
       expect(wb.args, const [null, 7]);
       expect(() => wb.args!.add(9), throwsUnsupportedError);
+
+      final grouped = WhereBuilder()
+        ..andGroup(WhereBuilder()..and('x = ?', null))
+        ..orGroup(WhereBuilder()..and('y = ?', null));
+      expect(grouped.where, '((x = ?)) OR ((y = ?))');
+      expect(grouped.args, const [null, null]);
     });
   });
 
   group('Dao, JoinDao, fetchPaginatedWithTotal, and EditorDraftDao', () {
-    test('Dao.selectMany handles empty orderBy and startResultTransaction rolls back on Err', () async {
-      final helper = DatabaseHelper();
-      final equipmentDao = Dao<Equipment>(
-        databaseHelper: helper,
-        tableName: Equipment.table,
-        fromMap: Equipment.fromMap,
-      );
+    final equipmentDao = Dao<Equipment>(
+      databaseHelper: helper,
+      tableName: Equipment.table,
+      fromMap: Equipment.fromMap,
+    );
 
+    test('Dao.selectMany handles empty orderBy and startResultTransaction rolls back on Err', () async {
       final rollbackResult = await equipmentDao
           .startResultTransaction<int, SingleErrorTypes>((txn) async {
             final id = await equipmentDao.insert(
@@ -167,8 +205,8 @@ void main() {
       expect(rows.map((e) => e.name), const ['Committed Bar']);
     });
 
-    test('Dao.enqueueDeleteManyInChunks rejects invalid chunk sizes', () async {
-      final db = await DatabaseHelper().db;
+    test('Dao.enqueueDeleteManyInChunks rejects invalid chunk sizes and deletes across chunks', () async {
+      final db = await helper.db;
       final batch = db.batch();
       expect(
         () => Dao.enqueueDeleteManyInChunks(
@@ -190,16 +228,28 @@ void main() {
         ),
         throwsArgumentError,
       );
+
+      final ids = <int>[];
+      for (var i = 1; i <= 3; i++) {
+        ids.add(
+          await equipmentDao.insert(
+            Equipment.create(name: 'Chunk $i', rarity: EquipmentRarity.common),
+          ),
+        );
+      }
+      final deleteBatch = db.batch();
+      Dao.enqueueDeleteManyInChunks(
+        deleteBatch,
+        tableName: Equipment.table,
+        column: EquipmentColumns.id,
+        values: ids,
+        chunkSize: 2,
+      );
+      await deleteBatch.commit(noResult: true);
+      expect(await equipmentDao.selectMany(), isEmpty);
     });
 
     test('fetchPaginatedWithTotal supports pagination: null, paging, and trx visibility', () async {
-      final helper = DatabaseHelper();
-      final equipmentDao = Dao<Equipment>(
-        databaseHelper: helper,
-        tableName: Equipment.table,
-        fromMap: Equipment.fromMap,
-      );
-
       final result = await equipmentDao
           .startResultTransaction<void, OperationErrorTypes>((txn) async {
             for (var i = 1; i <= 3; i++) {
@@ -243,16 +293,10 @@ void main() {
     });
 
     test('JoinDao reads participate in trx and guard empty orderBy', () async {
-      final helper = DatabaseHelper();
       final exerciseDao = Dao<Exercise>(
         databaseHelper: helper,
         tableName: Exercise.table,
         fromMap: Exercise.fromMap,
-      );
-      final equipmentDao = Dao<Equipment>(
-        databaseHelper: helper,
-        tableName: Equipment.table,
-        fromMap: Equipment.fromMap,
       );
       final joinDao = JoinDao<ExerciseEquipment, Equipment, Exercise>(
         databaseHelper: helper,
@@ -290,7 +334,19 @@ void main() {
               hasLength(1),
             );
             expect(
+              await joinDao.selectJoined(exId, [
+                EquipmentColumns.name.orderAsc,
+              ], txn),
+              hasLength(1),
+            );
+            expect(
               await joinDao.selectReverseJoined(eqId, const [], txn),
+              hasLength(1),
+            );
+            expect(
+              await joinDao.selectReverseJoined(eqId, [
+                ExerciseColumns.name.orderAsc,
+              ], txn),
               hasLength(1),
             );
             return ok(null);
@@ -299,14 +355,8 @@ void main() {
     });
 
     test('EditorDraftDao writes inside active trx without deadlocking and repository delete works', () async {
-      final helper = DatabaseHelper();
       final draftDao = EditorDraftDao(helper);
       final repo = EditorDraftRepository(draftDao);
-      final equipmentDao = Dao<Equipment>(
-        databaseHelper: helper,
-        tableName: Equipment.table,
-        fromMap: Equipment.fromMap,
-      );
 
       await equipmentDao.startTransaction((txn) async {
         await draftDao.write('exercise:new:1', '{"v":1}', txn);
@@ -457,7 +507,6 @@ void main() {
 
   group('Repository validation hardening', () {
     test('ExerciseRecordRepository rejects cardio exercises, negative weight, and <= 0 reps', () async {
-      final helper = DatabaseHelper();
       final exerciseRepo = ExerciseRepository.create(helper);
       final recordRepo = ExerciseRecordRepository.create(helper);
 
@@ -532,10 +581,31 @@ void main() {
         ),
       );
       expect(updateWrongType.error.type, SingleErrorTypes.invalidInput);
+
+      final updateNegWeight = await recordRepo.updateExerciseRecord(
+        bodyweight.value.id,
+        ExerciseRecordInput(
+          exerciseId: strength.value.id,
+          weight: -100,
+          reps: 5,
+          recordDate: DateTime(2026, 12, 1),
+        ),
+      );
+      expect(updateNegWeight.error.type, SingleErrorTypes.invalidInput);
+
+      final updateZeroReps = await recordRepo.updateExerciseRecord(
+        bodyweight.value.id,
+        ExerciseRecordInput(
+          exerciseId: strength.value.id,
+          weight: 1000,
+          reps: 0,
+          recordDate: DateTime(2026, 12, 1),
+        ),
+      );
+      expect(updateZeroReps.error.type, SingleErrorTypes.invalidInput);
     });
 
     test('MacroTrackingRepository validates water bounds and rejects non-quick-add updates', () async {
-      final helper = DatabaseHelper();
       final foodRepo = FoodRepository.create(helper);
       final recipeRepo = RecipeRepository.create(helper);
       final macroRepo = MacroTrackingRepository.create(helper);

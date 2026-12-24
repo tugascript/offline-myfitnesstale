@@ -97,13 +97,10 @@ final class EditorDraftCubit extends Cubit<String?> {
 
   Future<bool> _enqueueScopeMutation(
     String scope,
-    Future<Result<void, ServiceError<OperationErrorTypes>>> Function() action, {
-    required bool markUnpublishedRevision,
-  }) {
+    Future<Result<void, ServiceError<OperationErrorTypes>>> Function() action,
+  ) {
     final previous = _pendingByScope[scope] ?? Future<bool>.value(true);
-    final unpublishedKind = markUnpublishedRevision
-        ? _unpublishedKindForScope(scope)
-        : null;
+    final unpublishedKind = _unpublishedKindForScope(scope);
     late final Future<bool> next;
     next = previous.then((_) async {
       var wroteUnpublished = false;
@@ -138,17 +135,11 @@ final class EditorDraftCubit extends Cubit<String?> {
     return next;
   }
 
-  Future<bool> writeScope(String scope, String value) => _enqueueScopeMutation(
-    scope,
-    () => _repository.write(scope, value),
-    markUnpublishedRevision: true,
-  );
+  Future<bool> writeScope(String scope, String value) =>
+      _enqueueScopeMutation(scope, () => _repository.write(scope, value));
 
-  Future<bool> deleteScope(String targetScope) => _enqueueScopeMutation(
-    targetScope,
-    () => _repository.delete(targetScope),
-    markUnpublishedRevision: true,
-  );
+  Future<bool> deleteScope(String targetScope) =>
+      _enqueueScopeMutation(targetScope, () => _repository.delete(targetScope));
 
   void notifyScopeCommitted(String scope) {
     if (isClosed) return;

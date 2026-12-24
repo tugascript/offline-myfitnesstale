@@ -19,28 +19,162 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-final RegExp _blockCommentPattern = RegExp(r'/\*[\s\S]*?\*/');
-final RegExp _lineCommentPattern = RegExp(r'//.*$');
-
 final Map<RegExp, String> _bannedPatterns = {
   RegExp(r'\bthrow\s+(?:const\s+)?ServiceError\b'):
       'Return err(ServiceError(...)) instead of throwing ServiceError.',
-  RegExp(r'\bthrow\s+[^;\n(]*\.error\s*;'):
+  RegExp(r'\bthrow\s+[^;(]*\.error\s*;'):
       'Return err(result.error) instead of throwing result.error.',
   RegExp(r'\bon\s+ServiceError\b'):
       'Do not catch ServiceError; return Result directly from transactions.',
   RegExp(r'\bis\s+ServiceError\b'): 'Do not type-check caught ServiceError; return Result directly from transactions.',
 };
 
-String _stripComments(String source) {
-  final withoutBlock = source.replaceAllMapped(_blockCommentPattern, (match) {
-    final text = match.group(0)!;
-    return text.replaceAll(RegExp(r'[^\n]'), ' ');
-  });
-  return withoutBlock
-      .split('\n')
-      .map((line) => line.replaceFirst(_lineCommentPattern, ''))
-      .join('\n');
+/// Replaces comments and string literal contents with spaces while preserving
+/// line breaks so regex scans never trigger on comments or copy.
+String _stripCommentsAndStrings(String source) {
+  final out = StringBuffer();
+  final len = source.length;
+  var i = 0;
+
+  while (i < len) {
+    final c = source[i];
+    final next = i + 1 < len ? source[i + 1] : '';
+
+    // Line comment
+    if (c == '/' && next == '/') {
+      while (i < len && source[i] != '\n') {
+        out.write(' ');
+        i++;
+      }
+      continue;
+    }
+
+    // Block comment
+    if (c == '/' && next == '*') {
+      out.write('  ');
+      i += 2;
+      while (i < len) {
+        if (source[i] == '*' && i + 1 < len && source[i + 1] == '/') {
+          out.write('  ');
+          i += 2;
+          break;
+        }
+        out.write(source[i] == '\n' ? '\n' : ' ');
+        i++;
+      }
+      continue;
+    }
+
+    // Raw strings (r'...', r"...", r'''...''', r"""...""")
+    if (c == 'r' && (next == "'" || next == '"')) {
+      final quote = next;
+      final isTriple =
+          i + 3 < len && source[i + 2] == quote && source[i + 3] == quote;
+      out.write(isTriple ? '    ' : '  ');
+      i += isTriple ? 4 : 2;
+      while (i < len) {
+        if (isTriple) {
+          if (source[i] == quote &&
+              i + 2 < len &&
+              source[i + 1] == quote &&
+              source[i + 2] == quote) {
+            out.write('   ');
+            i += 3;
+            break;
+          }
+          out.write(source[i] == '\n' ? '\n' : ' ');
+          i++;
+        } else {
+          if (source[i] == '\n') break;
+          if (source[i] == quote) {
+            out.write(' ');
+            i++;
+            break;
+          }
+          out.write(' ');
+          i++;
+        }
+      }
+      continue;
+    }
+
+    // Triple-quoted strings
+    if ((c == "'" || c == '"') &&
+        i + 2 < len &&
+        source[i + 1] == c &&
+        source[i + 2] == c) {
+      final quote = c;
+      out.write('   ');
+      i += 3;
+      while (i < len) {
+        if (source[i] == r'\' && i + 1 < len) {
+          out.write(source[i + 1] == '\n' ? ' \n' : '  ');
+          i += 2;
+          continue;
+        }
+        if (source[i] == quote &&
+            i + 2 < len &&
+            source[i + 1] == quote &&
+            source[i + 2] == quote) {
+          out.write('   ');
+          i += 3;
+          break;
+        }
+        out.write(source[i] == '\n' ? '\n' : ' ');
+        i++;
+      }
+      continue;
+    }
+
+    // Single/double-quoted strings
+    if (c == "'" || c == '"') {
+      final quote = c;
+      out.write(' ');
+      i++;
+      while (i < len && source[i] != '\n') {
+        if (source[i] == r'\' && i + 1 < len) {
+          out.write('  ');
+          i += 2;
+          continue;
+        }
+        if (source[i] == quote) {
+          out.write(' ');
+          i++;
+          break;
+        }
+        out.write(' ');
+        i++;
+      }
+      continue;
+    }
+
+    out.write(c);
+    i++;
+  }
+
+  return out.toString();
+}
+
+int _lineNumberAt(String text, int offset) {
+  var line = 1;
+  for (var i = 0; i < offset; i++) {
+    if (text.codeUnitAt(i) == 10) line++;
+  }
+  return line;
+}
+
+List<String> _findViolations(String path, String source) {
+  final stripped = _stripCommentsAndStrings(source);
+  final originalLines = source.split('\n');
+  final violations = <String>[];
+  for (final entry in _bannedPatterns.entries) {
+    for (final match in entry.key.allMatches(stripped)) {
+      final lineNumber = _lineNumberAt(stripped, match.start);
+      final snippet = originalLines[lineNumber - 1].trim();
+      violations.add('$path:$lineNumber: ${entry.value}\n    $snippet');
+    }
+  }
+  return violations;
 }
 
 void main() {
@@ -61,18 +195,7 @@ void main() {
 
       for (final file in files) {
         final path = file.path.replaceAll(r'\', '/');
-        final stripped = _stripComments(file.readAsStringSync());
-        final lines = stripped.split('\n');
-        for (var i = 0; i < lines.length; i++) {
-          final line = lines[i];
-          for (final entry in _bannedPatterns.entries) {
-            if (entry.key.hasMatch(line)) {
-              violations.add(
-                '$path:${i + 1}: ${entry.value}\n    ${line.trim()}',
-              );
-            }
-          }
-        }
+        violations.addAll(_findViolations(path, file.readAsStringSync()));
       }
 
       expect(
@@ -84,4 +207,30 @@ void main() {
       );
     },
   );
+
+  test('guard catches multi-line throws and ignores comments and strings', () {
+    const multilineViolation = '''
+void bad() {
+  throw
+      const ServiceError(type: x, description: 'oops');
+  throw
+      res.error;
+}
+''';
+    final caught = _findViolations('sample.dart', multilineViolation);
+    expect(caught, hasLength(2));
+    expect(caught[0], contains('sample.dart:2:'));
+    expect(caught[1], contains('sample.dart:4:'));
+
+    const safeSource = '''
+// throw ServiceError(type: x, description: 'comment');
+/* on ServiceError catch (_) {} */
+const url = 'https://example.com throw ServiceError';
+const msg = "/* keep going */ is ServiceError";
+void ok() {
+  throw _InternalFailure(stage, result.error.description);
+}
+''';
+    expect(_findViolations('safe.dart', safeSource), isEmpty);
+  });
 }

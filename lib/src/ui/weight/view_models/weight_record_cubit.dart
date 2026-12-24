@@ -497,11 +497,9 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         !dateRangeChanged &&
         !state.isLoadingRecords &&
         state.weightRecords.isNotEmpty;
-    final effectivePagination = pagination == null
-        ? null
-        : isLoadMore
+    final effectivePagination = isLoadMore
         ? pagination
-        : pagination.copyWith(offset: 0);
+        : pagination?.copyWith(offset: 0);
     if (!isLoadMore) {
       _activeRecordsScope = (pagination: effectivePagination);
     }
@@ -818,13 +816,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         ),
       );
 
+      final refreshPagination = _activeRecordsScope != null
+          ? _activeRecordsScope!.pagination
+          : (limit > 0 ? PageRequest(limit: limit) : null);
       final recordsFuture = _weightRecordService.getWeightRecords(
         dateRange: dateRange,
-        pagination: _activeRecordsScope != null
-            ? _activeRecordsScope!.pagination
-            : limit > 0
-            ? PageRequest(limit: limit, offset: 0)
-            : null,
+        pagination: refreshPagination,
       );
       final latestFuture = _weightRecordService.getLatestRecorded();
 

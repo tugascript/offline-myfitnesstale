@@ -124,14 +124,12 @@ final class WeightRecordRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting weight goals');
-    if (limit <= 0 || offset < 0) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.invalidInput,
-          description: 'Invalid pagination parameters',
-        ),
-      );
-    }
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     try {
       final where = WhereBuilder();
       if (skipInProgress) {
@@ -146,7 +144,7 @@ final class WeightRecordRepository implements Repository {
         dao: _weightGoalDao,
         where: where.where,
         whereArgs: where.args,
-        pagination: PageRequest(limit: limit, offset: offset),
+        pagination: pageRequestResult.value,
         orderBy: [WeightGoalColumns.startDate.orderDesc],
       );
       if (pageResult.isErr()) return err(pageResult.error);

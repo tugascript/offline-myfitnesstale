@@ -117,9 +117,9 @@ final class ExerciseRecordRepository implements Repository {
     );
   }
 
-  Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
-  createExerciseRecord(ExerciseRecordInput input) async {
-    _logger.info('Creating exercise record for exercise ${input.exerciseId}');
+  Result<void, ServiceError<SingleErrorTypes>> _validateStrengthRecordInput(
+    ExerciseRecordInput input,
+  ) {
     if (input.weight < 0) {
       return err(
         const ServiceError(
@@ -136,6 +136,14 @@ final class ExerciseRecordRepository implements Repository {
         ),
       );
     }
+    return ok(null);
+  }
+
+  Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
+  createExerciseRecord(ExerciseRecordInput input) async {
+    _logger.info('Creating exercise record for exercise ${input.exerciseId}');
+    final validation = _validateStrengthRecordInput(input);
+    if (validation.isErr()) return err(validation.error);
     try {
       final Exercise? exercise = await _exerciseDao.selectOne(input.exerciseId);
       if (exercise == null) {
@@ -471,22 +479,8 @@ final class ExerciseRecordRepository implements Repository {
   Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
   updateExerciseRecord(int id, ExerciseRecordInput input) async {
     _logger.info('Updating exercise record with id $id');
-    if (input.weight < 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Weight cannot be negative',
-        ),
-      );
-    }
-    if (input.reps <= 0) {
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description: 'Reps must be greater than zero',
-        ),
-      );
-    }
+    final validation = _validateStrengthRecordInput(input);
+    if (validation.isErr()) return err(validation.error);
     try {
       final ExerciseRecord? exerciseRecord = await _exerciseRecordDao.selectOne(
         id,
@@ -852,10 +846,11 @@ final class ExerciseRecordRepository implements Repository {
               details: validated.details,
             );
           });
-      if (createdResult.isErr()) return err(createdResult.error);
-      _logger.info(
-        'Created cardio exercise record with id ${createdResult.value.id}',
-      );
+      if (createdResult.isOk()) {
+        _logger.info(
+          'Created cardio exercise record with id ${createdResult.value.id}',
+        );
+      }
       return createdResult;
     } catch (e) {
       _logger.severe('Failed to create cardio exercise record', e);
@@ -927,8 +922,9 @@ final class ExerciseRecordRepository implements Repository {
               details: validated.details,
             );
           });
-      if (updatedResult.isErr()) return err(updatedResult.error);
-      _logger.info('Updated cardio exercise record with id $id');
+      if (updatedResult.isOk()) {
+        _logger.info('Updated cardio exercise record with id $id');
+      }
       return updatedResult;
     } catch (e) {
       _logger.severe('Failed to update cardio exercise record with id $id', e);
@@ -1610,14 +1606,12 @@ final class ExerciseRecordRepository implements Repository {
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
-    if (limit <= 0 || offset < 0) {
-      return err(
-        const ServiceError(
-          type: OperationErrorTypes.invalidInput,
-          description: 'Invalid pagination parameters',
-        ),
-      );
-    }
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     _logger.info('Getting ${spec.pluralLabel}');
     try {
       final where = WhereBuilder();
@@ -1631,7 +1625,7 @@ final class ExerciseRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: spec.dao,
-        pagination: PageRequest(limit: limit, offset: offset),
+        pagination: pageRequestResult.value,
         where: where.where,
         whereArgs: where.args,
         orderBy: [
