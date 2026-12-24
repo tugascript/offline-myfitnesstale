@@ -44,6 +44,7 @@ fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
 }) async {
   try {
     if (limit == null) {
+      assert(offset == 0, 'offset must be 0 when limit is null.');
       final rows = await dao.selectMany(
         where: where,
         whereArgs: whereArgs,

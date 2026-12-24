@@ -104,6 +104,10 @@ class AppLineChart<T> extends StatefulWidget {
   }) : assert(
          xAxisLabel != null || defaultXAxisTitle != null,
          'Provide either xAxisLabel or defaultXAxisTitle.',
+       ),
+       assert(
+         maxDisplayPoints >= 4,
+         'maxDisplayPoints must be at least 4 to preserve endpoints and both extrema.',
        );
 
   @override

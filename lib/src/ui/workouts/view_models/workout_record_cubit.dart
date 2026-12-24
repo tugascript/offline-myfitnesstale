@@ -35,6 +35,9 @@ class WorkoutRecordCubit extends Cubit<WorkoutRecordState> {
 
   final Logger _logger = Logger('WorkoutRecordCubit');
   int _latestRecordRequestId = 0;
+  bool _hasRequestedRecordsRange = false;
+
+  bool get hasRequestedRecordsRange => _hasRequestedRecordsRange;
 
   Future<void> getWorkoutRecords({
     int? workoutId,
@@ -44,6 +47,7 @@ class WorkoutRecordCubit extends Cubit<WorkoutRecordState> {
     int? offset,
   }) async {
     _logger.info('Getting workout records');
+    _hasRequestedRecordsRange = true;
     final requestId = state.recordsRequestId + 1;
     final isLoadMore = (offset ?? state.pagination.offset) > 0;
     final resolvedSkipSkipped = skipSkipped ?? state.pagination.skipSkipped;

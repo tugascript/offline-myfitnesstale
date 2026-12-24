@@ -66,6 +66,9 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
   Completer<void>? _createsDoneCompleter;
   int _recordMutationVersion = 0;
   bool _historyNeedsRefill = false;
+  bool _hasRequestedRecordsRange = false;
+
+  bool get hasRequestedRecordsRange => _hasRequestedRecordsRange;
 
   bool get _hasActivePlanLoadInFlight =>
       _inFlightActivePlanRequestId == _activePlanRequestId;
@@ -78,6 +81,7 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     int offset = 0,
   }) async {
     _logger.info('Getting workout plan record history');
+    _hasRequestedRecordsRange = true;
     _historyNeedsRefill = false;
     final requestId = state.historyRequestId + 1;
     final filtersChanged =

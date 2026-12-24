@@ -54,9 +54,7 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
     final dateRange = cubit.state.pagination.dateRange;
     _dateRange = HistoryDatePolicy.initialRange(
       dateRange,
-      preserveNull:
-          cubit.state.workoutRecords.isNotEmpty ||
-          cubit.state.pagination.total > 0,
+      preserveNull: cubit.hasRequestedRecordsRange,
     );
     cubit.getWorkoutRecords(
       workoutId: widget.workoutId,

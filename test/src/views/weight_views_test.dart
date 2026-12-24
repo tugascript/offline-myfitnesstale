@@ -58,6 +58,12 @@ class _FakeWeightRecordCubit extends Cubit<WeightRecordState>
   int deleteRecordCalls = 0;
 
   @override
+  bool get hasUncappedRecordsLimit => true;
+
+  @override
+  bool get hasRequestedRecordsRange => false;
+
+  @override
   Future<void> getActiveWeightGoal() async {}
 
   @override

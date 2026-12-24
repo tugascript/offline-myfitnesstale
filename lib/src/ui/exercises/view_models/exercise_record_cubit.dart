@@ -48,9 +48,13 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
   bool get hasUncappedRecordsLimit =>
       _activeRecordsLimit != null && _activeRecordsLimit!.limit == null;
 
+  bool get hasRequestedRecordsRange => _activeRecordsLimit != null;
+
   bool get hasUncappedCardioRecordsLimit =>
       _activeCardioRecordsScope != null &&
       _activeCardioRecordsScope!.limit == null;
+
+  bool get hasRequestedCardioRecordsRange => _activeCardioRecordsScope != null;
 
   ExerciseRecordCubit({
     required ExerciseRecordRepository exerciseRecordRepository,
@@ -294,6 +298,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     var effectiveRecordsRequestId = initialRecordsRequestId;
     List<ExerciseRecordDto>? refreshedRecords;
     ExerciseRecordPagination? refreshedPagination;
+    ErrorState? refreshRecordsError;
 
     if (shouldRefreshRecords) {
       effectiveRecordsRequestId = state.recordsRequestId + 1;
@@ -313,10 +318,17 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
       if (isClosed) return;
 
       if (recordsResult.isErr()) {
+        final recordsErr = recordsResult.error;
         _logger.warning(
           "Failed to refresh exercise records after mutation",
-          recordsResult.error,
+          recordsErr,
         );
+        if (state.recordsRequestId == effectiveRecordsRequestId) {
+          refreshRecordsError = ErrorState(
+            type: recordsErr.type.name,
+            description: "Failed to get exercise records",
+          );
+        }
       } else if (state.recordsRequestId == effectiveRecordsRequestId) {
         final paginatedData = recordsResult.value;
         refreshedRecords = paginatedData.data;
@@ -359,12 +371,17 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         selectedExerciseRecord: Nullable(record),
         exerciseRecords: recordsStillCurrent ? refreshedRecords : null,
         recordPagination: recordsStillCurrent ? refreshedPagination : null,
+        recordsError: recordsStillCurrent
+            ? Nullable(refreshRecordsError)
+            : null,
         isLoadingRecords: recordsStillCurrent ? false : null,
         isLoadingMoreRecords: recordsStillCurrent ? false : null,
         latestExerciseRecord: state.latestRequestId == initialLatestRequestId
             ? refreshedLatest
             : null,
-        error: const Nullable(null),
+        error: recordsStillCurrent && refreshRecordsError != null
+            ? Nullable(refreshRecordsError)
+            : const Nullable(null),
       ),
     );
     await _refreshStrengthGoals();

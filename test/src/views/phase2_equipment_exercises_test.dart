@@ -336,6 +336,18 @@ class _FakeRecordCubit extends Cubit<ExerciseRecordState>
   _FakeRecordCubit() : super(ExerciseRecordState.initial());
 
   @override
+  bool get hasUncappedRecordsLimit => false;
+
+  @override
+  bool get hasRequestedRecordsRange => false;
+
+  @override
+  bool get hasUncappedCardioRecordsLimit => false;
+
+  @override
+  bool get hasRequestedCardioRecordsRange => false;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
