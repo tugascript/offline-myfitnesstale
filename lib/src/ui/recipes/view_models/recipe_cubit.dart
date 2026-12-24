@@ -20,7 +20,6 @@ import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
-import '../../../data/models/sqlite/recipe_model.dart';
 import '../../../data/repositories/core/dtos/paginated_dto.dart';
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
 import '../../../data/repositories/recipes/inputs/recipe_input.dart';
@@ -56,7 +55,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
   /// Queries a single page of recipes without mutating [state], keeping callers
   /// such as nutrition logging isolated from the Recipes tab's filter/list
   /// state.
-  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  Future<({PaginatedDto<RecipeDto>? page, ErrorState? error})>
   searchRecipesPage({
     String? search,
     bool isFavorite = false,

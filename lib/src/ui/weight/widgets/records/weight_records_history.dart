@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/inputs/page_request.dart';
 import '../../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
@@ -73,7 +74,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
       preserveNull: cubit.hasRequestedRecordsRange,
     );
     widget.scrollController?.addListener(_onScroll);
-    _load(limit: null, offset: 0);
+    _load(pagination: null);
   }
 
   @override
@@ -96,11 +97,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     _loadMoreIfAvailable();
   }
 
-  void _load({required int? limit, required int offset}) {
+  void _load({required PageRequest? pagination}) {
     context.read<WeightRecordCubit>().getWeightRecords(
       dateRange: HistoryDatePolicy.toRecord(_dateRange),
-      limit: limit,
-      offset: offset,
+      pagination: pagination,
     );
   }
 
@@ -111,8 +111,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
       return;
     }
     _load(
-      limit: WeightRecordsHistory.pageSize,
-      offset: state.weightRecords.length,
+      pagination: PageRequest(
+        limit: WeightRecordsHistory.pageSize,
+        offset: state.weightRecords.length,
+      ),
     );
   }
 
@@ -125,7 +127,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     if (state.isLoadingRecords ||
         !cubit.hasUncappedRecordsLimit ||
         state.weightRecords.length < state.recordPagination.total) {
-      _load(limit: null, offset: 0);
+      _load(pagination: null);
     }
   }
 
@@ -137,7 +139,11 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
       widget.scrollController!.jumpTo(0);
     }
-    _load(limit: _showChart ? null : WeightRecordsHistory.pageSize, offset: 0);
+    _load(
+      pagination: _showChart
+          ? null
+          : const PageRequest(limit: WeightRecordsHistory.pageSize),
+    );
   }
 
   @override
@@ -191,8 +197,11 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
                     'weight-records-history-retry',
                   ),
                   onAction: () => _load(
-                    limit: _showChart ? null : WeightRecordsHistory.pageSize,
-                    offset: 0,
+                    pagination: _showChart
+                        ? null
+                        : const PageRequest(
+                            limit: WeightRecordsHistory.pageSize,
+                          ),
                   ),
                 ),
               ),
@@ -268,8 +277,10 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
               loadMoreButtonKey: const ValueKey('weight-detail-load-more'),
               retryButtonKey: const ValueKey('weight-detail-load-more-retry'),
               onLoadMore: () => _load(
-                limit: WeightRecordsHistory.pageSize,
-                offset: records.length,
+                pagination: PageRequest(
+                  limit: WeightRecordsHistory.pageSize,
+                  offset: records.length,
+                ),
               ),
             ),
           ];

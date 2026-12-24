@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/inputs/page_request.dart';
 import '../../../../data/repositories/exercises/dtos/cardio_exercise_record_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
@@ -68,7 +69,7 @@ class _CardioExerciseRecordsHistoryState
       preserveNull: cubit.hasRequestedCardioRecordsRange,
     );
     widget.scrollController?.addListener(_onScroll);
-    _load(limit: null, offset: 0);
+    _load(pagination: null);
   }
 
   @override
@@ -80,8 +81,9 @@ class _CardioExerciseRecordsHistoryState
     }
     if (oldWidget.exercise.id != widget.exercise.id) {
       _load(
-        limit: _showChart ? null : CardioExerciseRecordsHistory.pageSize,
-        offset: 0,
+        pagination: _showChart
+            ? null
+            : const PageRequest(limit: CardioExerciseRecordsHistory.pageSize),
       );
     }
   }
@@ -97,13 +99,12 @@ class _CardioExerciseRecordsHistoryState
     _loadMoreIfAvailable();
   }
 
-  void _load({required int? limit, required int offset}) {
+  void _load({required PageRequest? pagination}) {
     final range = _dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
       exerciseId: widget.exercise.id,
       dateRange: range != null ? (range.start, range.end) : null,
-      limit: limit,
-      offset: offset,
+      pagination: pagination,
     );
   }
 
@@ -120,8 +121,10 @@ class _CardioExerciseRecordsHistoryState
       return;
     }
     _load(
-      limit: CardioExerciseRecordsHistory.pageSize,
-      offset: state.cardioRecords.length,
+      pagination: PageRequest(
+        limit: CardioExerciseRecordsHistory.pageSize,
+        offset: state.cardioRecords.length,
+      ),
     );
   }
 
@@ -134,13 +137,13 @@ class _CardioExerciseRecordsHistoryState
     final matchesExercise =
         state.cardioRecordPagination.exerciseId == widget.exercise.id;
     if (!matchesExercise) {
-      _load(limit: null, offset: 0);
+      _load(pagination: null);
       return;
     }
     if (state.isLoadingCardioRecords ||
         !cubit.hasUncappedCardioRecordsLimit ||
         state.cardioRecords.length < state.cardioRecordPagination.total) {
-      _load(limit: null, offset: 0);
+      _load(pagination: null);
     }
   }
 
@@ -151,8 +154,9 @@ class _CardioExerciseRecordsHistoryState
       widget.scrollController!.jumpTo(0);
     }
     _load(
-      limit: _showChart ? null : CardioExerciseRecordsHistory.pageSize,
-      offset: 0,
+      pagination: _showChart
+          ? null
+          : const PageRequest(limit: CardioExerciseRecordsHistory.pageSize),
     );
   }
 
@@ -231,10 +235,11 @@ class _CardioExerciseRecordsHistoryState
               child: ExerciseProgressErrorCard(
                 message: state.cardioRecordsError!.description,
                 onRetry: () => _load(
-                  limit: _showChart
+                  pagination: _showChart
                       ? null
-                      : CardioExerciseRecordsHistory.pageSize,
-                  offset: 0,
+                      : const PageRequest(
+                          limit: CardioExerciseRecordsHistory.pageSize,
+                        ),
                 ),
               ),
             ),
@@ -296,8 +301,10 @@ class _CardioExerciseRecordsHistoryState
               loadMoreButtonKey: const ValueKey('cardio-detail-load-more'),
               retryButtonKey: const ValueKey('cardio-detail-load-more-retry'),
               onLoadMore: () => _load(
-                limit: CardioExerciseRecordsHistory.pageSize,
-                offset: records.length,
+                pagination: PageRequest(
+                  limit: CardioExerciseRecordsHistory.pageSize,
+                  offset: records.length,
+                ),
               ),
             ),
           ];

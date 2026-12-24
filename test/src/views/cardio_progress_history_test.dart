@@ -20,12 +20,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/cardio_exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/profile_repository.dart';
-import 'package:myfitnesstale/src/data/services/common.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -115,9 +115,10 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
   Future<void> getCardioExerciseRecords({
     int? exerciseId,
     (DateTime start, DateTime end)? dateRange,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
+    final limit = pagination?.limit;
+    final offset = pagination?.offset ?? 0;
     getCardioRecordsCalls += 1;
     cardioRequests.add((exerciseId: exerciseId, limit: limit, offset: offset));
     final scopeChanged = state.cardioRecordPagination.exerciseId != exerciseId;
@@ -178,11 +179,12 @@ class _SpyCardioCubit extends ExerciseRecordCubit {
 
   @override
   Future<void> getExerciseRecords({
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
   }) async {
+    final limit = pagination?.limit;
+    final offset = pagination?.offset ?? 0;
     getStrengthRecordsCalls += 1;
     strengthRequests.add((
       exerciseId: exerciseId,
@@ -496,8 +498,10 @@ void main() {
       await cubit.getCardioExerciseRecords(
         exerciseId: _cardioExercise.id,
         dateRange: activeRange,
-        limit: CardioExerciseRecordsHistory.pageSize,
-        offset: 50,
+        pagination: const PageRequest(
+          limit: CardioExerciseRecordsHistory.pageSize,
+          offset: 50,
+        ),
       );
       await tester.pumpAndSettle();
       expect(cubit.state.cardioRecords, hasLength(50));
@@ -507,8 +511,10 @@ void main() {
       await cubit.getCardioExerciseRecords(
         exerciseId: _cardioExercise.id,
         dateRange: activeRange,
-        limit: CardioExerciseRecordsHistory.pageSize,
-        offset: 50,
+        pagination: const PageRequest(
+          limit: CardioExerciseRecordsHistory.pageSize,
+          offset: 50,
+        ),
       );
       await tester.pumpAndSettle();
       expect(cubit.state.cardioRecords, hasLength(100));

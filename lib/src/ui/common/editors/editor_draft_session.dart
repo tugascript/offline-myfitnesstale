@@ -159,7 +159,9 @@ final class EditorDraftSession {
     );
     var beforeUpdateFailure = hasWriteFailure;
     try {
-      final ok = await _cubit.writeScope(scope, payload);
+      final ok = payload == null
+          ? await _cubit.deleteScope(scope)
+          : await _cubit.writeScope(scope, payload);
       beforeUpdateFailure = _hasUnsavedFailure;
       if (epoch == _writeEpoch) {
         if (ok) {
@@ -193,7 +195,12 @@ final class EditorDraftSession {
     ++_writeEpoch;
     try {
       if (shouldFlush) {
-        await _cubit.writeScope(scope, buildPayload());
+        final payload = buildPayload();
+        if (payload == null) {
+          await _cubit.deleteScope(scope);
+        } else {
+          await _cubit.writeScope(scope, payload);
+        }
       }
     } catch (error, stackTrace) {
       FlutterError.reportError(

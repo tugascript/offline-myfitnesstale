@@ -23,6 +23,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
 import '../../../data/repositories/core/editor_draft_repository.dart';
+import '../../../utils/errors.dart';
+import '../../../utils/result.dart';
 
 typedef DraftReadResult = ({String? payload, bool ok});
 
@@ -93,14 +95,20 @@ final class EditorDraftCubit extends Cubit<String?> {
   Future<String?> readScope(String scope) async =>
       (await tryReadScope(scope)).payload;
 
-  Future<bool> writeScope(String scope, String? value) {
+  Future<bool> _enqueueScopeMutation(
+    String scope,
+    Future<Result<void, ServiceError<OperationErrorTypes>>> Function() action, {
+    required bool markUnpublishedRevision,
+  }) {
     final previous = _pendingByScope[scope] ?? Future<bool>.value(true);
-    final unpublishedKind = _unpublishedKindForScope(scope);
+    final unpublishedKind = markUnpublishedRevision
+        ? _unpublishedKindForScope(scope)
+        : null;
     late final Future<bool> next;
     next = previous.then((_) async {
       var wroteUnpublished = false;
       try {
-        final result = await _repository.write(scope, value);
+        final result = await action();
         if (!isClosed) {
           emit(result.isErr() ? result.error.description : null);
           wroteUnpublished = result.isOk() && unpublishedKind != null;
@@ -108,7 +116,7 @@ final class EditorDraftCubit extends Cubit<String?> {
         return result.isOk();
       } catch (error, stackTrace) {
         _logger.severe(
-          'Unexpected draft write failure for $scope',
+          'Unexpected draft mutation failure for $scope',
           error,
           stackTrace,
         );
@@ -130,7 +138,17 @@ final class EditorDraftCubit extends Cubit<String?> {
     return next;
   }
 
-  Future<bool> deleteScope(String targetScope) => writeScope(targetScope, null);
+  Future<bool> writeScope(String scope, String value) => _enqueueScopeMutation(
+    scope,
+    () => _repository.write(scope, value),
+    markUnpublishedRevision: true,
+  );
+
+  Future<bool> deleteScope(String targetScope) => _enqueueScopeMutation(
+    targetScope,
+    () => _repository.delete(targetScope),
+    markUnpublishedRevision: true,
+  );
 
   void notifyScopeCommitted(String scope) {
     if (isClosed) return;

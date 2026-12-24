@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/core/inputs/page_request.dart';
 import '../../../data/utils/enums.dart';
 import '../../../routing/routes.dart';
 import '../../common/common.dart';
@@ -109,8 +110,10 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
     final range = _dateRange;
     return context.read<ExerciseRecordCubit>().getExerciseRecords(
       dateRange: range != null ? (range.start, range.end) : null,
-      limit: HistoryDatePolicy.globalPageSize,
-      offset: offset,
+      pagination: PageRequest(
+        limit: HistoryDatePolicy.globalPageSize,
+        offset: offset,
+      ),
     );
   }
 
@@ -118,8 +121,10 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
     final range = _dateRange;
     return context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
       dateRange: range != null ? (range.start, range.end) : null,
-      limit: HistoryDatePolicy.globalPageSize,
-      offset: offset,
+      pagination: PageRequest(
+        limit: HistoryDatePolicy.globalPageSize,
+        offset: offset,
+      ),
     );
   }
 

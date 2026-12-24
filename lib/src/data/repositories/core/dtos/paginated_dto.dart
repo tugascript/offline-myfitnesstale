@@ -19,7 +19,7 @@ import 'package:equatable/equatable.dart';
 
 import 'dto.dart';
 
-final class PaginatedDto<T, U> extends Equatable implements Dto {
+final class PaginatedDto<T> extends Equatable implements Dto {
   final List<T> data;
   final int total;
   final int limit;
@@ -32,14 +32,14 @@ final class PaginatedDto<T, U> extends Equatable implements Dto {
     required this.offset,
   });
 
-  factory PaginatedDto.mapData({
+  static PaginatedDto<T> mapData<T, U>({
     required List<U> data,
     required T Function(U) mapper,
     required int total,
     required int limit,
     required int offset,
   }) {
-    return PaginatedDto(
+    return PaginatedDto<T>(
       data: data.map(mapper).toList(),
       total: total,
       limit: limit,
@@ -48,13 +48,13 @@ final class PaginatedDto<T, U> extends Equatable implements Dto {
   }
 
   @override
-  PaginatedDto<T, U> copyWith({
+  PaginatedDto<T> copyWith({
     List<T>? data,
     int? total,
     int? limit,
     int? offset,
   }) {
-    return PaginatedDto<T, U>(
+    return PaginatedDto<T>(
       data: data ?? this.data,
       total: total ?? this.total,
       limit: limit ?? this.limit,

@@ -22,10 +22,11 @@ import 'package:logging/logging.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../services/sqlite/editor_draft_dao.dart';
+import 'repository.dart';
 
 typedef UnpublishedDraftEntry = ({String scope, Map<String, dynamic> details});
 
-final class EditorDraftRepository {
+final class EditorDraftRepository implements Repository {
   static final Logger _logger = Logger('EditorDraftRepository');
 
   EditorDraftRepository([EditorDraftDao? dao]) : _dao = dao ?? EditorDraftDao();
@@ -54,8 +55,12 @@ final class EditorDraftRepository {
 
   Future<Result<void, ServiceError<OperationErrorTypes>>> write(
     String scope,
-    String? payload,
+    String payload,
   ) => _run(() => _dao.write(scope, payload));
+
+  Future<Result<void, ServiceError<OperationErrorTypes>>> delete(
+    String scope,
+  ) => _run(() => _dao.delete(scope));
 
   Future<Result<List<UnpublishedDraftEntry>, ServiceError<OperationErrorTypes>>>
   listUnpublishedDrafts(List<String> prefixes) => _run(() async {

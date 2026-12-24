@@ -17,6 +17,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_record_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_exercise_record_input.dart';
@@ -219,8 +220,7 @@ void main() {
 
     final page2 = await recordRepository.getCardioExerciseRecords(
       exerciseId: exId,
-      limit: 1,
-      offset: 1,
+      pagination: const PageRequest(limit: 1, offset: 1),
     );
     expect(page2.isOk(), isTrue);
     expect(page2.value.total, 3);

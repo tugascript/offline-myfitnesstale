@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
@@ -65,8 +66,7 @@ class _ExerciseRecordCubit extends ExerciseRecordCubit {
 
   @override
   Future<void> getExerciseRecords({
-    int? limit = 25,
-    int offset = 0,
+    PageRequest? pagination = const PageRequest(limit: 25),
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
   }) async {}

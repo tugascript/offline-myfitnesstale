@@ -38,6 +38,7 @@ import '../../utils/exercise_details.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/dto.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/cardio_exercise_record_dto.dart';
@@ -248,16 +249,12 @@ final class ExerciseRecordRepository implements Repository {
   }
 
   Future<
-    Result<
-      PaginatedDto<ExerciseRecordDto, ExerciseRecord>,
-      ServiceError<SingleErrorTypes>
-    >
+    Result<PaginatedDto<ExerciseRecordDto>, ServiceError<SingleErrorTypes>>
   >
   getExerciseRecords({
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
     _logger.info('Getting exercise records');
     final WhereBuilder query = WhereBuilder();
@@ -307,8 +304,7 @@ final class ExerciseRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: SingleErrorTypes.operationFailure,
         dao: _exerciseRecordDao,
-        limit: limit,
-        offset: offset,
+        pagination: pagination,
         where: query.where,
         whereArgs: query.args,
         orderBy: [
@@ -322,12 +318,12 @@ final class ExerciseRecordRepository implements Repository {
 
       if (exerciseId != null || records.isEmpty) {
         return ok(
-          PaginatedDto<ExerciseRecordDto, ExerciseRecord>.mapData(
+          PaginatedDto.mapData<ExerciseRecordDto, ExerciseRecord>(
             data: records,
             mapper: ExerciseRecordDto.fromModel,
             total: total,
-            limit: limit ?? records.length,
-            offset: offset,
+            limit: pagination?.limit ?? records.length,
+            offset: pagination?.offset ?? 0,
           ),
         );
       }
@@ -362,15 +358,15 @@ final class ExerciseRecordRepository implements Repository {
       if (exerciseMapResult.isErr()) return err(exerciseMapResult.error);
       final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
       return ok(
-        PaginatedDto<ExerciseRecordDto, ExerciseRecord>.mapData(
+        PaginatedDto.mapData<ExerciseRecordDto, ExerciseRecord>(
           data: records,
           mapper: (record) => ExerciseRecordDto.fromModel(
             record,
             exercise: exerciseMap[record.exerciseId],
           ),
           total: total,
-          limit: limit ?? records.length,
-          offset: offset,
+          limit: pagination?.limit ?? records.length,
+          offset: pagination?.offset ?? 0,
         ),
       );
     } catch (e) {
@@ -919,15 +915,14 @@ final class ExerciseRecordRepository implements Repository {
 
   Future<
     Result<
-      PaginatedDto<CardioExerciseRecordDto, CardioExerciseRecord>,
+      PaginatedDto<CardioExerciseRecordDto>,
       ServiceError<SingleErrorTypes>
     >
   >
   getCardioExerciseRecords({
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
     _logger.info('Getting cardio exercise records');
     final WhereBuilder query = WhereBuilder();
@@ -977,8 +972,7 @@ final class ExerciseRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: SingleErrorTypes.operationFailure,
         dao: _cardioExerciseRecordDao,
-        limit: limit,
-        offset: offset,
+        pagination: pagination,
         where: query.where,
         whereArgs: query.args,
         orderBy: [
@@ -991,12 +985,12 @@ final class ExerciseRecordRepository implements Repository {
 
       if (records.isEmpty) {
         return ok(
-          PaginatedDto<CardioExerciseRecordDto, CardioExerciseRecord>.mapData(
+          PaginatedDto.mapData<CardioExerciseRecordDto, CardioExerciseRecord>(
             data: records,
             mapper: CardioExerciseRecordDto.fromModel,
             total: total,
-            limit: limit ?? records.length,
-            offset: offset,
+            limit: pagination?.limit ?? records.length,
+            offset: pagination?.offset ?? 0,
           ),
         );
       }
@@ -1036,15 +1030,15 @@ final class ExerciseRecordRepository implements Repository {
       }
 
       return ok(
-        PaginatedDto<CardioExerciseRecordDto, CardioExerciseRecord>.mapData(
+        PaginatedDto.mapData<CardioExerciseRecordDto, CardioExerciseRecord>(
           data: records,
           mapper: (record) => CardioExerciseRecordDto.fromModel(
             record,
             exercise: exerciseDtosById[record.exerciseId],
           ),
           total: total,
-          limit: limit ?? records.length,
-          offset: offset,
+          limit: pagination?.limit ?? records.length,
+          offset: pagination?.offset ?? 0,
         ),
       );
     } catch (e) {
@@ -1159,10 +1153,7 @@ final class ExerciseRecordRepository implements Repository {
   }
 
   Future<
-    Result<
-      PaginatedDto<StrengthGoalDto, StrengthGoal>,
-      ServiceError<OperationErrorTypes>
-    >
+    Result<PaginatedDto<StrengthGoalDto>, ServiceError<OperationErrorTypes>>
   >
   getStrengthGoals({
     int? exerciseId,
@@ -1300,12 +1291,7 @@ final class ExerciseRecordRepository implements Repository {
     }
   }
 
-  Future<
-    Result<
-      PaginatedDto<CardioGoalDto, CardioGoal>,
-      ServiceError<OperationErrorTypes>
-    >
-  >
+  Future<Result<PaginatedDto<CardioGoalDto>, ServiceError<OperationErrorTypes>>>
   getCardioGoals({
     int? exerciseId,
     bool skipInProgress = false,
@@ -1563,7 +1549,7 @@ final class ExerciseRecordRepository implements Repository {
     }
   }
 
-  Future<Result<PaginatedDto<D, G>, ServiceError<OperationErrorTypes>>>
+  Future<Result<PaginatedDto<D>, ServiceError<OperationErrorTypes>>>
   _getGoals<G extends Model, D extends ModelDto<G>>(
     _GoalSpec<G, D> spec, {
     int? exerciseId,
@@ -1571,6 +1557,14 @@ final class ExerciseRecordRepository implements Repository {
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     _logger.info('Getting ${spec.pluralLabel}');
     try {
       final where = WhereBuilder();
@@ -1584,8 +1578,7 @@ final class ExerciseRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: spec.dao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: where.where,
         whereArgs: where.args,
         orderBy: [
@@ -1600,7 +1593,7 @@ final class ExerciseRecordRepository implements Repository {
 
       if (exerciseId != null || goals.isEmpty) {
         return ok(
-          PaginatedDto<D, G>.mapData(
+          PaginatedDto.mapData<D, G>(
             data: goals,
             mapper: (goal) => spec.toDto(goal),
             total: total,
@@ -1628,7 +1621,7 @@ final class ExerciseRecordRepository implements Repository {
       final Map<int, ExerciseDto> exerciseMap = exerciseMapResult.value;
 
       return ok(
-        PaginatedDto<D, G>.mapData(
+        PaginatedDto.mapData<D, G>(
           data: goals,
           mapper: (goal) =>
               spec.toDto(goal, exercise: exerciseMap[spec.getExerciseId(goal)]),

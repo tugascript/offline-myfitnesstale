@@ -38,6 +38,7 @@ import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/macro_tracking_dto.dart';
@@ -669,23 +670,25 @@ final class MacroTrackingRepository implements Repository {
     }
   }
 
-  Future<
-    Result<
-      PaginatedDto<MacroGoalDto, WeekMacroGoal>,
-      ServiceError<OperationErrorTypes>
-    >
-  >
+  Future<Result<PaginatedDto<MacroGoalDto>, ServiceError<OperationErrorTypes>>>
   getMacroGoals({
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting macro goals history');
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     try {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _weekMacroGoalDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         orderBy: [WeekMacroGoalColumns.createdAt.orderDesc],
       );
       if (pageResult.isErr()) return err(pageResult.error);
@@ -711,7 +714,7 @@ final class MacroTrackingRepository implements Repository {
       }
 
       return ok(
-        PaginatedDto<MacroGoalDto, WeekMacroGoal>(
+        PaginatedDto<MacroGoalDto>(
           data: goals
               .map(
                 (g) => MacroGoalDto.fromWeekModel(

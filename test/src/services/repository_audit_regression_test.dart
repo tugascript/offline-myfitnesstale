@@ -33,6 +33,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_record_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/core/repository_helpers.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
@@ -1013,8 +1014,7 @@ void main() {
     final page = await fetchPaginatedWithTotal(
       dao: dao,
       failureType: OperationErrorTypes.operationFailure,
-      limit: 10,
-      offset: 10,
+      pagination: const PageRequest(limit: 10, offset: 10),
     );
     final rows = await selectManyInChunks(
       dao: dao,

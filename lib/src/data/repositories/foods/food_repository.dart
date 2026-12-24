@@ -33,6 +33,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/food_dto.dart';
@@ -342,7 +343,7 @@ final class FoodRepository implements Repository {
     return ok(grouped);
   }
 
-  Future<Result<PaginatedDto<FoodDto, Food>, ServiceError<OperationErrorTypes>>>
+  Future<Result<PaginatedDto<FoodDto>, ServiceError<OperationErrorTypes>>>
   getFoods({
     String? name,
     FoodCategory? category,
@@ -351,6 +352,14 @@ final class FoodRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting foods with name: $name, category: $category');
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     try {
       final where = WhereBuilder();
       if (name != null && name.trim().isNotEmpty) {
@@ -366,8 +375,7 @@ final class FoodRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _foodDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: where.where,
         whereArgs: where.args,
         orderBy: [FoodColumns.name.orderCaseInsensitiveAsc],
@@ -383,7 +391,7 @@ final class FoodRepository implements Repository {
 
       _logger.info('Retrieved ${foods.length} foods');
       return ok(
-        PaginatedDto<FoodDto, Food>.mapData(
+        PaginatedDto.mapData<FoodDto, Food>(
           data: foods,
           mapper: (food) => FoodDto.fromModel(
             food,

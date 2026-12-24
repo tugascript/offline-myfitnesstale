@@ -31,8 +31,6 @@ import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_reco
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/food_model.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
@@ -217,15 +215,14 @@ class _Foods extends FoodCubit {
       ids.contains(_food.id) ? const [_food] : const [];
 
   @override
-  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
-  searchFoodsPage({
+  Future<({PaginatedDto<FoodDto>? page, ErrorState? error})> searchFoodsPage({
     String? search,
     FoodCategory? category,
     bool isFavorite = false,
     int limit = 20,
     int offset = 0,
   }) async => (
-    page: PaginatedDto<FoodDto, Food>(
+    page: PaginatedDto<FoodDto>(
       data: offset == 0 ? const [_food] : const [],
       total: 1,
       limit: limit,
@@ -261,14 +258,14 @@ class _Recipes extends RecipeCubit {
       (item: id == _recipe.id ? _recipe : null, notFound: id != _recipe.id);
 
   @override
-  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  Future<({PaginatedDto<RecipeDto>? page, ErrorState? error})>
   searchRecipesPage({
     String? search,
     bool isFavorite = false,
     int limit = 20,
     int offset = 0,
   }) async => (
-    page: PaginatedDto<RecipeDto, Recipe>(
+    page: PaginatedDto<RecipeDto>(
       data: offset == 0 ? const [_recipe] : const [],
       total: 1,
       limit: limit,

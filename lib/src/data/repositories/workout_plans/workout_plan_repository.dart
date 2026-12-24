@@ -33,6 +33,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../workouts/dtos/workout_dto.dart';
@@ -106,10 +107,7 @@ final class WorkoutPlanRepository implements Repository {
   }
 
   Future<
-    Result<
-      PaginatedDto<WorkoutPlanDto, WorkoutPlan>,
-      ServiceError<OperationErrorTypes>
-    >
+    Result<PaginatedDto<WorkoutPlanDto>, ServiceError<OperationErrorTypes>>
   >
   getWorkoutPlans({
     String? name,
@@ -120,6 +118,14 @@ final class WorkoutPlanRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workout plans');
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     final WhereBuilder query = WhereBuilder();
 
     if (name != null && name.isNotEmpty) {
@@ -142,8 +148,7 @@ final class WorkoutPlanRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutPlanDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutPlanColumns.name.orderCaseInsensitiveAsc],
@@ -152,7 +157,7 @@ final class WorkoutPlanRepository implements Repository {
       final (List<WorkoutPlan> plans, int total) = pageResult.value;
       _logger.info('Got ${plans.length} workout plans');
       return ok(
-        PaginatedDto<WorkoutPlanDto, WorkoutPlan>.mapData(
+        PaginatedDto.mapData<WorkoutPlanDto, WorkoutPlan>(
           data: plans,
           mapper: WorkoutPlanDto.fromModel,
           total: total,

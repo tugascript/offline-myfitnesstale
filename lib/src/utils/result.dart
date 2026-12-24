@@ -15,20 +15,23 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-abstract interface class Result<T, E> {
-  bool isOk() => throw UnimplementedError();
+sealed class Result<T, E> {
+  const Result();
 
-  bool isErr() => throw UnimplementedError();
+  bool isOk();
 
-  T get value => throw UnimplementedError();
+  bool isErr();
 
-  E get error => throw UnimplementedError();
+  T get value;
+
+  E get error;
 }
 
-final class _Ok<T, E> implements Result<T, E> {
-  final T _value;
+final class Ok<T, E> extends Result<T, E> {
+  @override
+  final T value;
 
-  const _Ok(T value) : _value = value;
+  const Ok(this.value);
 
   @override
   bool isOk() => true;
@@ -37,16 +40,14 @@ final class _Ok<T, E> implements Result<T, E> {
   bool isErr() => false;
 
   @override
-  T get value => _value;
-
-  @override
-  E get error => throw Exception("Cannot get error from Ok");
+  E get error => throw StateError('Cannot get error from Ok');
 }
 
-final class _Err<T, E> implements Result<T, E> {
-  final E _error;
+final class Err<T, E> extends Result<T, E> {
+  @override
+  final E error;
 
-  const _Err(E error) : _error = error;
+  const Err(this.error);
 
   @override
   bool isOk() => false;
@@ -55,12 +56,9 @@ final class _Err<T, E> implements Result<T, E> {
   bool isErr() => true;
 
   @override
-  E get error => _error;
-
-  @override
-  T get value => throw Exception("Cannot get value from Err");
+  T get value => throw StateError('Cannot get value from Err');
 }
 
-Result<T, E> ok<T, E>(T value) => _Ok<T, E>(value);
+Result<T, E> ok<T, E>(T value) => Ok<T, E>(value);
 
-Result<T, E> err<T, E>(E error) => _Err<T, E>(error);
+Result<T, E> err<T, E>(E error) => Err<T, E>(error);

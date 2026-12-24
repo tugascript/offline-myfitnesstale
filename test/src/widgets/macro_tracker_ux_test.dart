@@ -255,8 +255,7 @@ class _TestFoodCubit extends FoodCubit {
       allFoods.where((food) => ids.contains(food.id)).toList();
 
   @override
-  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
-  searchFoodsPage({
+  Future<({PaginatedDto<FoodDto>? page, ErrorState? error})> searchFoodsPage({
     String? search,
     FoodCategory? category,
     bool isFavorite = false,
@@ -274,7 +273,7 @@ class _TestFoodCubit extends FoodCubit {
       return true;
     }).toList();
     return (
-      page: PaginatedDto<FoodDto, Food>(
+      page: PaginatedDto<FoodDto>(
         data: offset == 0 ? filtered : const [],
         total: filtered.length,
         limit: limit,
@@ -298,7 +297,7 @@ class _TestRecipeCubit extends RecipeCubit {
   }
 
   @override
-  Future<({PaginatedDto<RecipeDto, Recipe>? page, ErrorState? error})>
+  Future<({PaginatedDto<RecipeDto>? page, ErrorState? error})>
   searchRecipesPage({
     String? search,
     bool isFavorite = false,
@@ -314,7 +313,7 @@ class _TestRecipeCubit extends RecipeCubit {
       return true;
     }).toList();
     return (
-      page: PaginatedDto<RecipeDto, Recipe>(
+      page: PaginatedDto<RecipeDto>(
         data: offset == 0 ? filtered : const [],
         total: filtered.length,
         limit: limit,

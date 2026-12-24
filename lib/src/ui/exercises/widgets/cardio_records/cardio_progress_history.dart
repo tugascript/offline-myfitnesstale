@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/cardio_exercise_record_dto.dart';
+import '../../../../data/repositories/core/inputs/page_request.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
 import '../../../common/common.dart';
@@ -54,8 +55,7 @@ class CardioProgressHistory extends StatelessWidget {
     final range = dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
       dateRange: range != null ? (range.start, range.end) : null,
-      limit: pageSize,
-      offset: 0,
+      pagination: const PageRequest(limit: pageSize),
     );
   }
 
@@ -63,8 +63,7 @@ class CardioProgressHistory extends StatelessWidget {
     final range = dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
       dateRange: range != null ? (range.start, range.end) : null,
-      limit: pageSize,
-      offset: offset,
+      pagination: PageRequest(limit: pageSize, offset: offset),
     );
   }
 

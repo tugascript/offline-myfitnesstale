@@ -18,7 +18,6 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_target_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_set_exercise_target_dto.dart';
@@ -101,7 +100,7 @@ class _ProxyWorkoutRepository extends _CountingWorkoutRepository {
   onGetActiveTargets;
   Future<
     Result<
-      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      PaginatedDto<WorkoutSetExerciseTargetDto>,
       ServiceError<SingleErrorTypes>
     >
   >
@@ -162,7 +161,7 @@ class _ProxyWorkoutRepository extends _CountingWorkoutRepository {
   @override
   Future<
     Result<
-      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      PaginatedDto<WorkoutSetExerciseTargetDto>,
       ServiceError<SingleErrorTypes>
     >
   >

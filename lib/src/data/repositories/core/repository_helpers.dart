@@ -25,58 +25,74 @@ import '../../../utils/result.dart';
 import '../../models/sqlite/model.dart';
 import '../../services/sqlite/dao.dart';
 import '../../utils/where_builder.dart';
+import 'inputs/page_request.dart';
 
 const int kMaxSqlVariables = 900;
 final _logger = Logger('Repository Helpers');
 
 /// Fetches a paginated slice of rows and its total matching count, skipping
-/// the `COUNT(*)` query when the first page returns fewer rows than [limit]
-/// or when [limit] is `null` (full range).
+/// the `COUNT(*)` query when the first page returns fewer rows than
+/// [PageRequest.limit] or when [pagination] is `null` (full range).
 Future<Result<(List<T>, int), ServiceError<E>>>
 fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
   required E failureType,
   required Dao<T> dao,
-  required int? limit,
-  required int offset,
+  PageRequest? pagination,
   String? where,
   List<Object?>? whereArgs,
   List<String>? orderBy,
+  Transaction? trx,
 }) async {
   try {
-    if (limit == null) {
-      assert(offset == 0, 'offset must be 0 when limit is null.');
+    if (pagination == null) {
       final rows = await dao.selectMany(
         where: where,
         whereArgs: whereArgs,
         orderBy: orderBy,
+        trx: trx,
       );
       return ok((rows, rows.length));
     }
 
-    if (offset == 0 && limit > 0) {
-      final rows = await dao.selectPaginated(
-        limit: limit,
-        offset: offset,
+    if (pagination.limit <= 0 || pagination.offset < 0) {
+      return err(
+        ServiceError(
+          type: failureType,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
+
+    if (pagination.offset == 0) {
+      final rows = await dao.selectMany(
+        limit: pagination.limit,
+        offset: 0,
         where: where,
         whereArgs: whereArgs,
         orderBy: orderBy,
+        trx: trx,
       );
-      if (rows.length < limit) {
+      if (rows.length < pagination.limit) {
         return ok((rows, rows.length));
       }
-      final total = await dao.count(where: where, whereArgs: whereArgs);
+      final total = await dao.count(
+        where: where,
+        whereArgs: whereArgs,
+        trx: trx,
+      );
       return ok((rows, total));
     }
 
     final page = await (
-      dao.selectPaginated(
-        limit: limit,
-        offset: offset,
+      dao.selectMany(
+        limit: pagination.limit,
+        offset: pagination.offset,
         where: where,
         whereArgs: whereArgs,
         orderBy: orderBy,
+        trx: trx,
       ),
-      dao.count(where: where, whereArgs: whereArgs),
+      dao.count(where: where, whereArgs: whereArgs, trx: trx),
     ).wait;
     return ok(page);
   } catch (error, stackTrace) {
@@ -280,7 +296,7 @@ resolveDuplicateName<T extends Model>({
       ..and(nameColumn.greaterThanOrEqual, prefix)
       ..and(nameColumn.lessThan, '(Duplicated!');
     final existingNames = await dao.selectStringColumn(
-      column: nameColumn.value,
+      column: nameColumn,
       where:
           '${rangeWhere.where} AND (substr(${nameColumn.value}, -length(?)) = ?)',
       whereArgs: [...?rangeWhere.args, suffixEnding, suffixEnding],

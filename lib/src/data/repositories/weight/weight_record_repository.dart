@@ -29,6 +29,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/weight_goal_dto.dart';
@@ -116,18 +117,21 @@ final class WeightRecordRepository implements Repository {
     }
   }
 
-  Future<
-    Result<
-      PaginatedDto<WeightGoalDto, WeightGoal>,
-      ServiceError<OperationErrorTypes>
-    >
-  >
+  Future<Result<PaginatedDto<WeightGoalDto>, ServiceError<OperationErrorTypes>>>
   getWeightGoals({
     bool skipInProgress = false,
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting weight goals');
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     try {
       final where = WhereBuilder();
       if (skipInProgress) {
@@ -142,15 +146,14 @@ final class WeightRecordRepository implements Repository {
         dao: _weightGoalDao,
         where: where.where,
         whereArgs: where.args,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         orderBy: [WeightGoalColumns.startDate.orderDesc],
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (goals, total) = pageResult.value;
       _logger.info('Got ${goals.length} weight goals');
       return ok(
-        PaginatedDto<WeightGoalDto, WeightGoal>.mapData(
+        PaginatedDto.mapData<WeightGoalDto, WeightGoal>(
           data: goals,
           mapper: (goal) => WeightGoalDto.fromModel(goal),
           total: total,
@@ -430,15 +433,11 @@ final class WeightRecordRepository implements Repository {
   }
 
   Future<
-    Result<
-      PaginatedDto<WeightRecordDto, WeightRecord>,
-      ServiceError<OperationErrorTypes>
-    >
+    Result<PaginatedDto<WeightRecordDto>, ServiceError<OperationErrorTypes>>
   >
   getWeightRecords({
     (DateTime start, DateTime end)? dateRange,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
     _logger.info('Getting weight records');
 
@@ -478,8 +477,7 @@ final class WeightRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _weightRecordDao,
-        limit: limit,
-        offset: offset,
+        pagination: pagination,
         where: query.where,
         whereArgs: query.args,
         orderBy: [
@@ -491,12 +489,12 @@ final class WeightRecordRepository implements Repository {
       final (records, total) = pageResult.value;
       _logger.info('Got ${records.length} weight records');
       return ok(
-        PaginatedDto<WeightRecordDto, WeightRecord>.mapData(
+        PaginatedDto.mapData<WeightRecordDto, WeightRecord>(
           data: records,
           mapper: (record) => WeightRecordDto.fromModel(record),
           total: total,
-          limit: limit ?? records.length,
-          offset: offset,
+          limit: pagination?.limit ?? records.length,
+          offset: pagination?.offset ?? 0,
         ),
       );
     } catch (e) {

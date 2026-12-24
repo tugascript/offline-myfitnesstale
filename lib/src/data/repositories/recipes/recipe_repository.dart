@@ -36,6 +36,7 @@ import '../../utils/enums.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/recipe_dto.dart';
@@ -404,9 +405,7 @@ final class RecipeRepository implements Repository {
     }
   }
 
-  Future<
-    Result<PaginatedDto<RecipeDto, Recipe>, ServiceError<OperationErrorTypes>>
-  >
+  Future<Result<PaginatedDto<RecipeDto>, ServiceError<OperationErrorTypes>>>
   getRecipes({
     String? search,
     bool isFavorite = false,
@@ -416,6 +415,14 @@ final class RecipeRepository implements Repository {
     _logger.info(
       'Getting recipes with search: $search, isFavorite: $isFavorite',
     );
+    if (limit <= 0 || offset < 0) {
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.invalidInput,
+          description: 'Invalid pagination parameters',
+        ),
+      );
+    }
     try {
       final where = WhereBuilder();
       if (search != null && search.trim().isNotEmpty) {
@@ -428,8 +435,7 @@ final class RecipeRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _recipeDao,
-        limit: limit,
-        offset: offset,
+        pagination: PageRequest(limit: limit, offset: offset),
         where: where.where,
         whereArgs: where.args,
         orderBy: [RecipeColumns.name.orderCaseInsensitiveAsc],
@@ -438,7 +444,7 @@ final class RecipeRepository implements Repository {
       final (List<Recipe> recipes, int total) = pageResult.value;
 
       return ok(
-        PaginatedDto<RecipeDto, Recipe>.mapData(
+        PaginatedDto.mapData<RecipeDto, Recipe>(
           data: recipes,
           mapper: RecipeDto.fromModel,
           total: total,

@@ -20,7 +20,6 @@ import 'dart:math';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
-import '../../../data/models/sqlite/food_model.dart';
 import '../../../data/repositories/core/dtos/paginated_dto.dart';
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/repositories/foods/food_repository.dart';
@@ -56,8 +55,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
 
   /// Queries a single page of foods without mutating [state], keeping callers
   /// such as nutrition logging isolated from the Foods tab's filter/list state.
-  Future<({PaginatedDto<FoodDto, Food>? page, ErrorState? error})>
-  searchFoodsPage({
+  Future<({PaginatedDto<FoodDto>? page, ErrorState? error})> searchFoodsPage({
     String? search,
     FoodCategory? category,
     bool isFavorite = false,

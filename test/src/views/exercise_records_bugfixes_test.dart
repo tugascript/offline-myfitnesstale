@@ -25,6 +25,7 @@ import 'package:skeletonizer/skeletonizer.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_goal_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
@@ -109,11 +110,11 @@ class _ControlledExerciseRecordCubit extends ExerciseRecordCubit {
 
   @override
   Future<void> getExerciseRecords({
-    int? limit = 25,
-    int offset = 0,
+    PageRequest? pagination = const PageRequest(limit: 25),
     (DateTime start, DateTime end)? dateRange,
     int? exerciseId,
   }) async {
+    final offset = pagination?.offset ?? 0;
     listCalls++;
     emit(
       state.copyWith(
@@ -371,7 +372,6 @@ void main() {
     await cubit.getExerciseRecords(
       exerciseId: exerciseId,
       dateRange: (DateTime(2026, 1, 1), DateTime(2026, 12, 31)),
-      offset: 0,
     );
     expect(cubit.state.exerciseRecords.length, 1);
 
@@ -379,7 +379,6 @@ void main() {
     final loadingFuture = cubit.getExerciseRecords(
       exerciseId: exerciseId,
       dateRange: (DateTime(2026, 1, 1), DateTime(2026, 12, 31)),
-      offset: 0,
     );
     expect(cubit.state.isLoadingRecords, isTrue);
     expect(cubit.state.exerciseRecords, isEmpty);
@@ -474,7 +473,7 @@ void main() {
 
     // Load global latest (squat, 2026-06-01) and global progress pagination (exerciseId: null)
     await cubit.getLatestExerciseRecord();
-    await cubit.getExerciseRecords(offset: 0);
+    await cubit.getExerciseRecords();
     expect(cubit.state.recordPagination.exerciseId, isNull);
     expect(cubit.state.latestExerciseRecord?.exerciseId, squatId);
 
@@ -499,7 +498,7 @@ void main() {
     // 2) exerciseRecords must still contain squat, not bench
     // 3) latestExerciseRecord / latestExerciseId must remain squat, not overwritten with bench
     await cubit.getLatestExerciseRecord(squatId);
-    await cubit.getExerciseRecords(exerciseId: squatId, offset: 0);
+    await cubit.getExerciseRecords(exerciseId: squatId);
     await cubit.createExerciseRecord(
       ExerciseRecordInput(
         exerciseId: benchId,
@@ -541,7 +540,6 @@ void main() {
     await cubit.getExerciseRecords(
       exerciseId: benchId,
       dateRange: (DateTime.utc(2025, 1, 1), DateTime.utc(2025, 12, 31)),
-      offset: 0,
     );
     await cubit.updateExerciseRecord(
       oldBenchId,
@@ -678,8 +676,9 @@ void main() {
       unawaited(
         cubit.getExerciseRecords(
           dateRange: (DateTime(2026, 1, 1), DateTime(2026, 3, 1)),
-          limit: ExerciseProgressHistory.pageSize,
-          offset: 0,
+          pagination: const PageRequest(
+            limit: ExerciseProgressHistory.pageSize,
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -862,8 +861,9 @@ void main() {
       unawaited(
         cubit.getExerciseRecords(
           dateRange: (DateTime(2026, 1, 1), DateTime(2026, 3, 1)),
-          limit: ExerciseProgressHistory.pageSize,
-          offset: 0,
+          pagination: const PageRequest(
+            limit: ExerciseProgressHistory.pageSize,
+          ),
         ),
       );
       await tester.pump();

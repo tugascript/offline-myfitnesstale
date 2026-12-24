@@ -207,9 +207,9 @@ final class _CountingInMemoryEditorDraftDao extends InMemoryEditorDraftDao {
   }
 
   @override
-  Future<void> write(String scope, String? payload) async {
+  Future<void> write(String scope, String payload, [Transaction? trx]) async {
     writeCalls++;
-    await super.write(scope, payload);
+    await super.write(scope, payload, trx);
   }
 }
 

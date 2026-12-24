@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/dtos/weight_goal_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/dtos/weight_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_goal_input.dart';
@@ -79,8 +80,7 @@ class _FakeWeightRecordCubit extends Cubit<WeightRecordState>
   @override
   Future<void> getWeightRecords({
     (DateTime, DateTime)? dateRange,
-    int? limit = 20,
-    int offset = 0,
+    PageRequest? pagination = const PageRequest(limit: 20),
   }) async {}
 
   @override

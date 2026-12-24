@@ -411,7 +411,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
     if (recordId == null) return;
     final cleared = await EditorDraftCubit.withContext(
       context,
-      (cubit) => cubit.writeScope(activeWorkoutDraftScope(recordId), null),
+      (cubit) => cubit.deleteScope(activeWorkoutDraftScope(recordId)),
     );
     if (!cleared) {
       _logger.warning(
