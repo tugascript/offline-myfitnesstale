@@ -77,11 +77,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       widget.scrollController?.addListener(_onScroll);
     }
     if (oldWidget.exercise.id != widget.exercise.id) {
-      _load(
-        pagination: _showChart
-            ? null
-            : const PageRequest(limit: ExerciseRecordsHistory.pageSize),
-      );
+      _load(pagination: _initialPagination);
     }
   }
 
@@ -96,10 +92,13 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     _loadMoreIfAvailable();
   }
 
+  PageRequest? get _initialPagination => _showChart
+      ? null
+      : const PageRequest(limit: ExerciseRecordsHistory.pageSize);
+
   void _load({required PageRequest? pagination}) {
-    final range = _dateRange;
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: range != null ? (range.start, range.end) : null,
+      dateRange: HistoryDatePolicy.toRecord(_dateRange),
       exerciseId: widget.exercise.id,
       pagination: pagination,
     );
@@ -150,11 +149,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
       widget.scrollController!.jumpTo(0);
     }
-    _load(
-      pagination: _showChart
-          ? null
-          : const PageRequest(limit: ExerciseRecordsHistory.pageSize),
-    );
+    _load(pagination: _initialPagination);
   }
 
   @override

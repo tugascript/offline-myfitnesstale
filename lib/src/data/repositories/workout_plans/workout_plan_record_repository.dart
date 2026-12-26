@@ -176,33 +176,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       query.and(WorkoutPlanRecordColumns.status.equal, status.value);
     }
 
-    if (dateRange != null) {
-      final startOfDay = DateTime(
-        dateRange.$1.year,
-        dateRange.$1.month,
-        dateRange.$1.day,
-        0,
-        0,
-        0,
-      );
-      query.and(
-        WorkoutPlanRecordColumns.startedAt.greaterThanOrEqual,
-        DateUtilities.getDateUnix(startOfDay),
-      );
-
-      final endOfDay = DateTime(
-        dateRange.$2.year,
-        dateRange.$2.month,
-        dateRange.$2.day,
-        23,
-        59,
-        59,
-      );
-      query.and(
-        WorkoutPlanRecordColumns.startedAt.lessThanOrEqual,
-        DateUtilities.getDateUnix(endOfDay),
-      );
-    }
+    applyDateRangeFilter(query, WorkoutPlanRecordColumns.startedAt, dateRange);
 
     return query;
   }

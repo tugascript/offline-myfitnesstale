@@ -117,6 +117,23 @@ final class MacroTrackingRepository implements Repository {
     );
   }
 
+  bool _hasNegativeMacros({
+    required int calories,
+    required int protein,
+    required int carbs,
+    required int fat,
+    int? fiber,
+    int? sodium,
+    int? water,
+  }) =>
+      calories < 0 ||
+      protein < 0 ||
+      carbs < 0 ||
+      fat < 0 ||
+      (fiber != null && fiber < 0) ||
+      (sodium != null && sodium < 0) ||
+      (water != null && water < 0);
+
   Result<List<DayMacroGoalInput>, ServiceError<SingleErrorTypes>>
   _resolveAndValidateDayInputs(WeekMacroGoalInput input) {
     final List<DayMacroGoalInput> dayInputs = input.days.isEmpty
@@ -169,14 +186,15 @@ final class MacroTrackingRepository implements Repository {
       );
     }
 
-    if (input.targetCalories < 0 ||
-        input.targetProtein < 0 ||
-        input.targetCarbs < 0 ||
-        input.targetFat < 0 ||
-        (input.targetFiber.value != null && input.targetFiber.value! < 0) ||
-        (input.targetSodium.value != null && input.targetSodium.value! < 0) ||
-        (input.targetWaterIntakeMl.value != null &&
-            input.targetWaterIntakeMl.value! < 0)) {
+    if (_hasNegativeMacros(
+      calories: input.targetCalories,
+      protein: input.targetProtein,
+      carbs: input.targetCarbs,
+      fat: input.targetFat,
+      fiber: input.targetFiber.value,
+      sodium: input.targetSodium.value,
+      water: input.targetWaterIntakeMl.value,
+    )) {
       return err(
         const ServiceError<SingleErrorTypes>(
           type: SingleErrorTypes.invalidInput,
@@ -197,16 +215,15 @@ final class MacroTrackingRepository implements Repository {
           ),
         );
       }
-      if (dayInput.targetCalories < 0 ||
-          dayInput.targetProtein < 0 ||
-          dayInput.targetCarbs < 0 ||
-          dayInput.targetFat < 0 ||
-          (dayInput.targetFiber.value != null &&
-              dayInput.targetFiber.value! < 0) ||
-          (dayInput.targetSodium.value != null &&
-              dayInput.targetSodium.value! < 0) ||
-          (dayInput.targetWaterIntakeMl.value != null &&
-              dayInput.targetWaterIntakeMl.value! < 0)) {
+      if (_hasNegativeMacros(
+        calories: dayInput.targetCalories,
+        protein: dayInput.targetProtein,
+        carbs: dayInput.targetCarbs,
+        fat: dayInput.targetFat,
+        fiber: dayInput.targetFiber.value,
+        sodium: dayInput.targetSodium.value,
+        water: dayInput.targetWaterIntakeMl.value,
+      )) {
         return err(
           const ServiceError<SingleErrorTypes>(
             type: SingleErrorTypes.invalidInput,
@@ -396,32 +413,38 @@ final class MacroTrackingRepository implements Repository {
         isActive: input.isActive,
       );
 
-      final dtoResult = await _weekMacroGoalDao
-          .startResultTransaction<MacroGoalDto, SingleErrorTypes>((txn) async {
-            if (input.isActive) {
-              final deactivation = await _deactivateActiveMacroGoals(txn);
-              if (deactivation.isErr()) return err(deactivation.error);
-            }
+      final dtoResult =
+          await runResultTransaction<MacroGoalDto, SingleErrorTypes>(
+            dao: _weekMacroGoalDao,
+            logger: _logger,
+            failureType: SingleErrorTypes.operationFailure,
+            failureDescription: 'Failed to create macro goal',
+            action: (txn) async {
+              if (input.isActive) {
+                final deactivation = await _deactivateActiveMacroGoals(txn);
+                if (deactivation.isErr()) return err(deactivation.error);
+              }
 
-            final weekId = await _weekMacroGoalDao.insert(weekGoal, txn);
-            final daysResult = await _insertDayMacroGoals(
-              txn,
-              weekId,
-              input,
-              dayInputs,
-            );
-            if (daysResult.isErr()) return err(daysResult.error);
-            if (draftScope != null && draftScope.isNotEmpty) {
-              await _editorDraftDao.delete(draftScope, txn);
-            }
+              final weekId = await _weekMacroGoalDao.insert(weekGoal, txn);
+              final daysResult = await _insertDayMacroGoals(
+                txn,
+                weekId,
+                input,
+                dayInputs,
+              );
+              if (daysResult.isErr()) return err(daysResult.error);
+              if (draftScope != null && draftScope.isNotEmpty) {
+                await _editorDraftDao.delete(draftScope, txn);
+              }
 
-            return ok(
-              MacroGoalDto.fromWeekModel(
-                weekGoal.copyWith(id: Nullable(weekId)),
-                daysResult.value,
-              ),
-            );
-          });
+              return ok(
+                MacroGoalDto.fromWeekModel(
+                  weekGoal.copyWith(id: Nullable(weekId)),
+                  daysResult.value,
+                ),
+              );
+            },
+          );
       if (dtoResult.isOk()) {
         _logger.info('Created macro goal with id: ${dtoResult.value.id}');
       }
@@ -461,51 +484,57 @@ final class MacroTrackingRepository implements Repository {
       final dayInputs = dayInputsResult.value;
       final totals = _computeWeeklyTotals(dayInputs);
 
-      return await _weekMacroGoalDao
-          .startResultTransaction<MacroGoalDto, SingleErrorTypes>((txn) async {
-            if (input.isActive) {
-              final deactivation = await _deactivateActiveMacroGoals(
-                txn,
-                excludeWeekId: id,
-              );
-              if (deactivation.isErr()) return err(deactivation.error);
-            }
-
-            final updated = existing.copyWith(
-              name: Nullable(input.name),
-              totalTargetCalories: totals.calories,
-              totalTargetProtein: totals.protein,
-              totalTargetCarbs: totals.carbs,
-              totalTargetFat: totals.fat,
-              totalTargetFiber: Nullable(totals.fiber),
-              totalTargetSodium: Nullable(totals.sodium),
-              totalTargetWaterIntakeMl: Nullable(totals.water),
-              goalType: input.goalType,
-              phase: input.phase,
-              isActive: input.isActive,
-              updatedAt: DateUtilities.getNowUtcUnix(),
-            );
-
-            await _weekMacroGoalDao.update(updated, txn);
-            await _dayMacroGoalDao.deleteMany(
-              where: DayMacroGoalColumns.weekMacroGoalId.equal,
-              whereArgs: [id],
-              trx: txn,
-            );
-
-            final daysResult = await _insertDayMacroGoals(
+      return await runResultTransaction<MacroGoalDto, SingleErrorTypes>(
+        dao: _weekMacroGoalDao,
+        logger: _logger,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'Failed to update macro goal',
+        logMessage: 'Failed to update macro goal: $id',
+        action: (txn) async {
+          if (input.isActive) {
+            final deactivation = await _deactivateActiveMacroGoals(
               txn,
-              id,
-              input,
-              dayInputs,
+              excludeWeekId: id,
             );
-            if (daysResult.isErr()) return err(daysResult.error);
-            if (draftScope != null && draftScope.isNotEmpty) {
-              await _editorDraftDao.delete(draftScope, txn);
-            }
+            if (deactivation.isErr()) return err(deactivation.error);
+          }
 
-            return ok(MacroGoalDto.fromWeekModel(updated, daysResult.value));
-          });
+          final updated = existing.copyWith(
+            name: Nullable(input.name),
+            totalTargetCalories: totals.calories,
+            totalTargetProtein: totals.protein,
+            totalTargetCarbs: totals.carbs,
+            totalTargetFat: totals.fat,
+            totalTargetFiber: Nullable(totals.fiber),
+            totalTargetSodium: Nullable(totals.sodium),
+            totalTargetWaterIntakeMl: Nullable(totals.water),
+            goalType: input.goalType,
+            phase: input.phase,
+            isActive: input.isActive,
+            updatedAt: DateUtilities.getNowUtcUnix(),
+          );
+
+          await _weekMacroGoalDao.update(updated, txn);
+          await _dayMacroGoalDao.deleteMany(
+            where: DayMacroGoalColumns.weekMacroGoalId.equal,
+            whereArgs: [id],
+            trx: txn,
+          );
+
+          final daysResult = await _insertDayMacroGoals(
+            txn,
+            id,
+            input,
+            dayInputs,
+          );
+          if (daysResult.isErr()) return err(daysResult.error);
+          if (draftScope != null && draftScope.isNotEmpty) {
+            await _editorDraftDao.delete(draftScope, txn);
+          }
+
+          return ok(MacroGoalDto.fromWeekModel(updated, daysResult.value));
+        },
+      );
     } catch (e) {
       _logger.severe('Failed to update macro goal with id $id', e);
       return err(
@@ -950,25 +979,12 @@ final class MacroTrackingRepository implements Repository {
     if (itemRowsResult.isErr()) return err(itemRowsResult.error);
     final itemRows = itemRowsResult.value;
 
-    final portionIds = itemRows
-        .map((item) => item.portionId)
-        .whereType<int>()
-        .toSet()
-        .toList();
-    final portionNamesById = <int, String>{};
-    if (portionIds.isNotEmpty) {
-      final portionsResult = await selectManyInChunks(
-        failureType: failureType,
-        dao: _foodPortionDao,
-        column: FoodPortionColumns.id,
-        values: portionIds,
-      );
-      if (portionsResult.isErr()) return err(portionsResult.error);
-      final portions = portionsResult.value;
-      for (final portion in portions) {
-        portionNamesById[portion.id!] = portion.portionName;
-      }
-    }
+    final portionNamesResult = await _loadPortionNamesById(
+      itemRows,
+      failureType,
+    );
+    if (portionNamesResult.isErr()) return err(portionNamesResult.error);
+    final portionNamesById = portionNamesResult.value;
 
     final itemsByMealId = <int, List<MealLogItemDto>>{};
     for (final item in itemRows) {
@@ -1086,6 +1102,55 @@ final class MacroTrackingRepository implements Repository {
     return current - (magnitude > removable ? removable : magnitude);
   }
 
+  Future<Result<DailyNutritionLogDto, ServiceError<SingleErrorTypes>>>
+  _upsertWaterIntake({
+    required DateTime date,
+    required int Function(int currentMl) computeNext,
+    required bool includeMeals,
+    required String logMessage,
+  }) async {
+    final numericDate = DateUtilities.getNumericDate(date);
+    _logger.info('$logMessage for $numericDate');
+    final waterResult =
+        await runResultTransaction<(DailyNutritionLog, bool), SingleErrorTypes>(
+          dao: _dailyLogDao,
+          logger: _logger,
+          failureType: SingleErrorTypes.operationFailure,
+          failureDescription: 'Failed to update water intake',
+          action: (txn) async {
+            final existingResult = await _findDailyLog(numericDate, txn);
+            if (existingResult.isErr()) return err(existingResult.error);
+            final existing = existingResult.value;
+            if (existing == null) {
+              final newLog = DailyNutritionLog.create(
+                date: numericDate,
+                waterIntakeMl: computeNext(0),
+              );
+              final id = await _dailyLogDao.insert(newLog, txn);
+              return ok((newLog.copyWith(id: Nullable(id)), true));
+            }
+
+            final updated = existing.copyWith(
+              waterIntakeMl: computeNext(existing.waterIntakeMl),
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
+            await _dailyLogDao.update(updated, txn);
+            return ok((updated, false));
+          },
+        );
+    if (waterResult.isErr()) return err(waterResult.error);
+    final (updated, wasCreated) = waterResult.value;
+    if (!includeMeals || wasCreated) {
+      return ok(DailyNutritionLogDto.fromModel(updated, meals: const []));
+    }
+    final mealsResult = await _loadMealsByDailyLogIds([
+      updated.id!,
+    ], SingleErrorTypes.operationFailure);
+    if (mealsResult.isErr()) return err(mealsResult.error);
+    final meals = mealsResult.value[updated.id!] ?? const <MealLogDto>[];
+    return ok(DailyNutritionLogDto.fromModel(updated, meals: meals));
+  }
+
   /// Atomically adjusts the stored water intake for [date] by [deltaMl] inside
   /// a transaction, preventing lost updates on rapid taps and int64 overflow.
   Future<Result<DailyNutritionLogDto, ServiceError<SingleErrorTypes>>>
@@ -1093,56 +1158,12 @@ final class MacroTrackingRepository implements Repository {
     required DateTime date,
     required int deltaMl,
     bool includeMeals = true,
-  }) async {
-    final numericDate = DateUtilities.getNumericDate(date);
-    _logger.info('Adjusting water intake for $numericDate by $deltaMl ml');
-    try {
-      final waterResult = await _dailyLogDao
-          .startTransaction<
-            Result<DailyNutritionLog, ServiceError<SingleErrorTypes>>
-          >((txn) async {
-            final existingResult = await _findDailyLog(numericDate, txn);
-            if (existingResult.isErr()) return err(existingResult.error);
-            final existing = existingResult.value;
-            if (existing == null) {
-              final nextWater = _clampWaterDelta(0, deltaMl);
-              final newLog = DailyNutritionLog.create(
-                date: numericDate,
-                waterIntakeMl: nextWater,
-              );
-              final id = await _dailyLogDao.insert(newLog, txn);
-              return ok(newLog.copyWith(id: Nullable(id)));
-            }
-
-            final nextWater = _clampWaterDelta(existing.waterIntakeMl, deltaMl);
-            final updated = existing.copyWith(
-              waterIntakeMl: nextWater,
-              updatedAt: DateUtilities.getNowUtcUnix(),
-            );
-            await _dailyLogDao.update(updated, txn);
-            return ok(updated);
-          });
-      if (waterResult.isErr()) return err(waterResult.error);
-      final updated = waterResult.value;
-      if (!includeMeals) {
-        return ok(DailyNutritionLogDto.fromModel(updated, meals: const []));
-      }
-      final mealsResult = await _loadMealsByDailyLogIds([
-        updated.id!,
-      ], SingleErrorTypes.operationFailure);
-      if (mealsResult.isErr()) return err(mealsResult.error);
-      final meals = mealsResult.value[updated.id!] ?? const <MealLogDto>[];
-      return ok(DailyNutritionLogDto.fromModel(updated, meals: meals));
-    } catch (e) {
-      _logger.severe('Failed to adjust water intake', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to update water intake',
-        ),
-      );
-    }
-  }
+  }) => _upsertWaterIntake(
+    date: date,
+    computeNext: (currentMl) => _clampWaterDelta(currentMl, deltaMl),
+    includeMeals: includeMeals,
+    logMessage: 'Adjusting water intake by $deltaMl ml',
+  );
 
   Future<Result<DailyNutritionLogDto, ServiceError<SingleErrorTypes>>>
   updateWaterIntake({
@@ -1158,52 +1179,12 @@ final class MacroTrackingRepository implements Repository {
         ),
       );
     }
-    final numericDate = DateUtilities.getNumericDate(date);
-    _logger.info('Updating water intake for $numericDate to $waterIntakeMl ml');
-    try {
-      final waterResult = await _dailyLogDao
-          .startTransaction<
-            Result<DailyNutritionLog, ServiceError<SingleErrorTypes>>
-          >((txn) async {
-            final existingResult = await _findDailyLog(numericDate, txn);
-            if (existingResult.isErr()) return err(existingResult.error);
-            final existing = existingResult.value;
-            if (existing == null) {
-              final newLog = DailyNutritionLog.create(
-                date: numericDate,
-                waterIntakeMl: waterIntakeMl,
-              );
-              final id = await _dailyLogDao.insert(newLog, txn);
-              return ok(newLog.copyWith(id: Nullable(id)));
-            }
-
-            final updated = existing.copyWith(
-              waterIntakeMl: waterIntakeMl,
-              updatedAt: DateUtilities.getNowUtcUnix(),
-            );
-            await _dailyLogDao.update(updated, txn);
-            return ok(updated);
-          });
-      if (waterResult.isErr()) return err(waterResult.error);
-      final updated = waterResult.value;
-      if (!includeMeals) {
-        return ok(DailyNutritionLogDto.fromModel(updated, meals: const []));
-      }
-      final mealsResult = await _loadMealsByDailyLogIds([
-        updated.id!,
-      ], SingleErrorTypes.operationFailure);
-      if (mealsResult.isErr()) return err(mealsResult.error);
-      final meals = mealsResult.value[updated.id!] ?? const <MealLogDto>[];
-      return ok(DailyNutritionLogDto.fromModel(updated, meals: meals));
-    } catch (e) {
-      _logger.severe('Failed to update water intake', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to update water intake',
-        ),
-      );
-    }
+    return _upsertWaterIntake(
+      date: date,
+      computeNext: (_) => waterIntakeMl,
+      includeMeals: includeMeals,
+      logMessage: 'Updating water intake to $waterIntakeMl ml',
+    );
   }
 
   Future<Result<MealLogDto, ServiceError<SingleErrorTypes>>>
@@ -1451,9 +1432,11 @@ final class MacroTrackingRepository implements Repository {
     int? splitItemId,
     DateTime? logTime,
     Map<int, String>? knownPortionNames,
+    MealLog? preloadedMealLog,
   }) async {
     try {
-      final mealLog = await _mealLogDao.selectOne(mealLogId, txn);
+      final mealLog =
+          preloadedMealLog ?? await _mealLogDao.selectOne(mealLogId, txn);
       if (mealLog == null) {
         return err(
           const ServiceError(
@@ -1541,14 +1524,7 @@ final class MacroTrackingRepository implements Repository {
         );
         if (originalMealResult.isErr()) return err(originalMealResult.error);
         targetItems = [updatedMovedItem];
-        final targetMealResult = await _updateMealLogTotals(
-          txn,
-          newMeal.copyWith(id: Nullable(newMealId)),
-          targetItems,
-          logTime: logTime,
-        );
-        if (targetMealResult.isErr()) return err(targetMealResult.error);
-        targetMeal = targetMealResult.value;
+        targetMeal = newMeal.copyWith(id: Nullable(newMealId));
       } else {
         targetItems = remainingItems;
         final targetMealResult = await _updateMealLogTotals(
@@ -1795,6 +1771,7 @@ final class MacroTrackingRepository implements Repository {
                   existingItem.mealLogId,
                   splitItemId: itemId,
                   logTime: logTime,
+                  preloadedMealLog: mealLog,
                 );
               }
 
@@ -1840,6 +1817,7 @@ final class MacroTrackingRepository implements Repository {
                 existingItem.mealLogId,
                 splitItemId: itemId,
                 logTime: logTime,
+                preloadedMealLog: mealLog,
               );
             },
           );
@@ -1864,80 +1842,77 @@ final class MacroTrackingRepository implements Repository {
     final validation = _validateQuickFoodInput(input);
     if (validation.isErr()) return err(validation.error);
 
-    try {
-      return await _dailyLogDao
-          .startResultTransaction<MealLogDto, SingleErrorTypes>((txn) async {
-            final existingItem = await _mealLogItemDao.selectOne(itemId, txn);
-            if (existingItem == null) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.notFound,
-                  description: 'Meal log item not found',
-                ),
-              );
-            }
-            if (existingItem.foodId != null) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.invalidInput,
-                  description: 'Meal log item is not a quick food entry',
-                ),
-              );
-            }
-            final mealLog = await _mealLogDao.selectOne(
-              existingItem.mealLogId,
-              txn,
+    return runResultTransaction<MealLogDto, SingleErrorTypes>(
+      dao: _dailyLogDao,
+      logger: _logger,
+      failureType: SingleErrorTypes.operationFailure,
+      failureDescription: 'Failed to update this diary entry.',
+      logMessage: 'Failed to update quick food item $itemId',
+      action: (txn) async {
+        final existingItem = await _mealLogItemDao.selectOne(itemId, txn);
+        if (existingItem == null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Meal log item not found',
+            ),
+          );
+        }
+        if (existingItem.foodId != null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'Meal log item is not a quick food entry',
+            ),
+          );
+        }
+        final mealLog = await _mealLogDao.selectOne(
+          existingItem.mealLogId,
+          txn,
+        );
+        if (mealLog == null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Meal log not found',
+            ),
+          );
+        }
+        if (mealLog.recipeId != null) {
+          final siblingCount = await _mealLogItemDao.count(
+            where: MealLogItemColumns.mealLogId.equal,
+            whereArgs: [existingItem.mealLogId],
+            trx: txn,
+          );
+          if (siblingCount <= 1) {
+            return err(
+              const ServiceError(
+                type: SingleErrorTypes.invalidInput,
+                description: 'Meal log item is not a quick food entry',
+              ),
             );
-            if (mealLog == null) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.notFound,
-                  description: 'Meal log not found',
-                ),
-              );
-            }
-            if (mealLog.recipeId != null) {
-              final siblingCount = await _mealLogItemDao.count(
-                where: MealLogItemColumns.mealLogId.equal,
-                whereArgs: [existingItem.mealLogId],
-                trx: txn,
-              );
-              if (siblingCount <= 1) {
-                return err(
-                  const ServiceError(
-                    type: SingleErrorTypes.invalidInput,
-                    description: 'Meal log item is not a quick food entry',
-                  ),
-                );
-              }
-            }
+          }
+        }
 
-            final updatedItem = existingItem.copyWith(
-              loggedFoodName: input.name.trim(),
-              loggedCalories: input.calories,
-              loggedProtein: input.protein,
-              loggedCarbs: input.carbs,
-              loggedFat: input.fat,
-              updatedAt: DateUtilities.getNowUtcUnix(),
-            );
-            await _mealLogItemDao.update(updatedItem, txn);
+        final updatedItem = existingItem.copyWith(
+          loggedFoodName: input.name.trim(),
+          loggedCalories: input.calories,
+          loggedProtein: input.protein,
+          loggedCarbs: input.carbs,
+          loggedFat: input.fat,
+          updatedAt: DateUtilities.getNowUtcUnix(),
+        );
+        await _mealLogItemDao.update(updatedItem, txn);
 
-            return _recomputeAndLoadMealLog(
-              txn,
-              existingItem.mealLogId,
-              splitItemId: itemId,
-              logTime: logTime,
-            );
-          });
-    } catch (e) {
-      _logger.severe('Failed to update quick food item $itemId', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to update this diary entry.',
-        ),
-      );
-    }
+        return _recomputeAndLoadMealLog(
+          txn,
+          existingItem.mealLogId,
+          splitItemId: itemId,
+          logTime: logTime,
+          preloadedMealLog: mealLog,
+        );
+      },
+    );
   }
 
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteMealLog(

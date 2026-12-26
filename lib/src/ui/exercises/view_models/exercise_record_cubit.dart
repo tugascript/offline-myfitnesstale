@@ -29,6 +29,7 @@ import '../../../data/repositories/exercises/inputs/cardio_goal_input.dart';
 import '../../../data/repositories/exercises/inputs/exercise_record_input.dart';
 import '../../../data/repositories/exercises/inputs/strength_goal_input.dart';
 import '../../../data/utils/enums.dart';
+import '../../../data/utils/dates.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
 import '../../../utils/result.dart';
@@ -303,6 +304,75 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     return true;
   }
 
+  bool _isWithinDateRange(
+    DateTime recordDate,
+    (DateTime start, DateTime end)? dateRange,
+  ) {
+    if (dateRange == null) return true;
+    final unix = DateUtilities.getDateUnix(recordDate);
+    final startUnix = DateUtilities.getDateUnix(
+      DateTime(
+        dateRange.$1.year,
+        dateRange.$1.month,
+        dateRange.$1.day,
+        0,
+        0,
+        0,
+      ),
+    );
+    final endUnix = DateUtilities.getDateUnix(
+      DateTime(
+        dateRange.$2.year,
+        dateRange.$2.month,
+        dateRange.$2.day,
+        23,
+        59,
+        59,
+      ),
+    );
+    return unix >= startUnix && unix <= endUnix;
+  }
+
+  int _compareRecordDesc(DateTime aDate, int aId, DateTime bDate, int bId) {
+    final byDate = DateUtilities.getDateUnix(bDate)
+        .compareTo(DateUtilities.getDateUnix(aDate));
+    return byDate != 0 ? byDate : bId.compareTo(aId);
+  }
+
+  ({List<T> records, int totalDelta}) _upsertSortedRecord<T>({
+    required List<T> current,
+    required T record,
+    required int Function(T item) getId,
+    required DateTime Function(T item) getDate,
+    required (DateTime start, DateTime end)? dateRange,
+  }) {
+    final recordId = getId(record);
+    final recordDate = getDate(record);
+    final next = <T>[
+      for (final item in current)
+        if (getId(item) != recordId) item,
+    ];
+    final existed = next.length != current.length;
+    if (!_isWithinDateRange(recordDate, dateRange)) {
+      return (records: next, totalDelta: existed ? -1 : 0);
+    }
+    var insertAt = next.length;
+    for (var i = 0; i < next.length; i++) {
+      if (_compareRecordDesc(
+            recordDate,
+            recordId,
+            getDate(next[i]),
+            getId(next[i]),
+          ) <
+          0) {
+        insertAt = i;
+        break;
+      }
+    }
+    next.insert(insertAt, record);
+    return (records: next, totalDelta: existed ? 0 : 1);
+  }
+
   Future<void> _syncRecordMutationState(
     ExerciseRecordDto record, {
     required int initialRecordsRequestId,
@@ -319,7 +389,33 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
     ExerciseRecordPagination? refreshedPagination;
     ErrorState? refreshRecordsError;
 
-    if (shouldRefreshRecords) {
+    final canSyncRecordsInMemory =
+        shouldRefreshRecords &&
+        !state.isLoadingRecords &&
+        state.recordsError == null &&
+        _activeRecordsScope != null &&
+        state.exerciseRecords.length == currentPagination.total &&
+        (currentPagination.exerciseId == record.exerciseId ||
+            (currentPagination.exerciseId == null && record.exercise != null));
+    final scopedLimit = _activeRecordsScope?.pagination?.limit;
+    if (canSyncRecordsInMemory) {
+      final upserted = _upsertSortedRecord<ExerciseRecordDto>(
+        current: state.exerciseRecords,
+        record: record,
+        getId: (item) => item.id,
+        getDate: (item) => item.recordDate,
+        dateRange: currentPagination.dateRange,
+      );
+      if (scopedLimit == null || upserted.records.length <= scopedLimit) {
+        refreshedRecords = upserted.records;
+        refreshedPagination = currentPagination.copyWith(
+          total: currentPagination.total + upserted.totalDelta,
+          limit: scopedLimit ?? upserted.records.length,
+        );
+      }
+    }
+
+    if (shouldRefreshRecords && refreshedRecords == null) {
       effectiveRecordsRequestId = state.recordsRequestId + 1;
       emit(
         state.copyWith(
@@ -368,7 +464,12 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         (initialLatestExerciseId == null ||
             initialLatestExerciseId == record.exerciseId);
     Nullable<ExerciseRecordDto>? refreshedLatest;
-    if (shouldRefreshLatest) {
+    if (shouldRefreshLatest &&
+        refreshedRecords != null &&
+        currentPagination.dateRange == null &&
+        currentPagination.exerciseId == initialLatestExerciseId) {
+      refreshedLatest = Nullable(refreshedRecords.firstOrNull);
+    } else if (shouldRefreshLatest) {
       final latestResult = await _exerciseRecordService.getLatestRecord(
         initialLatestExerciseId,
       );
@@ -1418,6 +1519,8 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
   Future<void> _refreshCardioAfterMutation({
     required int? exerciseId,
+    CardioExerciseRecordDto? mutatedRecord,
+    int? deletedRecordId,
     required bool refreshGoals,
     required bool refreshLatest,
   }) async {
@@ -1454,11 +1557,86 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
         ? exerciseId
         : null;
 
+    // In-memory fast path avoids reloading all N cardio records and prevents
+    // tearing down CardioExerciseRecordsChart into a loading skeleton.
+    List<CardioExerciseRecordDto>? syncedRecords;
+    ExerciseRecordPagination? syncedPagination;
+    final canSyncCardioInMemory =
+        shouldRefreshRecords &&
+        !state.isLoadingCardioRecords &&
+        state.cardioRecordsError == null &&
+        recordScope != null &&
+        state.cardioRecordPagination.exerciseId == targetExerciseId &&
+        state.cardioRecordPagination.dateRange == targetDateRange &&
+        state.cardioRecords.length == state.cardioRecordPagination.total;
+    if (canSyncCardioInMemory &&
+        mutatedRecord != null &&
+        (targetExerciseId == mutatedRecord.exerciseId ||
+            (targetExerciseId == null && mutatedRecord.exercise != null))) {
+      final upserted = _upsertSortedRecord<CardioExerciseRecordDto>(
+        current: state.cardioRecords,
+        record: mutatedRecord,
+        getId: (item) => item.id,
+        getDate: (item) => item.recordDate,
+        dateRange: targetDateRange,
+      );
+      if (targetPagination == null ||
+          upserted.records.length <= targetPagination.limit) {
+        syncedRecords = upserted.records;
+        syncedPagination = state.cardioRecordPagination.copyWith(
+          total: state.cardioRecordPagination.total + upserted.totalDelta,
+          limit: targetPagination?.limit ?? upserted.records.length,
+        );
+      }
+    } else if (canSyncCardioInMemory && deletedRecordId != null) {
+      final next = [
+        for (final item in state.cardioRecords)
+          if (item.id != deletedRecordId) item,
+      ];
+      if (next.length != state.cardioRecords.length) {
+        syncedRecords = next;
+        syncedPagination = state.cardioRecordPagination.copyWith(
+          total: (state.cardioRecordPagination.total - 1).clamp(
+            0,
+            state.cardioRecordPagination.total,
+          ),
+          limit: targetPagination?.limit ?? next.length,
+        );
+      }
+    }
+
+    Nullable<CardioExerciseRecordDto>? syncedLatest;
+    var latestSyncedInMemory = false;
+    if (shouldRefreshLatest &&
+        syncedRecords != null &&
+        targetDateRange == null &&
+        targetExerciseId == targetLatestExerciseId &&
+        !state.isLoadingLatestCardio &&
+        state.latestCardioError == null) {
+      syncedLatest = Nullable(syncedRecords.firstOrNull);
+      latestSyncedInMemory = true;
+    }
+
+    final needDbRecords = shouldRefreshRecords && syncedRecords == null;
+    final needDbLatest = shouldRefreshLatest && !latestSyncedInMemory;
+
     try {
+      if (syncedRecords != null || latestSyncedInMemory) {
+        emit(
+          state.copyWith(
+            cardioRecords: syncedRecords,
+            cardioRecordPagination: syncedPagination,
+            latestCardioRecord: latestSyncedInMemory ? syncedLatest : null,
+            latestCardioExerciseId: latestSyncedInMemory
+                ? Nullable(targetLatestExerciseId)
+                : null,
+          ),
+        );
+      }
       await Future.wait([
-        if (shouldRefreshLatest)
+        if (needDbLatest)
           getLatestCardioExerciseRecord(exerciseId: targetLatestExerciseId),
-        if (shouldRefreshRecords)
+        if (needDbRecords)
           getCardioExerciseRecords(
             exerciseId: targetExerciseId,
             dateRange: targetDateRange,
@@ -1505,6 +1683,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     await _refreshCardioAfterMutation(
       exerciseId: input.exerciseId,
+      mutatedRecord: result.value,
       refreshGoals: true,
       refreshLatest: true,
     );
@@ -1544,6 +1723,7 @@ class ExerciseRecordCubit extends Cubit<ExerciseRecordState> {
 
     await _refreshCardioAfterMutation(
       exerciseId: exerciseId,
+      deletedRecordId: id,
       refreshGoals: false,
       refreshLatest: !confirmedNotLatest,
     );

@@ -49,17 +49,27 @@ String _stripCommentsAndStrings(String source) {
       continue;
     }
 
-    // Block comment
+    // Block comment (supports Dart nested /* /* ... */ */)
     if (c == '/' && next == '*') {
       out.write('  ');
       i += 2;
-      while (i < len) {
-        if (source[i] == '*' && i + 1 < len && source[i + 1] == '/') {
+      var depth = 1;
+      while (i < len && depth > 0) {
+        final cur = source[i];
+        final ahead = i + 1 < len ? source[i + 1] : '';
+        if (cur == '/' && ahead == '*') {
           out.write('  ');
           i += 2;
-          break;
+          depth++;
+          continue;
         }
-        out.write(source[i] == '\n' ? '\n' : ' ');
+        if (cur == '*' && ahead == '/') {
+          out.write('  ');
+          i += 2;
+          depth--;
+          continue;
+        }
+        out.write(cur == '\n' ? '\n' : ' ');
         i++;
       }
       continue;
@@ -225,6 +235,7 @@ void bad() {
     const safeSource = '''
 // throw ServiceError(type: x, description: 'comment');
 /* on ServiceError catch (_) {} */
+/* outer /* nested */ throw ServiceError(type: x, description: 'nested'); */
 const url = 'https://example.com throw ServiceError';
 const msg = "/* keep going */ is ServiceError";
 void ok() {

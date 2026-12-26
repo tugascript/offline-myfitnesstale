@@ -63,14 +63,12 @@ final class JoinDao<T extends JoinModel, J extends Model, R extends Model> {
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final rows = [for (final model in models) model.toMap()];
     _logger.info(() => 'insertMany: ${rows.length} rows');
-    final Batch batch = db.batch();
-    Dao.enqueueMultiRowInsert(
-      batch,
+    await Dao.executeMultiRowInsert(
+      db,
       tableName: _tableName,
       rows: rows,
       ignoreConflicts: true,
     );
-    await batch.commit(noResult: true);
   }
 
   Future<bool> deleteOne(int pk1, int pk2, [Transaction? trx]) async {
