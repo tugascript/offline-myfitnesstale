@@ -888,6 +888,13 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
               !state.isLoadingLatest &&
               state.latestError == null;
           if (canSyncLatest) {
+            final previousError = state.error;
+            final shouldClearSharedError =
+                previousError != null &&
+                state.error != state.activeGoalError &&
+                state.error != state.goalsError &&
+                state.error != state.recordsError &&
+                state.error != state.latestError;
             finished = true;
             emit(
               state.copyWith(
@@ -899,6 +906,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
                 ),
                 latestWeightRecord: Nullable(syncedRecords.firstOrNull),
                 isLoading: _finishMutation(),
+                error: shouldClearSharedError ? const Nullable(null) : null,
               ),
             );
             return;

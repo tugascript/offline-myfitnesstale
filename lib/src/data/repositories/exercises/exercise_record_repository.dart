@@ -146,35 +146,45 @@ final class ExerciseRecordRepository implements Repository {
     >
   >
   _loadValidatedStrengthExercise(int exerciseId, Transaction txn) async {
-    final Exercise? exercise = await _exerciseDao.selectOne(exerciseId, txn);
-    if (exercise == null) {
-      _logger.warning("Exercise with id: $exerciseId not found");
-      return err(
-        ServiceError(
-          type: SingleErrorTypes.notFound,
-          description: "Exercise with id $exerciseId not found",
-        ),
-      );
-    }
-    if (exercise.type != ExerciseType.strength) {
-      return err(
-        ServiceError(
-          type: SingleErrorTypes.invalidInput,
-          description:
-              'Exercise with id $exerciseId is not a strength exercise',
-        ),
-      );
-    }
+    try {
+      final Exercise? exercise = await _exerciseDao.selectOne(exerciseId, txn);
+      if (exercise == null) {
+        _logger.warning("Exercise with id: $exerciseId not found");
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.notFound,
+            description: "Exercise with id $exerciseId not found",
+          ),
+        );
+      }
+      if (exercise.type != ExerciseType.strength) {
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.invalidInput,
+            description:
+                'Exercise with id $exerciseId is not a strength exercise',
+          ),
+        );
+      }
 
-    final detailsResult = await loadExerciseDetails(
-      failureType: SingleErrorTypes.operationFailure,
-      exercise: exercise,
-      strengthExerciseDao: _strengthExerciseDao,
-      cardioExerciseDao: _cardioExerciseDao,
-      trx: txn,
-    );
-    if (detailsResult.isErr()) return err(detailsResult.error);
-    return ok((exercise: exercise, details: detailsResult.value));
+      final detailsResult = await loadExerciseDetails(
+        failureType: SingleErrorTypes.operationFailure,
+        exercise: exercise,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+        trx: txn,
+      );
+      if (detailsResult.isErr()) return err(detailsResult.error);
+      return ok((exercise: exercise, details: detailsResult.value));
+    } catch (e) {
+      _logger.severe('Failed to load strength exercise $exerciseId', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to load exercise details',
+        ),
+      );
+    }
   }
 
   Future<Result<ExerciseRecordDto, ServiceError<SingleErrorTypes>>>
