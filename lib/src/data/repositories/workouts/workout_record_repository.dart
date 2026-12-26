@@ -2398,39 +2398,54 @@ final class WorkoutRecordRepository implements Repository {
     failureDescription: 'Failed to save cardio workout record sets',
   );
 
-  Future<void> _enqueueClearWorkoutRecordBatch(
+  Future<Result<void, ServiceError<OperationErrorTypes>>>
+  _enqueueClearWorkoutRecordBatch(
     Transaction trx,
     int workoutRecordId,
     WorkoutRecord updatedRecord,
   ) async {
-    final clearBatch = trx.batch()
-      ..delete(
-        WorkoutCardioSetExerciseRecord.table,
-        where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
-        whereArgs: [workoutRecordId],
-      )
-      ..delete(
-        WorkoutCardioSetRecord.table,
-        where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
-        whereArgs: [workoutRecordId],
-      )
-      ..delete(
-        WorkoutSetExerciseRecord.table,
-        where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-        whereArgs: [workoutRecordId],
-      )
-      ..delete(
-        WorkoutSetRecord.table,
-        where: WorkoutSetRecordColumns.workoutRecordId.equal,
-        whereArgs: [workoutRecordId],
-      )
-      ..update(
-        WorkoutRecord.table,
-        updatedRecord.toMap(),
-        where: WorkoutRecordColumns.id.equal,
-        whereArgs: [updatedRecord.id],
+    try {
+      final clearBatch = trx.batch()
+        ..delete(
+          WorkoutCardioSetExerciseRecord.table,
+          where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..delete(
+          WorkoutCardioSetRecord.table,
+          where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..delete(
+          WorkoutSetExerciseRecord.table,
+          where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..delete(
+          WorkoutSetRecord.table,
+          where: WorkoutSetRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..update(
+          WorkoutRecord.table,
+          updatedRecord.toMap(),
+          where: WorkoutRecordColumns.id.equal,
+          whereArgs: [updatedRecord.id],
+        );
+      await clearBatch.commit(noResult: true);
+      return ok(null);
+    } catch (e) {
+      _logger.severe(
+        'Failed to clear and update workout record $workoutRecordId',
+        e,
       );
-    await clearBatch.commit(noResult: true);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to batch update workout record',
+        ),
+      );
+    }
   }
 
   Future<Result<WorkoutRecordDto, ServiceError<OperationErrorTypes>>>
@@ -2656,11 +2671,12 @@ final class WorkoutRecordRepository implements Repository {
               failureType: OperationErrorTypes.operationFailure,
               failureDescription: 'Failed to batch update workout record',
               action: (trx) async {
-                await _enqueueClearWorkoutRecordBatch(
+                final clearResult = await _enqueueClearWorkoutRecordBatch(
                   trx,
                   workoutRecordId,
                   updatedRecord,
                 );
+                if (clearResult.isErr()) return err(clearResult.error);
 
                 final savedChildren = await _insertBatchCardioSetsAndExercises(
                   trx: trx,
@@ -2724,11 +2740,12 @@ final class WorkoutRecordRepository implements Repository {
             failureType: OperationErrorTypes.operationFailure,
             failureDescription: 'Failed to batch update workout record',
             action: (trx) async {
-              await _enqueueClearWorkoutRecordBatch(
+              final clearResult = await _enqueueClearWorkoutRecordBatch(
                 trx,
                 workoutRecordId,
                 updatedRecord,
               );
+              if (clearResult.isErr()) return err(clearResult.error);
 
               final savedChildren = await _insertBatchSetsAndExercises(
                 trx: trx,

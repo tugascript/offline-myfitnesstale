@@ -480,37 +480,47 @@ final class ExerciseRepository implements Repository {
 
   Future<Result<ExerciseDto, ServiceError<SingleErrorTypes>>>
   _hydrateFullExerciseDto(Exercise exercise, [Transaction? txn]) async {
-    final id = exercise.id!;
-    final detailsResult = await loadExerciseDetails(
-      failureType: SingleErrorTypes.operationFailure,
-      exercise: exercise,
-      strengthExerciseDao: _strengthExerciseDao,
-      cardioExerciseDao: _cardioExerciseDao,
-      trx: txn,
-    );
-    if (detailsResult.isErr()) return err(detailsResult.error);
-
-    final List<Equipment> equipments = await _exerciseEquipmentJoinDao
-        .selectJoined(id, null, txn);
-    bool isCardioUnitLocked = false;
-    if (exercise.type == ExerciseType.cardio) {
-      final referencedResult = await _isCardioExerciseReferenced(
-        id,
-        SingleErrorTypes.operationFailure,
-        txn,
+    try {
+      final id = exercise.id!;
+      final detailsResult = await loadExerciseDetails(
+        failureType: SingleErrorTypes.operationFailure,
+        exercise: exercise,
+        strengthExerciseDao: _strengthExerciseDao,
+        cardioExerciseDao: _cardioExerciseDao,
+        trx: txn,
       );
-      if (referencedResult.isErr()) return err(referencedResult.error);
-      isCardioUnitLocked = referencedResult.value;
-    }
+      if (detailsResult.isErr()) return err(detailsResult.error);
 
-    return ok(
-      ExerciseDto.fromModel(
-        exercise,
-        details: detailsResult.value,
-        equipments: equipments.map((e) => EquipmentDto.fromModel(e)).toList(),
-        isCardioUnitLocked: isCardioUnitLocked,
-      ),
-    );
+      final List<Equipment> equipments = await _exerciseEquipmentJoinDao
+          .selectJoined(id, null, txn);
+      bool isCardioUnitLocked = false;
+      if (exercise.type == ExerciseType.cardio) {
+        final referencedResult = await _isCardioExerciseReferenced(
+          id,
+          SingleErrorTypes.operationFailure,
+          txn,
+        );
+        if (referencedResult.isErr()) return err(referencedResult.error);
+        isCardioUnitLocked = referencedResult.value;
+      }
+
+      return ok(
+        ExerciseDto.fromModel(
+          exercise,
+          details: detailsResult.value,
+          equipments: equipments.map((e) => EquipmentDto.fromModel(e)).toList(),
+          isCardioUnitLocked: isCardioUnitLocked,
+        ),
+      );
+    } catch (e) {
+      _logger.severe('Failed to load exercise details for ${exercise.id}', e);
+      return err(
+        const ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: 'Failed to load exercise details',
+        ),
+      );
+    }
   }
 
   Future<Result<List<Equipment>, ServiceError<SingleErrorTypes>>>
@@ -539,23 +549,38 @@ final class ExerciseRepository implements Repository {
     return ok(equipments);
   }
 
-  Future<void> _insertEquipmentLinks(
+  Future<Result<void, ServiceError<SingleErrorTypes>>> _insertEquipmentLinks(
     int exerciseId,
     Set<int> equipmentIds,
-    Transaction txn,
-  ) async {
-    if (equipmentIds.isEmpty) return;
-    await _exerciseEquipmentJoinDao.insertMany(
-      equipmentIds
-          .map(
-            (e) => ExerciseEquipment.create(
-              exerciseId: exerciseId,
-              equipmentId: e,
-            ),
-          )
-          .toList(),
-      txn,
-    );
+    Transaction txn, {
+    required String failureDescription,
+  }) async {
+    if (equipmentIds.isEmpty) return ok(null);
+    try {
+      await _exerciseEquipmentJoinDao.insertMany(
+        equipmentIds
+            .map(
+              (e) => ExerciseEquipment.create(
+                exerciseId: exerciseId,
+                equipmentId: e,
+              ),
+            )
+            .toList(),
+        txn,
+      );
+      return ok(null);
+    } catch (e) {
+      _logger.severe(
+        'Failed to insert equipment links for exercise $exerciseId',
+        e,
+      );
+      return err(
+        ServiceError(
+          type: SingleErrorTypes.operationFailure,
+          description: failureDescription,
+        ),
+      );
+    }
   }
 
   Future<Result<Map<int, Exercise>, ServiceError<OperationErrorTypes>>>
@@ -631,7 +656,13 @@ final class ExerciseRepository implements Repository {
           return err(detailsInsertResult.error);
         }
 
-        await _insertEquipmentLinks(exerciseId, input.equipmentIds, txn);
+        final linksResult = await _insertEquipmentLinks(
+          exerciseId,
+          input.equipmentIds,
+          txn,
+          failureDescription: 'Failed to create exercise',
+        );
+        if (linksResult.isErr()) return err(linksResult.error);
         if (draftScope != null && draftScope.isNotEmpty) {
           await _editorDraftDao.delete(draftScope, txn);
         }
@@ -1091,7 +1122,13 @@ final class ExerciseRepository implements Repository {
         }
 
         await _exerciseEquipmentJoinDao.deleteAllByPk1(id, txn);
-        await _insertEquipmentLinks(id, input.equipmentIds, txn);
+        final linksResult = await _insertEquipmentLinks(
+          id,
+          input.equipmentIds,
+          txn,
+          failureDescription: 'Failed to update exercise',
+        );
+        if (linksResult.isErr()) return err(linksResult.error);
         if (draftScope != null && draftScope.isNotEmpty) {
           await _editorDraftDao.delete(draftScope, txn);
         }

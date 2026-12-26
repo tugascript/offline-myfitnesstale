@@ -27,6 +27,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/meal_log_item_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/meal_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/profile_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_set_exercise_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/dtos/paginated_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
@@ -43,6 +44,8 @@ import 'package:myfitnesstale/src/data/repositories/macros/macro_tracking_reposi
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/inputs/recipe_item_input.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/weight/inputs/weight_record_input.dart';
+import 'package:myfitnesstale/src/data/repositories/weight/weight_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
 import 'package:myfitnesstale/src/data/services/common.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
@@ -54,6 +57,7 @@ import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/data/utils/max_strength_calculator.dart';
 import 'package:myfitnesstale/src/data/utils/where_builder.dart';
+import 'package:myfitnesstale/src/ui/weight/view_models/weight_record_cubit.dart';
 import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/utils/result.dart';
@@ -72,6 +76,7 @@ void main() {
       await txn.delete(MealLogItem.table);
       await txn.delete(MealLog.table);
       await txn.delete(DailyNutritionLog.table);
+      await txn.delete(WeightRecord.table);
     });
     await testDb.clearOnboardingTables();
   });
@@ -889,6 +894,32 @@ void main() {
         )).error.type,
         SingleErrorTypes.invalidInput,
       );
+    });
+
+    test('WeightRecordCubit clears recovered mutation error on in-memory fast path', () async {
+      final weightRepo = WeightRecordRepository.create(helper);
+      final cubit = WeightRecordCubit(weightRecordRepository: weightRepo);
+      addTearDown(cubit.close);
+
+      await cubit.getWeightRecords(pagination: null);
+      await cubit.getLatestRecordedWeightRecord();
+      expect(cubit.state.error, isNull);
+
+      final deletedMissing = await cubit.deleteWeightRecord(999999);
+      expect(deletedMissing, isFalse);
+      final firstError = cubit.state.error;
+      expect(firstError, isNotNull);
+
+      final created = await cubit.createWeightRecord(
+        WeightRecordInput(
+          weight: 75000,
+          recordDate: DateTime(2026, 12, 20, 8, 0),
+        ),
+      );
+      expect(created, isTrue);
+      expect(cubit.state.weightRecords, hasLength(1));
+      expect(cubit.state.latestWeightRecord?.weight, 75000);
+      expect(cubit.state.error, isNull);
     });
   });
 }
