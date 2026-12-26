@@ -1878,6 +1878,7 @@ final class MacroTrackingRepository implements Repository {
             ),
           );
         }
+        var effectiveMealLog = mealLog;
         if (mealLog.recipeId != null) {
           final siblingCount = await _mealLogItemDao.count(
             where: MealLogItemColumns.mealLogId.equal,
@@ -1885,12 +1886,21 @@ final class MacroTrackingRepository implements Repository {
             trx: txn,
           );
           if (siblingCount <= 1) {
-            return err(
-              const ServiceError(
-                type: SingleErrorTypes.invalidInput,
-                description: 'Meal log item is not a quick food entry',
-              ),
+            final recipeCount = await _recipeDao.count(
+              where: RecipeColumns.id.equal,
+              whereArgs: [mealLog.recipeId!],
+              trx: txn,
             );
+            if (recipeCount > 0) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.invalidInput,
+                  description: 'Meal log item is not a quick food entry',
+                ),
+              );
+            }
+            // Clear the dangling recipe_id left behind when a recipe is deleted.
+            effectiveMealLog = mealLog.copyWith(recipeId: const Nullable(null));
           }
         }
 
@@ -1909,7 +1919,7 @@ final class MacroTrackingRepository implements Repository {
           existingItem.mealLogId,
           splitItemId: itemId,
           logTime: logTime,
-          preloadedMealLog: mealLog,
+          preloadedMealLog: effectiveMealLog,
         );
       },
     );
