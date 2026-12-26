@@ -180,7 +180,7 @@ final class Recipe extends Equatable implements Model {
       servingFat: json[RecipeColumns.servingFat.value] as int,
       servingMicros: rawMicros == null
           ? null
-          : rawMicros is Map<String, dynamic>
+          : rawMicros is Map<String, Object?>
           ? Micronutrients.fromMap(rawMicros)
           : Micronutrients.fromJson(rawMicros as String),
       isFavorite: rawIsFavorite == null

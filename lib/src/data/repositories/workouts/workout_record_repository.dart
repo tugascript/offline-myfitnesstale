@@ -182,12 +182,7 @@ final class WorkoutRecordRepository implements Repository {
     );
   }
 
-  Future<
-    Result<
-      PaginatedDto<WorkoutRecordDto, WorkoutRecord>,
-      ServiceError<SingleErrorTypes>
-    >
-  >
+  Future<Result<PaginatedDto<WorkoutRecordDto>, ServiceError<SingleErrorTypes>>>
   getWorkoutRecords({
     int? workoutId,
     (DateTime start, DateTime end)? dateRange,
@@ -196,6 +191,12 @@ final class WorkoutRecordRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workout records');
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: SingleErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final WhereBuilder query = WhereBuilder();
 
     if (skipSkipped) {
@@ -205,33 +206,7 @@ final class WorkoutRecordRepository implements Repository {
       );
     }
 
-    if (dateRange != null) {
-      final startOfDay = DateTime(
-        dateRange.$1.year,
-        dateRange.$1.month,
-        dateRange.$1.day,
-        0,
-        0,
-        0,
-      );
-      query.and(
-        WorkoutRecordColumns.startedAt.greaterThanOrEqual,
-        DateUtilities.getDateUnix(startOfDay),
-      );
-
-      final endOfDay = DateTime(
-        dateRange.$2.year,
-        dateRange.$2.month,
-        dateRange.$2.day,
-        23,
-        59,
-        59,
-      );
-      query.and(
-        WorkoutRecordColumns.startedAt.lessThanOrEqual,
-        DateUtilities.getDateUnix(endOfDay),
-      );
-    }
+    applyDateRangeFilter(query, WorkoutRecordColumns.startedAt, dateRange);
 
     try {
       if (workoutId != null) {
@@ -251,8 +226,7 @@ final class WorkoutRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: SingleErrorTypes.operationFailure,
         dao: _workoutRecordDao,
-        limit: limit,
-        offset: offset,
+        pagination: pageRequestResult.value,
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutRecordColumns.startedAt.orderDesc],
@@ -262,7 +236,7 @@ final class WorkoutRecordRepository implements Repository {
       _logger.info('Got ${records.length} workout records');
       if (workoutId != null || records.isEmpty) {
         return ok(
-          PaginatedDto<WorkoutRecordDto, WorkoutRecord>.mapData(
+          PaginatedDto.mapData<WorkoutRecordDto, WorkoutRecord>(
             data: records,
             mapper: WorkoutRecordDto.fromModel,
             total: total,
@@ -286,7 +260,7 @@ final class WorkoutRecordRepository implements Repository {
       };
 
       return ok(
-        PaginatedDto<WorkoutRecordDto, WorkoutRecord>.mapData(
+        PaginatedDto.mapData<WorkoutRecordDto, WorkoutRecord>(
           data: records,
           mapper: (record) => WorkoutRecordDto.fromModel(
             record,
@@ -1031,159 +1005,164 @@ final class WorkoutRecordRepository implements Repository {
             CardioExerciseDetails() => null,
           };
 
-      return await _workoutRecordDao.startTransaction<
-        Result<WorkoutSetExerciseRecordDto, ServiceError<OperationErrorTypes>>
-      >((trx) async {
-        final WorkoutRecord? workoutRecord = await _workoutRecordDao.selectOne(
-          input.workoutRecordId,
-          trx,
-        );
-        if (workoutRecord == null) {
-          return err(
-            ServiceError(
-              type: OperationErrorTypes.invalidInput,
-              description:
-                  'Workout record with id: ${input.workoutRecordId} not found',
-            ),
-          );
-        }
-
-        final WorkoutSetRecord? workoutSetRecord = await _setRecordDao
-            .selectOne(input.workoutSetRecordId, trx);
-        if (workoutSetRecord == null) {
-          return err(
-            ServiceError(
-              type: OperationErrorTypes.invalidInput,
-              description:
-                  'Workout set record with id: ${input.workoutSetRecordId} not found',
-            ),
-          );
-        }
-        if (workoutSetRecord.workoutRecordId != input.workoutRecordId) {
-          return err(
-            ServiceError(
-              type: OperationErrorTypes.invalidInput,
-              description:
-                  'Workout set record ${input.workoutSetRecordId} does not belong to workout record ${input.workoutRecordId}',
-            ),
-          );
-        }
-
-        if (setExercise.workoutId != workoutRecord.workoutId ||
-            setExercise.workoutVersion != workoutRecord.version ||
-            setExercise.workoutSetId != workoutSetRecord.workoutSetId) {
-          return err(
-            ServiceError(
-              type: OperationErrorTypes.invalidInput,
-              description:
-                  'Workout set exercise with id: ${input.workoutSetExerciseId} does not belong to this workout set',
-            ),
-          );
-        }
-
-        final List<WorkoutSetExerciseRecord> groupRecords =
-            await _setExerciseRecordDao.selectMany(
-              where: groupRecordsWhere.where,
-              whereArgs: groupRecordsWhere.args,
-              trx: trx,
+      return await runResultTransaction<
+        WorkoutSetExerciseRecordDto,
+        OperationErrorTypes
+      >(
+        dao: _workoutRecordDao,
+        logger: _logger,
+        failureType: OperationErrorTypes.operationFailure,
+        failureDescription: 'Failed to create workout set exercise record',
+        action: (trx) async {
+          final WorkoutRecord? workoutRecord = await _workoutRecordDao
+              .selectOne(input.workoutRecordId, trx);
+          if (workoutRecord == null) {
+            return err(
+              ServiceError(
+                type: OperationErrorTypes.invalidInput,
+                description:
+                    'Workout record with id: ${input.workoutRecordId} not found',
+              ),
             );
-        final bool hasConflictingGroupExercise = groupRecords.any(
-          (existing) =>
-              !(existing.workoutSetRecordId == input.workoutSetRecordId &&
-                  existing.position == input.position) &&
-              existing.exerciseId != input.exerciseId,
-        );
-        if (hasConflictingGroupExercise) {
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.invalidInput,
-              description: 'Exercise option must stay consistent across all sets in a group',
-            ),
-          );
-        }
-
-        WorkoutSetExerciseRecord? existingRecord;
-        for (final existing in groupRecords) {
-          if (existing.workoutSetRecordId == input.workoutSetRecordId &&
-              existing.position == input.position) {
-            existingRecord = existing;
-            break;
           }
-        }
 
-        if (existingRecord != null) {
-          final int previousReps = existingRecord.reps;
-          final int previousVolume =
-              existingRecord.reps * existingRecord.weightGrams;
-          final bool exerciseChanged =
-              existingRecord.exerciseId != input.exerciseId;
-          final WorkoutSetExerciseRecord updatedRecord = existingRecord
-              .copyWith(
+          final WorkoutSetRecord? workoutSetRecord = await _setRecordDao
+              .selectOne(input.workoutSetRecordId, trx);
+          if (workoutSetRecord == null) {
+            return err(
+              ServiceError(
+                type: OperationErrorTypes.invalidInput,
+                description:
+                    'Workout set record with id: ${input.workoutSetRecordId} not found',
+              ),
+            );
+          }
+          if (workoutSetRecord.workoutRecordId != input.workoutRecordId) {
+            return err(
+              ServiceError(
+                type: OperationErrorTypes.invalidInput,
+                description:
+                    'Workout set record ${input.workoutSetRecordId} does not belong to workout record ${input.workoutRecordId}',
+              ),
+            );
+          }
+
+          if (setExercise.workoutId != workoutRecord.workoutId ||
+              setExercise.workoutVersion != workoutRecord.version ||
+              setExercise.workoutSetId != workoutSetRecord.workoutSetId) {
+            return err(
+              ServiceError(
+                type: OperationErrorTypes.invalidInput,
+                description:
+                    'Workout set exercise with id: ${input.workoutSetExerciseId} does not belong to this workout set',
+              ),
+            );
+          }
+
+          final List<WorkoutSetExerciseRecord> groupRecords =
+              await _setExerciseRecordDao.selectMany(
+                where: groupRecordsWhere.where,
+                whereArgs: groupRecordsWhere.args,
+                trx: trx,
+              );
+          final bool hasConflictingGroupExercise = groupRecords.any(
+            (existing) =>
+                !(existing.workoutSetRecordId == input.workoutSetRecordId &&
+                    existing.position == input.position) &&
+                existing.exerciseId != input.exerciseId,
+          );
+          if (hasConflictingGroupExercise) {
+            return err(
+              const ServiceError(
+                type: OperationErrorTypes.invalidInput,
+                description: 'Exercise option must stay consistent across all sets in a group',
+              ),
+            );
+          }
+
+          WorkoutSetExerciseRecord? existingRecord;
+          for (final existing in groupRecords) {
+            if (existing.workoutSetRecordId == input.workoutSetRecordId &&
+                existing.position == input.position) {
+              existingRecord = existing;
+              break;
+            }
+          }
+
+          if (existingRecord != null) {
+            final int previousReps = existingRecord.reps;
+            final int previousVolume =
+                existingRecord.reps * existingRecord.weightGrams;
+            final bool exerciseChanged =
+                existingRecord.exerciseId != input.exerciseId;
+            final WorkoutSetExerciseRecord updatedRecord = existingRecord
+                .copyWith(
+                  reps: input.reps,
+                  weightGrams: input.weight,
+                  difficulty: input.difficulty,
+                  exerciseId: input.exerciseId,
+                  updatedAt: DateUtilities.getNowUtcUnix(),
+                );
+            await _setExerciseRecordDao.update(updatedRecord, trx);
+            Set<MuscleGroup> updatedMuscleGroups = workoutRecord.muscleGroups;
+            TargetMuscles updatedMuscles = workoutRecord.muscles;
+            if (exerciseChanged) {
+              final recomputedResult = await _recomputeWorkoutRecordMuscles(
+                workoutRecordId: input.workoutRecordId,
+                trx: trx,
+              );
+              if (recomputedResult.isErr()) return err(recomputedResult.error);
+              updatedMuscleGroups = recomputedResult.value.muscleGroups;
+              updatedMuscles = recomputedResult.value.muscles;
+            }
+            final updatedWorkoutRecord = workoutRecord.copyWith(
+              totalReps: workoutRecord.totalReps + (input.reps - previousReps),
+              totalVolume:
+                  workoutRecord.totalVolume +
+                  (input.reps * input.weight - previousVolume),
+              muscleGroups: updatedMuscleGroups,
+              muscles: updatedMuscles,
+              updatedAt: DateUtilities.getNowUtcUnix(),
+            );
+            await _workoutRecordDao.update(updatedWorkoutRecord, trx);
+
+            return ok(WorkoutSetExerciseRecordDto.fromModel(updatedRecord));
+          }
+
+          final WorkoutSetExerciseRecord record =
+              WorkoutSetExerciseRecord.create(
+                workoutSetExerciseId: input.workoutSetExerciseId,
+                workoutRecordId: input.workoutRecordId,
+                workoutSetRecordId: input.workoutSetRecordId,
+                exerciseId: input.exerciseId,
+                position: input.position,
                 reps: input.reps,
                 weightGrams: input.weight,
                 difficulty: input.difficulty,
-                exerciseId: input.exerciseId,
-                updatedAt: DateUtilities.getNowUtcUnix(),
               );
-          await _setExerciseRecordDao.update(updatedRecord, trx);
-          Set<MuscleGroup> updatedMuscleGroups = workoutRecord.muscleGroups;
-          TargetMuscles updatedMuscles = workoutRecord.muscles;
-          if (exerciseChanged) {
-            final recomputedResult = await _recomputeWorkoutRecordMuscles(
-              workoutRecordId: input.workoutRecordId,
-              trx: trx,
-            );
-            if (recomputedResult.isErr()) throw recomputedResult.error;
-            updatedMuscleGroups = recomputedResult.value.muscleGroups;
-            updatedMuscles = recomputedResult.value.muscles;
-          }
+          final int id = await _setExerciseRecordDao.insert(record, trx);
           final updatedWorkoutRecord = workoutRecord.copyWith(
-            totalReps: workoutRecord.totalReps + (input.reps - previousReps),
+            totalReps: workoutRecord.totalReps + input.reps,
             totalVolume:
-                workoutRecord.totalVolume +
-                (input.reps * input.weight - previousVolume),
-            muscleGroups: updatedMuscleGroups,
-            muscles: updatedMuscles,
+                workoutRecord.totalVolume + (input.reps * input.weight),
+            muscleGroups: strengthDetails != null
+                ? {...workoutRecord.muscleGroups, strengthDetails.muscleGroup}
+                : workoutRecord.muscleGroups,
+            muscles: strengthDetails != null
+                ? workoutRecord.muscles.addOther(strengthDetails.muscles)
+                : workoutRecord.muscles,
             updatedAt: DateUtilities.getNowUtcUnix(),
           );
           await _workoutRecordDao.update(updatedWorkoutRecord, trx);
+          _logger.info('Created workout set exercise record with id $id');
 
-          return ok(WorkoutSetExerciseRecordDto.fromModel(updatedRecord));
-        }
-
-        final WorkoutSetExerciseRecord record = WorkoutSetExerciseRecord.create(
-          workoutSetExerciseId: input.workoutSetExerciseId,
-          workoutRecordId: input.workoutRecordId,
-          workoutSetRecordId: input.workoutSetRecordId,
-          exerciseId: input.exerciseId,
-          position: input.position,
-          reps: input.reps,
-          weightGrams: input.weight,
-          difficulty: input.difficulty,
-        );
-        final int id = await _setExerciseRecordDao.insert(record, trx);
-        final updatedWorkoutRecord = workoutRecord.copyWith(
-          totalReps: workoutRecord.totalReps + input.reps,
-          totalVolume: workoutRecord.totalVolume + (input.reps * input.weight),
-          muscleGroups: strengthDetails != null
-              ? {...workoutRecord.muscleGroups, strengthDetails.muscleGroup}
-              : workoutRecord.muscleGroups,
-          muscles: strengthDetails != null
-              ? workoutRecord.muscles.addOther(strengthDetails.muscles)
-              : workoutRecord.muscles,
-          updatedAt: DateUtilities.getNowUtcUnix(),
-        );
-        await _workoutRecordDao.update(updatedWorkoutRecord, trx);
-        _logger.info('Created workout set exercise record with id $id');
-
-        return ok(
-          WorkoutSetExerciseRecordDto.fromModel(
-            record.copyWith(id: Nullable(id)),
-          ),
-        );
-      });
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
+          return ok(
+            WorkoutSetExerciseRecordDto.fromModel(
+              record.copyWith(id: Nullable(id)),
+            ),
+          );
+        },
+      );
     } catch (e) {
       _logger.severe('Failed to create workout set exercise record', e);
       return err(
@@ -2419,6 +2398,56 @@ final class WorkoutRecordRepository implements Repository {
     failureDescription: 'Failed to save cardio workout record sets',
   );
 
+  Future<Result<void, ServiceError<OperationErrorTypes>>>
+  _enqueueClearWorkoutRecordBatch(
+    Transaction trx,
+    int workoutRecordId,
+    WorkoutRecord updatedRecord,
+  ) async {
+    try {
+      final clearBatch = trx.batch()
+        ..delete(
+          WorkoutCardioSetExerciseRecord.table,
+          where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..delete(
+          WorkoutCardioSetRecord.table,
+          where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..delete(
+          WorkoutSetExerciseRecord.table,
+          where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..delete(
+          WorkoutSetRecord.table,
+          where: WorkoutSetRecordColumns.workoutRecordId.equal,
+          whereArgs: [workoutRecordId],
+        )
+        ..update(
+          WorkoutRecord.table,
+          updatedRecord.toMap(),
+          where: WorkoutRecordColumns.id.equal,
+          whereArgs: [updatedRecord.id],
+        );
+      await clearBatch.commit(noResult: true);
+      return ok(null);
+    } catch (e) {
+      _logger.severe(
+        'Failed to clear and update workout record $workoutRecordId',
+        e,
+      );
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to batch update workout record',
+        ),
+      );
+    }
+  }
+
   Future<Result<WorkoutRecordDto, ServiceError<OperationErrorTypes>>>
   batchCreateWorkoutRecord(WorkoutRecordBatchInput input) async {
     _logger.info('Batch creating workout record');
@@ -2464,30 +2493,41 @@ final class WorkoutRecordRepository implements Repository {
           ),
         );
 
-        final createdDto = await _workoutRecordDao.startTransaction((
-          trx,
-        ) async {
-          final int recordId = await _workoutRecordDao.insert(baseRecord, trx);
-          final savedChildren = await _insertBatchCardioSetsAndExercises(
-            trx: trx,
-            workoutRecordId: recordId,
-            cardioSets: input.cardioSets,
-            exerciseMap: prepared.exerciseMap,
+        final createdResult =
+            await runResultTransaction<WorkoutRecordDto, OperationErrorTypes>(
+              dao: _workoutRecordDao,
+              logger: _logger,
+              failureType: OperationErrorTypes.operationFailure,
+              failureDescription: 'Failed to batch create workout record',
+              action: (trx) async {
+                final int recordId = await _workoutRecordDao.insert(
+                  baseRecord,
+                  trx,
+                );
+                final savedChildren = await _insertBatchCardioSetsAndExercises(
+                  trx: trx,
+                  workoutRecordId: recordId,
+                  cardioSets: input.cardioSets,
+                  exerciseMap: prepared.exerciseMap,
+                );
+                if (savedChildren.isErr()) return err(savedChildren.error);
+                final cardioSetRecordDtos = savedChildren.value;
+                return ok(
+                  WorkoutRecordDto.fromModel(
+                    baseRecord.copyWith(id: Nullable(recordId)),
+                    cardioSetRecords: cardioSetRecordDtos.isEmpty
+                        ? null
+                        : cardioSetRecordDtos,
+                  ),
+                );
+              },
+            );
+        if (createdResult.isOk()) {
+          _logger.info(
+            'Batch created cardio workout record with id ${createdResult.value.id}',
           );
-          // Throw inside the transaction to roll back earlier writes.
-          if (savedChildren.isErr()) throw savedChildren.error;
-          final cardioSetRecordDtos = savedChildren.value;
-          return WorkoutRecordDto.fromModel(
-            baseRecord.copyWith(id: Nullable(recordId)),
-            cardioSetRecords: cardioSetRecordDtos.isEmpty
-                ? null
-                : cardioSetRecordDtos,
-          );
-        });
-        _logger.info(
-          'Batch created cardio workout record with id ${createdDto.id}',
-        );
-        return ok(createdDto);
+        }
+        return createdResult;
       }
 
       if (input.cardioSets.isNotEmpty) {
@@ -2517,26 +2557,39 @@ final class WorkoutRecordRepository implements Repository {
         muscles: prepared.muscles,
       );
 
-      final createdDto = await _workoutRecordDao.startTransaction((trx) async {
-        final int recordId = await _workoutRecordDao.insert(baseRecord, trx);
-        final savedChildren = await _insertBatchSetsAndExercises(
-          trx: trx,
-          workoutRecordId: recordId,
-          sets: input.sets,
-          exerciseMap: prepared.exerciseMap,
+      final createdResult =
+          await runResultTransaction<WorkoutRecordDto, OperationErrorTypes>(
+            dao: _workoutRecordDao,
+            logger: _logger,
+            failureType: OperationErrorTypes.operationFailure,
+            failureDescription: 'Failed to batch create workout record',
+            action: (trx) async {
+              final int recordId = await _workoutRecordDao.insert(
+                baseRecord,
+                trx,
+              );
+              final savedChildren = await _insertBatchSetsAndExercises(
+                trx: trx,
+                workoutRecordId: recordId,
+                sets: input.sets,
+                exerciseMap: prepared.exerciseMap,
+              );
+              if (savedChildren.isErr()) return err(savedChildren.error);
+              final setRecordDtos = savedChildren.value;
+              return ok(
+                WorkoutRecordDto.fromModel(
+                  baseRecord.copyWith(id: Nullable(recordId)),
+                  setRecords: setRecordDtos.isEmpty ? null : setRecordDtos,
+                ),
+              );
+            },
+          );
+      if (createdResult.isOk()) {
+        _logger.info(
+          'Batch created workout record with id ${createdResult.value.id}',
         );
-        // Throw inside the transaction to roll back earlier writes.
-        if (savedChildren.isErr()) throw savedChildren.error;
-        final setRecordDtos = savedChildren.value;
-        return WorkoutRecordDto.fromModel(
-          baseRecord.copyWith(id: Nullable(recordId)),
-          setRecords: setRecordDtos.isEmpty ? null : setRecordDtos,
-        );
-      });
-      _logger.info('Batch created workout record with id ${createdDto.id}');
-      return ok(createdDto);
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
+      }
+      return createdResult;
     } catch (e) {
       _logger.severe('Failed to batch create workout record', e);
       return err(
@@ -2611,59 +2664,44 @@ final class WorkoutRecordRepository implements Repository {
           updatedAt: DateUtilities.getNowUtcUnix(),
         );
 
-        final updatedDto = await _workoutRecordDao.startTransaction((
-          trx,
-        ) async {
-          final clearBatch = trx.batch()
-            ..delete(
-              WorkoutCardioSetExerciseRecord.table,
-              where:
-                  WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
-              whereArgs: [workoutRecordId],
-            )
-            ..delete(
-              WorkoutCardioSetRecord.table,
-              where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
-              whereArgs: [workoutRecordId],
-            )
-            ..delete(
-              WorkoutSetExerciseRecord.table,
-              where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-              whereArgs: [workoutRecordId],
-            )
-            ..delete(
-              WorkoutSetRecord.table,
-              where: WorkoutSetRecordColumns.workoutRecordId.equal,
-              whereArgs: [workoutRecordId],
-            )
-            ..update(
-              WorkoutRecord.table,
-              updatedRecord.toMap(),
-              where: WorkoutRecordColumns.id.equal,
-              whereArgs: [updatedRecord.id],
-            );
-          await clearBatch.commit(noResult: true);
+        final updatedDto =
+            await runResultTransaction<WorkoutRecordDto, OperationErrorTypes>(
+              dao: _workoutRecordDao,
+              logger: _logger,
+              failureType: OperationErrorTypes.operationFailure,
+              failureDescription: 'Failed to batch update workout record',
+              action: (trx) async {
+                final clearResult = await _enqueueClearWorkoutRecordBatch(
+                  trx,
+                  workoutRecordId,
+                  updatedRecord,
+                );
+                if (clearResult.isErr()) return err(clearResult.error);
 
-          final savedChildren = await _insertBatchCardioSetsAndExercises(
-            trx: trx,
-            workoutRecordId: workoutRecordId,
-            cardioSets: input.cardioSets,
-            exerciseMap: prepared.exerciseMap,
+                final savedChildren = await _insertBatchCardioSetsAndExercises(
+                  trx: trx,
+                  workoutRecordId: workoutRecordId,
+                  cardioSets: input.cardioSets,
+                  exerciseMap: prepared.exerciseMap,
+                );
+                if (savedChildren.isErr()) return err(savedChildren.error);
+                final cardioSetRecordDtos = savedChildren.value;
+                return ok(
+                  WorkoutRecordDto.fromModel(
+                    updatedRecord,
+                    cardioSetRecords: cardioSetRecordDtos.isEmpty
+                        ? null
+                        : cardioSetRecordDtos,
+                  ),
+                );
+              },
+            );
+        if (updatedDto.isOk()) {
+          _logger.info(
+            'Batch updated cardio workout record with id $workoutRecordId',
           );
-          // Throw inside the transaction to roll back earlier writes.
-          if (savedChildren.isErr()) throw savedChildren.error;
-          final cardioSetRecordDtos = savedChildren.value;
-          return WorkoutRecordDto.fromModel(
-            updatedRecord,
-            cardioSetRecords: cardioSetRecordDtos.isEmpty
-                ? null
-                : cardioSetRecordDtos,
-          );
-        });
-        _logger.info(
-          'Batch updated cardio workout record with id $workoutRecordId',
-        );
-        return ok(updatedDto);
+        }
+        return updatedDto;
       }
 
       if (input.cardioSets.isNotEmpty) {
@@ -2695,54 +2733,40 @@ final class WorkoutRecordRepository implements Repository {
         updatedAt: DateUtilities.getNowUtcUnix(),
       );
 
-      final updatedDto = await _workoutRecordDao.startTransaction((trx) async {
-        final clearBatch = trx.batch()
-          ..delete(
-            WorkoutSetExerciseRecord.table,
-            where: WorkoutSetExerciseRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-          )
-          ..delete(
-            WorkoutSetRecord.table,
-            where: WorkoutSetRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-          )
-          ..delete(
-            WorkoutCardioSetExerciseRecord.table,
-            where: WorkoutCardioSetExerciseRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-          )
-          ..delete(
-            WorkoutCardioSetRecord.table,
-            where: WorkoutCardioSetRecordColumns.workoutRecordId.equal,
-            whereArgs: [workoutRecordId],
-          )
-          ..update(
-            WorkoutRecord.table,
-            updatedRecord.toMap(),
-            where: WorkoutRecordColumns.id.equal,
-            whereArgs: [updatedRecord.id],
-          );
-        await clearBatch.commit(noResult: true);
+      final updatedDto =
+          await runResultTransaction<WorkoutRecordDto, OperationErrorTypes>(
+            dao: _workoutRecordDao,
+            logger: _logger,
+            failureType: OperationErrorTypes.operationFailure,
+            failureDescription: 'Failed to batch update workout record',
+            action: (trx) async {
+              final clearResult = await _enqueueClearWorkoutRecordBatch(
+                trx,
+                workoutRecordId,
+                updatedRecord,
+              );
+              if (clearResult.isErr()) return err(clearResult.error);
 
-        final savedChildren = await _insertBatchSetsAndExercises(
-          trx: trx,
-          workoutRecordId: workoutRecordId,
-          sets: input.sets,
-          exerciseMap: prepared.exerciseMap,
-        );
-        // Throw inside the transaction to roll back earlier writes.
-        if (savedChildren.isErr()) throw savedChildren.error;
-        final setRecordDtos = savedChildren.value;
-        return WorkoutRecordDto.fromModel(
-          updatedRecord,
-          setRecords: setRecordDtos.isEmpty ? null : setRecordDtos,
-        );
-      });
-      _logger.info('Batch updated workout record with id $workoutRecordId');
-      return ok(updatedDto);
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
+              final savedChildren = await _insertBatchSetsAndExercises(
+                trx: trx,
+                workoutRecordId: workoutRecordId,
+                sets: input.sets,
+                exerciseMap: prepared.exerciseMap,
+              );
+              if (savedChildren.isErr()) return err(savedChildren.error);
+              final setRecordDtos = savedChildren.value;
+              return ok(
+                WorkoutRecordDto.fromModel(
+                  updatedRecord,
+                  setRecords: setRecordDtos.isEmpty ? null : setRecordDtos,
+                ),
+              );
+            },
+          );
+      if (updatedDto.isOk()) {
+        _logger.info('Batch updated workout record with id $workoutRecordId');
+      }
+      return updatedDto;
     } catch (e) {
       _logger.severe('Failed to batch update workout record', e);
       return err(
@@ -3052,112 +3076,150 @@ final class WorkoutRecordRepository implements Repository {
           return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
         }
 
-        // 2. Lean projection for strength sets; decode muscles JSON once per
-        // exercise (including corrupt/missing entries).
-        final strengthRows = await _workoutRecordDao.rawQuery(
-          'SELECT '
-          'ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
-          'ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} AS exercise_id, '
-          'ser.${WorkoutSetExerciseRecordColumns.weightGrams.value} AS weight_grams, '
-          'ser.${WorkoutSetExerciseRecordColumns.reps.value} AS reps, '
-          'se.${StrengthExerciseColumns.muscleGroup.value} AS muscle_group, '
-          'se.${StrengthExerciseColumns.muscles.value} AS muscles '
-          'FROM ${WorkoutSetExerciseRecord.table} ser '
-          'INNER JOIN ${WorkoutRecord.table} wr '
-          'ON wr.${WorkoutRecordColumns.id.value} = ser.${WorkoutSetExerciseRecordColumns.workoutRecordId.value} '
-          'LEFT JOIN ${StrengthExercise.table} se '
-          'ON se.${StrengthExerciseColumns.exerciseId.value} = ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} '
-          'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
-          'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
-          'AND wr.${WorkoutRecordColumns.completedAt.value} < ?',
-          arguments: [
-            ProgressStatus.completed.value,
-            windowStartUnix,
-            windowEndUnix,
-          ],
-          trx: txn,
-        );
-
-        final muscleGroupCache = <int, MuscleGroup?>{};
-        final targetMusclesCache = <int, TargetMuscles?>{};
-        final analyticsStrengthSets = <AnalyticsStrengthSetEntry>[];
-        for (final row in strengthRows) {
-          final workoutRecordId = row['workout_record_id'];
-          final exerciseId = row['exercise_id'];
-          final weightGrams = row['weight_grams'];
-          final reps = row['reps'];
-          if (workoutRecordId is! int ||
-              exerciseId is! int ||
-              weightGrams is! int ||
-              reps is! int) {
-            continue;
-          }
-          final MuscleGroup? group = muscleGroupCache.putIfAbsent(
-            exerciseId,
-            () => row['muscle_group'] is String
-                ? MuscleGroup.fromValue(row['muscle_group'] as String)
-                : null,
-          );
-          final TargetMuscles? muscles = targetMusclesCache.putIfAbsent(
-            exerciseId,
-            () {
-              if (row['muscles'] is String) {
-                try {
-                  return TargetMuscles.fromJson(row['muscles'] as String);
-                } catch (_) {
-                  return null;
-                }
-              }
-              return null;
-            },
-          );
-          analyticsStrengthSets.add(
-            AnalyticsStrengthSetEntry(
-              workoutRecordId: workoutRecordId,
-              weightGrams: weightGrams,
-              reps: reps,
-              muscleGroup: group,
-              muscles: muscles,
-            ),
-          );
+        final weekIndexBySession =
+            TrainingAnalyticsCalculator.resolveSessionWeekIndices(
+              weeks: safeWeeks,
+              now: referenceNow,
+              sessions: sessions,
+            );
+        if (weekIndexBySession.isEmpty) {
+          return ok(TrainingAnalyticsDto.empty(weeks: safeWeeks));
         }
 
-        // 3. Cardio duration pre-aggregated in SQL per workout record.
-        final cardioRows = await _workoutRecordDao.rawQuery(
-          'SELECT '
-          'cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
-          'SUM(CASE WHEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} > 0 '
-          'THEN cser.${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} ELSE 0 END) AS total_duration_secs '
-          'FROM ${WorkoutCardioSetExerciseRecord.table} cser '
-          'INNER JOIN ${WorkoutRecord.table} wr '
-          'ON wr.${WorkoutRecordColumns.id.value} = cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} '
-          'WHERE wr.${WorkoutRecordColumns.status.value} = ? '
-          'AND wr.${WorkoutRecordColumns.completedAt.value} >= ? '
-          'AND wr.${WorkoutRecordColumns.completedAt.value} < ? '
-          'GROUP BY cser.${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value}',
-          arguments: [
-            ProgressStatus.completed.value,
-            windowStartUnix,
-            windowEndUnix,
-          ],
-          trx: txn,
-        );
-        final analyticsCardioSets = <AnalyticsCardioSetEntry>[
-          for (final row in cardioRows)
-            if (row['workout_record_id'] is int &&
-                row['total_duration_secs'] is num)
-              AnalyticsCardioSetEntry(
-                workoutRecordId: row['workout_record_id'] as int,
-                durationSecs: (row['total_duration_secs'] as num).toInt(),
-              ),
+        final inWindowSessionIds = weekIndexBySession.keys.toList();
+        final strengthSessionsData = <AggregatedStrengthSessionEntry>[];
+        final exerciseSetCounts = <int, int>{};
+        final exerciseMeta =
+            <int, ({MuscleGroup? group, TargetMuscles? muscles})>{};
+        final analyticsCardioSets = <AnalyticsCardioSetEntry>[];
+
+        for (var i = 0; i < inWindowSessionIds.length; i += kMaxSqlVariables) {
+          final end = i + kMaxSqlVariables < inWindowSessionIds.length
+              ? i + kMaxSqlVariables
+              : inWindowSessionIds.length;
+          final chunk = inWindowSessionIds.sublist(i, end);
+          final idList = WorkoutSetExerciseRecordColumns.workoutRecordId.inList(
+            chunk.length,
+          );
+          final cardioIdList = WorkoutCardioSetExerciseRecordColumns
+              .workoutRecordId
+              .inList(chunk.length);
+
+          // 2a. Per-session strength set count & tonnage aggregated in SQL.
+          final sessionAggRows = await _workoutRecordDao.rawQuery(
+            'SELECT '
+            '${WorkoutSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
+            'COUNT(*) AS set_count, '
+            'SUM(CASE WHEN ${WorkoutSetExerciseRecordColumns.weightGrams.value} > 0 '
+            'THEN ${WorkoutSetExerciseRecordColumns.weightGrams.value} * '
+            '${WorkoutSetExerciseRecordColumns.reps.value} ELSE 0 END) AS tonnage_grams '
+            'FROM ${WorkoutSetExerciseRecord.table} '
+            'WHERE $idList '
+            'AND ${WorkoutSetExerciseRecordColumns.reps.value} > 0 '
+            'GROUP BY ${WorkoutSetExerciseRecordColumns.workoutRecordId.value}',
+            arguments: chunk,
+            trx: txn,
+          );
+          for (final row in sessionAggRows) {
+            final workoutRecordId = row['workout_record_id'];
+            final setCount = row['set_count'];
+            final tonnageGrams = row['tonnage_grams'];
+            if (workoutRecordId is int &&
+                setCount is num &&
+                tonnageGrams is num) {
+              strengthSessionsData.add(
+                AggregatedStrengthSessionEntry(
+                  workoutRecordId: workoutRecordId,
+                  setCount: setCount.toInt(),
+                  tonnageGrams: tonnageGrams.toInt(),
+                ),
+              );
+            }
+          }
+
+          // 2b. Per-exercise set count aggregated in SQL so each muscles JSON
+          // string crosses SQLite -> Dart once per exercise instead of per set.
+          final exerciseAggRows = await _workoutRecordDao.rawQuery(
+            'SELECT '
+            'ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} AS exercise_id, '
+            'COUNT(*) AS set_count, '
+            'se.${StrengthExerciseColumns.muscleGroup.value} AS muscle_group, '
+            'se.${StrengthExerciseColumns.muscles.value} AS muscles '
+            'FROM ${WorkoutSetExerciseRecord.table} ser '
+            'LEFT JOIN ${StrengthExercise.table} se '
+            'ON se.${StrengthExerciseColumns.exerciseId.value} = '
+            'ser.${WorkoutSetExerciseRecordColumns.exerciseId.value} '
+            'WHERE ser.$idList '
+            'AND ser.${WorkoutSetExerciseRecordColumns.reps.value} > 0 '
+            'GROUP BY ser.${WorkoutSetExerciseRecordColumns.exerciseId.value}',
+            arguments: chunk,
+            trx: txn,
+          );
+          for (final row in exerciseAggRows) {
+            final exerciseId = row['exercise_id'];
+            final setCount = row['set_count'];
+            if (exerciseId is! int || setCount is! num) continue;
+            exerciseSetCounts[exerciseId] =
+                (exerciseSetCounts[exerciseId] ?? 0) + setCount.toInt();
+            exerciseMeta.putIfAbsent(exerciseId, () {
+              final group = row['muscle_group'] is String
+                  ? MuscleGroup.fromValue(row['muscle_group'] as String)
+                  : null;
+              TargetMuscles? muscles;
+              if (row['muscles'] is String) {
+                try {
+                  muscles = TargetMuscles.fromJson(row['muscles'] as String);
+                } catch (_) {
+                  muscles = null;
+                }
+              }
+              return (group: group, muscles: muscles);
+            });
+          }
+
+          // 3. Cardio duration pre-aggregated in SQL per workout record.
+          final cardioRows = await _workoutRecordDao.rawQuery(
+            'SELECT '
+            '${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value} AS workout_record_id, '
+            'SUM(CASE WHEN ${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} > 0 '
+            'THEN ${WorkoutCardioSetExerciseRecordColumns.durationSecs.value} ELSE 0 END) AS total_duration_secs '
+            'FROM ${WorkoutCardioSetExerciseRecord.table} '
+            'WHERE $cardioIdList '
+            'GROUP BY ${WorkoutCardioSetExerciseRecordColumns.workoutRecordId.value}',
+            arguments: chunk,
+            trx: txn,
+          );
+          for (final row in cardioRows) {
+            final workoutRecordId = row['workout_record_id'];
+            final durationSecs = row['total_duration_secs'];
+            if (workoutRecordId is int && durationSecs is num) {
+              analyticsCardioSets.add(
+                AnalyticsCardioSetEntry(
+                  workoutRecordId: workoutRecordId,
+                  durationSecs: durationSecs.toInt(),
+                ),
+              );
+            }
+          }
+        }
+
+        final strengthExercisesData = <AggregatedStrengthExerciseEntry>[
+          for (final entry in exerciseSetCounts.entries)
+            AggregatedStrengthExerciseEntry(
+              setCount: entry.value,
+              muscleGroup: exerciseMeta[entry.key]?.group,
+              muscles: exerciseMeta[entry.key]?.muscles,
+            ),
         ];
 
         return ok(
-          TrainingAnalyticsCalculator.calculate(
+          TrainingAnalyticsCalculator.calculateAggregated(
             weeks: safeWeeks,
             now: referenceNow,
             sessions: sessions,
-            strengthSets: analyticsStrengthSets,
+            weekIndexBySession: weekIndexBySession,
+            strengthSessionsData: strengthSessionsData,
+            strengthExercisesData: strengthExercisesData,
             cardioSets: analyticsCardioSets,
           ),
         );

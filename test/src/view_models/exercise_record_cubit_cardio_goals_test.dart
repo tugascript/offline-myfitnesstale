@@ -21,6 +21,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/cardio_exercise_record_mode
 import 'package:myfitnesstale/src/data/models/sqlite/cardio_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/strength_exercise_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/exercise_record_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_exercise_record_input.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/inputs/cardio_goal_input.dart';
@@ -424,7 +425,7 @@ void main() {
       addTearDown(cubit.close);
 
       // Previous screen left global scope in state.
-      await cubit.getCardioExerciseRecords(limit: 10, offset: 0);
+      await cubit.getCardioExerciseRecords(pagination: const PageRequest());
       await cubit.getLatestCardioExerciseRecord();
       expect(cubit.state.cardioRecordPagination.exerciseId, isNull);
       expect(cubit.state.latestCardioExerciseId, isNull);
@@ -433,8 +434,7 @@ void main() {
       final pendingHistory = cubit.getCardioExerciseRecords(
         exerciseId: runId,
         dateRange: (DateTime(2026, 11, 1), DateTime(2026, 12, 31)),
-        limit: 1000,
-        offset: 0,
+        pagination: const PageRequest(limit: 1000),
       );
       final pendingLatest = cubit.getLatestCardioExerciseRecord(
         exerciseId: runId,

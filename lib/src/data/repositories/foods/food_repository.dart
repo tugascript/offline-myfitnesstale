@@ -263,8 +263,6 @@ final class FoodRepository implements Repository {
         transaction: transaction,
         action: create,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e, st) {
       _logger.severe('Failed to create foods', e, st);
       return err(
@@ -342,7 +340,7 @@ final class FoodRepository implements Repository {
     return ok(grouped);
   }
 
-  Future<Result<PaginatedDto<FoodDto, Food>, ServiceError<OperationErrorTypes>>>
+  Future<Result<PaginatedDto<FoodDto>, ServiceError<OperationErrorTypes>>>
   getFoods({
     String? name,
     FoodCategory? category,
@@ -351,6 +349,12 @@ final class FoodRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting foods with name: $name, category: $category');
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     try {
       final where = WhereBuilder();
       if (name != null && name.trim().isNotEmpty) {
@@ -366,8 +370,7 @@ final class FoodRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _foodDao,
-        limit: limit,
-        offset: offset,
+        pagination: pageRequestResult.value,
         where: where.where,
         whereArgs: where.args,
         orderBy: [FoodColumns.name.orderCaseInsensitiveAsc],
@@ -383,7 +386,7 @@ final class FoodRepository implements Repository {
 
       _logger.info('Retrieved ${foods.length} foods');
       return ok(
-        PaginatedDto<FoodDto, Food>.mapData(
+        PaginatedDto.mapData<FoodDto, Food>(
           data: foods,
           mapper: (food) => FoodDto.fromModel(
             food,

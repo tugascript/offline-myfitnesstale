@@ -40,30 +40,6 @@ final class Dao<T extends Model> {
   }) : _tableName = tableName,
        _logger = Logger("$tableName DAO");
 
-  Future<List<T>> selectPaginated({
-    required int limit,
-    required int offset,
-    String? where,
-    List<Object?>? whereArgs,
-    List<String>? orderBy,
-  }) async {
-    _logger.info(
-      () => "selectPaginated: $limit, $offset, $where, $whereArgs, $orderBy",
-    );
-    final db = await _databaseHelper.db;
-    final List<Map<String, dynamic>> maps = await db.query(
-      _tableName,
-      limit: limit,
-      offset: offset,
-      where: where,
-      whereArgs: whereArgs,
-      orderBy: orderBy?.join(", "),
-    );
-
-    _logger.info(() => "selectPaginated: ${maps.length}");
-    return maps.map((map) => _fromMap(map)).toList();
-  }
-
   Future<List<T>> selectMany({
     String? where,
     List<Object?>? whereArgs,
@@ -72,13 +48,15 @@ final class Dao<T extends Model> {
     int? offset,
     Transaction? trx,
   }) async {
-    _logger.info(() => "selectAll: $where, $whereArgs, $orderBy");
+    _logger.info(() => "selectMany: $where, $whereArgs, $orderBy");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final List<Map<String, dynamic>> maps = await db.query(
       _tableName,
       where: where,
       whereArgs: whereArgs,
-      orderBy: orderBy?.join(", "),
+      orderBy: (orderBy != null && orderBy.isNotEmpty)
+          ? orderBy.join(", ")
+          : null,
       limit: limit,
       offset: offset,
     );
@@ -134,7 +112,7 @@ final class Dao<T extends Model> {
   }
 
   Future<List<String>> selectStringColumn({
-    required String column,
+    required Columns column,
     String? where,
     List<Object?>? whereArgs,
     Transaction? trx,
@@ -142,11 +120,14 @@ final class Dao<T extends Model> {
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     final rows = await db.query(
       _tableName,
-      columns: [column],
+      columns: [column.value],
       where: where,
       whereArgs: whereArgs,
     );
-    return rows.map((row) => row[column] as String).toList(growable: false);
+    return rows
+        .map((row) => row[column.value])
+        .whereType<String>()
+        .toList(growable: false);
   }
 
   Future<List<Map<String, Object?>>> rawQuery(
@@ -269,28 +250,40 @@ final class Dao<T extends Model> {
     }
   }
 
+  static Future<void> executeMultiRowInsert(
+    DatabaseExecutor db, {
+    required String tableName,
+    required List<Map<String, Object?>> rows,
+    bool ignoreConflicts = false,
+  }) async {
+    final chunks = _buildMultiRowInsertChunks(
+      tableName: tableName,
+      rows: rows,
+      ignoreConflicts: ignoreConflicts,
+    );
+    if (chunks.length == 1) {
+      await db.rawInsert(chunks.single.sql, chunks.single.args);
+      return;
+    }
+    final Batch batch = db.batch();
+    for (final chunk in chunks) {
+      batch.rawInsert(chunk.sql, chunk.args);
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<void> insertMany(List<T> models, [Transaction? trx]) async {
     if (models.isEmpty) return;
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     _logger.info(() => "insertMany: ${models.length}");
 
     final rows = [for (final model in models) model.toMap()];
-    final chunks = _buildMultiRowInsertChunks(
+    await executeMultiRowInsert(
+      db,
       tableName: _tableName,
       rows: rows,
       ignoreConflicts: true,
     );
-
-    if (chunks.length == 1) {
-      await db.rawInsert(chunks.single.sql, chunks.single.args);
-      return;
-    }
-
-    final Batch batch = db.batch();
-    for (final chunk in chunks) {
-      batch.rawInsert(chunk.sql, chunk.args);
-    }
-    await batch.commit(noResult: true);
   }
 
   Future<List<int>?> _tryInsertManyReturningIds(
@@ -465,15 +458,23 @@ final class Dao<T extends Model> {
     required Iterable<Object> values,
     int chunkSize = maxSqlVariables,
   }) {
+    if (chunkSize <= 0 || chunkSize > maxSqlVariables) {
+      throw ArgumentError.value(
+        chunkSize,
+        'chunkSize',
+        'Must be in 1..$maxSqlVariables',
+      );
+    }
     final list = values.toList(growable: false);
     if (list.isEmpty) return;
+    final quotedColumn = _quoteIdentifier(column.value);
     for (int offset = 0; offset < list.length; offset += chunkSize) {
       final end = math.min(offset + chunkSize, list.length);
       final chunk = list.sublist(offset, end);
       final placeholders = List.filled(chunk.length, '?').join(', ');
       batch.delete(
         tableName,
-        where: '${column.value} IN ($placeholders)',
+        where: '$quotedColumn IN ($placeholders)',
         whereArgs: chunk,
       );
     }

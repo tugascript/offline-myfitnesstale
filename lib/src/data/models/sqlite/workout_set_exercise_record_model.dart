@@ -186,7 +186,7 @@ final class WorkoutSetExerciseRecord extends Equatable implements Model {
       reps: json[WorkoutSetExerciseRecordColumns.reps.value] as int,
       weightGrams:
           json[WorkoutSetExerciseRecordColumns.weightGrams.value] as int,
-      difficulty: rawDifficulty is Map<String, dynamic>
+      difficulty: rawDifficulty is Map<String, Object?>
           ? WorkoutSetExerciseDifficulty.fromMap(rawDifficulty)
           : WorkoutSetExerciseDifficulty.fromJson(rawDifficulty as String),
       createdAt: json[WorkoutSetExerciseRecordColumns.createdAt.value] as int,

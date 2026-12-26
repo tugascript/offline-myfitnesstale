@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/inputs/page_request.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
@@ -53,17 +54,14 @@ class ExerciseProgressHistory extends StatelessWidget {
     final range = dateRange;
     context.read<ExerciseRecordCubit>().getExerciseRecords(
       dateRange: range != null ? (range.start, range.end) : null,
-      limit: pageSize,
-      offset: 0,
+      pagination: const PageRequest(limit: pageSize),
     );
   }
 
   void _defaultLoadMore(BuildContext context, int offset) {
-    final range = dateRange;
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: range != null ? (range.start, range.end) : null,
-      limit: pageSize,
-      offset: offset,
+      dateRange: HistoryDatePolicy.toRecord(dateRange),
+      pagination: PageRequest(limit: pageSize, offset: offset),
     );
   }
 

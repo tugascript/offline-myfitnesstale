@@ -168,12 +168,12 @@ final class Exercise extends Equatable implements Model {
       description: json[ExerciseColumns.description.value] as String?,
       picture: rawPicture == null
           ? null
-          : rawPicture is Map<String, dynamic>
+          : rawPicture is Map<String, Object?>
           ? PictureData.fromMap(rawPicture)
           : PictureData.fromJson(rawPicture as String),
       video: rawVideo == null
           ? null
-          : rawVideo is Map<String, dynamic>
+          : rawVideo is Map<String, Object?>
           ? VideoData.fromMap(rawVideo)
           : VideoData.fromJson(rawVideo as String),
       type: ExerciseType.fromValue(

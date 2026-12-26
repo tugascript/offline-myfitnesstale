@@ -188,7 +188,7 @@ final class RecipeItem extends Equatable implements Model {
       totalFiber: json[RecipeItemColumns.totalFiber.value] as int?,
       totalMicros: rawMicros == null
           ? null
-          : rawMicros is Map<String, dynamic>
+          : rawMicros is Map<String, Object?>
           ? Micronutrients.fromMap(rawMicros)
           : Micronutrients.fromJson(rawMicros as String),
       createdAt: json[RecipeItemColumns.createdAt.value] as int,

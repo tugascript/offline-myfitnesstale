@@ -29,6 +29,7 @@ import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/inputs/page_request.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/weight_goal_dto.dart';
@@ -116,18 +117,19 @@ final class WeightRecordRepository implements Repository {
     }
   }
 
-  Future<
-    Result<
-      PaginatedDto<WeightGoalDto, WeightGoal>,
-      ServiceError<OperationErrorTypes>
-    >
-  >
+  Future<Result<PaginatedDto<WeightGoalDto>, ServiceError<OperationErrorTypes>>>
   getWeightGoals({
     bool skipInProgress = false,
     int limit = kDefaultLimit,
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting weight goals');
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     try {
       final where = WhereBuilder();
       if (skipInProgress) {
@@ -142,15 +144,14 @@ final class WeightRecordRepository implements Repository {
         dao: _weightGoalDao,
         where: where.where,
         whereArgs: where.args,
-        limit: limit,
-        offset: offset,
+        pagination: pageRequestResult.value,
         orderBy: [WeightGoalColumns.startDate.orderDesc],
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (goals, total) = pageResult.value;
       _logger.info('Got ${goals.length} weight goals');
       return ok(
-        PaginatedDto<WeightGoalDto, WeightGoal>.mapData(
+        PaginatedDto.mapData<WeightGoalDto, WeightGoal>(
           data: goals,
           mapper: (goal) => WeightGoalDto.fromModel(goal),
           total: total,
@@ -430,56 +431,23 @@ final class WeightRecordRepository implements Repository {
   }
 
   Future<
-    Result<
-      PaginatedDto<WeightRecordDto, WeightRecord>,
-      ServiceError<OperationErrorTypes>
-    >
+    Result<PaginatedDto<WeightRecordDto>, ServiceError<OperationErrorTypes>>
   >
   getWeightRecords({
     (DateTime start, DateTime end)? dateRange,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
     _logger.info('Getting weight records');
 
     final WhereBuilder query = WhereBuilder();
-    if (dateRange != null) {
-      // Start of day for the start date
-      final startOfDay = DateTime(
-        dateRange.$1.year,
-        dateRange.$1.month,
-        dateRange.$1.day,
-        0,
-        0,
-        0,
-      );
-
-      // End of day for the end date (1 millisecond before the next day)
-      final endOfDay = DateTime(
-        dateRange.$2.year,
-        dateRange.$2.month,
-        dateRange.$2.day,
-        23,
-        59,
-        59,
-      );
-
-      query.and(
-        WeightRecordColumns.recordDate.greaterThanOrEqual,
-        DateUtilities.getDateUnix(startOfDay),
-      );
-      query.and(
-        WeightRecordColumns.recordDate.lessThanOrEqual,
-        DateUtilities.getDateUnix(endOfDay),
-      );
-    }
+    applyDateRangeFilter(query, WeightRecordColumns.recordDate, dateRange);
 
     try {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
+        invalidInputType: OperationErrorTypes.invalidInput,
         dao: _weightRecordDao,
-        limit: limit,
-        offset: offset,
+        pagination: pagination,
         where: query.where,
         whereArgs: query.args,
         orderBy: [
@@ -491,12 +459,12 @@ final class WeightRecordRepository implements Repository {
       final (records, total) = pageResult.value;
       _logger.info('Got ${records.length} weight records');
       return ok(
-        PaginatedDto<WeightRecordDto, WeightRecord>.mapData(
+        PaginatedDto.mapData<WeightRecordDto, WeightRecord>(
           data: records,
           mapper: (record) => WeightRecordDto.fromModel(record),
           total: total,
-          limit: limit ?? records.length,
-          offset: offset,
+          limit: pagination?.limit ?? records.length,
+          offset: pagination?.offset ?? 0,
         ),
       );
     } catch (e) {

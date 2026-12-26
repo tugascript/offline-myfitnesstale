@@ -176,33 +176,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       query.and(WorkoutPlanRecordColumns.status.equal, status.value);
     }
 
-    if (dateRange != null) {
-      final startOfDay = DateTime(
-        dateRange.$1.year,
-        dateRange.$1.month,
-        dateRange.$1.day,
-        0,
-        0,
-        0,
-      );
-      query.and(
-        WorkoutPlanRecordColumns.startedAt.greaterThanOrEqual,
-        DateUtilities.getDateUnix(startOfDay),
-      );
-
-      final endOfDay = DateTime(
-        dateRange.$2.year,
-        dateRange.$2.month,
-        dateRange.$2.day,
-        23,
-        59,
-        59,
-      );
-      query.and(
-        WorkoutPlanRecordColumns.startedAt.lessThanOrEqual,
-        DateUtilities.getDateUnix(endOfDay),
-      );
-    }
+    applyDateRangeFilter(query, WorkoutPlanRecordColumns.startedAt, dateRange);
 
     return query;
   }
@@ -238,7 +212,7 @@ final class WorkoutPlanRecordRepository implements Repository {
 
   Future<
     Result<
-      PaginatedDto<WorkoutPlanRecordDto, WorkoutPlanRecord>,
+      PaginatedDto<WorkoutPlanRecordDto>,
       ServiceError<OperationErrorTypes>
     >
   >
@@ -250,6 +224,12 @@ final class WorkoutPlanRecordRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workout plan records');
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final query = _buildHistoryWhere(
       workoutPlanId: workoutPlanId,
       status: status,
@@ -260,8 +240,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutPlanRecordDao,
-        limit: limit,
-        offset: offset,
+        pagination: pageRequestResult.value,
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutPlanRecordColumns.createdAt.orderDesc],
@@ -271,7 +250,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       _logger.info('Got ${records.length} workout plan records');
       if (workoutPlanId != null || records.isEmpty) {
         return ok(
-          PaginatedDto<WorkoutPlanRecordDto, WorkoutPlanRecord>.mapData(
+          PaginatedDto.mapData<WorkoutPlanRecordDto, WorkoutPlanRecord>(
             data: records,
             mapper: (record) => WorkoutPlanRecordDto.fromModel(record),
             total: total,
@@ -295,7 +274,7 @@ final class WorkoutPlanRecordRepository implements Repository {
       };
 
       return ok(
-        PaginatedDto<WorkoutPlanRecordDto, WorkoutPlanRecord>.mapData(
+        PaginatedDto.mapData<WorkoutPlanRecordDto, WorkoutPlanRecord>(
           data: records,
           mapper: (record) => WorkoutPlanRecordDto.fromModel(
             record,

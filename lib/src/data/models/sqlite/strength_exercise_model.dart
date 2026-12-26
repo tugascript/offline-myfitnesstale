@@ -146,7 +146,7 @@ final class StrengthExercise extends Equatable
       ),
       muscles: rawMuscles == null
           ? const TargetMuscles(primary: {}, secondary: {})
-          : rawMuscles is Map<String, dynamic>
+          : rawMuscles is Map<String, Object?>
           ? TargetMuscles.fromMap(rawMuscles)
           : TargetMuscles.fromJson(rawMuscles as String),
       weightProgress: ExerciseWeightProgress.fromValue(

@@ -127,7 +127,7 @@ void main() {
       expect(drafts, hasLength(1));
       expect(drafts.single.details['name'], 'Good');
 
-      expect(await repository.write('basic:new:Good', null), isA<Object>());
+      expect(await repository.delete('basic:new:Good'), isA<Object>());
       expect((await repository.read('basic:new:Good')).value, isNull);
     },
   );

@@ -205,12 +205,12 @@ final class WorkoutPlan extends Equatable implements Model {
           : rawIsFavorite as int == 1,
       picture: rawPicture == null
           ? null
-          : rawPicture is Map<String, dynamic>
+          : rawPicture is Map<String, Object?>
           ? PictureData.fromMap(rawPicture)
           : PictureData.fromJson(rawPicture as String),
       video: rawVideo == null
           ? null
-          : rawVideo is Map<String, dynamic>
+          : rawVideo is Map<String, Object?>
           ? VideoData.fromMap(rawVideo)
           : VideoData.fromJson(rawVideo as String),
       difficulty: Difficulty.fromValue(

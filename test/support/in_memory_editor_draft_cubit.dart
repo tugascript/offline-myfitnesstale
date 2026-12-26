@@ -25,12 +25,13 @@ class InMemoryEditorDraftDao implements EditorDraftDao {
   final Map<String, String> _store = {};
 
   @override
-  Future<String?> read(String scope) async => _store[scope];
+  Future<String?> read(String scope, [Transaction? trx]) async => _store[scope];
 
   @override
   Future<List<({String scope, String payload})>> readUnpublished(
-    List<String> prefixes,
-  ) async {
+    List<String> prefixes, [
+    Transaction? trx,
+  ]) async {
     final result = <({String scope, String payload})>[];
     for (final entry in _store.entries) {
       if (prefixes.any((prefix) => entry.key.startsWith('$prefix:new:'))) {
@@ -46,11 +47,7 @@ class InMemoryEditorDraftDao implements EditorDraftDao {
   }
 
   @override
-  Future<void> write(String scope, String? payload) async {
-    if (payload == null) {
-      _store.remove(scope);
-      return;
-    }
+  Future<void> write(String scope, String payload, [Transaction? trx]) async {
     _store[scope] = payload;
   }
 }

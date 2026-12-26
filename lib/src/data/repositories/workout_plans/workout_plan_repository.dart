@@ -106,10 +106,7 @@ final class WorkoutPlanRepository implements Repository {
   }
 
   Future<
-    Result<
-      PaginatedDto<WorkoutPlanDto, WorkoutPlan>,
-      ServiceError<OperationErrorTypes>
-    >
+    Result<PaginatedDto<WorkoutPlanDto>, ServiceError<OperationErrorTypes>>
   >
   getWorkoutPlans({
     String? name,
@@ -120,6 +117,12 @@ final class WorkoutPlanRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workout plans');
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final WhereBuilder query = WhereBuilder();
 
     if (name != null && name.isNotEmpty) {
@@ -142,8 +145,7 @@ final class WorkoutPlanRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutPlanDao,
-        limit: limit,
-        offset: offset,
+        pagination: pageRequestResult.value,
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutPlanColumns.name.orderCaseInsensitiveAsc],
@@ -152,7 +154,7 @@ final class WorkoutPlanRepository implements Repository {
       final (List<WorkoutPlan> plans, int total) = pageResult.value;
       _logger.info('Got ${plans.length} workout plans');
       return ok(
-        PaginatedDto<WorkoutPlanDto, WorkoutPlan>.mapData(
+        PaginatedDto.mapData<WorkoutPlanDto, WorkoutPlan>(
           data: plans,
           mapper: WorkoutPlanDto.fromModel,
           total: total,
@@ -374,275 +376,259 @@ final class WorkoutPlanRepository implements Repository {
     try {
       Future<Result<List<WorkoutPlanDto>, ServiceError<OperationErrorTypes>>>
       create(Transaction txn) async {
-        try {
-          if (plans.isEmpty) return ok(const []);
+        if (plans.isEmpty) return ok(const []);
 
-          final planModels = <WorkoutPlan>[];
-          final allWeekTotals = <List<({int totalDays, int totalWorkouts})>>[];
-          final allResolvedModes = <List<WorkoutPlanWeekScheduleMode>>[];
+        final planModels = <WorkoutPlan>[];
+        final allWeekTotals = <List<({int totalDays, int totalWorkouts})>>[];
+        final allResolvedModes = <List<WorkoutPlanWeekScheduleMode>>[];
 
-          for (final planInput in plans) {
-            int totalWeeks = 0;
-            int totalWorkouts = 0;
-            int totalDays = 0;
-            final List<({int totalDays, int totalWorkouts})> weekTotals = [];
-            final resolvedModes = <WorkoutPlanWeekScheduleMode>[];
-            for (final weekInput in planInput.weeks) {
-              if (weekInput.startWeek < 1 ||
-                  weekInput.endWeek < weekInput.startWeek) {
+        for (final planInput in plans) {
+          int totalWeeks = 0;
+          int totalWorkouts = 0;
+          int totalDays = 0;
+          final List<({int totalDays, int totalWorkouts})> weekTotals = [];
+          final resolvedModes = <WorkoutPlanWeekScheduleMode>[];
+          for (final weekInput in planInput.weeks) {
+            if (weekInput.startWeek < 1 ||
+                weekInput.endWeek < weekInput.startWeek) {
+              return err(
+                const ServiceError(
+                  type: OperationErrorTypes.invalidInput,
+                  description: 'Invalid week range in workout plan',
+                ),
+              );
+            }
+            for (final dayInput in weekInput.days) {
+              if (dayInput.isRestDay && dayInput.workouts.isNotEmpty) {
                 return err(
                   const ServiceError(
                     type: OperationErrorTypes.invalidInput,
-                    description: 'Invalid week range in workout plan',
+                    description: 'Rest days cannot contain workouts',
                   ),
                 );
               }
-              for (final dayInput in weekInput.days) {
-                if (dayInput.isRestDay && dayInput.workouts.isNotEmpty) {
-                  return err(
-                    const ServiceError(
-                      type: OperationErrorTypes.invalidInput,
-                      description: 'Rest days cannot contain workouts',
-                    ),
-                  );
-                }
-              }
-              final blockValidation = _validateWeekBlock(
-                planScheduleType: planInput.scheduleType,
-                requestedMode: weekInput.scheduleMode,
-                startWeek: weekInput.startWeek,
-                endWeek: weekInput.endWeek,
-                days: weekInput.days.map(
-                  (d) => (isRestDay: d.isRestDay, isOptional: d.isOptional),
-                ),
-                invalidInputType: OperationErrorTypes.invalidInput,
-              );
-              if (blockValidation.isErr()) return err(blockValidation.error);
-              final effectiveScheduleMode = blockValidation.value.mode;
-              resolvedModes.add(effectiveScheduleMode);
-
-              final int weekCount = weekInput.endWeek - weekInput.startWeek + 1;
-              totalWeeks += weekCount;
-              final daySummaries = [
-                for (final (i, dayInput) in weekInput.days.indexed)
-                  WorkoutPlanScheduleUtils.summarizeDay(
-                    day: i + 1,
-                    isRestDay: dayInput.isRestDay,
-                    isOptional: dayInput.isOptional,
-                    workoutOptionalFlags: dayInput.workouts.map(
-                      (w) => w.isOptional,
-                    ),
-                  ),
-              ];
-              final (
-                :templateTotals,
-                :blockTotals,
-              ) = WorkoutPlanScheduleUtils.computeWeekTotals(
-                scheduleMode: effectiveScheduleMode,
-                startWeek: weekInput.startWeek,
-                endWeek: weekInput.endWeek,
-                daySummaries: daySummaries,
-              );
-              totalDays += blockTotals.totalDays;
-              totalWorkouts += blockTotals.totalWorkouts;
-              weekTotals.add(templateTotals);
             }
+            final blockValidation = _validateWeekBlock(
+              planScheduleType: planInput.scheduleType,
+              requestedMode: weekInput.scheduleMode,
+              startWeek: weekInput.startWeek,
+              endWeek: weekInput.endWeek,
+              days: weekInput.days.map(
+                (d) => (isRestDay: d.isRestDay, isOptional: d.isOptional),
+              ),
+              invalidInputType: OperationErrorTypes.invalidInput,
+            );
+            if (blockValidation.isErr()) return err(blockValidation.error);
+            final effectiveScheduleMode = blockValidation.value.mode;
+            resolvedModes.add(effectiveScheduleMode);
 
-            allWeekTotals.add(weekTotals);
-            allResolvedModes.add(resolvedModes);
-            planModels.add(
-              WorkoutPlan.create(
-                name: planInput.name,
-                totalWeeks: totalWeeks,
-                difficulty: planInput.difficulty,
-                scheduleType: planInput.scheduleType,
-                description: planInput.description,
-                picture: planInput.picture,
-                video: planInput.video,
-                totalDays: totalDays,
-                totalWorkouts: totalWorkouts,
+            final int weekCount = weekInput.endWeek - weekInput.startWeek + 1;
+            totalWeeks += weekCount;
+            final daySummaries = [
+              for (final (i, dayInput) in weekInput.days.indexed)
+                WorkoutPlanScheduleUtils.summarizeDay(
+                  day: i + 1,
+                  isRestDay: dayInput.isRestDay,
+                  isOptional: dayInput.isOptional,
+                  workoutOptionalFlags: dayInput.workouts.map(
+                    (w) => w.isOptional,
+                  ),
+                ),
+            ];
+            final (
+              :templateTotals,
+              :blockTotals,
+            ) = WorkoutPlanScheduleUtils.computeWeekTotals(
+              scheduleMode: effectiveScheduleMode,
+              startWeek: weekInput.startWeek,
+              endWeek: weekInput.endWeek,
+              daySummaries: daySummaries,
+            );
+            totalDays += blockTotals.totalDays;
+            totalWorkouts += blockTotals.totalWorkouts;
+            weekTotals.add(templateTotals);
+          }
+
+          allWeekTotals.add(weekTotals);
+          allResolvedModes.add(resolvedModes);
+          planModels.add(
+            WorkoutPlan.create(
+              name: planInput.name,
+              totalWeeks: totalWeeks,
+              difficulty: planInput.difficulty,
+              scheduleType: planInput.scheduleType,
+              description: planInput.description,
+              picture: planInput.picture,
+              video: planInput.video,
+              totalDays: totalDays,
+              totalWorkouts: totalWorkouts,
+              createdBy: createdBy,
+            ),
+          );
+        }
+
+        final planIds = await _workoutPlanDao.insertManyReturningIds(
+          planModels,
+          txn,
+        );
+
+        final weekModels = <WorkoutPlanWeek>[];
+        final weekRanges = <({int start, int length})>[];
+        for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+          final start = weekModels.length;
+          final planInput = plans[pIdx];
+          final planId = planIds[pIdx];
+          final planVersion = planModels[pIdx].version;
+          for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+            final weekInput = planInput.weeks[wIdx];
+            final weekMetric = allWeekTotals[pIdx][wIdx];
+            weekModels.add(
+              WorkoutPlanWeek.create(
+                workoutPlanId: planId,
+                planVersion: planVersion,
+                startWeek: weekInput.startWeek,
+                endWeek: weekInput.endWeek,
+                phase: weekInput.phase,
+                totalDays: weekMetric.totalDays,
+                totalWorkouts: weekMetric.totalWorkouts,
+                scheduleMode: allResolvedModes[pIdx][wIdx],
                 createdBy: createdBy,
               ),
             );
           }
+          weekRanges.add((start: start, length: weekModels.length - start));
+        }
 
-          final planIds = await _workoutPlanDao.insertManyReturningIds(
-            planModels,
-            txn,
-          );
+        final weekIds = weekModels.isNotEmpty
+            ? await _weekDao.insertManyReturningIds(weekModels, txn)
+            : const <int>[];
 
-          final weekModels = <WorkoutPlanWeek>[];
-          final weekRanges = <({int start, int length})>[];
-          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
-            final start = weekModels.length;
-            final planInput = plans[pIdx];
-            final planId = planIds[pIdx];
-            final planVersion = planModels[pIdx].version;
-            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
-              final weekInput = planInput.weeks[wIdx];
-              final weekMetric = allWeekTotals[pIdx][wIdx];
-              weekModels.add(
-                WorkoutPlanWeek.create(
+        final dayModels = <WorkoutPlanDay>[];
+        final dayRanges = <({int start, int length})>[];
+        for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+          final planInput = plans[pIdx];
+          final planId = planIds[pIdx];
+          final planVersion = planModels[pIdx].version;
+          final wRange = weekRanges[pIdx];
+          for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+            final weekInput = planInput.weeks[wIdx];
+            final weekId = weekIds[wRange.start + wIdx];
+            final start = dayModels.length;
+            for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
+              final dayInput = weekInput.days[dIdx];
+              dayModels.add(
+                WorkoutPlanDay.create(
                   workoutPlanId: planId,
+                  workoutPlanWeekId: weekId,
                   planVersion: planVersion,
-                  startWeek: weekInput.startWeek,
-                  endWeek: weekInput.endWeek,
-                  phase: weekInput.phase,
-                  totalDays: weekMetric.totalDays,
-                  totalWorkouts: weekMetric.totalWorkouts,
-                  scheduleMode: allResolvedModes[pIdx][wIdx],
+                  day: dIdx + 1,
                   createdBy: createdBy,
+                  totalWorkouts: dayInput.workouts.length,
+                  isRestDay: dayInput.isRestDay,
+                  isOptional: dayInput.isOptional,
                 ),
               );
             }
-            weekRanges.add((start: start, length: weekModels.length - start));
+            dayRanges.add((start: start, length: dayModels.length - start));
           }
+        }
 
-          final weekIds = weekModels.isNotEmpty
-              ? await _weekDao.insertManyReturningIds(weekModels, txn)
-              : const <int>[];
+        final dayIds = dayModels.isNotEmpty
+            ? await _dayDao.insertManyReturningIds(dayModels, txn)
+            : const <int>[];
 
-          final dayModels = <WorkoutPlanDay>[];
-          final dayRanges = <({int start, int length})>[];
-          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
-            final planInput = plans[pIdx];
-            final planId = planIds[pIdx];
-            final planVersion = planModels[pIdx].version;
-            final wRange = weekRanges[pIdx];
-            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
-              final weekInput = planInput.weeks[wIdx];
-              final weekId = weekIds[wRange.start + wIdx];
-              final start = dayModels.length;
-              for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
-                final dayInput = weekInput.days[dIdx];
-                dayModels.add(
-                  WorkoutPlanDay.create(
+        final slotModels = <WorkoutPlanWorkout>[];
+        final slotRanges = <({int start, int length})>[];
+        var flatWeekIdx = 0;
+        for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+          final planInput = plans[pIdx];
+          final planId = planIds[pIdx];
+          final planVersion = planModels[pIdx].version;
+          final wRange = weekRanges[pIdx];
+          for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+            final weekInput = planInput.weeks[wIdx];
+            final weekId = weekIds[wRange.start + wIdx];
+            final dRange = dayRanges[flatWeekIdx++];
+            for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
+              final dayInput = weekInput.days[dIdx];
+              final dayId = dayIds[dRange.start + dIdx];
+              final start = slotModels.length;
+              for (var j = 0; j < dayInput.workouts.length; j++) {
+                final workoutInput = dayInput.workouts[j];
+                slotModels.add(
+                  WorkoutPlanWorkout.create(
+                    position: j + 1,
                     workoutPlanId: planId,
                     workoutPlanWeekId: weekId,
+                    workoutPlanDayId: dayId,
                     planVersion: planVersion,
-                    day: dIdx + 1,
+                    workoutId: workoutInput.workout.id,
+                    isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
+                      isDayOptional: dayInput.isOptional,
+                      isWorkoutOptional: workoutInput.isOptional,
+                    ),
+                    timeOfDay: workoutInput.timeOfDay,
                     createdBy: createdBy,
-                    totalWorkouts: dayInput.workouts.length,
-                    isRestDay: dayInput.isRestDay,
-                    isOptional: dayInput.isOptional,
                   ),
                 );
               }
-              dayRanges.add((start: start, length: dayModels.length - start));
+              slotRanges.add((start: start, length: slotModels.length - start));
             }
           }
+        }
 
-          final dayIds = dayModels.isNotEmpty
-              ? await _dayDao.insertManyReturningIds(dayModels, txn)
-              : const <int>[];
+        final slotIds = slotModels.isNotEmpty
+            ? await _planWorkoutDao.insertManyReturningIds(slotModels, txn)
+            : const <int>[];
 
-          final slotModels = <WorkoutPlanWorkout>[];
-          final slotRanges = <({int start, int length})>[];
-          var flatWeekIdx = 0;
-          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
-            final planInput = plans[pIdx];
-            final planId = planIds[pIdx];
-            final planVersion = planModels[pIdx].version;
-            final wRange = weekRanges[pIdx];
-            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
-              final weekInput = planInput.weeks[wIdx];
-              final weekId = weekIds[wRange.start + wIdx];
-              final dRange = dayRanges[flatWeekIdx++];
-              for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
-                final dayInput = weekInput.days[dIdx];
-                final dayId = dayIds[dRange.start + dIdx];
-                final start = slotModels.length;
-                for (var j = 0; j < dayInput.workouts.length; j++) {
-                  final workoutInput = dayInput.workouts[j];
-                  slotModels.add(
-                    WorkoutPlanWorkout.create(
-                      position: j + 1,
-                      workoutPlanId: planId,
-                      workoutPlanWeekId: weekId,
-                      workoutPlanDayId: dayId,
-                      planVersion: planVersion,
-                      workoutId: workoutInput.workout.id,
-                      isOptional: WorkoutPlanScheduleUtils.effectiveOptional(
-                        isDayOptional: dayInput.isOptional,
-                        isWorkoutOptional: workoutInput.isOptional,
-                      ),
-                      timeOfDay: workoutInput.timeOfDay,
-                      createdBy: createdBy,
+        final createdPlans = <WorkoutPlanDto>[];
+        flatWeekIdx = 0;
+        var flatDayIdx = 0;
+        for (var pIdx = 0; pIdx < plans.length; pIdx++) {
+          final planInput = plans[pIdx];
+          final wRange = weekRanges[pIdx];
+          final createdWeeks = <WorkoutPlanWeekDto>[];
+          for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
+            final weekInput = planInput.weeks[wIdx];
+            final gWeekIdx = wRange.start + wIdx;
+            final dRange = dayRanges[flatWeekIdx++];
+            final createdDays = <WorkoutPlanDayDto>[];
+            for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
+              final dayInput = weekInput.days[dIdx];
+              final gDayIdx = dRange.start + dIdx;
+              final sRange = slotRanges[flatDayIdx++];
+              final createdWorkouts = <WorkoutPlanWorkoutDto>[
+                for (var j = 0; j < dayInput.workouts.length; j++)
+                  WorkoutPlanWorkoutDto.fromModel(
+                    slotModels[sRange.start + j].copyWith(
+                      id: Nullable(slotIds[sRange.start + j]),
                     ),
-                  );
-                }
-                slotRanges.add((
-                  start: start,
-                  length: slotModels.length - start,
-                ));
-              }
-            }
-          }
-
-          final slotIds = slotModels.isNotEmpty
-              ? await _planWorkoutDao.insertManyReturningIds(slotModels, txn)
-              : const <int>[];
-
-          final createdPlans = <WorkoutPlanDto>[];
-          flatWeekIdx = 0;
-          var flatDayIdx = 0;
-          for (var pIdx = 0; pIdx < plans.length; pIdx++) {
-            final planInput = plans[pIdx];
-            final wRange = weekRanges[pIdx];
-            final createdWeeks = <WorkoutPlanWeekDto>[];
-            for (var wIdx = 0; wIdx < planInput.weeks.length; wIdx++) {
-              final weekInput = planInput.weeks[wIdx];
-              final gWeekIdx = wRange.start + wIdx;
-              final dRange = dayRanges[flatWeekIdx++];
-              final createdDays = <WorkoutPlanDayDto>[];
-              for (var dIdx = 0; dIdx < weekInput.days.length; dIdx++) {
-                final dayInput = weekInput.days[dIdx];
-                final gDayIdx = dRange.start + dIdx;
-                final sRange = slotRanges[flatDayIdx++];
-                final createdWorkouts = <WorkoutPlanWorkoutDto>[
-                  for (var j = 0; j < dayInput.workouts.length; j++)
-                    WorkoutPlanWorkoutDto.fromModel(
-                      slotModels[sRange.start + j].copyWith(
-                        id: Nullable(slotIds[sRange.start + j]),
-                      ),
-                      workout: dayInput.workouts[j].workout,
-                    ),
-                ];
-                createdDays.add(
-                  WorkoutPlanDayDto.fromModel(
-                    dayModels[gDayIdx].copyWith(id: Nullable(dayIds[gDayIdx])),
-                    planWorkouts: createdWorkouts,
+                    workout: dayInput.workouts[j].workout,
                   ),
-                );
-              }
-              createdWeeks.add(
-                WorkoutPlanWeekDto.fromModel(
-                  weekModels[gWeekIdx].copyWith(
-                    id: Nullable(weekIds[gWeekIdx]),
-                  ),
-                  days: createdDays,
+              ];
+              createdDays.add(
+                WorkoutPlanDayDto.fromModel(
+                  dayModels[gDayIdx].copyWith(id: Nullable(dayIds[gDayIdx])),
+                  planWorkouts: createdWorkouts,
                 ),
               );
             }
-            createdPlans.add(
-              WorkoutPlanDto.fromModel(
-                planModels[pIdx].copyWith(id: Nullable(planIds[pIdx])),
-                weeks: createdWeeks,
+            createdWeeks.add(
+              WorkoutPlanWeekDto.fromModel(
+                weekModels[gWeekIdx].copyWith(id: Nullable(weekIds[gWeekIdx])),
+                days: createdDays,
               ),
             );
           }
-
-          return ok(createdPlans);
-        } catch (e) {
-          _logger.severe('Failed to create workout plans', e);
-          return err(
-            ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description:
-                  'Failed to create workout plans with error: ${e.toString()}',
+          createdPlans.add(
+            WorkoutPlanDto.fromModel(
+              planModels[pIdx].copyWith(id: Nullable(planIds[pIdx])),
+              weeks: createdWeeks,
             ),
           );
         }
+
+        return ok(createdPlans);
       }
 
       final result = await runInTransactionOrSavepoint(
@@ -656,8 +642,6 @@ final class WorkoutPlanRepository implements Repository {
 
       _logger.info('Created ${createdPlans.length} workout plans');
       return ok(createdPlans);
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to create workout plans', e);
       return err(
@@ -1401,13 +1385,10 @@ final class WorkoutPlanRepository implements Repository {
           workoutPlanId: week.workoutPlanId,
           planVersion: week.planVersion,
         );
-        // Throw inside the SQLite callback so the preceding write rolls back.
-        if (planTotals.isErr()) throw planTotals.error;
+        if (planTotals.isErr()) return err(planTotals.error);
         _logger.info('Updated workout plan week with id $weekId');
         return ok(WorkoutPlanWeekDto.fromModel(updatedWeek));
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to update workout plan week with id $weekId', e);
       return err(
@@ -1449,12 +1430,10 @@ final class WorkoutPlanRepository implements Repository {
           workoutPlanId: week.workoutPlanId,
           planVersion: week.planVersion,
         );
-        if (planTotals.isErr()) throw planTotals.error;
+        if (planTotals.isErr()) return err(planTotals.error);
         _logger.info('Deleted workout plan week with id $weekId');
         return ok(null);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to delete workout plan week with id $weekId', e);
       return err(
@@ -1820,7 +1799,7 @@ final class WorkoutPlanRepository implements Repository {
           workoutPlanId: week.workoutPlanId,
           planVersion: week.planVersion,
         );
-        if (totalsResult.isErr()) throw totalsResult.error;
+        if (totalsResult.isErr()) return err(totalsResult.error);
 
         _logger.info('Created workout plan day with id $planDayId');
         return ok(
@@ -1837,8 +1816,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to create workout plan day for workout week with id $workoutPlanWeekId and day $day',
@@ -2001,21 +1978,19 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         } else if (day != oldDay && week.scheduleMode.isMoving) {
           final planTotals = await _refreshPlanScheduleTotals(
             txn,
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (planTotals.isErr()) throw planTotals.error;
+          if (planTotals.isErr()) return err(planTotals.error);
         }
 
         _logger.info('Updated workout plan day with id $workoutPlanDayId');
         return ok(dayDtosResult.value.first);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to update workout plan day with id $workoutPlanDayId',
@@ -2103,7 +2078,7 @@ final class WorkoutPlanRepository implements Repository {
             txn,
             workoutPlanWeekId: planDay.workoutPlanWeekId,
           );
-          if (weekTotals.isErr()) throw weekTotals.error;
+          if (weekTotals.isErr()) return err(weekTotals.error);
         }
         if (!planDay.isRestDay || isMovingWeek) {
           final planTotals = await _refreshPlanScheduleTotals(
@@ -2111,14 +2086,12 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (planTotals.isErr()) throw planTotals.error;
+          if (planTotals.isErr()) return err(planTotals.error);
         }
 
         _logger.info('Deleted workout plan day with id $workoutPlanDayId');
         return ok(null);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to delete workout plan day with id $workoutPlanDayId',
@@ -2402,7 +2375,7 @@ final class WorkoutPlanRepository implements Repository {
           txn,
           workoutPlanDayId: workoutPlanDayId,
         );
-        if (dayTotals.isErr()) throw dayTotals.error;
+        if (dayTotals.isErr()) return err(dayTotals.error);
         if (!planDay.isRestDay) {
           final totalsResult = await _refreshWeekAndPlanScheduleTotals(
             txn,
@@ -2410,7 +2383,7 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planDay.workoutPlanId,
             planVersion: planDay.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         }
 
         _logger.info(
@@ -2423,8 +2396,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to create workout plan workout for workout plan day with id $workoutPlanDayId',
@@ -2577,7 +2548,7 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planWorkout.workoutPlanId,
             planVersion: planWorkout.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         }
 
         _logger.info(
@@ -2590,8 +2561,6 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to update workout plan workout with id $workoutPlanWorkoutId',
@@ -2682,7 +2651,7 @@ final class WorkoutPlanRepository implements Repository {
           txn,
           workoutPlanDayId: planWorkout.workoutPlanDayId,
         );
-        if (dayTotals.isErr()) throw dayTotals.error;
+        if (dayTotals.isErr()) return err(dayTotals.error);
         final WorkoutPlanDay? planDay = await _dayDao.selectOne(
           planWorkout.workoutPlanDayId,
           txn,
@@ -2694,7 +2663,7 @@ final class WorkoutPlanRepository implements Repository {
             workoutPlanId: planWorkout.workoutPlanId,
             planVersion: planWorkout.planVersion,
           );
-          if (totalsResult.isErr()) throw totalsResult.error;
+          if (totalsResult.isErr()) return err(totalsResult.error);
         }
 
         _logger.info(
@@ -2702,8 +2671,6 @@ final class WorkoutPlanRepository implements Repository {
         );
         return ok(null);
       });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe(
         'Failed to delete workout plan workout with id $workoutPlanWorkoutId',

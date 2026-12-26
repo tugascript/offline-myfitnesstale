@@ -32,6 +32,8 @@ final class _WhereStatement {
 }
 
 final class WhereBuilder {
+  static const Object _unset = Object();
+
   final List<_WhereStatement> _where = [];
   final List<Object?> _args = [];
 
@@ -51,20 +53,20 @@ final class WhereBuilder {
     ].join(' ');
   }
 
-  List<Object?>? get args => _args.isEmpty ? null : _args;
+  List<Object?>? get args => _args.isEmpty ? null : List.unmodifiable(_args);
 
-  void and(String condition, [Object? arg]) {
+  void and(String condition, [Object? arg = _unset]) {
     _where.add(_WhereStatement(condition, _WhereUnion.and));
 
-    if (arg != null) {
+    if (!identical(arg, _unset)) {
       _args.add(arg);
     }
   }
 
-  void or(String condition, [Object? arg]) {
+  void or(String condition, [Object? arg = _unset]) {
     _where.add(_WhereStatement(condition, _WhereUnion.or));
 
-    if (arg != null) {
+    if (!identical(arg, _unset)) {
       _args.add(arg);
     }
   }
@@ -83,8 +85,8 @@ final class WhereBuilder {
     final clause = group.where;
     if (clause == null) return;
     _where.add(_WhereStatement(clause, _WhereUnion.and));
-    if (group.args != null) {
-      _args.addAll(group.args!);
+    if (group._args.isNotEmpty) {
+      _args.addAll(group._args);
     }
   }
 
@@ -92,8 +94,8 @@ final class WhereBuilder {
     final clause = group.where;
     if (clause == null) return;
     _where.add(_WhereStatement(clause, _WhereUnion.or));
-    if (group.args != null) {
-      _args.addAll(group.args!);
+    if (group._args.isNotEmpty) {
+      _args.addAll(group._args);
     }
   }
 }

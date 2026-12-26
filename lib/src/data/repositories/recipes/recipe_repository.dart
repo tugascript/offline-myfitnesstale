@@ -125,129 +125,114 @@ final class RecipeRepository implements Repository {
       Future<Result<List<RecipeDto>, ServiceError<OperationErrorTypes>>> create(
         Transaction txn,
       ) async {
-        try {
-          final allFoodIds = <int>{};
-          final allPortionIds = <int>{};
-          for (final input in inputs) {
-            for (final item in input.items) {
-              allFoodIds.add(item.foodId);
-              if (item.portionId != null) {
-                allPortionIds.add(item.portionId!);
-              }
+        final allFoodIds = <int>{};
+        final allPortionIds = <int>{};
+        for (final input in inputs) {
+          for (final item in input.items) {
+            allFoodIds.add(item.foodId);
+            if (item.portionId != null) {
+              allPortionIds.add(item.portionId!);
             }
           }
+        }
 
-          final foods = await selectManyInChunks(
-            failureType: OperationErrorTypes.operationFailure,
-            dao: _foodDao,
-            column: FoodColumns.id,
-            values: allFoodIds,
-            trx: txn,
+        final foods = await selectManyInChunks(
+          failureType: OperationErrorTypes.operationFailure,
+          dao: _foodDao,
+          column: FoodColumns.id,
+          values: allFoodIds,
+          trx: txn,
+        );
+        if (foods.isErr()) return err(foods.error);
+        final portions = await selectManyInChunks(
+          failureType: OperationErrorTypes.operationFailure,
+          dao: _portionDao,
+          column: FoodPortionColumns.id,
+          values: allPortionIds,
+          trx: txn,
+        );
+        if (portions.isErr()) return err(portions.error);
+        final foodById = <int, Food>{
+          for (final food in foods.value) food.id!: food,
+        };
+        final portionById = <int, FoodPortion>{
+          for (final portion in portions.value) portion.id!: portion,
+        };
+
+        final recipeModels = <Recipe>[];
+        final preparedList = <_PreparedRecipeData>[];
+
+        for (final input in inputs) {
+          final actualYield = input.servingsYield < 1 ? 1 : input.servingsYield;
+          final preparedResult = _computeRecipeData(
+            items: input.items,
+            actualYield: actualYield,
+            foodById: foodById,
+            portionById: portionById,
           );
-          if (foods.isErr()) return err(foods.error);
-          final portions = await selectManyInChunks(
-            failureType: OperationErrorTypes.operationFailure,
-            dao: _portionDao,
-            column: FoodPortionColumns.id,
-            values: allPortionIds,
-            trx: txn,
-          );
-          if (portions.isErr()) return err(portions.error);
-          final foodById = <int, Food>{
-            for (final food in foods.value) food.id!: food,
-          };
-          final portionById = <int, FoodPortion>{
-            for (final portion in portions.value) portion.id!: portion,
-          };
-
-          final recipeModels = <Recipe>[];
-          final preparedList = <_PreparedRecipeData>[];
-
-          for (final input in inputs) {
-            final actualYield = input.servingsYield < 1
-                ? 1
-                : input.servingsYield;
-            final preparedResult = _computeRecipeData(
-              items: input.items,
-              actualYield: actualYield,
-              foodById: foodById,
-              portionById: portionById,
-            );
-            if (preparedResult.isErr()) {
-              return err(_toOperationError(preparedResult.error));
-            }
-            final prepared = preparedResult.value;
-            preparedList.add(prepared);
-            recipeModels.add(
-              Recipe.create(
-                name: input.name,
-                description: input.description.value,
-                servingsYield: actualYield,
-                servingCalories: prepared.servingCalories,
-                servingProtein: prepared.servingProtein,
-                servingCarbs: prepared.servingCarbs,
-                servingFat: prepared.servingFat,
-                servingMicros: prepared.servingMicros,
-                createdBy: createdBy,
-              ),
-            );
+          if (preparedResult.isErr()) {
+            return err(_toOperationError(preparedResult.error));
           }
-
-          final recipeIds = await _recipeDao.insertManyReturningIds(
-            recipeModels,
-            txn,
-          );
-
-          final allItemModels = <RecipeItem>[];
-          final itemRanges = <({int start, int length})>[];
-          for (var i = 0; i < recipeModels.length; i++) {
-            final start = allItemModels.length;
-            final recipeId = recipeIds[i];
-            for (final item in preparedList[i].calculatedItems) {
-              allItemModels.add(item.copyWith(recipeId: recipeId));
-            }
-            itemRanges.add((
-              start: start,
-              length: allItemModels.length - start,
-            ));
-          }
-
-          final itemIds = allItemModels.isNotEmpty
-              ? await _itemDao.insertManyReturningIds(allItemModels, txn)
-              : const <int>[];
-
-          final created = <RecipeDto>[
-            for (var i = 0; i < recipeModels.length; i++)
-              RecipeDto.fromModel(
-                recipeModels[i].copyWith(id: Nullable(recipeIds[i])),
-                items: [
-                  for (
-                    var j = itemRanges[i].start;
-                    j < itemRanges[i].start + itemRanges[i].length;
-                    j++
-                  )
-                    RecipeItemDto.fromModel(
-                      allItemModels[j].copyWith(id: Nullable(itemIds[j])),
-                      foodName:
-                          preparedList[i].foodNames[allItemModels[j].foodId],
-                      portionName: allItemModels[j].portionId != null
-                          ? preparedList[i].portionNames[allItemModels[j]
-                                .portionId]
-                          : null,
-                    ),
-                ],
-              ),
-          ];
-          return ok(created);
-        } catch (e, st) {
-          _logger.severe('Failed to create recipes', e, st);
-          return err(
-            const ServiceError(
-              type: OperationErrorTypes.operationFailure,
-              description: 'Failed to create recipes',
+          final prepared = preparedResult.value;
+          preparedList.add(prepared);
+          recipeModels.add(
+            Recipe.create(
+              name: input.name,
+              description: input.description.value,
+              servingsYield: actualYield,
+              servingCalories: prepared.servingCalories,
+              servingProtein: prepared.servingProtein,
+              servingCarbs: prepared.servingCarbs,
+              servingFat: prepared.servingFat,
+              servingMicros: prepared.servingMicros,
+              createdBy: createdBy,
             ),
           );
         }
+
+        final recipeIds = await _recipeDao.insertManyReturningIds(
+          recipeModels,
+          txn,
+        );
+
+        final allItemModels = <RecipeItem>[];
+        final itemRanges = <({int start, int length})>[];
+        for (var i = 0; i < recipeModels.length; i++) {
+          final start = allItemModels.length;
+          final recipeId = recipeIds[i];
+          for (final item in preparedList[i].calculatedItems) {
+            allItemModels.add(item.copyWith(recipeId: recipeId));
+          }
+          itemRanges.add((start: start, length: allItemModels.length - start));
+        }
+
+        final itemIds = allItemModels.isNotEmpty
+            ? await _itemDao.insertManyReturningIds(allItemModels, txn)
+            : const <int>[];
+
+        final created = <RecipeDto>[
+          for (var i = 0; i < recipeModels.length; i++)
+            RecipeDto.fromModel(
+              recipeModels[i].copyWith(id: Nullable(recipeIds[i])),
+              items: [
+                for (
+                  var j = itemRanges[i].start;
+                  j < itemRanges[i].start + itemRanges[i].length;
+                  j++
+                )
+                  RecipeItemDto.fromModel(
+                    allItemModels[j].copyWith(id: Nullable(itemIds[j])),
+                    foodName:
+                        preparedList[i].foodNames[allItemModels[j].foodId],
+                    portionName: allItemModels[j].portionId != null
+                        ? preparedList[i].portionNames[allItemModels[j]
+                              .portionId]
+                        : null,
+                  ),
+              ],
+            ),
+        ];
+        return ok(created);
       }
 
       return await runInTransactionOrSavepoint(
@@ -256,8 +241,6 @@ final class RecipeRepository implements Repository {
         transaction: transaction,
         action: create,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e, st) {
       _logger.severe('Failed to create recipes', e, st);
       return err(
@@ -292,47 +275,47 @@ final class RecipeRepository implements Repository {
       }
       final prepared = preparedResult.value;
 
-      return await _recipeDao
-          .startTransaction<Result<RecipeDto, ServiceError<SingleErrorTypes>>>((
-            txn,
-          ) async {
-            final recipe = Recipe.create(
-              name: name,
-              description: description,
-              servingsYield: actualYield,
-              servingCalories: prepared.servingCalories,
-              servingProtein: prepared.servingProtein,
-              servingCarbs: prepared.servingCarbs,
-              servingFat: prepared.servingFat,
-              servingMicros: prepared.servingMicros,
-              createdBy: createdBy,
-            );
+      return await runResultTransaction(
+        dao: _recipeDao,
+        logger: _logger,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'Failed to create recipe',
+        action: (txn) async {
+          final recipe = Recipe.create(
+            name: name,
+            description: description,
+            servingsYield: actualYield,
+            servingCalories: prepared.servingCalories,
+            servingProtein: prepared.servingProtein,
+            servingCarbs: prepared.servingCarbs,
+            servingFat: prepared.servingFat,
+            servingMicros: prepared.servingMicros,
+            createdBy: createdBy,
+          );
 
-            final int recipeId = await _recipeDao.insert(recipe, txn);
-            final savedChildren = await _insertRecipeItems(
-              recipeId: recipeId,
-              items: prepared.calculatedItems,
-              foodNames: prepared.foodNames,
-              portionNames: prepared.portionNames,
-              txn: txn,
-            );
-            // Throw inside the transaction to roll back earlier writes.
-            if (savedChildren.isErr()) throw savedChildren.error;
-            if (draftScope != null && draftScope.isNotEmpty) {
-              await _editorDraftDao.delete(draftScope, txn);
-            }
-            final itemDtos = savedChildren.value;
+          final int recipeId = await _recipeDao.insert(recipe, txn);
+          final savedChildren = await _insertRecipeItems(
+            recipeId: recipeId,
+            items: prepared.calculatedItems,
+            foodNames: prepared.foodNames,
+            portionNames: prepared.portionNames,
+            txn: txn,
+          );
+          if (savedChildren.isErr()) return err(savedChildren.error);
+          if (draftScope != null && draftScope.isNotEmpty) {
+            await _editorDraftDao.delete(draftScope, txn);
+          }
+          final itemDtos = savedChildren.value;
 
-            _logger.info('Created recipe with id $recipeId');
-            return ok(
-              RecipeDto.fromModel(
-                recipe.copyWith(id: Nullable(recipeId)),
-                items: itemDtos,
-              ),
-            );
-          });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
+          _logger.info('Created recipe with id $recipeId');
+          return ok(
+            RecipeDto.fromModel(
+              recipe.copyWith(id: Nullable(recipeId)),
+              items: itemDtos,
+            ),
+          );
+        },
+      );
     } catch (e) {
       _logger.severe('Failed to create recipe', e);
       return err(
@@ -391,8 +374,6 @@ final class RecipeRepository implements Repository {
       if (itemsResult.isErr()) return err(itemsResult.error);
       final itemDtos = itemsResult.value;
       return ok(RecipeDto.fromModel(recipe, items: itemDtos));
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to get recipe with id $id', e);
       return err(
@@ -404,9 +385,7 @@ final class RecipeRepository implements Repository {
     }
   }
 
-  Future<
-    Result<PaginatedDto<RecipeDto, Recipe>, ServiceError<OperationErrorTypes>>
-  >
+  Future<Result<PaginatedDto<RecipeDto>, ServiceError<OperationErrorTypes>>>
   getRecipes({
     String? search,
     bool isFavorite = false,
@@ -416,6 +395,12 @@ final class RecipeRepository implements Repository {
     _logger.info(
       'Getting recipes with search: $search, isFavorite: $isFavorite',
     );
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     try {
       final where = WhereBuilder();
       if (search != null && search.trim().isNotEmpty) {
@@ -428,8 +413,7 @@ final class RecipeRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _recipeDao,
-        limit: limit,
-        offset: offset,
+        pagination: pageRequestResult.value,
         where: where.where,
         whereArgs: where.args,
         orderBy: [RecipeColumns.name.orderCaseInsensitiveAsc],
@@ -438,7 +422,7 @@ final class RecipeRepository implements Repository {
       final (List<Recipe> recipes, int total) = pageResult.value;
 
       return ok(
-        PaginatedDto<RecipeDto, Recipe>.mapData(
+        PaginatedDto.mapData<RecipeDto, Recipe>(
           data: recipes,
           mapper: RecipeDto.fromModel,
           total: total,
@@ -498,48 +482,49 @@ final class RecipeRepository implements Repository {
       }
       final prepared = preparedResult.value;
 
-      return await _recipeDao
-          .startTransaction<Result<RecipeDto, ServiceError<SingleErrorTypes>>>((
-            txn,
-          ) async {
-            await _itemDao.deleteMany(
-              where: RecipeItemColumns.recipeId.equal,
-              whereArgs: [id],
-              trx: txn,
-            );
+      return await runResultTransaction(
+        dao: _recipeDao,
+        logger: _logger,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'Failed to update recipe',
+        logMessage: 'Failed to update recipe with id $id',
+        action: (txn) async {
+          await _itemDao.deleteMany(
+            where: RecipeItemColumns.recipeId.equal,
+            whereArgs: [id],
+            trx: txn,
+          );
 
-            final savedChildren = await _insertRecipeItems(
-              recipeId: id,
-              items: prepared.calculatedItems,
-              foodNames: prepared.foodNames,
-              portionNames: prepared.portionNames,
-              txn: txn,
-            );
-            // Throw inside the transaction to roll back earlier writes.
-            if (savedChildren.isErr()) throw savedChildren.error;
-            final itemDtos = savedChildren.value;
+          final savedChildren = await _insertRecipeItems(
+            recipeId: id,
+            items: prepared.calculatedItems,
+            foodNames: prepared.foodNames,
+            portionNames: prepared.portionNames,
+            txn: txn,
+          );
+          if (savedChildren.isErr()) return err(savedChildren.error);
+          final itemDtos = savedChildren.value;
 
-            final updated = existing.copyWith(
-              name: name,
-              description: input.description,
-              servingsYield: actualYield,
-              servingCalories: prepared.servingCalories,
-              servingProtein: prepared.servingProtein,
-              servingCarbs: prepared.servingCarbs,
-              servingFat: prepared.servingFat,
-              servingMicros: Nullable(prepared.servingMicros),
-              updatedAt: DateUtilities.getNowUtcUnix(),
-            );
+          final updated = existing.copyWith(
+            name: name,
+            description: input.description,
+            servingsYield: actualYield,
+            servingCalories: prepared.servingCalories,
+            servingProtein: prepared.servingProtein,
+            servingCarbs: prepared.servingCarbs,
+            servingFat: prepared.servingFat,
+            servingMicros: Nullable(prepared.servingMicros),
+            updatedAt: DateUtilities.getNowUtcUnix(),
+          );
 
-            await _recipeDao.update(updated, txn);
-            if (draftScope != null && draftScope.isNotEmpty) {
-              await _editorDraftDao.delete(draftScope, txn);
-            }
-            _logger.info('Updated recipe with id $id');
-            return ok(RecipeDto.fromModel(updated, items: itemDtos));
-          });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
+          await _recipeDao.update(updated, txn);
+          if (draftScope != null && draftScope.isNotEmpty) {
+            await _editorDraftDao.delete(draftScope, txn);
+          }
+          _logger.info('Updated recipe with id $id');
+          return ok(RecipeDto.fromModel(updated, items: itemDtos));
+        },
+      );
     } catch (e) {
       _logger.severe('Failed to update recipe with id $id', e);
       return err(
@@ -600,111 +585,103 @@ final class RecipeRepository implements Repository {
     String? name,
   }) async {
     _logger.info('Duplicating recipe with id $id');
-    try {
-      return await _recipeDao
-          .startTransaction<Result<RecipeDto, ServiceError<SingleErrorTypes>>>((
-            txn,
-          ) async {
-            final Recipe? source = await _recipeDao.selectOne(id, txn);
-            if (source == null) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.notFound,
-                  description: 'Recipe not found',
-                ),
-              );
-            }
+    return runResultTransaction(
+      dao: _recipeDao,
+      logger: _logger,
+      failureType: SingleErrorTypes.operationFailure,
+      failureDescription: 'Failed to duplicate recipe',
+      logMessage: 'Failed to duplicate recipe with id $id',
+      action: (txn) async {
+        final Recipe? source = await _recipeDao.selectOne(id, txn);
+        if (source == null) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.notFound,
+              description: 'Recipe not found',
+            ),
+          );
+        }
 
-            final resolvedNameResult = await resolveDuplicateName(
-              dao: _recipeDao,
-              nameColumn: RecipeColumns.name,
-              sourceName: source.name,
-              entityLabel: 'recipe',
-              requestedName: name,
-              trx: txn,
-            );
-            if (resolvedNameResult.isErr()) {
-              return err(resolvedNameResult.error);
-            }
-            final resolvedName = resolvedNameResult.value;
+        final resolvedNameResult = await resolveDuplicateName(
+          dao: _recipeDao,
+          nameColumn: RecipeColumns.name,
+          sourceName: source.name,
+          entityLabel: 'recipe',
+          requestedName: name,
+          trx: txn,
+        );
+        if (resolvedNameResult.isErr()) {
+          return err(resolvedNameResult.error);
+        }
+        final resolvedName = resolvedNameResult.value;
 
-            final sourceItems = await _itemDao.selectMany(
-              where: RecipeItemColumns.recipeId.equal,
-              whereArgs: [id],
-              orderBy: [RecipeItemColumns.id.orderAsc],
-              trx: txn,
-            );
-            final namesResult = await _loadItemNames(sourceItems, trx: txn);
-            if (namesResult.isErr()) {
-              return err(namesResult.error);
-            }
-            final (:foodNames, :portionNames) = namesResult.value;
-            final foodNameById = foodNames;
-            final portionNameById = portionNames;
+        final sourceItems = await _itemDao.selectMany(
+          where: RecipeItemColumns.recipeId.equal,
+          whereArgs: [id],
+          orderBy: [RecipeItemColumns.id.orderAsc],
+          trx: txn,
+        );
+        final namesResult = await _loadItemNames(sourceItems, trx: txn);
+        if (namesResult.isErr()) {
+          return err(namesResult.error);
+        }
+        final (:foodNames, :portionNames) = namesResult.value;
+        final foodNameById = foodNames;
+        final portionNameById = portionNames;
 
-            final cloned = Recipe.create(
-              name: resolvedName,
-              description: source.description,
-              servingsYield: source.servingsYield,
-              servingCalories: source.servingCalories,
-              servingProtein: source.servingProtein,
-              servingCarbs: source.servingCarbs,
-              servingFat: source.servingFat,
-              servingMicros: source.servingMicros?.nonEmptyOrNull,
-              isFavorite: false,
-              createdBy: CreatedBy.user,
-            );
-            final int newId = await _recipeDao.insert(cloned, txn);
-            if (newId <= 0) {
-              return err(
-                const ServiceError(
-                  type: SingleErrorTypes.operationFailure,
-                  description: 'Failed to duplicate recipe',
-                ),
-              );
-            }
+        final cloned = Recipe.create(
+          name: resolvedName,
+          description: source.description,
+          servingsYield: source.servingsYield,
+          servingCalories: source.servingCalories,
+          servingProtein: source.servingProtein,
+          servingCarbs: source.servingCarbs,
+          servingFat: source.servingFat,
+          servingMicros: source.servingMicros?.nonEmptyOrNull,
+          isFavorite: false,
+          createdBy: CreatedBy.user,
+        );
+        final int newId = await _recipeDao.insert(cloned, txn);
+        if (newId <= 0) {
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.operationFailure,
+              description: 'Failed to duplicate recipe',
+            ),
+          );
+        }
 
-            final savedChildren = await _insertRecipeItems(
-              recipeId: newId,
-              items: [
-                for (final item in sourceItems)
-                  RecipeItem.create(
-                    recipeId: newId,
-                    foodId: item.foodId,
-                    portionId: item.portionId,
-                    amount: item.amount,
-                    totalCalories: item.totalCalories,
-                    totalProtein: item.totalProtein,
-                    totalCarbs: item.totalCarbs,
-                    totalFat: item.totalFat,
-                    totalFiber: item.totalFiber,
-                    totalMicros: item.totalMicros?.nonEmptyOrNull,
-                  ),
-              ],
-              foodNames: foodNameById,
-              portionNames: portionNameById,
-              txn: txn,
-            );
-            if (savedChildren.isErr()) throw savedChildren.error;
-
-            return ok(
-              RecipeDto.fromModel(
-                cloned.copyWith(id: Nullable(newId)),
-                items: savedChildren.value,
+        final savedChildren = await _insertRecipeItems(
+          recipeId: newId,
+          items: [
+            for (final item in sourceItems)
+              RecipeItem.create(
+                recipeId: newId,
+                foodId: item.foodId,
+                portionId: item.portionId,
+                amount: item.amount,
+                totalCalories: item.totalCalories,
+                totalProtein: item.totalProtein,
+                totalCarbs: item.totalCarbs,
+                totalFat: item.totalFat,
+                totalFiber: item.totalFiber,
+                totalMicros: item.totalMicros?.nonEmptyOrNull,
               ),
-            );
-          });
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
-    } catch (e, st) {
-      _logger.severe('Failed to duplicate recipe with id $id', e, st);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to duplicate recipe',
-        ),
-      );
-    }
+          ],
+          foodNames: foodNameById,
+          portionNames: portionNameById,
+          txn: txn,
+        );
+        if (savedChildren.isErr()) return err(savedChildren.error);
+
+        return ok(
+          RecipeDto.fromModel(
+            cloned.copyWith(id: Nullable(newId)),
+            items: savedChildren.value,
+          ),
+        );
+      },
+    );
   }
 
   Future<Result<void, ServiceError<SingleErrorTypes>>> deleteRecipe(
@@ -744,8 +721,6 @@ final class RecipeRepository implements Repository {
 
       _logger.info('Deleted recipe with id $id');
       return ok(null);
-    } on ServiceError<SingleErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe('Failed to delete recipe with id $id', e);
       return err(

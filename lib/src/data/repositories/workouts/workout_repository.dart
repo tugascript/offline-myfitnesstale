@@ -174,9 +174,7 @@ class WorkoutRepository implements Repository {
     );
   }
 
-  Future<
-    Result<PaginatedDto<WorkoutDto, Workout>, ServiceError<OperationErrorTypes>>
-  >
+  Future<Result<PaginatedDto<WorkoutDto>, ServiceError<OperationErrorTypes>>>
   getWorkouts({
     String? name,
     ExerciseType? type,
@@ -188,6 +186,12 @@ class WorkoutRepository implements Repository {
     int offset = kDefaultOffset,
   }) async {
     _logger.info('Getting workouts');
+    final pageRequestResult = validatePageRequest(
+      limit: limit,
+      offset: offset,
+      invalidInputType: OperationErrorTypes.invalidInput,
+    );
+    if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final WhereBuilder query = WhereBuilder();
 
     if (name != null && name.isNotEmpty) {
@@ -220,8 +224,7 @@ class WorkoutRepository implements Repository {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
         dao: _workoutDao,
-        limit: limit,
-        offset: offset,
+        pagination: pageRequestResult.value,
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutColumns.name.orderCaseInsensitiveAsc],
@@ -230,7 +233,7 @@ class WorkoutRepository implements Repository {
       final (workouts, total) = pageResult.value;
       _logger.info('Got ${workouts.length} workouts');
       return ok(
-        PaginatedDto<WorkoutDto, Workout>.mapData(
+        PaginatedDto.mapData<WorkoutDto, Workout>(
           data: workouts,
           mapper: (workout) => WorkoutDto.fromModel(workout),
           total: total,
@@ -933,8 +936,6 @@ class WorkoutRepository implements Repository {
         transaction: transaction,
         action: create,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } catch (e) {
       _logger.severe("Failed to create workouts", e);
       return err(
@@ -2471,7 +2472,7 @@ class WorkoutRepository implements Repository {
 
   Future<
     Result<
-      PaginatedDto<WorkoutSetExerciseTargetDto, WorkoutSetExerciseTarget>,
+      PaginatedDto<WorkoutSetExerciseTargetDto>,
       ServiceError<SingleErrorTypes>
     >
   >

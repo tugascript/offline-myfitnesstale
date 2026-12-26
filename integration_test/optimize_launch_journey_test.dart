@@ -28,6 +28,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/exercise_record_model.dart'
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_db_snapshot_reader.dart';
 import 'package:myfitnesstale/src/data/repositories/backup/backup_json_codec.dart';
+import 'package:myfitnesstale/src/data/repositories/core/inputs/page_request.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/dates.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -292,8 +293,10 @@ void main() {
         await exerciseRecordCubit.getCardioExerciseRecords(
           exerciseId: seeded.cardioId,
           dateRange: activeCardioRange,
-          limit: HistoryDatePolicy.detailPageSize,
-          offset: 50,
+          pagination: const PageRequest(
+            limit: HistoryDatePolicy.detailPageSize,
+            offset: 50,
+          ),
         );
         await tester.pump(const Duration(milliseconds: 300));
         expect(exerciseRecordCubit.state.cardioRecords.length, 100);

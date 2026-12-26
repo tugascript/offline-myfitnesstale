@@ -18,11 +18,13 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../../../data/repositories/core/inputs/page_request.dart';
 import '../../../data/repositories/weight/dtos/weight_record_dto.dart';
 import '../../../data/repositories/weight/inputs/weight_goal_input.dart';
 import '../../../data/repositories/weight/inputs/weight_record_input.dart';
 import '../../../data/repositories/weight/weight_record_repository.dart';
 import '../../../data/services/common.dart';
+import '../../../data/utils/dates.dart';
 import '../../../data/utils/enums.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
@@ -33,12 +35,12 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
   final WeightRecordRepository _weightRecordService;
   final Logger _logger = Logger("WeightRecordCubit");
   int _activeMutations = 0;
-  ({int? limit})? _activeRecordsLimit;
+  ({PageRequest? pagination})? _activeRecordsScope;
 
   bool get hasUncappedRecordsLimit =>
-      _activeRecordsLimit != null && _activeRecordsLimit!.limit == null;
+      _activeRecordsScope != null && _activeRecordsScope!.pagination == null;
 
-  bool get hasRequestedRecordsRange => _activeRecordsLimit != null;
+  bool get hasRequestedRecordsRange => _activeRecordsScope != null;
 
   WeightRecordCubit({required WeightRecordRepository weightRecordRepository})
     : _weightRecordService = weightRecordRepository,
@@ -484,21 +486,23 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
 
   Future<void> getWeightRecords({
     (DateTime start, DateTime end)? dateRange,
-    int? limit = kDefaultLimit,
-    int offset = kDefaultOffset,
+    PageRequest? pagination = const PageRequest(),
   }) async {
     _logger.info("Getting weight records");
     final requestId = state.recordsRequestId + 1;
     final previousRecordsError = state.recordsError;
     final dateRangeChanged = state.recordPagination.dateRange != dateRange;
     final isLoadMore =
-        offset > 0 &&
+        pagination != null &&
+        pagination.offset > 0 &&
         !dateRangeChanged &&
         !state.isLoadingRecords &&
         state.weightRecords.isNotEmpty;
-    final effectiveOffset = isLoadMore ? offset : 0;
+    final effectivePagination = isLoadMore
+        ? pagination
+        : pagination?.copyWith(offset: 0);
     if (!isLoadMore) {
-      _activeRecordsLimit = (limit: limit);
+      _activeRecordsScope = (pagination: effectivePagination);
     }
     emit(
       state.copyWith(
@@ -507,7 +511,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         recordPagination: !isLoadMore
             ? state.recordPagination.copyWith(
                 dateRange: Nullable(dateRange),
-                limit: limit,
+                limit: effectivePagination?.limit ?? 0,
                 offset: 0,
                 total: 0,
               )
@@ -524,8 +528,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     _logger.info("Fetching paginated weight records");
     final result = await _weightRecordService.getWeightRecords(
       dateRange: dateRange,
-      limit: limit,
-      offset: effectiveOffset,
+      pagination: effectivePagination,
     );
     if (isClosed || requestId != state.recordsRequestId) return;
     if (result.isErr()) {
@@ -554,7 +557,8 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     final paginatedData = result.value;
     final weightRecords = paginatedData.data;
     final preservedLimit = isLoadMore
-        ? (_activeRecordsLimit?.limit ?? state.recordPagination.limit)
+        ? (_activeRecordsScope?.pagination?.limit ??
+              state.recordPagination.limit)
         : paginatedData.limit;
 
     emit(
@@ -662,6 +666,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
       finished = true;
       await _refreshWeightRecordState(
         selectedWeightRecord: Nullable(result.value),
+        mutatedRecord: result.value,
       );
       return true;
     } finally {
@@ -717,6 +722,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
       finished = true;
       await _refreshWeightRecordState(
         selectedWeightRecord: Nullable(result.value),
+        mutatedRecord: result.value,
       );
       return true;
     } finally {
@@ -772,6 +778,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
         selectedWeightRecord: state.selectedWeightRecord?.id == id
             ? const Nullable(null)
             : null,
+        deletedRecordId: id,
       );
       return true;
     } finally {
@@ -781,15 +788,134 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
     }
   }
 
+  bool _isWithinDateRange(
+    DateTime recordDate,
+    (DateTime start, DateTime end)? dateRange,
+  ) {
+    if (dateRange == null) return true;
+    final unix = DateUtilities.getDateUnix(recordDate);
+    final startUnix = DateUtilities.getDateUnix(
+      DateTime(
+        dateRange.$1.year,
+        dateRange.$1.month,
+        dateRange.$1.day,
+        0,
+        0,
+        0,
+      ),
+    );
+    final endUnix = DateUtilities.getDateUnix(
+      DateTime(
+        dateRange.$2.year,
+        dateRange.$2.month,
+        dateRange.$2.day,
+        23,
+        59,
+        59,
+      ),
+    );
+    return unix >= startUnix && unix <= endUnix;
+  }
+
   Future<void> _refreshWeightRecordState({
     Nullable<WeightRecordDto>? selectedWeightRecord,
+    WeightRecordDto? mutatedRecord,
+    int? deletedRecordId,
   }) async {
     var finished = false;
     try {
-      final recordsRequestId = state.recordsRequestId + 1;
-      final latestRequestId = state.latestRequestId + 1;
       final dateRange = state.recordPagination.dateRange;
       final limit = state.recordPagination.limit;
+      final refreshPagination = _activeRecordsScope != null
+          ? _activeRecordsScope!.pagination
+          : (limit > 0 ? PageRequest(limit: limit) : null);
+
+      final canSyncInMemory =
+          !state.isLoadingRecords &&
+          state.recordsError == null &&
+          _activeRecordsScope != null &&
+          state.weightRecords.length == state.recordPagination.total;
+      if (canSyncInMemory) {
+        List<WeightRecordDto>? syncedRecords;
+        int? totalDelta;
+        if (mutatedRecord != null) {
+          final next = [
+            for (final item in state.weightRecords)
+              if (item.id != mutatedRecord.id) item,
+          ];
+          final existed = next.length != state.weightRecords.length;
+          if (_isWithinDateRange(mutatedRecord.recordDate, dateRange)) {
+            final mutatedUnix = DateUtilities.getDateUnix(
+              mutatedRecord.recordDate,
+            );
+            var insertAt = next.length;
+            for (var i = 0; i < next.length; i++) {
+              final itemUnix = DateUtilities.getDateUnix(next[i].recordDate);
+              final byDate = itemUnix.compareTo(mutatedUnix);
+              if (byDate < 0 ||
+                  (byDate == 0 && next[i].id < mutatedRecord.id)) {
+                insertAt = i;
+                break;
+              }
+            }
+            next.insert(insertAt, mutatedRecord);
+            totalDelta = existed ? 0 : 1;
+          } else {
+            totalDelta = existed ? -1 : 0;
+          }
+          if (refreshPagination == null ||
+              next.length <= refreshPagination.limit) {
+            syncedRecords = next;
+          }
+        } else if (deletedRecordId != null) {
+          final next = [
+            for (final item in state.weightRecords)
+              if (item.id != deletedRecordId) item,
+          ];
+          if (next.length != state.weightRecords.length) {
+            syncedRecords = next;
+            totalDelta = -1;
+          }
+        }
+
+        if (syncedRecords != null && totalDelta != null) {
+          final nextTotal = (state.recordPagination.total + totalDelta).clamp(
+            0,
+            state.recordPagination.total + 1,
+          );
+          final canSyncLatest =
+              dateRange == null &&
+              !state.isLoadingLatest &&
+              state.latestError == null;
+          if (canSyncLatest) {
+            final previousError = state.error;
+            final shouldClearSharedError =
+                previousError != null &&
+                state.error != state.activeGoalError &&
+                state.error != state.goalsError &&
+                state.error != state.recordsError &&
+                state.error != state.latestError;
+            finished = true;
+            emit(
+              state.copyWith(
+                selectedWeightRecord: selectedWeightRecord,
+                weightRecords: syncedRecords,
+                recordPagination: state.recordPagination.copyWith(
+                  total: nextTotal,
+                  limit: refreshPagination?.limit ?? syncedRecords.length,
+                ),
+                latestWeightRecord: Nullable(syncedRecords.firstOrNull),
+                isLoading: _finishMutation(),
+                error: shouldClearSharedError ? const Nullable(null) : null,
+              ),
+            );
+            return;
+          }
+        }
+      }
+
+      final recordsRequestId = state.recordsRequestId + 1;
+      final latestRequestId = state.latestRequestId + 1;
       final previousError = state.error;
       final previousRecordsError = state.recordsError;
       final previousLatestError = state.latestError;
@@ -815,8 +941,7 @@ class WeightRecordCubit extends Cubit<WeightRecordState> {
 
       final recordsFuture = _weightRecordService.getWeightRecords(
         dateRange: dateRange,
-        limit: _activeRecordsLimit != null ? _activeRecordsLimit!.limit : limit,
-        offset: 0,
+        pagination: refreshPagination,
       );
       final latestFuture = _weightRecordService.getLatestRecorded();
 

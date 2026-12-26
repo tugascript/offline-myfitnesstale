@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/inputs/page_request.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_record_dto.dart';
 import '../../../../data/utils/enums.dart';
@@ -65,7 +66,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       preserveNull: cubit.hasRequestedRecordsRange,
     );
     widget.scrollController?.addListener(_onScroll);
-    _load(limit: null, offset: 0);
+    _load(pagination: null);
   }
 
   @override
@@ -76,10 +77,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       widget.scrollController?.addListener(_onScroll);
     }
     if (oldWidget.exercise.id != widget.exercise.id) {
-      _load(
-        limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
-        offset: 0,
-      );
+      _load(pagination: _initialPagination);
     }
   }
 
@@ -94,13 +92,15 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     _loadMoreIfAvailable();
   }
 
-  void _load({required int? limit, required int offset}) {
-    final range = _dateRange;
+  PageRequest? get _initialPagination => _showChart
+      ? null
+      : const PageRequest(limit: ExerciseRecordsHistory.pageSize);
+
+  void _load({required PageRequest? pagination}) {
     context.read<ExerciseRecordCubit>().getExerciseRecords(
-      dateRange: range != null ? (range.start, range.end) : null,
+      dateRange: HistoryDatePolicy.toRecord(_dateRange),
       exerciseId: widget.exercise.id,
-      limit: limit,
-      offset: offset,
+      pagination: pagination,
     );
   }
 
@@ -115,8 +115,10 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       return;
     }
     _load(
-      limit: ExerciseRecordsHistory.pageSize,
-      offset: state.exerciseRecords.length,
+      pagination: PageRequest(
+        limit: ExerciseRecordsHistory.pageSize,
+        offset: state.exerciseRecords.length,
+      ),
     );
   }
 
@@ -129,13 +131,13 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     final matchesExercise =
         state.recordPagination.exerciseId == widget.exercise.id;
     if (!matchesExercise) {
-      _load(limit: null, offset: 0);
+      _load(pagination: null);
       return;
     }
     if (state.isLoadingRecords ||
         !cubit.hasUncappedRecordsLimit ||
         state.exerciseRecords.length < state.recordPagination.total) {
-      _load(limit: null, offset: 0);
+      _load(pagination: null);
     }
   }
 
@@ -147,10 +149,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
     if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
       widget.scrollController!.jumpTo(0);
     }
-    _load(
-      limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
-      offset: 0,
-    );
+    _load(pagination: _initialPagination);
   }
 
   @override
@@ -199,8 +198,11 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
               child: ExerciseProgressErrorCard(
                 message: state.recordsError!.description,
                 onRetry: () => _load(
-                  limit: _showChart ? null : ExerciseRecordsHistory.pageSize,
-                  offset: 0,
+                  pagination: _showChart
+                      ? null
+                      : const PageRequest(
+                          limit: ExerciseRecordsHistory.pageSize,
+                        ),
                 ),
               ),
             ),
@@ -245,7 +247,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
                   padding: EdgeInsets.only(top: sizes.spacing),
                   child: ExerciseProgressErrorCard(
                     message: state.recordsError!.description,
-                    onRetry: () => _load(limit: null, offset: 0),
+                    onRetry: () => _load(pagination: null),
                   ),
                 ),
               ),
@@ -275,17 +277,22 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
               loadMoreButtonKey: const ValueKey('strength-detail-load-more'),
               retryButtonKey: const ValueKey('strength-detail-load-more-retry'),
               onLoadMore: () => _load(
-                limit: ExerciseRecordsHistory.pageSize,
-                offset: records.length,
+                pagination: PageRequest(
+                  limit: ExerciseRecordsHistory.pageSize,
+                  offset: records.length,
+                ),
               ),
               onRetry: lastErrorIsLoadMore
                   ? () => _load(
-                      limit: ExerciseRecordsHistory.pageSize,
-                      offset: records.length,
+                      pagination: PageRequest(
+                        limit: ExerciseRecordsHistory.pageSize,
+                        offset: records.length,
+                      ),
                     )
                   : () => _load(
-                      limit: ExerciseRecordsHistory.pageSize,
-                      offset: 0,
+                      pagination: const PageRequest(
+                        limit: ExerciseRecordsHistory.pageSize,
+                      ),
                     ),
             ),
           ];

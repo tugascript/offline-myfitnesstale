@@ -363,8 +363,6 @@ final class SeedRepository implements Repository {
           }
 
           return ok(await _buildStatuses(installedByPack));
-        } on ServiceError<OperationErrorTypes> catch (error) {
-          return err(error);
         } on SeedPackCallbackException {
           rethrow;
         } catch (error, stackTrace) {
@@ -384,8 +382,6 @@ final class SeedRepository implements Repository {
         transaction: transaction,
         action: run,
       );
-    } on ServiceError<OperationErrorTypes> catch (error) {
-      return err(error);
     } on SeedPackCallbackException catch (callbackError) {
       return err(callbackError.error);
     } catch (error, stackTrace) {
