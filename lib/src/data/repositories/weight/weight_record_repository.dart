@@ -440,40 +440,12 @@ final class WeightRecordRepository implements Repository {
     _logger.info('Getting weight records');
 
     final WhereBuilder query = WhereBuilder();
-    if (dateRange != null) {
-      // Start of day for the start date
-      final startOfDay = DateTime(
-        dateRange.$1.year,
-        dateRange.$1.month,
-        dateRange.$1.day,
-        0,
-        0,
-        0,
-      );
-
-      // End of day for the end date (1 millisecond before the next day)
-      final endOfDay = DateTime(
-        dateRange.$2.year,
-        dateRange.$2.month,
-        dateRange.$2.day,
-        23,
-        59,
-        59,
-      );
-
-      query.and(
-        WeightRecordColumns.recordDate.greaterThanOrEqual,
-        DateUtilities.getDateUnix(startOfDay),
-      );
-      query.and(
-        WeightRecordColumns.recordDate.lessThanOrEqual,
-        DateUtilities.getDateUnix(endOfDay),
-      );
-    }
+    applyDateRangeFilter(query, WeightRecordColumns.recordDate, dateRange);
 
     try {
       final pageResult = await fetchPaginatedWithTotal(
         failureType: OperationErrorTypes.operationFailure,
+        invalidInputType: OperationErrorTypes.invalidInput,
         dao: _weightRecordDao,
         pagination: pagination,
         where: query.where,

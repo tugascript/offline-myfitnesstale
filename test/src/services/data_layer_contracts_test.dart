@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/daily_nutrition_log_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
@@ -168,9 +169,11 @@ void main() {
       fromMap: Equipment.fromMap,
     );
 
-    test('Dao.selectMany handles empty orderBy and startResultTransaction rolls back on Err', () async {
+    test('Dao.selectMany handles empty orderBy and startTransaction rolls back on Err', () async {
       final rollbackResult = await equipmentDao
-          .startResultTransaction<int, SingleErrorTypes>((txn) async {
+          .startTransaction<Result<int, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
             final id = await equipmentDao.insert(
               Equipment.create(
                 name: 'Rollback Bar',
@@ -190,7 +193,9 @@ void main() {
       expect(await equipmentDao.selectMany(orderBy: const []), isEmpty);
 
       final commitResult = await equipmentDao
-          .startResultTransaction<int, SingleErrorTypes>((txn) async {
+          .startTransaction<Result<int, ServiceError<SingleErrorTypes>>>((
+            txn,
+          ) async {
             final id = await equipmentDao.insert(
               Equipment.create(
                 name: 'Committed Bar',
@@ -203,6 +208,153 @@ void main() {
       expect(commitResult.isOk(), isTrue);
       final rows = await equipmentDao.selectMany(orderBy: const []);
       expect(rows.map((e) => e.name), const ['Committed Bar']);
+    });
+
+    test('runResultTransaction commits Ok, rolls back Err, and maps thrown exceptions', () async {
+      final logger = Logger('DataLayerContractsTest');
+      final errResult = await runResultTransaction<int, SingleErrorTypes>(
+        dao: equipmentDao,
+        logger: logger,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'tx failed',
+        action: (txn) async {
+          await equipmentDao.insert(
+            Equipment.create(name: 'Err Bar', rarity: EquipmentRarity.common),
+            txn,
+          );
+          return err(
+            const ServiceError(
+              type: SingleErrorTypes.invalidInput,
+              description: 'nope',
+            ),
+          );
+        },
+      );
+      expect(errResult.isErr(), isTrue);
+      expect(errResult.error.type, SingleErrorTypes.invalidInput);
+      expect(await equipmentDao.selectMany(), isEmpty);
+
+      final thrownResult = await runResultTransaction<int, SingleErrorTypes>(
+        dao: equipmentDao,
+        logger: logger,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'tx failed',
+        action: (txn) async {
+          await equipmentDao.insert(
+            Equipment.create(name: 'Throw Bar', rarity: EquipmentRarity.common),
+            txn,
+          );
+          throw StateError('boom');
+        },
+      );
+      expect(thrownResult.isErr(), isTrue);
+      expect(thrownResult.error.type, SingleErrorTypes.operationFailure);
+      expect(thrownResult.error.description, 'tx failed');
+      expect(await equipmentDao.selectMany(), isEmpty);
+
+      final okResult = await runResultTransaction<int, SingleErrorTypes>(
+        dao: equipmentDao,
+        logger: logger,
+        failureType: SingleErrorTypes.operationFailure,
+        failureDescription: 'tx failed',
+        action: (txn) async => ok(
+          await equipmentDao.insert(
+            Equipment.create(name: 'Ok Bar', rarity: EquipmentRarity.common),
+            txn,
+          ),
+        ),
+      );
+      expect(okResult.isOk(), isTrue);
+      expect((await equipmentDao.selectMany()).map((e) => e.name), const [
+        'Ok Bar',
+      ]);
+    });
+
+    test('runInTransactionOrSavepoint commits Ok, rolls back Err/throw, and validates name', () async {
+      await expectLater(
+        () => runInTransactionOrSavepoint<void, OperationErrorTypes>(
+          dao: equipmentDao,
+          savepoint: 'bad-name; DROP',
+          action: (_) async => ok(null),
+        ),
+        throwsArgumentError,
+      );
+
+      final txResult = await equipmentDao
+          .startTransaction<Result<void, ServiceError<OperationErrorTypes>>>((
+            txn,
+          ) async {
+            await equipmentDao.insert(
+              Equipment.create(name: 'Outer', rarity: EquipmentRarity.common),
+              txn,
+            );
+
+            final spErr =
+                await runInTransactionOrSavepoint<void, OperationErrorTypes>(
+                  dao: equipmentDao,
+                  savepoint: 'sp_err',
+                  transaction: txn,
+                  action: (innerTxn) async {
+                    await equipmentDao.insert(
+                      Equipment.create(
+                        name: 'RolledBackErr',
+                        rarity: EquipmentRarity.common,
+                      ),
+                      innerTxn,
+                    );
+                    return err(
+                      const ServiceError(
+                        type: OperationErrorTypes.invalidInput,
+                        description: 'rollback inner',
+                      ),
+                    );
+                  },
+                );
+            expect(spErr.isErr(), isTrue);
+
+            await expectLater(
+              () => runInTransactionOrSavepoint<void, OperationErrorTypes>(
+                dao: equipmentDao,
+                savepoint: 'sp_throw',
+                transaction: txn,
+                action: (innerTxn) async {
+                  await equipmentDao.insert(
+                    Equipment.create(
+                      name: 'RolledBackThrow',
+                      rarity: EquipmentRarity.common,
+                    ),
+                    innerTxn,
+                  );
+                  throw StateError('inner boom');
+                },
+              ),
+              throwsStateError,
+            );
+
+            final spOk =
+                await runInTransactionOrSavepoint<void, OperationErrorTypes>(
+                  dao: equipmentDao,
+                  savepoint: 'sp_ok',
+                  transaction: txn,
+                  action: (innerTxn) async {
+                    await equipmentDao.insert(
+                      Equipment.create(
+                        name: 'InnerOk',
+                        rarity: EquipmentRarity.common,
+                      ),
+                      innerTxn,
+                    );
+                    return ok(null);
+                  },
+                );
+            expect(spOk.isOk(), isTrue);
+            return ok(null);
+          });
+      expect(txResult.isOk(), isTrue);
+      final names = (await equipmentDao.selectMany(
+        orderBy: [EquipmentColumns.name.orderAsc],
+      )).map((e) => e.name);
+      expect(names, const ['InnerOk', 'Outer']);
     });
 
     test('Dao.enqueueDeleteManyInChunks rejects invalid chunk sizes and deletes across chunks', () async {
@@ -249,9 +401,11 @@ void main() {
       expect(await equipmentDao.selectMany(), isEmpty);
     });
 
-    test('fetchPaginatedWithTotal supports pagination: null, paging, and trx visibility', () async {
+    test('fetchPaginatedWithTotal supports pagination: null, paging, final-page short-circuit, and trx visibility', () async {
       final result = await equipmentDao
-          .startResultTransaction<void, OperationErrorTypes>((txn) async {
+          .startTransaction<Result<void, ServiceError<OperationErrorTypes>>>((
+            txn,
+          ) async {
             for (var i = 1; i <= 3; i++) {
               await equipmentDao.insert(
                 Equipment.create(
@@ -273,19 +427,55 @@ void main() {
             expect(allRows.value.$1, hasLength(3));
             expect(allRows.value.$2, 3);
 
-            final page = await fetchPaginatedWithTotal(
+            final firstPage = await fetchPaginatedWithTotal(
               failureType: OperationErrorTypes.operationFailure,
               dao: equipmentDao,
               pagination: const PageRequest(limit: 2, offset: 0),
               orderBy: [EquipmentColumns.name.orderAsc],
               trx: txn,
             );
-            expect(page.isOk(), isTrue);
-            expect(page.value.$1.map((e) => e.name), const [
+            expect(firstPage.isOk(), isTrue);
+            expect(firstPage.value.$1.map((e) => e.name), const [
               'Item 1',
               'Item 2',
             ]);
-            expect(page.value.$2, 3);
+            expect(firstPage.value.$2, 3);
+
+            // Offset > 0 partial final page: total is exact (offset + rows.length).
+            final finalPage = await fetchPaginatedWithTotal(
+              failureType: OperationErrorTypes.operationFailure,
+              dao: equipmentDao,
+              pagination: const PageRequest(limit: 2, offset: 2),
+              orderBy: [EquipmentColumns.name.orderAsc],
+              trx: txn,
+            );
+            expect(finalPage.isOk(), isTrue);
+            expect(finalPage.value.$1.map((e) => e.name), const ['Item 3']);
+            expect(finalPage.value.$2, 3);
+
+            // Offset > 0 past-end empty page: falls back to COUNT(*).
+            final emptyPage = await fetchPaginatedWithTotal(
+              failureType: OperationErrorTypes.operationFailure,
+              dao: equipmentDao,
+              pagination: const PageRequest(limit: 2, offset: 10),
+              orderBy: [EquipmentColumns.name.orderAsc],
+              trx: txn,
+            );
+            expect(emptyPage.isOk(), isTrue);
+            expect(emptyPage.value.$1, isEmpty);
+            expect(emptyPage.value.$2, 3);
+
+            // First page shorter than limit.
+            final shortFirstPage = await fetchPaginatedWithTotal(
+              failureType: OperationErrorTypes.operationFailure,
+              dao: equipmentDao,
+              pagination: const PageRequest(limit: 10, offset: 0),
+              orderBy: [EquipmentColumns.name.orderAsc],
+              trx: txn,
+            );
+            expect(shortFirstPage.isOk(), isTrue);
+            expect(shortFirstPage.value.$1, hasLength(3));
+            expect(shortFirstPage.value.$2, 3);
 
             return ok(null);
           });
@@ -313,7 +503,9 @@ void main() {
       );
 
       final txResult = await exerciseDao
-          .startResultTransaction<void, OperationErrorTypes>((txn) async {
+          .startTransaction<Result<void, ServiceError<OperationErrorTypes>>>((
+            txn,
+          ) async {
             final exId = await exerciseDao.insert(
               Exercise.create(name: 'Bench', type: ExerciseType.strength),
               txn,

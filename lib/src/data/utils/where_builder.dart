@@ -85,8 +85,8 @@ final class WhereBuilder {
     final clause = group.where;
     if (clause == null) return;
     _where.add(_WhereStatement(clause, _WhereUnion.and));
-    if (group.args != null) {
-      _args.addAll(group.args!);
+    if (group._args.isNotEmpty) {
+      _args.addAll(group._args);
     }
   }
 
@@ -94,8 +94,8 @@ final class WhereBuilder {
     final clause = group.where;
     if (clause == null) return;
     _where.add(_WhereStatement(clause, _WhereUnion.or));
-    if (group.args != null) {
-      _args.addAll(group.args!);
+    if (group._args.isNotEmpty) {
+      _args.addAll(group._args);
     }
   }
 }

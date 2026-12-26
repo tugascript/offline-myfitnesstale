@@ -24,6 +24,7 @@ import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../models/sqlite/model.dart';
 import '../../services/sqlite/dao.dart';
+import '../../utils/dates.dart';
 import '../../utils/where_builder.dart';
 import 'inputs/page_request.dart';
 
@@ -48,12 +49,55 @@ Result<PageRequest, ServiceError<E>> validatePageRequest<E extends ErrorTypes>({
   return ok(PageRequest(limit: limit, offset: offset));
 }
 
+/// Applies an inclusive local calendar-day range filter on [column] to [query].
+void applyDateRangeFilter(
+  WhereBuilder query,
+  Columns column,
+  (DateTime, DateTime)? dateRange,
+) {
+  if (dateRange == null) return;
+  final (start, end) = dateRange;
+  final startOfDay = DateTime(start.year, start.month, start.day, 0, 0, 0);
+  final endOfDay = DateTime(end.year, end.month, end.day, 23, 59, 59);
+  query
+    ..and(column.greaterThanOrEqual, DateUtilities.getDateUnix(startOfDay))
+    ..and(column.lessThanOrEqual, DateUtilities.getDateUnix(endOfDay));
+}
+
+/// Runs [action] inside a `Result`-aware SQLite transaction on [dao],
+/// catching unexpected exceptions, logging them via [logger], and mapping
+/// them to a [ServiceError] with [failureType] and [failureDescription].
+Future<Result<T, ServiceError<E>>>
+runResultTransaction<T, E extends ErrorTypes>({
+  required Dao<dynamic> dao,
+  required Logger logger,
+  required E failureType,
+  required String failureDescription,
+  required Future<Result<T, ServiceError<E>>> Function(Transaction txn) action,
+  bool? exclusive,
+  String? logMessage,
+}) async {
+  try {
+    return await dao.startTransaction<Result<T, ServiceError<E>>>(
+      action,
+      exclusive: exclusive,
+    );
+  } catch (error, stackTrace) {
+    logger.severe(logMessage ?? failureDescription, error, stackTrace);
+    return err(
+      ServiceError(type: failureType, description: failureDescription),
+    );
+  }
+}
+
 /// Fetches a paginated slice of rows and its total matching count, skipping
-/// the `COUNT(*)` query when the first page returns fewer rows than
-/// [PageRequest.limit] or when [pagination] is `null` (full range).
+/// the `COUNT(*)` query when [pagination] is `null`, on the first page when
+/// fewer rows than [PageRequest.limit] are returned, or on a non-empty partial
+/// final page where `offset + rows.length` is exact.
 Future<Result<(List<T>, int), ServiceError<E>>>
 fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
   required E failureType,
+  E? invalidInputType,
   required Dao<T> dao,
   PageRequest? pagination,
   String? where,
@@ -75,44 +119,26 @@ fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
     if (pagination.limit <= 0 || pagination.offset < 0) {
       return err(
         ServiceError(
-          type: failureType,
+          type: invalidInputType ?? failureType,
           description: 'Invalid pagination parameters',
         ),
       );
     }
 
-    if (pagination.offset == 0) {
-      final rows = await dao.selectMany(
-        limit: pagination.limit,
-        offset: 0,
-        where: where,
-        whereArgs: whereArgs,
-        orderBy: orderBy,
-        trx: trx,
-      );
-      if (rows.length < pagination.limit) {
-        return ok((rows, rows.length));
-      }
-      final total = await dao.count(
-        where: where,
-        whereArgs: whereArgs,
-        trx: trx,
-      );
-      return ok((rows, total));
+    final rows = await dao.selectMany(
+      limit: pagination.limit,
+      offset: pagination.offset,
+      where: where,
+      whereArgs: whereArgs,
+      orderBy: orderBy,
+      trx: trx,
+    );
+    if (rows.length < pagination.limit &&
+        (pagination.offset == 0 || rows.isNotEmpty)) {
+      return ok((rows, pagination.offset + rows.length));
     }
-
-    final page = await (
-      dao.selectMany(
-        limit: pagination.limit,
-        offset: pagination.offset,
-        where: where,
-        whereArgs: whereArgs,
-        orderBy: orderBy,
-        trx: trx,
-      ),
-      dao.count(where: where, whereArgs: whereArgs, trx: trx),
-    ).wait;
-    return ok(page);
+    final total = await dao.count(where: where, whereArgs: whereArgs, trx: trx);
+    return ok((rows, total));
   } catch (error, stackTrace) {
     _logger.severe('Failed to fetch page', error, stackTrace);
     return err(
@@ -167,6 +193,26 @@ selectManyInChunks<T extends Model, E extends ErrorTypes>({
 int _savepointCounter = 0;
 final RegExp _validSavepointPattern = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
+Future<void> _rollbackAndReleaseSavepoint(
+  Transaction transaction,
+  String sp,
+) async {
+  var rolledBack = false;
+  try {
+    await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
+    rolledBack = true;
+  } catch (_) {
+    // Preserve the original failure if the transaction is already aborted.
+  }
+  if (rolledBack) {
+    try {
+      await transaction.execute('RELEASE SAVEPOINT $sp');
+    } catch (_) {
+      // Preserve the original failure if the savepoint no longer exists.
+    }
+  }
+}
+
 /// Runs [action] inside a `SAVEPOINT` when [transaction] is provided, or
 /// inside a new transaction on [dao] otherwise. Rolls back on either an `err`
 /// result or a thrown exception.
@@ -193,37 +239,11 @@ runInTransactionOrSavepoint<T, E extends ErrorTypes>({
   try {
     result = await action(transaction);
   } catch (_) {
-    var rolledBack = false;
-    try {
-      await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
-      rolledBack = true;
-    } catch (_) {
-      // Preserve the original exception if the transaction is already aborted.
-    }
-    if (rolledBack) {
-      try {
-        await transaction.execute('RELEASE SAVEPOINT $sp');
-      } catch (_) {
-        // Preserve the original exception if the savepoint no longer exists.
-      }
-    }
+    await _rollbackAndReleaseSavepoint(transaction, sp);
     rethrow;
   }
   if (result.isErr()) {
-    var rolledBack = false;
-    try {
-      await transaction.execute('ROLLBACK TO SAVEPOINT $sp');
-      rolledBack = true;
-    } catch (_) {
-      // Preserve the original ServiceError if the outer transaction is aborted.
-    }
-    if (rolledBack) {
-      try {
-        await transaction.execute('RELEASE SAVEPOINT $sp');
-      } catch (_) {
-        // Preserve the original ServiceError if the savepoint no longer exists.
-      }
-    }
+    await _rollbackAndReleaseSavepoint(transaction, sp);
     return result;
   }
   await transaction.execute('RELEASE SAVEPOINT $sp');

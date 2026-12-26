@@ -80,11 +80,7 @@ class _CardioExerciseRecordsHistoryState
       widget.scrollController?.addListener(_onScroll);
     }
     if (oldWidget.exercise.id != widget.exercise.id) {
-      _load(
-        pagination: _showChart
-            ? null
-            : const PageRequest(limit: CardioExerciseRecordsHistory.pageSize),
-      );
+      _load(pagination: _initialPagination);
     }
   }
 
@@ -99,11 +95,14 @@ class _CardioExerciseRecordsHistoryState
     _loadMoreIfAvailable();
   }
 
+  PageRequest? get _initialPagination => _showChart
+      ? null
+      : const PageRequest(limit: CardioExerciseRecordsHistory.pageSize);
+
   void _load({required PageRequest? pagination}) {
-    final range = _dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
       exerciseId: widget.exercise.id,
-      dateRange: range != null ? (range.start, range.end) : null,
+      dateRange: HistoryDatePolicy.toRecord(_dateRange),
       pagination: pagination,
     );
   }
@@ -153,11 +152,7 @@ class _CardioExerciseRecordsHistoryState
     if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
       widget.scrollController!.jumpTo(0);
     }
-    _load(
-      pagination: _showChart
-          ? null
-          : const PageRequest(limit: CardioExerciseRecordsHistory.pageSize),
-    );
+    _load(pagination: _initialPagination);
   }
 
   Future<void> _confirmDelete(int recordId) async {

@@ -55,13 +55,21 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
   List<WeightRecordDto> _cachedReversedChartRecords = const [];
 
   List<WeightRecordDto> _reversedChartRecords(List<WeightRecordDto> source) {
-    if (!identical(_cachedSourceRecords, source) &&
-        !listEquals(_cachedSourceRecords, source)) {
-      _cachedSourceRecords = source;
-      _cachedReversedChartRecords = source.reversed.toList(growable: false);
+    if (identical(_cachedSourceRecords, source)) {
+      return _cachedReversedChartRecords;
     }
+    if (listEquals(_cachedSourceRecords, source)) {
+      _cachedSourceRecords = source;
+      return _cachedReversedChartRecords;
+    }
+    _cachedSourceRecords = source;
+    _cachedReversedChartRecords = source.reversed.toList(growable: false);
     return _cachedReversedChartRecords;
   }
+
+  PageRequest? get _initialPagination => _showChart
+      ? null
+      : const PageRequest(limit: WeightRecordsHistory.pageSize);
 
   @override
   void initState() {
@@ -139,11 +147,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
     if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
       widget.scrollController!.jumpTo(0);
     }
-    _load(
-      pagination: _showChart
-          ? null
-          : const PageRequest(limit: WeightRecordsHistory.pageSize),
-    );
+    _load(pagination: _initialPagination);
   }
 
   @override

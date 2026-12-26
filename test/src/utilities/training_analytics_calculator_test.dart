@@ -88,6 +88,61 @@ void main() {
       expect(result.weeklyBuckets.length, 4);
       // Duplicate chest in secondary must not inflate chest beyond 2.0 / 4.
       expect(result.muscleWeeklySets[Muscle.chest], 0.5);
+
+      final weekIndices = TrainingAnalyticsCalculator.resolveSessionWeekIndices(
+        weeks: 4,
+        now: now,
+        sessions: [
+          AnalyticsWorkoutSession(
+            id: 1,
+            completedAt: DateTime(2026, 12, 22),
+            isCardio: false,
+          ),
+          AnalyticsWorkoutSession(
+            id: 2,
+            completedAt: DateTime(2026, 12, 21),
+            isCardio: true,
+          ),
+        ],
+      );
+      final aggregated = TrainingAnalyticsCalculator.calculateAggregated(
+        weeks: 4,
+        now: now,
+        sessions: [
+          AnalyticsWorkoutSession(
+            id: 1,
+            completedAt: DateTime(2026, 12, 22),
+            isCardio: false,
+          ),
+          AnalyticsWorkoutSession(
+            id: 2,
+            completedAt: DateTime(2026, 12, 21),
+            isCardio: true,
+          ),
+        ],
+        weekIndexBySession: weekIndices,
+        strengthSessionsData: const [
+          AggregatedStrengthSessionEntry(
+            workoutRecordId: 1,
+            setCount: 2,
+            tonnageGrams: 1000000,
+          ),
+        ],
+        strengthExercisesData: const [
+          AggregatedStrengthExerciseEntry(
+            setCount: 2,
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(
+              primary: {Muscle.chest},
+              secondary: {Muscle.chest, Muscle.triceps},
+            ),
+          ),
+        ],
+        cardioSets: const [
+          AnalyticsCardioSetEntry(workoutRecordId: 2, durationSecs: 1800),
+        ],
+      );
+      expect(aggregated, result);
       expect(result.muscleWeeklySets[Muscle.triceps], 0.25);
       expect(result.heatmapMuscles.primary, contains(Muscle.chest));
       expect(result.heatmapMuscles.primary, contains(Muscle.triceps));

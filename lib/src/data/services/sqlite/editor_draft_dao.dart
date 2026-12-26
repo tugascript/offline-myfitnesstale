@@ -24,10 +24,12 @@ import 'dao.dart';
 import 'database_helper.dart';
 
 class EditorDraftDao {
+  final DatabaseHelper _databaseHelper;
   final Dao<EditorDraft> _dao;
 
   EditorDraftDao([DatabaseHelper? databaseHelper])
-    : _dao = Dao<EditorDraft>(
+    : _databaseHelper = databaseHelper ?? DatabaseHelper(),
+      _dao = Dao<EditorDraft>(
         databaseHelper: databaseHelper ?? DatabaseHelper(),
         tableName: EditorDraft.table,
         fromMap: EditorDraft.fromMap,
@@ -106,6 +108,23 @@ class EditorDraftDao {
   }
 
   Future<void> write(String scope, String payload, [Transaction? trx]) async {
+    final DatabaseExecutor executor = trx ?? await _databaseHelper.db;
+    if (_databaseHelper.supportsWindowFunctions) {
+      final now = DateUtilities.getNowUtcUnix();
+      await executor.rawInsert(
+        'INSERT INTO ${EditorDraft.table} ('
+        '${EditorDraftColumns.scope.value}, '
+        '${EditorDraftColumns.payload.value}, '
+        '${EditorDraftColumns.createdAt.value}, '
+        '${EditorDraftColumns.updatedAt.value}'
+        ') VALUES (?, ?, ?, ?) '
+        'ON CONFLICT(${EditorDraftColumns.scope.value}) DO UPDATE SET '
+        '${EditorDraftColumns.payload.value} = excluded.${EditorDraftColumns.payload.value}, '
+        '${EditorDraftColumns.updatedAt.value} = excluded.${EditorDraftColumns.updatedAt.value}',
+        [scope, payload, now, now],
+      );
+      return;
+    }
     if (trx != null) {
       await _writeInExecutor(trx, scope, payload);
       return;

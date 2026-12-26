@@ -60,9 +60,8 @@ class CardioProgressHistory extends StatelessWidget {
   }
 
   void _defaultLoadMore(BuildContext context, int offset) {
-    final range = dateRange;
     context.read<ExerciseRecordCubit>().getCardioExerciseRecords(
-      dateRange: range != null ? (range.start, range.end) : null,
+      dateRange: HistoryDatePolicy.toRecord(dateRange),
       pagination: PageRequest(limit: pageSize, offset: offset),
     );
   }

@@ -20,7 +20,6 @@ import 'dart:math' as math;
 import 'package:logging/logging.dart';
 import 'package:sqflite/sqflite.dart';
 
-import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../models/sqlite/model.dart';
 import '../common.dart';
@@ -251,28 +250,40 @@ final class Dao<T extends Model> {
     }
   }
 
+  static Future<void> executeMultiRowInsert(
+    DatabaseExecutor db, {
+    required String tableName,
+    required List<Map<String, Object?>> rows,
+    bool ignoreConflicts = false,
+  }) async {
+    final chunks = _buildMultiRowInsertChunks(
+      tableName: tableName,
+      rows: rows,
+      ignoreConflicts: ignoreConflicts,
+    );
+    if (chunks.length == 1) {
+      await db.rawInsert(chunks.single.sql, chunks.single.args);
+      return;
+    }
+    final Batch batch = db.batch();
+    for (final chunk in chunks) {
+      batch.rawInsert(chunk.sql, chunk.args);
+    }
+    await batch.commit(noResult: true);
+  }
+
   Future<void> insertMany(List<T> models, [Transaction? trx]) async {
     if (models.isEmpty) return;
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     _logger.info(() => "insertMany: ${models.length}");
 
     final rows = [for (final model in models) model.toMap()];
-    final chunks = _buildMultiRowInsertChunks(
+    await executeMultiRowInsert(
+      db,
       tableName: _tableName,
       rows: rows,
       ignoreConflicts: true,
     );
-
-    if (chunks.length == 1) {
-      await db.rawInsert(chunks.single.sql, chunks.single.args);
-      return;
-    }
-
-    final Batch batch = db.batch();
-    for (final chunk in chunks) {
-      batch.rawInsert(chunk.sql, chunk.args);
-    }
-    await batch.commit(noResult: true);
   }
 
   Future<List<int>?> _tryInsertManyReturningIds(
@@ -477,15 +488,6 @@ final class Dao<T extends Model> {
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
     await db.execute(sql, arguments);
   }
-
-  Future<Result<R, ServiceError<E>>>
-  startResultTransaction<R, E extends ErrorTypes>(
-    Future<Result<R, ServiceError<E>>> Function(Transaction txn) action, {
-    bool? exclusive,
-  }) => startTransaction<Result<R, ServiceError<E>>>(
-    action,
-    exclusive: exclusive,
-  );
 
   Future<R> startTransaction<R>(
     Future<R> Function(Transaction txn) action, {
