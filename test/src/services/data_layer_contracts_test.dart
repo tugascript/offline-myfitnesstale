@@ -894,6 +894,22 @@ void main() {
         )).error.type,
         SingleErrorTypes.invalidInput,
       );
+
+      // After deleting the recipe, EditMealLogItemSheet falls back to quick-add;
+      // updateQuickFoodItem must allow the edit and clear the dangling recipeId.
+      expect((await recipeRepo.deleteRecipe(recipe.value.id)).isOk(), isTrue);
+      final deletedRecipeEdit = await macroRepo.updateQuickFoodItem(
+        itemId: recipeItemId,
+        input: quickInput,
+      );
+      expect(deletedRecipeEdit.isOk(), isTrue);
+      expect(deletedRecipeEdit.value.recipeId, isNull);
+      final editedItem = deletedRecipeEdit.value.items.single;
+      expect(editedItem.loggedFoodName, 'Override');
+      expect(editedItem.loggedCalories, 100);
+      expect(editedItem.loggedProtein, 5);
+      expect(editedItem.loggedCarbs, 10);
+      expect(editedItem.loggedFat, 2);
     });
 
     test('WeightRecordCubit clears recovered mutation error on in-memory fast path', () async {
