@@ -108,7 +108,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | **Spacing** | `quarterSpacing` (3.5), `halfSpacing` (7), `spacing` (14), `betweenSpacing` (17.5), `doubleSpacing` (28), `inputSpacing` (15) |
 | **Typography** | `smallFontSize` (13), `mediumSmallFontSize` (15.6), `fontSize` (16), `subtitleFontSize` (18), `sectionTitleFontSize` (21), `titleFontSize` (26), `mainTitleFontSize` (32.5), `doubleTitleFontSize` (52) |
 | **Icons** | `iconXs` (15), `iconSm` (19.2), `iconMd` (25), `iconLg` (30), `iconXl` (62.5), `iconHero` (100); text-paired: `bodyIconSize`, `subtitleIconSize`, `sectionTitleIconSize`, `titleIconSize`, `compactIconSize` |
-| **Constraints** | `minTapTarget` (≥48), `formFieldMinWidth` (192), `modalMaxWidth` (520), `mediaMaxHeight` (325), `progressBarHeight`, `switchThumbSize`, `settingsLabelWidth` (171), `chartAxisNameSize` (28), `chartBottomReservedSize` (32), `chartLeftReservedSize` (40), `elevation` (2) |
+| **Constraints** | `minTapTarget` (≥48), `formFieldMinWidth` (192), `modalMaxWidth` (520), `mediaMaxHeight` (325), `progressBarHeight`, `switchThumbSize`, `settingsLabelWidth` (171), `chartAxisNameSize` (28), `chartBottomReservedSize` (32), `chartLeftReservedSize` (40), `elevation` (2), `thumbnailSize` (55.25), `compactThumbnailSize` (46.8), `illustrationEmblemSize` (50), `illustrationEmptyWidth` (156), `illustrationEmptyHeight` (97.5), `segmentedGaugeHeight` (10.5), `ratioBarHeight` (7), `waterGaugeHeight` (22.4) |
 
 ---
 
@@ -142,7 +142,10 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Toast / snackbar (`ScaffoldMessenger` + `SnackBar`) | `AppSnackBar.showInfo` / `showSuccess` / `showError` | `design_system.dart` |
 | Status badge or tag chip (`Chip` / `FilterChip`) | `AppBadge` / `AppChip` | `design_system.dart` |
 | Key/value or stacked stat display | `AppMetricTile(layout: inline \| stacked)` / `AppDetailNumber` | `design_system.dart` |
-| Linear progress bar (`LinearProgressIndicator`) | `AppLinearProgressBar` | `design_system.dart` |
+| Linear progress bar (`LinearProgressIndicator`) | `AppLinearProgressBar` (or `AppSegmentedGauge` for hero gauges) | `design_system.dart` |
+| Theme-adapted blueprint SVG (`SvgPicture.asset`) | `AppIllustration.emblem` / `AppIllustration.emptyState` (backed by `ThemedSvgLoader`) | `design_system.dart` |
+| Square thumbnail frame / segmented gauge / stacked ratio bar / water gauge | `AppThumbnailFrame`, `AppSegmentedGauge`, `AppStackedRatioBar`, `AppWaterLevelGauge` | `design_system.dart` |
+| Macro nutrient colors & P/C/F calorie-weighted strip | `MacroColors`, `MacroRatioStrip` | `common.dart` |
 | Horizontal paged carousel | `AppCarousel` | `design_system.dart` |
 | Infinite-scroll list / grid | `AppPaginatedList<T>` / `AppPaginatedGrid<T>` | `design_system.dart` |
 | Time-series line chart (`fl_chart`) | `AppLineChart<T>` | `design_system.dart` |
@@ -200,6 +203,12 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppMetricTile` — inline (`Label: Value`) or stacked (`Value` over `Label`) metric display with optional icon.
 - `AppDetailNumber` — primary-colored square index badge.
 - `AppLinearProgressBar` — sharp `BorderRadius.zero` progress indicator.
+- `AppSegmentedGauge` — sharp horizontal segmented progress gauge painted via `CustomPaint` (`AppCarousel.getDryLayout`-safe), unclamped non-negative `value` with `overfillColor` + border cue (WCAG 1.4.1), bypasses tween when `MediaQuery.disableAnimationsOf(context)` is `true`, `Skeleton.replace`, and `Semantics(container: true)`.
+- `AppStackedRatioBar` & `AppRatioSegment` — sharp proportional horizontal strip painted via `CustomPaint` with value-equatable tweening, neutral all-zero track, `Semantics(container: true)`, `Skeleton.replace`, and optional wrapping legend.
+- `AppWaterLevelGauge` — full-width sharp square-framed horizontal graduated water level bar (`25% / 50% / 75%` ticks) painted via `CustomPaint` with `Skeleton.replace`, `Semantics(container: true)`, and reduced-motion bypass.
+- `ThemedSvgLoader` — `SvgAssetLoader` using a value-equal `ColorMapper` storing only primitive `Color` fields to remap `#FF6B00`, `#111111`, `#777777`, and `#E5E5E5` while preserving alpha and isolating `flutter_svg` cache keys per theme/accent.
+- `AppIllustration` (`emblem` / `emptyState`) — renders theme-adapted blueprint SVGs via `ThemedSvgLoader` with `Skeleton.replace` and zero internal `Column`s.
+- `AppThumbnailFrame` — square `BorderRadius.zero` media container auto-compacting at `>= 1.5x` text scale with `Skeleton.replace`.
 - `AppCarousel` — natural-height horizontal paging carousel with underline tab indicators.
 - `AppPaginatedList<T>` & `AppPaginatedGrid<T>` — infinite-scroll views with skeleton loading, empty state, and loading footer.
 - `AppLineChart<T>` — time-series `fl_chart` wrapper with `AppLineChartPoint<T>`, axis formatting, and point-tap callbacks.
@@ -210,7 +219,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppConfirmationDialog` + `showAppConfirmationDialog` — unified confirmation modal (standard or `isDestructive: true`).
 - `AppBottomSheet` + `showAppBottomSheet<T>` — sharp safe-area bottom sheet constrained to 85% viewport height.
 - `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next).
-- `AppEmptyState` & `AppEmptyState.list` — card or inline scrollable empty state.
+- `AppEmptyState` & `AppEmptyState.list` — card or inline scrollable empty state (supports optional `illustration:` taking precedence over `emoji` and `icon`).
 - `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen` — standardized error blocks and full-screen fallbacks.
 - `AppSkeleton` — `Skeletonizer` wrapper + `sliver()` (square `TextBoneBorderRadius(BorderRadius.zero)`), `listPlaceholder()`, and `detailPlaceholder()`.
 
@@ -232,7 +241,8 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 - **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`.
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture`, `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
-- **Presentation Mappers (`utils/`)**: `CreatedByPresentation`, `ProgressStatusPresentation`, `WeightGoalPhasePresentation`.
+- **Presentation Mappers (`utils/`)**: `CreatedByPresentation`, `ProgressStatusPresentation`, `WeightGoalPhasePresentation`, `MacroColors` (Protein: `info`, Carbs: `accentTeal`, Fat: `accentPurple`).
+- **Visuals (`visuals/`)**: `MacroRatioStrip` (calorie-weighted `4P + 4C + 9F` ratio bar built on `AppStackedRatioBar` and `MacroColors`).
 
 ---
 
