@@ -37,8 +37,6 @@ class ActivePlanWidget extends StatelessWidget {
 
     return BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
       builder: (context, state) {
-        final theme = context.appTheme;
-        final colors = theme.colorScheme;
         final appColors = context.appColors;
         final currentPlanRecord = state.currentPlanRecord;
 
@@ -98,7 +96,7 @@ class ActivePlanWidget extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: sizes.fontSize,
                                 fontWeight: FontWeight.w600,
-                                color: colors.onSurfaceVariant,
+                                color: appColors.textSubtle,
                               ),
                             ),
                           ),
@@ -107,7 +105,7 @@ class ActivePlanWidget extends StatelessWidget {
                             style: TextStyle(
                               fontSize: sizes.fontSize,
                               fontWeight: FontWeight.w600,
-                              color: colors.onSurfaceVariant,
+                              color: appColors.textSubtle,
                             ),
                           ),
                         ],
@@ -127,7 +125,7 @@ class ActivePlanWidget extends StatelessWidget {
                         '${currentPlanRecord.completedWorkouts} of ${currentPlanRecord.totalWorkouts} workouts',
                         style: TextStyle(
                           fontSize: sizes.smallFontSize,
-                          color: colors.onSurfaceVariant,
+                          color: appColors.textSubtle,
                         ),
                       ),
                     ],

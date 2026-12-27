@@ -56,28 +56,11 @@ class RecipeListItemWidget extends StatelessWidget {
             ),
             children: [
               TextSpan(text: 'Serving: ${recipe.servingCalories} kcal • '),
-              TextSpan(
-                text: 'P: ${recipe.servingProtein}g',
-                style: TextStyle(
-                  color: MacroColors.protein(colors),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const TextSpan(text: ' '),
-              TextSpan(
-                text: 'C: ${recipe.servingCarbs}g',
-                style: TextStyle(
-                  color: MacroColors.carbs(colors),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const TextSpan(text: ' '),
-              TextSpan(
-                text: 'F: ${recipe.servingFat}g',
-                style: TextStyle(
-                  color: MacroColors.fat(colors),
-                  fontWeight: FontWeight.w600,
-                ),
+              ...MacroColors.summarySpans(
+                colors,
+                protein: recipe.servingProtein,
+                carbs: recipe.servingCarbs,
+                fat: recipe.servingFat,
               ),
             ],
           ),

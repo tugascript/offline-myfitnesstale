@@ -28,4 +28,36 @@ abstract final class MacroColors {
   static Color protein(AppColorsExtension colors) => colors.info;
   static Color carbs(AppColorsExtension colors) => colors.accentTeal;
   static Color fat(AppColorsExtension colors) => colors.accentPurple;
+
+  /// Builds color-coded `P: Xg C: Yg F: Zg` inline spans for list cards.
+  static List<InlineSpan> summarySpans(
+    AppColorsExtension colors, {
+    required num protein,
+    required num carbs,
+    required num fat,
+  }) => [
+    TextSpan(
+      text: 'P: ${protein}g',
+      style: TextStyle(
+        color: MacroColors.protein(colors),
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    const TextSpan(text: ' '),
+    TextSpan(
+      text: 'C: ${carbs}g',
+      style: TextStyle(
+        color: MacroColors.carbs(colors),
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+    const TextSpan(text: ' '),
+    TextSpan(
+      text: 'F: ${fat}g',
+      style: TextStyle(
+        color: MacroColors.fat(colors),
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  ];
 }

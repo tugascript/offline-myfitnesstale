@@ -32,7 +32,6 @@ class QuickActionCategory {
   final String id;
   final String title;
   final String subtitle;
-  final IconData icon;
   final String svgAssetPath;
   final List<QuickActionDestination> destinations;
 
@@ -40,7 +39,6 @@ class QuickActionCategory {
     required this.id,
     required this.title,
     required this.subtitle,
-    required this.icon,
     required this.svgAssetPath,
     required this.destinations,
   });

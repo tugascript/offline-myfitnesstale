@@ -146,10 +146,12 @@ class ProfileHeader extends StatelessWidget {
     }
   }
 
+  static final RegExp _whitespaceRe = RegExp(r'\s+');
+
   String _getNameInitials(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return '';
-    final names = trimmed.split(RegExp(r'\s+'));
+    final names = trimmed.split(_whitespaceRe);
 
     if (names.length == 1) {
       final graphemes = names[0].characters;
@@ -187,21 +189,24 @@ class _SquareMonogramEmblem extends StatelessWidget {
         height: size,
         child: CustomPaint(
           painter: _CornerTickPainter(color: accentColor),
-          child: Container(
-            padding: EdgeInsets.all(sizes.quarterPadding),
-            decoration: BoxDecoration(
-              color: backgroundColor,
-              border: Border.all(color: accentColor, width: 2),
-            ),
-            child: Center(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  initials,
-                  style: TextStyle(
-                    fontSize: sizes.titleFontSize,
-                    fontWeight: FontWeight.bold,
-                    color: accentColor,
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: Container(
+              padding: EdgeInsets.all(sizes.quarterPadding),
+              decoration: BoxDecoration(
+                color: backgroundColor,
+                border: Border.all(color: accentColor, width: 2),
+              ),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    initials,
+                    style: TextStyle(
+                      fontSize: sizes.titleFontSize,
+                      fontWeight: FontWeight.bold,
+                      color: accentColor,
+                    ),
                   ),
                 ),
               ),
@@ -220,33 +225,20 @@ final class _CornerTickPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    const tick = 5.0;
+    const inset = 0.75;
     final paint = Paint()
       ..color = color
+      ..style = PaintingStyle.stroke
       ..strokeWidth = 1.5;
-    const tick = 5.0;
-    const offset = -3.0;
-    // Top-left corner bracket.
-    canvas.drawLine(
-      const Offset(offset, offset),
-      const Offset(offset + tick, offset),
-      paint,
-    );
-    canvas.drawLine(
-      const Offset(offset, offset),
-      const Offset(offset, offset + tick),
-      paint,
-    );
-    // Bottom-right corner bracket.
-    canvas.drawLine(
-      Offset(size.width - offset, size.height - offset),
-      Offset(size.width - offset - tick, size.height - offset),
-      paint,
-    );
-    canvas.drawLine(
-      Offset(size.width - offset, size.height - offset),
-      Offset(size.width - offset, size.height - offset - tick),
-      paint,
-    );
+    final path = Path()
+      ..moveTo(inset, inset + tick)
+      ..lineTo(inset, inset)
+      ..lineTo(inset + tick, inset)
+      ..moveTo(size.width - inset - tick, size.height - inset)
+      ..lineTo(size.width - inset, size.height - inset)
+      ..lineTo(size.width - inset, size.height - inset - tick);
+    canvas.drawPath(path, paint);
   }
 
   @override

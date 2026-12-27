@@ -88,7 +88,6 @@ class _ActivePlanProgressSummaryState extends State<ActivePlanProgressSummary> {
             value: clampedPct / 100.0,
             segments: 14,
             color: colors.primaryEmphasis,
-            trackColor: context.appTheme.colorScheme.surfaceContainerHighest,
             semanticsLabel: 'Plan progress',
             semanticsValue: '${clampedPct.toStringAsFixed(0)}%',
           ),
