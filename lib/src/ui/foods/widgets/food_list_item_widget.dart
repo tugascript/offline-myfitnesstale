@@ -57,28 +57,11 @@ class FoodListItemWidget extends StatelessWidget {
             ),
             children: [
               TextSpan(text: '${food.caloriesBase} kcal • '),
-              TextSpan(
-                text: 'P: ${food.proteinBase}g',
-                style: TextStyle(
-                  color: MacroColors.protein(colors),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const TextSpan(text: ' '),
-              TextSpan(
-                text: 'C: ${food.carbsBase}g',
-                style: TextStyle(
-                  color: MacroColors.carbs(colors),
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const TextSpan(text: ' '),
-              TextSpan(
-                text: 'F: ${food.fatBase}g',
-                style: TextStyle(
-                  color: MacroColors.fat(colors),
-                  fontWeight: FontWeight.w600,
-                ),
+              ...MacroColors.summarySpans(
+                colors,
+                protein: food.proteinBase,
+                carbs: food.carbsBase,
+                fat: food.fatBase,
               ),
               if (food.brand != null) TextSpan(text: ' • ${food.brand}'),
             ],
