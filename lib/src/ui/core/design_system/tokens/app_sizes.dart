@@ -191,6 +191,14 @@ final class AppSizes {
   double get chartAxisNameSize => padding * 1.75;
   double get chartBottomReservedSize => padding * 2;
   double get chartLeftReservedSize => padding * 2.5;
+  double get thumbnailSize => buttonSize * 0.85;
+  double get compactThumbnailSize => buttonSize * 0.72;
+  double get illustrationEmblemSize => buttonIconSize * 2.0;
+  double get illustrationEmptyWidth => buttonSize * 2.4;
+  double get illustrationEmptyHeight => illustrationEmptyWidth * 0.625;
+  double get segmentedGaugeHeight => spacing * 0.75;
+  double get ratioBarHeight => spacing * 0.5;
+  double get waterGaugeHeight => spacing * 1.6;
 
   double get minTapTarget {
     final scaled = buttonSize * 0.75;

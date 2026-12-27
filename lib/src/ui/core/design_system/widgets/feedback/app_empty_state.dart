@@ -27,6 +27,7 @@ enum AppEmptyStateVariant { card, inline }
 class AppEmptyState extends StatelessWidget {
   final String title;
   final String? subtitle;
+  final Widget? illustration;
   final String? emoji;
   final IconData? icon;
   final List<Widget> actions;
@@ -37,6 +38,7 @@ class AppEmptyState extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.illustration,
     this.emoji,
     this.icon,
     this.actions = const [],
@@ -49,6 +51,7 @@ class AppEmptyState extends StatelessWidget {
     Key? key,
     String? entityName,
     String? message,
+    Widget? illustration,
     IconData icon = Icons.search_off,
     double? height,
     List<Widget> actions = const [],
@@ -56,6 +59,7 @@ class AppEmptyState extends StatelessWidget {
     return AppEmptyState(
       key: key,
       title: message ?? 'No ${entityName ?? 'items'} found',
+      illustration: illustration,
       icon: icon,
       height: height,
       actions: actions,
@@ -73,7 +77,9 @@ class AppEmptyState extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (emoji != null)
+        if (illustration != null)
+          illustration!
+        else if (emoji != null)
           Text(
             emoji!,
             style: TextStyle(
@@ -87,7 +93,8 @@ class AppEmptyState extends StatelessWidget {
             size: sizes.iconXl,
             color: isInline ? colors.textSubtle : colors.textMuted,
           ),
-        if (emoji != null || icon != null) SizedBox(height: sizes.spacing),
+        if (illustration != null || emoji != null || icon != null)
+          SizedBox(height: sizes.spacing),
         Text(
           title,
           textAlign: TextAlign.center,
