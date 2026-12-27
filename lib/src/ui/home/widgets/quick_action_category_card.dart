@@ -42,7 +42,10 @@ class QuickActionCategoryCard extends StatelessWidget {
       splashColor: color.withValues(alpha: 0.2),
       child: Column(
         children: [
-          Icon(category.icon, size: sizes.iconLg, color: color),
+          AppIllustration.emblem(
+            assetPath: category.svgAssetPath,
+            excludeFromSemantics: true,
+          ),
           SizedBox(height: sizes.halfSpacing),
           Text(
             category.title,

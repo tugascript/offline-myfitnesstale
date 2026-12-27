@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../utils/macro_entry_helpers.dart';
 
@@ -82,7 +83,7 @@ class MacroPreviewCallout extends StatelessWidget {
                       'Protein: ${data.protein}g',
                       style: TextStyle(
                         fontSize: sizes.smallFontSize,
-                        color: colors.info,
+                        color: MacroColors.protein(colors),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -90,7 +91,7 @@ class MacroPreviewCallout extends StatelessWidget {
                       'Carbs: ${data.carbs}g',
                       style: TextStyle(
                         fontSize: sizes.smallFontSize,
-                        color: colors.warning,
+                        color: MacroColors.carbs(colors),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -98,7 +99,7 @@ class MacroPreviewCallout extends StatelessWidget {
                       'Fat: ${data.fat}g',
                       style: TextStyle(
                         fontSize: sizes.smallFontSize,
-                        color: colors.danger,
+                        color: MacroColors.fat(colors),
                         fontWeight: FontWeight.w600,
                       ),
                     ),

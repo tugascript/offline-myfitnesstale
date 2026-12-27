@@ -43,7 +43,10 @@ class EmptyActivePlan extends StatelessWidget {
           width: double.infinity,
           child: Column(
             children: [
-              Icon(Icons.snooze, size: sizes.subtitleFontSize * 2),
+              const AppIllustration.emptyState(
+                assetPath: 'assets/svgs/empty_states/empty_workout_plan.svg',
+                excludeFromSemantics: true,
+              ),
               SizedBox(height: spacing),
               Text(
                 'No Active Workout Plan',

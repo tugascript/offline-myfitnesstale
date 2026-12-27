@@ -64,7 +64,11 @@ class MacroTrackerPlaceholder extends StatelessWidget {
                     ),
                   )
                 : AppEmptyState(
-                    icon: Icons.pie_chart_outline,
+                    illustration: const AppIllustration.emptyState(
+                      assetPath:
+                          'assets/svgs/empty_states/empty_macro_goal.svg',
+                      excludeFromSemantics: true,
+                    ),
                     title: 'No Active Macro Goal',
                     subtitle: 'Set a daily macro goal (2000 kcal recommended) to start tracking your nutrition.',
                     actions: [

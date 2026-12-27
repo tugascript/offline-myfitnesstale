@@ -20,6 +20,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../routing/routes.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../macros/view_models/macro_tracking_cubit.dart';
 import '../../../macros/view_models/states/macro_tracking_state.dart';
@@ -37,8 +38,7 @@ class ActiveMacroGoalWidget extends StatelessWidget {
 
     return BlocBuilder<MacroTrackingCubit, MacroTrackingState>(
       builder: (context, macroState) {
-        final theme = context.appTheme;
-        final colors = theme.colorScheme;
+        final appColors = context.appColors;
         final goal = macroState.activeGoal;
 
         if (goal == null) {
@@ -71,13 +71,20 @@ class ActiveMacroGoalWidget extends StatelessWidget {
                   Container(
                     width: double.infinity,
                     padding: EdgeInsets.all(sizes.padding),
-                    decoration: BoxDecoration(color: colors.primaryContainer),
+                    decoration: BoxDecoration(
+                      color: appColors.surfaceVariant,
+                      border: Border(
+                        left: BorderSide(
+                          color: appColors.primaryEmphasis,
+                          width: 3,
+                        ),
+                      ),
+                    ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.restaurant_menu,
-                          size: sizes.fontSize * 2,
-                          color: colors.onPrimaryContainer,
+                        const AppIllustration.emblem(
+                          assetPath: 'assets/svgs/categories/nutrition.svg',
+                          excludeFromSemantics: true,
                         ),
                         SizedBox(width: sizes.spacing),
                         Expanded(
@@ -88,7 +95,7 @@ class ActiveMacroGoalWidget extends StatelessWidget {
                                 'Daily Nutrition',
                                 style: TextStyle(
                                   fontSize: sizes.smallFontSize,
-                                  color: colors.onPrimaryContainer,
+                                  color: appColors.textSubtle,
                                 ),
                               ),
                               Text(
@@ -96,7 +103,7 @@ class ActiveMacroGoalWidget extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: sizes.fontSize,
                                   fontWeight: FontWeight.w600,
-                                  color: colors.onPrimaryContainer,
+                                  color: appColors.textPrimary,
                                 ),
                               ),
                             ],
@@ -111,8 +118,16 @@ class ActiveMacroGoalWidget extends StatelessWidget {
                     '${dayGoal.targetWaterIntakeMl != null ? ' • Water: ${dayGoal.targetWaterIntakeMl}ml' : ''}',
                     style: TextStyle(
                       fontSize: sizes.smallFontSize,
-                      color: colors.onSurfaceVariant,
+                      color: appColors.textSubtle,
                     ),
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                  MacroRatioStrip(
+                    protein: dayGoal.targetProtein,
+                    carbs: dayGoal.targetCarbs,
+                    fat: dayGoal.targetFat,
+                    showLegend: true,
+                    semanticsLabel: 'Target macro split',
                   ),
                 ],
               ),

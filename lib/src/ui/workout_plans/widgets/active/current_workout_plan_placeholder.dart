@@ -50,10 +50,14 @@ class CurrentWorkoutPlanPlaceholder extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Icon(
-                  hasError ? Icons.error_outline : Icons.snooze,
-                  size: sizes.iconXl,
-                ),
+                if (hasError)
+                  Icon(Icons.error_outline, size: sizes.iconXl)
+                else
+                  const AppIllustration.emptyState(
+                    assetPath:
+                        'assets/svgs/empty_states/empty_workout_plan.svg',
+                    excludeFromSemantics: true,
+                  ),
                 SizedBox(height: sizes.spacing),
                 Text(
                   hasError

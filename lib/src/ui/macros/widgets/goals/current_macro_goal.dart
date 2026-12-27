@@ -208,17 +208,17 @@ class CurrentMacroGoal extends StatelessWidget {
               MacroGoalChip(
                 label: 'Protein',
                 value: '${displayGoal.targetProtein}g',
-                color: colors.info,
+                color: MacroColors.protein(colors),
               ),
               MacroGoalChip(
                 label: 'Carbs',
                 value: '${displayGoal.targetCarbs}g',
-                color: colors.warning,
+                color: MacroColors.carbs(colors),
               ),
               MacroGoalChip(
                 label: 'Fat',
                 value: '${displayGoal.targetFat}g',
-                color: colors.danger,
+                color: MacroColors.fat(colors),
               ),
               if (displayGoal.targetWaterIntakeMl != null)
                 MacroGoalChip(

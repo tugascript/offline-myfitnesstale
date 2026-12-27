@@ -50,21 +50,15 @@ class ProfileHeader extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.max,
         children: [
-          CircleAvatar(
-            radius: sizes.titleFontSize * 1.65,
+          _SquareMonogramEmblem(
+            initials: _getNameInitials(profile.name),
+            size: sizes.thumbnailSize,
             backgroundColor: colors.primary.withValues(
               alpha: isDarkTheme ? 0.2 : 0.1,
             ),
-            child: Text(
-              _getNameInitials(profile.name),
-              style: TextStyle(
-                fontSize: sizes.titleFontSize,
-                fontWeight: FontWeight.bold,
-                color: colors.primaryEmphasis,
-              ),
-            ),
+            accentColor: colors.primaryEmphasis,
           ),
-          SizedBox(width: sizes.spacing * 2.5),
+          SizedBox(width: sizes.spacing),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,11 +86,13 @@ class ProfileHeader extends StatelessWidget {
                           size: sizes.subtitleFontSize,
                           color: grey,
                         ),
-                        Text(
-                          " ${system.units == Units.metric ? "${profile.height}cm" : Converters.formatImperialHeight(profile.height)}",
-                          style: TextStyle(
-                            fontSize: sizes.subtitleFontSize,
-                            color: grey,
+                        Flexible(
+                          child: Text(
+                            " ${system.units == Units.metric ? "${profile.height}cm" : Converters.formatImperialHeight(profile.height)}",
+                            style: TextStyle(
+                              fontSize: sizes.subtitleFontSize,
+                              color: grey,
+                            ),
                           ),
                         ),
                       ],
@@ -109,11 +105,13 @@ class ProfileHeader extends StatelessWidget {
                           size: sizes.subtitleFontSize,
                           color: grey,
                         ),
-                        Text(
-                          " ${EnumDisplayNames.getGenderDisplayName(profile.gender)}",
-                          style: TextStyle(
-                            fontSize: sizes.subtitleFontSize,
-                            color: grey,
+                        Flexible(
+                          child: Text(
+                            " ${EnumDisplayNames.getGenderDisplayName(profile.gender)}",
+                            style: TextStyle(
+                              fontSize: sizes.subtitleFontSize,
+                              color: grey,
+                            ),
                           ),
                         ),
                       ],
@@ -149,15 +147,109 @@ class ProfileHeader extends StatelessWidget {
   }
 
   String _getNameInitials(String name) {
-    final names = name.trim().split(RegExp(r'\s+'));
-    final len = names.length;
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return '';
+    final names = trimmed.split(RegExp(r'\s+'));
 
-    if (len == 1) {
-      return name.length > 1
-          ? '${name[0].toUpperCase()}${name[1].toUpperCase()}'
-          : name.toUpperCase();
+    if (names.length == 1) {
+      final graphemes = names[0].characters;
+      return graphemes.take(2).toString().toUpperCase();
     }
 
-    return '${names[0][0].toUpperCase()}${names[len - 1][0].toUpperCase()}';
+    final first = names.first.characters.take(1).toString().toUpperCase();
+    final last = names.last.characters.take(1).toString().toUpperCase();
+    return '$first$last';
   }
+}
+
+class _SquareMonogramEmblem extends StatelessWidget {
+  final String initials;
+  final double size;
+  final Color backgroundColor;
+  final Color accentColor;
+
+  const _SquareMonogramEmblem({
+    required this.initials,
+    required this.size,
+    required this.backgroundColor,
+    required this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+
+    return Semantics(
+      label: 'Profile initials $initials',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _CornerTickPainter(color: accentColor),
+          child: Container(
+            padding: EdgeInsets.all(sizes.quarterPadding),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              border: Border.all(color: accentColor, width: 2),
+            ),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  initials,
+                  style: TextStyle(
+                    fontSize: sizes.titleFontSize,
+                    fontWeight: FontWeight.bold,
+                    color: accentColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+final class _CornerTickPainter extends CustomPainter {
+  final Color color;
+
+  const _CornerTickPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    const tick = 5.0;
+    const offset = -3.0;
+    // Top-left corner bracket.
+    canvas.drawLine(
+      const Offset(offset, offset),
+      const Offset(offset + tick, offset),
+      paint,
+    );
+    canvas.drawLine(
+      const Offset(offset, offset),
+      const Offset(offset, offset + tick),
+      paint,
+    );
+    // Bottom-right corner bracket.
+    canvas.drawLine(
+      Offset(size.width - offset, size.height - offset),
+      Offset(size.width - offset - tick, size.height - offset),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width - offset, size.height - offset),
+      Offset(size.width - offset, size.height - offset - tick),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CornerTickPainter oldDelegate) =>
+      oldDelegate.color != color;
 }

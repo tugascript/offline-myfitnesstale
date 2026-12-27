@@ -3657,7 +3657,7 @@ void main() {
           ),
         );
         expect(find.byType(AppEmptyState), findsOneWidget);
-        expect(find.byIcon(Icons.pie_chart_outline), findsOneWidget);
+        expect(find.byType(AppIllustration), findsOneWidget);
         expect(find.text('No Active Macro Goal'), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey('macro-tracker-set-goal-btn')),

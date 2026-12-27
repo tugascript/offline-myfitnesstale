@@ -51,17 +51,20 @@ class WorkoutPlanCard extends StatelessWidget {
             runSpacing: sizes.spacing,
             children: [
               AppMetricTile(
-                leading: Text('📅', style: TextStyle(fontSize: sizes.iconSm)),
+                icon: Icons.calendar_view_week,
+                iconColor: colors.textPrimary,
                 label: 'Total Weeks',
                 value: plan.totalWeeks.toString(),
               ),
               AppMetricTile(
-                leading: Text('☀️', style: TextStyle(fontSize: sizes.iconSm)),
+                icon: Icons.today,
+                iconColor: colors.textPrimary,
                 label: 'Total Days',
                 value: plan.totalDays.toString(),
               ),
               AppMetricTile(
-                leading: Text('🏋️', style: TextStyle(fontSize: sizes.iconSm)),
+                icon: Icons.fitness_center,
+                iconColor: colors.textPrimary,
                 label: 'Total Workouts',
                 value: plan.totalWorkouts.toString(),
               ),

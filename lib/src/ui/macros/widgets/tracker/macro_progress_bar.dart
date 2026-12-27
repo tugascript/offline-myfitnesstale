@@ -39,7 +39,7 @@ class MacroProgressBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final progress = target > 0 ? (current / target).clamp(0.0, 1.0) : 0.0;
+    final rawProgress = target > 0 ? current / target : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -60,10 +60,14 @@ class MacroProgressBar extends StatelessWidget {
           ),
         ),
         SizedBox(height: sizes.halfSpacing),
-        AppLinearProgressBar(
-          value: progress,
+        AppSegmentedGauge(
+          value: rawProgress,
+          segments: 10,
           color: color,
-          backgroundColor: color.withValues(alpha: 0.1),
+          trackColor: color.withValues(alpha: 0.12),
+          overfillColor: colors.warning,
+          semanticsLabel: label,
+          semanticsValue: '$current of $target $unit',
         ),
       ],
     );
