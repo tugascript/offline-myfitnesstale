@@ -28,9 +28,11 @@ class EditorDraftDao {
   final Dao<EditorDraft> _dao;
 
   EditorDraftDao([DatabaseHelper? databaseHelper])
-    : _databaseHelper = databaseHelper ?? DatabaseHelper(),
-      _dao = Dao<EditorDraft>(
-        databaseHelper: databaseHelper ?? DatabaseHelper(),
+    : this._(databaseHelper ?? DatabaseHelper());
+
+  EditorDraftDao._(this._databaseHelper)
+    : _dao = Dao<EditorDraft>(
+        databaseHelper: _databaseHelper,
         tableName: EditorDraft.table,
         fromMap: EditorDraft.fromMap,
       );
@@ -109,7 +111,7 @@ class EditorDraftDao {
 
   Future<void> write(String scope, String payload, [Transaction? trx]) async {
     final DatabaseExecutor executor = trx ?? await _databaseHelper.db;
-    if (_databaseHelper.supportsWindowFunctions) {
+    if (_databaseHelper.supportsUpsert) {
       final now = DateUtilities.getNowUtcUnix();
       await executor.rawInsert(
         'INSERT INTO ${EditorDraft.table} ('

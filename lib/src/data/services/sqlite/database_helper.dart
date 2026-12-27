@@ -90,6 +90,7 @@ final class DatabaseHelper {
   static Future<Database>? _initFuture;
   String _databaseName = _productionDatabaseName;
   int _targetVersion = _databaseVersion;
+  bool _supportsUpsert = false;
   bool _supportsWindowFunctions = false;
   bool _supportsInsertReturning = false;
   List<DatabaseMigration> _registeredMigrations = _defaultMigrations;
@@ -97,6 +98,7 @@ final class DatabaseHelper {
 
   DatabaseHelper._();
 
+  bool get supportsUpsert => _supportsUpsert;
   bool get supportsWindowFunctions => _supportsWindowFunctions;
   bool get supportsInsertReturning => _supportsInsertReturning;
 
@@ -120,6 +122,7 @@ final class DatabaseHelper {
   }
 
   void _resetCapabilities() {
+    _supportsUpsert = false;
     _supportsWindowFunctions = false;
     _supportsInsertReturning = false;
   }
@@ -464,6 +467,7 @@ final class DatabaseHelper {
     try {
       final versionRows = await db.rawQuery('SELECT sqlite_version()');
       final versionStr = _scalarString(versionRows);
+      _supportsUpsert = _isSqliteAtLeast(versionStr, 3, 24);
       _supportsWindowFunctions = _isSqliteAtLeast(versionStr, 3, 25);
       _supportsInsertReturning = _isSqliteAtLeast(versionStr, 3, 35);
     } catch (e, st) {
