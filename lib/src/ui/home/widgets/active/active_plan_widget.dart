@@ -112,7 +112,7 @@ class ActivePlanWidget extends StatelessWidget {
                       ),
                       SizedBox(height: sizes.halfSpacing),
                       AppSegmentedGauge(
-                        value: rawProgress,
+                        value: progressFraction,
                         segments: 12,
                         color: appColors.primaryEmphasis,
                         trackColor: appColors.surfaceVariant,
@@ -139,7 +139,7 @@ class ActivePlanWidget extends StatelessWidget {
                         border: Border(
                           left: BorderSide(
                             color: appColors.primaryEmphasis,
-                            width: 3,
+                            width: sizes.accentBarWidth,
                           ),
                         ),
                       ),

@@ -76,7 +76,7 @@ class ActiveMacroGoalWidget extends StatelessWidget {
                       border: Border(
                         left: BorderSide(
                           color: appColors.primaryEmphasis,
-                          width: 3,
+                          width: sizes.accentBarWidth,
                         ),
                       ),
                     ),

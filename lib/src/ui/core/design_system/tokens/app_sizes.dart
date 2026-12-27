@@ -198,6 +198,10 @@ final class AppSizes {
   double get segmentedGaugeHeight => spacing * 0.75;
   double get ratioBarHeight => spacing * 0.5;
   double get waterGaugeHeight => spacing * 1.6;
+  double get accentBarWidth => padding * 0.2;
+  double get gaugeGap => spacing * 0.14;
+  double get gaugeBorderWidth => padding * 0.0625;
+  double get legendSwatchSize => smallFontSize * 0.65;
 
   double get minTapTarget {
     final scaled = buttonSize * 0.75;

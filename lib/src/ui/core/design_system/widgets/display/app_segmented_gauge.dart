@@ -15,13 +15,14 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
 import 'gauge_frame.dart';
 
-/// Sharp geometric horizontal segmented progress gauge rendered via
-/// [CustomPaint] (no `LayoutBuilder`, safe inside `AppCarousel.getDryLayout`).
+/// Sharp geometric horizontal segmented (or single-bar graduated) progress
+/// gauge rendered via [CustomPaint] (`AppCarousel.getDryLayout`-safe).
 ///
 /// Accepts unclamped non-negative ratios (`value > 1.0` triggers [overfillColor]
 /// with a high-contrast border cue). Bypasses [TweenAnimationBuilder] when
@@ -33,6 +34,10 @@ class AppSegmentedGauge extends StatelessWidget {
   final Color? color;
   final Color? trackColor;
   final Color? overfillColor;
+  final Color? frameBorderColor;
+  final List<double> ticks;
+  final Color? tickColor;
+  final Color? filledTickColor;
   final double? height;
   final String? semanticsLabel;
   final String? semanticsValue;
@@ -44,6 +49,10 @@ class AppSegmentedGauge extends StatelessWidget {
     this.color,
     this.trackColor,
     this.overfillColor,
+    this.frameBorderColor,
+    this.ticks = const [],
+    this.tickColor,
+    this.filledTickColor,
     this.height,
     this.semanticsLabel,
     this.semanticsValue,
@@ -73,9 +82,15 @@ class AppSegmentedGauge extends StatelessWidget {
           painter: _SegmentedGaugePainter(
             progress: animatedProgress,
             segments: resolvedSegments,
+            gap: sizes.gaugeGap,
+            borderWidth: sizes.gaugeBorderWidth,
             fillColor: isOverfilled ? overfillColor! : resolvedColor,
             trackColor: resolvedTrackColor,
             overfillBorderColor: isOverfilled ? overfillColor : null,
+            frameBorderColor: isOverfilled ? null : frameBorderColor,
+            ticks: ticks,
+            tickColor: tickColor ?? colors.textSubtle,
+            filledTickColor: filledTickColor ?? colors.surface,
           ),
         ),
       );
@@ -101,20 +116,30 @@ class AppSegmentedGauge extends StatelessWidget {
 }
 
 final class _SegmentedGaugePainter extends CustomPainter {
-  static const double _gap = 2.0;
-
   final double progress;
   final int segments;
+  final double gap;
+  final double borderWidth;
   final Color fillColor;
   final Color trackColor;
   final Color? overfillBorderColor;
+  final Color? frameBorderColor;
+  final List<double> ticks;
+  final Color tickColor;
+  final Color filledTickColor;
 
   const _SegmentedGaugePainter({
     required this.progress,
     required this.segments,
+    required this.gap,
+    required this.borderWidth,
     required this.fillColor,
     required this.trackColor,
     this.overfillBorderColor,
+    this.frameBorderColor,
+    this.ticks = const [],
+    required this.tickColor,
+    required this.filledTickColor,
   });
 
   @override
@@ -122,52 +147,79 @@ final class _SegmentedGaugePainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0 || segments <= 0) return;
 
     final hasOverfillBorder = overfillBorderColor != null;
-    final top = hasOverfillBorder ? 2.0 : 0.0;
-    final barHeight = (size.height - (hasOverfillBorder ? 4.0 : 0.0)).clamp(
-      1.0,
-      size.height,
-    );
+    final top = hasOverfillBorder ? borderWidth * 2 : 0.0;
+    final barHeight = (size.height - (hasOverfillBorder ? borderWidth * 4 : 0))
+        .clamp(1.0, size.height);
 
     if (hasOverfillBorder) {
+      final halfBorder = borderWidth / 2;
       final borderPaint = Paint()
         ..color = overfillBorderColor!
-        ..strokeWidth = 1.0;
+        ..strokeWidth = borderWidth;
       canvas.drawLine(
-        const Offset(0, 0.5),
-        Offset(size.width, 0.5),
+        Offset(0, halfBorder),
+        Offset(size.width, halfBorder),
         borderPaint,
       );
       canvas.drawLine(
-        Offset(0, size.height - 0.5),
-        Offset(size.width, size.height - 0.5),
+        Offset(0, size.height - halfBorder),
+        Offset(size.width, size.height - halfBorder),
         borderPaint,
       );
     }
 
-    final totalGap = _gap * (segments - 1);
+    final totalGap = gap * (segments - 1);
     final availableWidth = (size.width - totalGap).clamp(0.0, size.width);
     final segmentWidth = availableWidth / segments;
     if (segmentWidth <= 0) return;
 
     final trackPaint = Paint()..color = trackColor;
     final fillPaint = Paint()..color = fillColor;
-    final filledUnits = (progress.clamp(0.0, 1.0) * segments);
+    final clampedProgress = progress.clamp(0.0, 1.0);
+    final filledUnits = clampedProgress * segments;
 
     for (var i = 0; i < segments; i++) {
-      final left = i * (segmentWidth + _gap);
-      final rect = Rect.fromLTWH(left, top, segmentWidth, barHeight);
-      canvas.drawRect(rect, trackPaint);
+      final left = i * (segmentWidth + gap);
+      canvas.drawRect(
+        Rect.fromLTWH(left, top, segmentWidth, barHeight),
+        trackPaint,
+      );
 
       final segmentFill = (filledUnits - i).clamp(0.0, 1.0);
       if (segmentFill > 0) {
-        final fillRect = Rect.fromLTWH(
-          left,
-          top,
-          segmentWidth * segmentFill,
-          barHeight,
+        canvas.drawRect(
+          Rect.fromLTWH(left, top, segmentWidth * segmentFill, barHeight),
+          fillPaint,
         );
-        canvas.drawRect(fillRect, fillPaint);
       }
+    }
+
+    if (ticks.isNotEmpty) {
+      final fillEdgeX = size.width * clampedProgress;
+      final tickHeight = barHeight * 0.35;
+      final bottom = top + barHeight;
+      final tickPaint = Paint()..strokeWidth = borderWidth;
+      final unfilledColor = tickColor.withValues(alpha: 0.7);
+      final filledColor = filledTickColor.withValues(alpha: 0.85);
+      for (final fraction in ticks) {
+        final x = size.width * fraction;
+        tickPaint.color = x <= fillEdgeX ? filledColor : unfilledColor;
+        canvas.drawLine(
+          Offset(x, bottom - tickHeight),
+          Offset(x, bottom),
+          tickPaint,
+        );
+      }
+    }
+
+    if (frameBorderColor != null) {
+      canvas.drawRect(
+        (Offset.zero & size).deflate(borderWidth / 2),
+        Paint()
+          ..color = frameBorderColor!
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = borderWidth,
+      );
     }
   }
 
@@ -175,7 +227,13 @@ final class _SegmentedGaugePainter extends CustomPainter {
   bool shouldRepaint(_SegmentedGaugePainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.segments != segments ||
+      oldDelegate.gap != gap ||
+      oldDelegate.borderWidth != borderWidth ||
       oldDelegate.fillColor != fillColor ||
       oldDelegate.trackColor != trackColor ||
-      oldDelegate.overfillBorderColor != overfillBorderColor;
+      oldDelegate.overfillBorderColor != overfillBorderColor ||
+      oldDelegate.frameBorderColor != frameBorderColor ||
+      !listEquals(oldDelegate.ticks, ticks) ||
+      oldDelegate.tickColor != tickColor ||
+      oldDelegate.filledTickColor != filledTickColor;
 }
