@@ -18,12 +18,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
-import '../../tokens/build_context_tokens.dart';
+import '../../../core/design_system/design_system.dart';
 
 /// Full-width sharp square-framed horizontal graduated water level bar painted
-/// via [CustomPaint]. Respects `MediaQuery.disableAnimationsOf(context)` and
-/// integrates with [AppSkeleton] via [Skeleton.replace].
-class AppWaterLevelGauge extends StatelessWidget {
+/// via [CustomPaint]. Respects `MediaQuery.disableAnimationsOf(context)`,
+/// isolates animated repaints via [RepaintBoundary], and integrates with
+/// [AppSkeleton] via [Skeleton.replace].
+class WaterLevelGauge extends StatelessWidget {
   static const Duration _animationDuration = Duration(milliseconds: 280);
 
   final int currentMl;
@@ -31,7 +32,7 @@ class AppWaterLevelGauge extends StatelessWidget {
   final double? height;
   final String? semanticsLabel;
 
-  const AppWaterLevelGauge({
+  const WaterLevelGauge({
     super.key,
     required this.currentMl,
     required this.targetMl,
@@ -62,6 +63,7 @@ class AppWaterLevelGauge extends StatelessWidget {
             trackColor: colors.surfaceVariant,
             borderColor: colors.borderSubtle,
             tickColor: colors.textSubtle,
+            filledTickColor: colors.surface,
           ),
         ),
       );
@@ -69,11 +71,13 @@ class AppWaterLevelGauge extends StatelessWidget {
 
     final gauge = disableAnimations
         ? buildPaint(clampedTarget)
-        : TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: clampedTarget),
-            duration: _animationDuration,
-            curve: Curves.easeOutCubic,
-            builder: (_, animatedProgress, _) => buildPaint(animatedProgress),
+        : RepaintBoundary(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: clampedTarget),
+              duration: _animationDuration,
+              curve: Curves.easeOutCubic,
+              builder: (_, animatedProgress, _) => buildPaint(animatedProgress),
+            ),
           );
 
     return Semantics(
@@ -99,6 +103,7 @@ final class _WaterLevelPainter extends CustomPainter {
   final Color trackColor;
   final Color borderColor;
   final Color tickColor;
+  final Color filledTickColor;
 
   const _WaterLevelPainter({
     required this.progress,
@@ -106,6 +111,7 @@ final class _WaterLevelPainter extends CustomPainter {
     required this.trackColor,
     required this.borderColor,
     required this.tickColor,
+    required this.filledTickColor,
   });
 
   @override
@@ -113,37 +119,34 @@ final class _WaterLevelPainter extends CustomPainter {
     if (size.width <= 0 || size.height <= 0) return;
 
     final fullRect = Offset.zero & size;
-    canvas.drawRect(fullRect, Paint()..color = trackColor);
+    final paint = Paint()..color = trackColor;
+    canvas.drawRect(fullRect, paint);
 
     final fillWidth = size.width * progress.clamp(0.0, 1.0);
     if (fillWidth > 0) {
-      canvas.drawRect(
-        Rect.fromLTWH(0, 0, fillWidth, size.height),
-        Paint()..color = fillColor,
-      );
+      paint.color = fillColor;
+      canvas.drawRect(Rect.fromLTWH(0, 0, fillWidth, size.height), paint);
     }
 
-    // Graduation ticks at 25%, 50%, 75%.
-    final tickPaint = Paint()
-      ..color = tickColor.withValues(alpha: 0.7)
+    // Graduation ticks at 25%, 50%, 75% with high contrast on both track & fill.
+    paint
+      ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     final tickHeight = size.height * 0.35;
+    final unfilledTick = tickColor.withValues(alpha: 0.7);
+    final filledTick = filledTickColor.withValues(alpha: 0.85);
     for (final fraction in const [0.25, 0.5, 0.75]) {
       final x = size.width * fraction;
+      paint.color = x <= fillWidth ? filledTick : unfilledTick;
       canvas.drawLine(
         Offset(x, size.height - tickHeight),
         Offset(x, size.height),
-        tickPaint,
+        paint,
       );
     }
 
-    canvas.drawRect(
-      fullRect.deflate(0.5),
-      Paint()
-        ..color = borderColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.0,
-    );
+    paint.color = borderColor;
+    canvas.drawRect(fullRect.deflate(0.5), paint);
   }
 
   @override
@@ -152,5 +155,6 @@ final class _WaterLevelPainter extends CustomPainter {
       oldDelegate.fillColor != fillColor ||
       oldDelegate.trackColor != trackColor ||
       oldDelegate.borderColor != borderColor ||
-      oldDelegate.tickColor != tickColor;
+      oldDelegate.tickColor != tickColor ||
+      oldDelegate.filledTickColor != filledTickColor;
 }

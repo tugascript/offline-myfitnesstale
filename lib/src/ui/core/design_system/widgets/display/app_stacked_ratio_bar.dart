@@ -19,9 +19,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import 'gauge_frame.dart';
 
 /// Value descriptor for a single slice in [AppStackedRatioBar].
 @immutable
@@ -52,11 +52,10 @@ final class AppRatioSegment {
 /// Sharp multi-segment proportional horizontal strip painted via [CustomPaint]
 /// (no `LayoutBuilder`, no `Expanded(flex: 0)` crashes).
 class AppStackedRatioBar extends StatelessWidget {
-  static const Duration _animationDuration = Duration(milliseconds: 280);
-
   final List<AppRatioSegment> segments;
   final double? height;
   final bool showLegend;
+  final bool animate;
   final String? emptyLabel;
   final String? semanticsLabel;
   final String? semanticsValue;
@@ -66,29 +65,27 @@ class AppStackedRatioBar extends StatelessWidget {
     required this.segments,
     this.height,
     this.showLegend = false,
+    this.animate = true,
     this.emptyLabel,
     this.semanticsLabel,
     this.semanticsValue,
   });
-
-  static double _sanitize(double raw) {
-    if (raw.isNaN || raw.isInfinite || raw < 0) return 0.0;
-    return raw;
-  }
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
+    final shouldAnimate = animate && !disableAnimations;
     final resolvedHeight = height ?? sizes.ratioBarHeight;
 
-    final sanitizedValues = [for (final s in segments) _sanitize(s.value)];
+    final sanitizedValues = [
+      for (final s in segments) sanitizeGaugeValue(s.value),
+    ];
     final total = sanitizedValues.fold<double>(0.0, (sum, v) => sum + v);
     final shares = total <= 0
         ? List<double>.filled(segments.length, 0.0)
         : [for (final v in sanitizedValues) v / total];
-    final targetShares = _SharesValue(shares);
     final segmentColors = [for (final s in segments) s.color];
 
     final resolvedSemanticsValue =
@@ -100,13 +97,13 @@ class AppStackedRatioBar extends StatelessWidget {
                   '${segments[i].label} ${(shares[i] * 100).round()}%',
               ].join(', '));
 
-    Widget buildPaint(_SharesValue animatedShares) {
+    Widget buildPaint(List<double> animatedShares) {
       return SizedBox(
         width: double.infinity,
         height: resolvedHeight,
         child: CustomPaint(
           painter: _StackedRatioBarPainter(
-            shares: animatedShares.values,
+            shares: animatedShares,
             colors: segmentColors,
             trackColor: colors.surfaceVariant,
           ),
@@ -114,28 +111,22 @@ class AppStackedRatioBar extends StatelessWidget {
       );
     }
 
-    final bar = disableAnimations
-        ? buildPaint(targetShares)
-        : TweenAnimationBuilder<_SharesValue>(
-            tween: _SharesTween(end: targetShares),
-            duration: _animationDuration,
+    final bar = shouldAnimate
+        ? TweenAnimationBuilder<_SharesValue>(
+            tween: _SharesTween(end: _SharesValue(shares)),
+            duration: GaugeFrame.animationDuration,
             curve: Curves.easeOutCubic,
-            builder: (_, animatedShares, _) => buildPaint(animatedShares),
-          );
+            builder: (_, animatedShares, _) =>
+                buildPaint(animatedShares.values),
+          )
+        : buildPaint(shares);
 
-    final barWithSkeleton = Semantics(
-      container: true,
-      label: semanticsLabel,
-      value: resolvedSemanticsValue,
-      excludeSemantics: true,
-      child: Skeleton.replace(
-        replacement: SizedBox(
-          width: double.infinity,
-          height: resolvedHeight,
-          child: ColoredBox(color: colors.surfaceVariant),
-        ),
-        child: bar,
-      ),
+    final barWithSkeleton = GaugeFrame(
+      height: resolvedHeight,
+      semanticsLabel: semanticsLabel,
+      semanticsValue: resolvedSemanticsValue,
+      isolateRepaint: shouldAnimate,
+      child: bar,
     );
 
     if (!showLegend && (total > 0 || emptyLabel == null)) {
@@ -237,38 +228,38 @@ final class _StackedRatioBarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
 
-    final trackPaint = Paint()..color = trackColor;
-    final fullRect = Offset.zero & size;
-    canvas.drawRect(fullRect, trackPaint);
+    final paint = Paint()..color = trackColor;
+    canvas.drawRect(Offset.zero & size, paint);
 
-    final activeIndices = <int>[];
+    var activeCount = 0;
+    var lastActiveIndex = -1;
     var totalShare = 0.0;
     final count = math.min(shares.length, colors.length);
     for (var i = 0; i < count; i++) {
       final share = shares[i];
       if (share > 0) {
-        activeIndices.add(i);
+        activeCount++;
+        lastActiveIndex = i;
         totalShare += share;
       }
     }
 
-    if (activeIndices.isEmpty || totalShare <= 0) return;
+    if (activeCount == 0 || totalShare <= 0) return;
 
-    final totalGap = _gap * (activeIndices.length - 1);
+    final totalGap = _gap * (activeCount - 1);
     final availableWidth = (size.width - totalGap).clamp(0.0, size.width);
     var x = 0.0;
 
-    for (var idx = 0; idx < activeIndices.length; idx++) {
-      final segIndex = activeIndices[idx];
-      final normalized = shares[segIndex] / totalShare;
-      final width = idx == activeIndices.length - 1
+    for (var i = 0; i < count; i++) {
+      final share = shares[i];
+      if (share <= 0) continue;
+      final normalized = share / totalShare;
+      final width = i == lastActiveIndex
           ? (size.width - x).clamp(0.0, size.width)
           : availableWidth * normalized;
       if (width > 0) {
-        canvas.drawRect(
-          Rect.fromLTWH(x, 0, width, size.height),
-          Paint()..color = colors[segIndex],
-        );
+        paint.color = colors[i];
+        canvas.drawRect(Rect.fromLTWH(x, 0, width, size.height), paint);
       }
       x += width + _gap;
     }

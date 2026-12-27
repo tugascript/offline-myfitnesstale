@@ -27,6 +27,7 @@ class MacroRatioStrip extends StatelessWidget {
   final num carbs;
   final num fat;
   final bool showLegend;
+  final bool animate;
   final double? height;
   final String? emptyLabel;
   final String? semanticsLabel;
@@ -37,6 +38,7 @@ class MacroRatioStrip extends StatelessWidget {
     required this.carbs,
     required this.fat,
     this.showLegend = false,
+    this.animate = true,
     this.height,
     this.emptyLabel,
     this.semanticsLabel,
@@ -56,18 +58,15 @@ class MacroRatioStrip extends StatelessWidget {
     final fKcal = _nonNegative(fat) * 9.0;
     final totalKcal = pKcal + cKcal + fKcal;
 
-    final resolvedSemanticsValue = totalKcal <= 0
-        ? (emptyLabel ?? 'No macros logged')
-        : 'Protein ${(pKcal / totalKcal * 100).round()}%, '
-              'Carbs ${(cKcal / totalKcal * 100).round()}%, '
-              'Fat ${(fKcal / totalKcal * 100).round()}%';
-
     return AppStackedRatioBar(
       height: height,
       showLegend: showLegend,
+      animate: animate,
       emptyLabel: emptyLabel,
       semanticsLabel: semanticsLabel ?? 'Macro split',
-      semanticsValue: resolvedSemanticsValue,
+      semanticsValue: totalKcal <= 0
+          ? (emptyLabel ?? 'No macros logged')
+          : null,
       segments: [
         AppRatioSegment(
           value: pKcal,
