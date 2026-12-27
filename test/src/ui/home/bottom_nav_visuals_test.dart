@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
@@ -35,13 +36,18 @@ import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_list_item_widget.dar
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_plan_progress_summary.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
 
-Widget _harness(Widget child, {ThemeData? theme, double textScale = 2.0}) {
+Widget _harness(
+  Widget child, {
+  ThemeData? theme,
+  double textScale = 2.0,
+  bool disableAnimations = true,
+}) {
   return MaterialApp(
     theme: theme ?? ThemeGenerator.lightTheme,
     home: MediaQuery(
       data: MediaQueryData(
         size: const Size(320, 640),
-        disableAnimations: true,
+        disableAnimations: disableAnimations,
         textScaler: TextScaler.linear(textScale),
       ),
       child: Scaffold(
@@ -55,6 +61,9 @@ Widget _harness(Widget child, {ThemeData? theme, double textScale = 2.0}) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
+
   for (final entry in <({String name, ThemeData theme})>[
     (name: 'light', theme: ThemeGenerator.lightTheme),
     (name: 'dark', theme: ThemeGenerator.darkTheme),
@@ -195,11 +204,16 @@ void main() {
               ],
             ),
             theme: entry.theme,
+            disableAnimations: false,
           ),
         );
         await tester.pumpAndSettle();
 
         expect(find.byType(MacroRatioStrip), findsNWidgets(2));
+        expect(
+          find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
+          findsNothing,
+        );
         expect(find.text('📅'), findsNothing);
         expect(find.text('☀️'), findsNothing);
         expect(find.text('🏋️'), findsNothing);

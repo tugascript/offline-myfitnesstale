@@ -84,6 +84,7 @@ void main() {
         expect(find.text('Carbs 25%'), findsOneWidget);
         expect(find.text('Fat 50%'), findsOneWidget);
         expect(tester.takeException(), isNull);
+        // Flush async GoogleFonts system-font relayout callback before teardown.
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
         await tester.pump();
       } finally {
@@ -128,6 +129,37 @@ void main() {
       } finally {
         handle.dispose();
       }
+    });
+
+    testWidgets('bypasses TweenAnimationBuilder when animate is false', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(320, 640),
+              disableAnimations: false,
+            ),
+            child: Scaffold(
+              body: MacroRatioStrip(
+                protein: 30,
+                carbs: 40,
+                fat: 10,
+                animate: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }

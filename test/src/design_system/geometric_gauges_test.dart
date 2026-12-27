@@ -79,6 +79,7 @@ void main() {
           expect(semantics.value, testCase.expectedPct);
           expect(tester.takeException(), isNull);
         }
+        // Flush async GoogleFonts system-font relayout callback before teardown.
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
         await tester.pump();
       } finally {
@@ -251,6 +252,66 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('bypasses TweenAnimationBuilder when animate is false', (
+      tester,
+    ) async {
+      final colors = AppColorsExtension.light;
+
+      await tester.pumpWidget(
+        _harness(
+          disableAnimations: false,
+          child: AppStackedRatioBar(
+            animate: false,
+            segments: [
+              AppRatioSegment(value: 40, color: colors.info, label: 'P'),
+              AppRatioSegment(value: 60, color: colors.accentTeal, label: 'C'),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('AppIllustration', () {
+    testWidgets('exposes semanticsLabel and handles missing asset fallback', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          _harness(
+            disableAnimations: true,
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppIllustration.emblem(
+                  assetPath: 'assets/svgs/categories/exercises.svg',
+                  semanticsLabel: 'Exercises emblem',
+                ),
+                AppIllustration.emptyState(
+                  assetPath: 'assets/svgs/does_not_exist.svg',
+                  excludeFromSemantics: true,
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.bySemanticsLabel('Exercises emblem'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        handle.dispose();
+      }
     });
   });
 
