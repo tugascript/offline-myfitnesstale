@@ -37,11 +37,17 @@ export 'widgets/display/app_carousel.dart';
 export 'widgets/display/app_chart_legend_item.dart';
 export 'widgets/display/app_chip.dart';
 export 'widgets/display/app_detail_number.dart';
+export 'widgets/display/app_illustration.dart';
 export 'widgets/display/app_line_chart.dart';
 export 'widgets/display/app_linear_progress_bar.dart';
 export 'widgets/display/app_metric_tile.dart';
 export 'widgets/display/app_paginated_grid.dart';
 export 'widgets/display/app_paginated_list.dart';
+export 'widgets/display/app_segmented_gauge.dart';
+export 'widgets/display/app_stacked_ratio_bar.dart';
+export 'widgets/display/app_thumbnail_frame.dart';
+export 'widgets/display/app_water_level_gauge.dart';
+export 'widgets/display/themed_svg_loader.dart';
 
 export 'widgets/feedback/app_bottom_sheet.dart';
 export 'widgets/feedback/app_confirmation_dialog.dart';
