@@ -200,13 +200,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
                   actionButtonKey: const ValueKey(
                     'weight-records-history-retry',
                   ),
-                  onAction: () => _load(
-                    pagination: _showChart
-                        ? null
-                        : const PageRequest(
-                            limit: WeightRecordsHistory.pageSize,
-                          ),
-                  ),
+                  onAction: () => _load(pagination: _initialPagination),
                 ),
               ),
             ),

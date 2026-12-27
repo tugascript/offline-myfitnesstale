@@ -19,7 +19,7 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
     - Seed data lives in `assets/seeds/` with typed parsers in `lib/src/data/models/seeds/`.
 - **DAO (`Dao` / `JoinDao` in `lib/src/data/services/sqlite/`)**:
     - Generic table-level persistence layer communicating with SQLite via `DatabaseHelper`.
-    - Handles single-table CRUD queries (`insert`, `update`, `delete`, `selectOne`, `selectMany`, `selectPaginated`,
+    - Handles single-table CRUD queries (`insert`, `update`, `delete`, `selectOne`, `selectMany`,
       `count`).
     - Accepts an optional `Transaction? trx` for atomic execution.
 - **Repository (`lib/src/data/repositories/<feature>/`)**:
