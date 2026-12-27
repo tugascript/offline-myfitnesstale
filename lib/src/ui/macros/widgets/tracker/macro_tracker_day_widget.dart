@@ -30,6 +30,7 @@ import '../nutrition_hour_row.dart';
 import 'edit_meal_log_item_sheet.dart';
 import 'macro_progress_bar.dart';
 import 'water_intake_modal.dart';
+import 'water_level_gauge.dart';
 
 class MacroTrackerDayWidget extends StatefulWidget {
   final DateTime selectedDate;
@@ -345,7 +346,7 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
                       ],
                     ),
                     SizedBox(height: sizes.halfSpacing),
-                    AppWaterLevelGauge(
+                    WaterLevelGauge(
                       currentMl: currentWater,
                       targetMl: targetWater,
                     ),

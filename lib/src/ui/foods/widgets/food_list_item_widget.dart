@@ -90,6 +90,7 @@ class FoodListItemWidget extends StatelessWidget {
           carbs: food.carbsBase,
           fat: food.fatBase,
           showLegend: false,
+          animate: false,
         ),
         SizedBox(height: sizes.spacing),
         Row(

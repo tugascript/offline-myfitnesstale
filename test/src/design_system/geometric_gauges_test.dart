@@ -20,6 +20,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/tracker/water_level_gauge.dart';
 
 Widget _harness({
   required Widget child,
@@ -158,7 +159,7 @@ void main() {
                     showLegend: true,
                   ),
                   const SizedBox(height: 8),
-                  const AppWaterLevelGauge(currentMl: 1250, targetMl: 2500),
+                  const WaterLevelGauge(currentMl: 1250, targetMl: 2500),
                 ],
               ),
             ],
@@ -253,7 +254,7 @@ void main() {
     });
   });
 
-  group('AppWaterLevelGauge', () {
+  group('WaterLevelGauge', () {
     testWidgets('handles zero, partial, over-target, and zero target', (
       tester,
     ) async {
@@ -268,15 +269,13 @@ void main() {
           await tester.pumpWidget(
             _harness(
               disableAnimations: true,
-              child: AppWaterLevelGauge(
+              child: WaterLevelGauge(
                 currentMl: testCase.current,
                 targetMl: testCase.target,
               ),
             ),
           );
-          final semantics = tester.getSemantics(
-            find.byType(AppWaterLevelGauge),
-          );
+          final semantics = tester.getSemantics(find.byType(WaterLevelGauge));
           expect(semantics.value, testCase.expected);
           expect(tester.takeException(), isNull);
         }
@@ -321,7 +320,7 @@ void main() {
                     showLegend: true,
                   ),
                   const SizedBox(height: 8),
-                  const AppWaterLevelGauge(currentMl: 1000, targetMl: 2000),
+                  const WaterLevelGauge(currentMl: 1000, targetMl: 2000),
                 ],
               ),
             ),

@@ -204,8 +204,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppDetailNumber` — primary-colored square index badge.
 - `AppLinearProgressBar` — sharp `BorderRadius.zero` progress indicator.
 - `AppSegmentedGauge` — sharp horizontal segmented progress gauge painted via `CustomPaint` (`AppCarousel.getDryLayout`-safe), unclamped non-negative `value` with `overfillColor` + border cue (WCAG 1.4.1), bypasses tween when `MediaQuery.disableAnimationsOf(context)` is `true`, `Skeleton.replace`, and `Semantics(container: true)`.
-- `AppStackedRatioBar` & `AppRatioSegment` — sharp proportional horizontal strip painted via `CustomPaint` with value-equatable tweening, neutral all-zero track, `Semantics(container: true)`, `Skeleton.replace`, and optional wrapping legend.
-- `AppWaterLevelGauge` — full-width sharp square-framed horizontal graduated water level bar (`25% / 50% / 75%` ticks) painted via `CustomPaint` with `Skeleton.replace`, `Semantics(container: true)`, and reduced-motion bypass.
+- `AppStackedRatioBar` & `AppRatioSegment` — sharp proportional horizontal strip painted via `CustomPaint` with value-equatable tweening, optional `animate` flag (disable on static list cards), neutral all-zero track, `Semantics(container: true)`, `Skeleton.replace`, and optional wrapping legend.
 - `ThemedSvgLoader` — `SvgAssetLoader` using a value-equal `ColorMapper` storing only primitive `Color` fields to remap `#FF6B00`, `#111111`, `#777777`, and `#E5E5E5` while preserving alpha and isolating `flutter_svg` cache keys per theme/accent.
 - `AppIllustration` (`emblem` / `emptyState`) — renders theme-adapted blueprint SVGs via `ThemedSvgLoader` with `Skeleton.replace` and zero internal `Column`s.
 - `AppCarousel` — natural-height horizontal paging carousel with underline tab indicators.

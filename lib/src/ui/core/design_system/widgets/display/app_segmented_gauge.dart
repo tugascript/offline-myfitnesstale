@@ -16,9 +16,9 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:material_ui/material_ui.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import 'gauge_frame.dart';
 
 /// Sharp geometric horizontal segmented progress gauge rendered via
 /// [CustomPaint] (no `LayoutBuilder`, safe inside `AppCarousel.getDryLayout`).
@@ -28,8 +28,6 @@ import '../../tokens/build_context_tokens.dart';
 /// `MediaQuery.disableAnimationsOf(context)` is `true` so mid-animation
 /// preference changes snap immediately.
 class AppSegmentedGauge extends StatelessWidget {
-  static const Duration _animationDuration = Duration(milliseconds: 280);
-
   final double value;
   final int segments;
   final Color? color;
@@ -51,18 +49,13 @@ class AppSegmentedGauge extends StatelessWidget {
     this.semanticsValue,
   });
 
-  static double _sanitize(double raw) {
-    if (raw.isNaN || raw.isInfinite || raw < 0) return 0.0;
-    return raw;
-  }
-
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    final sanitized = _sanitize(value);
+    final sanitized = sanitizeGaugeValue(value);
     final resolvedSegments = segments < 1 ? 1 : segments;
     final resolvedHeight = height ?? sizes.segmentedGaugeHeight;
     final resolvedColor = color ?? colors.primaryEmphasis;
@@ -92,24 +85,17 @@ class AppSegmentedGauge extends StatelessWidget {
         ? buildPaint(clampedTarget)
         : TweenAnimationBuilder<double>(
             tween: Tween<double>(end: clampedTarget),
-            duration: _animationDuration,
+            duration: GaugeFrame.animationDuration,
             curve: Curves.easeOutCubic,
             builder: (_, animatedProgress, _) => buildPaint(animatedProgress),
           );
 
-    return Semantics(
-      container: true,
-      label: semanticsLabel,
-      value: resolvedSemanticsValue,
-      excludeSemantics: true,
-      child: Skeleton.replace(
-        replacement: SizedBox(
-          width: double.infinity,
-          height: resolvedHeight,
-          child: ColoredBox(color: colors.surfaceVariant),
-        ),
-        child: gauge,
-      ),
+    return GaugeFrame(
+      height: resolvedHeight,
+      semanticsLabel: semanticsLabel,
+      semanticsValue: resolvedSemanticsValue,
+      isolateRepaint: !disableAnimations,
+      child: gauge,
     );
   }
 }
@@ -146,7 +132,11 @@ final class _SegmentedGaugePainter extends CustomPainter {
       final borderPaint = Paint()
         ..color = overfillBorderColor!
         ..strokeWidth = 1.0;
-      canvas.drawLine(Offset.zero, Offset(size.width, 0), borderPaint);
+      canvas.drawLine(
+        const Offset(0, 0.5),
+        Offset(size.width, 0.5),
+        borderPaint,
+      );
       canvas.drawLine(
         Offset(0, size.height - 0.5),
         Offset(size.width, size.height - 0.5),

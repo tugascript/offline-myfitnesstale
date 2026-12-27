@@ -88,6 +88,7 @@ class RecipeListItemWidget extends StatelessWidget {
           carbs: recipe.servingCarbs,
           fat: recipe.servingFat,
           showLegend: false,
+          animate: false,
         ),
         SizedBox(height: sizes.spacing),
         Row(
