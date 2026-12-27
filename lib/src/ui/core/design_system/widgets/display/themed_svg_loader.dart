@@ -17,6 +17,7 @@
 
 import 'dart:ui';
 
+import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
@@ -55,7 +56,7 @@ class ThemedSvgLoader extends SvgAssetLoader {
 }
 
 @immutable
-final class _ThemedColorMapper extends ColorMapper {
+final class _ThemedColorMapper extends Equatable implements ColorMapper {
   final Color accentColor;
   final Color primaryStrokeColor;
   final Color subtleStrokeColor;
@@ -88,20 +89,10 @@ final class _ThemedColorMapper extends ColorMapper {
   }
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is _ThemedColorMapper &&
-        other.accentColor == accentColor &&
-        other.primaryStrokeColor == primaryStrokeColor &&
-        other.subtleStrokeColor == subtleStrokeColor &&
-        other.surfaceFillColor == surfaceFillColor;
-  }
-
-  @override
-  int get hashCode => Object.hash(
+  List<Object?> get props => [
     accentColor,
     primaryStrokeColor,
     subtleStrokeColor,
     surfaceFillColor,
-  );
+  ];
 }

@@ -17,6 +17,7 @@
 
 import 'dart:math' as math;
 
+import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +26,7 @@ import 'gauge_frame.dart';
 
 /// Value descriptor for a single slice in [AppStackedRatioBar].
 @immutable
-final class AppRatioSegment {
+final class AppRatioSegment extends Equatable {
   final double value;
   final Color color;
   final String label;
@@ -37,16 +38,7 @@ final class AppRatioSegment {
   });
 
   @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is AppRatioSegment &&
-        other.value == value &&
-        other.color == color &&
-        other.label == label;
-  }
-
-  @override
-  int get hashCode => Object.hash(value, color, label);
+  List<Object?> get props => [value, color, label];
 }
 
 /// Sharp multi-segment proportional horizontal strip painted via [CustomPaint]
@@ -106,6 +98,7 @@ class AppStackedRatioBar extends StatelessWidget {
             shares: animatedShares,
             colors: segmentColors,
             trackColor: colors.surfaceVariant,
+            gap: sizes.gaugeGap,
           ),
         ),
       );
@@ -157,7 +150,11 @@ class AppStackedRatioBar extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(width: 8, height: 8, color: segments[i].color),
+                    Container(
+                      width: sizes.legendSwatchSize,
+                      height: sizes.legendSwatchSize,
+                      color: segments[i].color,
+                    ),
                     SizedBox(width: sizes.quarterSpacing),
                     Flexible(
                       child: Text(
@@ -212,16 +209,16 @@ final class _SharesTween extends Tween<_SharesValue> {
 }
 
 final class _StackedRatioBarPainter extends CustomPainter {
-  static const double _gap = 2.0;
-
   final List<double> shares;
   final List<Color> colors;
   final Color trackColor;
+  final double gap;
 
   const _StackedRatioBarPainter({
     required this.shares,
     required this.colors,
     required this.trackColor,
+    required this.gap,
   });
 
   @override
@@ -246,7 +243,7 @@ final class _StackedRatioBarPainter extends CustomPainter {
 
     if (activeCount == 0 || totalShare <= 0) return;
 
-    final totalGap = _gap * (activeCount - 1);
+    final totalGap = gap * (activeCount - 1);
     final availableWidth = (size.width - totalGap).clamp(0.0, size.width);
     var x = 0.0;
 
@@ -261,7 +258,7 @@ final class _StackedRatioBarPainter extends CustomPainter {
         paint.color = colors[i];
         canvas.drawRect(Rect.fromLTWH(x, 0, width, size.height), paint);
       }
-      x += width + _gap;
+      x += width + gap;
     }
   }
 
@@ -269,5 +266,6 @@ final class _StackedRatioBarPainter extends CustomPainter {
   bool shouldRepaint(_StackedRatioBarPainter oldDelegate) =>
       !listEquals(oldDelegate.shares, shares) ||
       !listEquals(oldDelegate.colors, colors) ||
-      oldDelegate.trackColor != trackColor;
+      oldDelegate.trackColor != trackColor ||
+      oldDelegate.gap != gap;
 }

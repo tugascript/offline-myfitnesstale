@@ -29,6 +29,15 @@ abstract final class MacroColors {
   static Color carbs(AppColorsExtension colors) => colors.accentTeal;
   static Color fat(AppColorsExtension colors) => colors.accentPurple;
 
+  static String _formatGrams(num value) => value == value.roundToDouble()
+      ? value.round().toString()
+      : value.toStringAsFixed(1);
+
+  static TextSpan _macroSpan(String prefix, num value, Color color) => TextSpan(
+    text: '$prefix: ${_formatGrams(value)}g',
+    style: TextStyle(color: color, fontWeight: FontWeight.w600),
+  );
+
   /// Builds color-coded `P: Xg C: Yg F: Zg` inline spans for list cards.
   static List<InlineSpan> summarySpans(
     AppColorsExtension colors, {
@@ -36,28 +45,10 @@ abstract final class MacroColors {
     required num carbs,
     required num fat,
   }) => [
-    TextSpan(
-      text: 'P: ${protein}g',
-      style: TextStyle(
-        color: MacroColors.protein(colors),
-        fontWeight: FontWeight.w600,
-      ),
-    ),
+    _macroSpan('P', protein, MacroColors.protein(colors)),
     const TextSpan(text: ' '),
-    TextSpan(
-      text: 'C: ${carbs}g',
-      style: TextStyle(
-        color: MacroColors.carbs(colors),
-        fontWeight: FontWeight.w600,
-      ),
-    ),
+    _macroSpan('C', carbs, MacroColors.carbs(colors)),
     const TextSpan(text: ' '),
-    TextSpan(
-      text: 'F: ${fat}g',
-      style: TextStyle(
-        color: MacroColors.fat(colors),
-        fontWeight: FontWeight.w600,
-      ),
-    ),
+    _macroSpan('F', fat, MacroColors.fat(colors)),
   ];
 }

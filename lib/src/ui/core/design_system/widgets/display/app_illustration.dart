@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -94,8 +95,12 @@ class AppIllustration extends StatelessWidget {
       semanticsLabel: semanticsLabel,
       excludeFromSemantics: excludeFromSemantics || semanticsLabel == null,
       placeholderBuilder: (_) => buildPlaceholder(),
-      errorBuilder: (_, exception, _) {
-        debugPrint('Failed to load SVG illustration: $assetPath - $exception');
+      errorBuilder: (_, exception, stackTrace) {
+        Logger('AppIllustration').warning(
+          'Failed to load SVG illustration: $assetPath',
+          exception,
+          stackTrace,
+        );
         return buildPlaceholder();
       },
     );

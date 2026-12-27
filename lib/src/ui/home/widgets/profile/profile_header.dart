@@ -190,12 +190,12 @@ class _SquareMonogramEmblem extends StatelessWidget {
         child: CustomPaint(
           painter: _CornerTickPainter(color: accentColor),
           child: Padding(
-            padding: const EdgeInsets.all(3),
+            padding: EdgeInsets.all(size * 0.055),
             child: Container(
               padding: EdgeInsets.all(sizes.quarterPadding),
               decoration: BoxDecoration(
                 color: backgroundColor,
-                border: Border.all(color: accentColor, width: 2),
+                border: Border.all(color: accentColor, width: size * 0.036),
               ),
               child: Center(
                 child: FittedBox(
@@ -225,12 +225,14 @@ final class _CornerTickPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const tick = 5.0;
-    const inset = 0.75;
+    final shortest = size.shortestSide;
+    final tick = shortest * 0.09;
+    final strokeWidth = (shortest * 0.027).clamp(1.0, 3.0);
+    final inset = strokeWidth / 2;
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
+      ..strokeWidth = strokeWidth;
     final path = Path()
       ..moveTo(inset, inset + tick)
       ..lineTo(inset, inset)

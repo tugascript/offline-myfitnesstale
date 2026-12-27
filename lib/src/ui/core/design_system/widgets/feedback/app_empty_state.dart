@@ -52,7 +52,7 @@ class AppEmptyState extends StatelessWidget {
     String? entityName,
     String? message,
     Widget? illustration,
-    IconData icon = Icons.search_off,
+    IconData? icon,
     double? height,
     List<Widget> actions = const [],
   }) {
@@ -60,7 +60,7 @@ class AppEmptyState extends StatelessWidget {
       key: key,
       title: message ?? 'No ${entityName ?? 'items'} found',
       illustration: illustration,
-      icon: icon,
+      icon: illustration == null ? (icon ?? Icons.search_off) : null,
       height: height,
       actions: actions,
       variant: AppEmptyStateVariant.inline,
