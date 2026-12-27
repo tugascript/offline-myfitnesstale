@@ -45,7 +45,6 @@ export 'widgets/display/app_paginated_grid.dart';
 export 'widgets/display/app_paginated_list.dart';
 export 'widgets/display/app_segmented_gauge.dart';
 export 'widgets/display/app_stacked_ratio_bar.dart';
-export 'widgets/display/app_thumbnail_frame.dart';
 export 'widgets/display/app_water_level_gauge.dart';
 export 'widgets/display/themed_svg_loader.dart';
 

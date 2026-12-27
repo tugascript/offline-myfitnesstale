@@ -322,8 +322,6 @@ void main() {
                   ),
                   const SizedBox(height: 8),
                   const AppWaterLevelGauge(currentMl: 1000, targetMl: 2000),
-                  const SizedBox(height: 8),
-                  const AppThumbnailFrame(child: SizedBox.expand()),
                 ],
               ),
             ),
