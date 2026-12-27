@@ -84,12 +84,13 @@ class _ActivePlanProgressSummaryState extends State<ActivePlanProgressSummary> {
             ],
           ),
           SizedBox(height: sizes.halfSpacing),
-          AppLinearProgressBar(
+          AppSegmentedGauge(
             value: clampedPct / 100.0,
+            segments: 14,
             color: colors.primaryEmphasis,
-            backgroundColor:
-                context.appTheme.colorScheme.surfaceContainerHighest,
-            minHeight: 6,
+            trackColor: context.appTheme.colorScheme.surfaceContainerHighest,
+            semanticsLabel: 'Plan progress',
+            semanticsValue: '${clampedPct.toStringAsFixed(0)}%',
           ),
           SizedBox(height: sizes.halfSpacing),
           Wrap(
@@ -171,12 +172,14 @@ class _SummaryMetric extends StatelessWidget {
       children: [
         Icon(icon, size: sizes.iconXs, color: colors.textMuted),
         SizedBox(width: sizes.quarterSpacing),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: sizes.smallFontSize,
-            color: colors.textMuted,
-            fontFeatures: const [FontFeature.tabularFigures()],
+        Flexible(
+          child: Text(
+            text,
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textMuted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],

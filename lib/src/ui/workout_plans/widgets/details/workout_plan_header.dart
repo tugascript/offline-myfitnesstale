@@ -99,7 +99,8 @@ class WorkoutPlanHeader extends StatelessWidget {
                 value: plan.totalDays.toString(),
               ),
               AppMetricTile(
-                leading: Text('🏋️', style: TextStyle(fontSize: sizes.iconSm)),
+                icon: Icons.fitness_center,
+                iconColor: colors.textPrimary,
                 label: 'Workouts',
                 value: plan.totalWorkouts.toString(),
               ),

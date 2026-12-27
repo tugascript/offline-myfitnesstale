@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/foods/dtos/food_dto.dart';
 import '../../../data/utils/display_names.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 
 class FoodListItemWidget extends StatelessWidget {
@@ -48,13 +49,47 @@ class FoodListItemWidget extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         SizedBox(height: sizes.halfSpacing),
-        Text(
-          '${food.caloriesBase} kcal • P: ${food.proteinBase}g C: ${food.carbsBase}g F: ${food.fatBase}g'
-          '${food.brand != null ? ' • ${food.brand}' : ''}',
-          style: TextStyle(
-            fontSize: sizes.smallFontSize,
-            color: colors.textSubtle,
+        Text.rich(
+          TextSpan(
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textSubtle,
+            ),
+            children: [
+              TextSpan(text: '${food.caloriesBase} kcal • '),
+              TextSpan(
+                text: 'P: ${food.proteinBase}g',
+                style: TextStyle(
+                  color: MacroColors.protein(colors),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const TextSpan(text: ' '),
+              TextSpan(
+                text: 'C: ${food.carbsBase}g',
+                style: TextStyle(
+                  color: MacroColors.carbs(colors),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const TextSpan(text: ' '),
+              TextSpan(
+                text: 'F: ${food.fatBase}g',
+                style: TextStyle(
+                  color: MacroColors.fat(colors),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (food.brand != null) TextSpan(text: ' • ${food.brand}'),
+            ],
           ),
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        MacroRatioStrip(
+          protein: food.proteinBase,
+          carbs: food.carbsBase,
+          fat: food.fatBase,
+          showLegend: false,
         ),
         SizedBox(height: sizes.spacing),
         Row(

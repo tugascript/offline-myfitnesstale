@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/recipes/dtos/recipe_dto.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 
 class RecipeListItemWidget extends StatelessWidget {
@@ -47,12 +48,46 @@ class RecipeListItemWidget extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
         ),
         SizedBox(height: sizes.halfSpacing),
-        Text(
-          'Serving: ${recipe.servingCalories} kcal • P: ${recipe.servingProtein}g C: ${recipe.servingCarbs}g F: ${recipe.servingFat}g',
-          style: TextStyle(
-            fontSize: sizes.smallFontSize,
-            color: colors.textSubtle,
+        Text.rich(
+          TextSpan(
+            style: TextStyle(
+              fontSize: sizes.smallFontSize,
+              color: colors.textSubtle,
+            ),
+            children: [
+              TextSpan(text: 'Serving: ${recipe.servingCalories} kcal • '),
+              TextSpan(
+                text: 'P: ${recipe.servingProtein}g',
+                style: TextStyle(
+                  color: MacroColors.protein(colors),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const TextSpan(text: ' '),
+              TextSpan(
+                text: 'C: ${recipe.servingCarbs}g',
+                style: TextStyle(
+                  color: MacroColors.carbs(colors),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const TextSpan(text: ' '),
+              TextSpan(
+                text: 'F: ${recipe.servingFat}g',
+                style: TextStyle(
+                  color: MacroColors.fat(colors),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        MacroRatioStrip(
+          protein: recipe.servingProtein,
+          carbs: recipe.servingCarbs,
+          fat: recipe.servingFat,
+          showLegend: false,
         ),
         SizedBox(height: sizes.spacing),
         Row(

@@ -33,6 +33,7 @@ class QuickActionsWidget extends StatelessWidget {
       title: 'Workout Plans',
       subtitle: 'Train and organise your workouts',
       icon: Icons.fitness_center,
+      svgAssetPath: 'assets/svgs/categories/workout_plans.svg',
       destinations: [
         QuickActionDestination(
           'workouts',
@@ -71,6 +72,7 @@ class QuickActionsWidget extends StatelessWidget {
       title: 'Weight Goals',
       subtitle: 'Track your weight and targets',
       icon: Icons.monitor_weight_outlined,
+      svgAssetPath: 'assets/svgs/categories/weight_goals.svg',
       destinations: [
         QuickActionDestination(
           'weight-records',
@@ -91,6 +93,7 @@ class QuickActionsWidget extends StatelessWidget {
       title: 'Exercises',
       subtitle: 'Explore exercises and track progress',
       icon: Icons.sports_gymnastics,
+      svgAssetPath: 'assets/svgs/categories/exercises.svg',
       destinations: [
         QuickActionDestination(
           'exercises',
@@ -123,6 +126,7 @@ class QuickActionsWidget extends StatelessWidget {
       title: 'Nutrition',
       subtitle: 'Track macros and manage your food',
       icon: Icons.restaurant_menu,
+      svgAssetPath: 'assets/svgs/categories/nutrition.svg',
       destinations: [
         QuickActionDestination(
           'macro-goals',

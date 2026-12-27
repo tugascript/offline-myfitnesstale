@@ -46,7 +46,10 @@ class EmptyMacroGoal extends StatelessWidget {
             width: double.infinity,
             child: Column(
               children: [
-                Icon(Icons.snooze, size: sizes.subtitleFontSize * 2),
+                const AppIllustration.emptyState(
+                  assetPath: 'assets/svgs/empty_states/empty_macro_goal.svg',
+                  excludeFromSemantics: true,
+                ),
                 SizedBox(height: spacing),
                 Text(
                   'No active macro goal',

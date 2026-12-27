@@ -33,6 +33,7 @@ class QuickActionCategory {
   final String title;
   final String subtitle;
   final IconData icon;
+  final String svgAssetPath;
   final List<QuickActionDestination> destinations;
 
   const QuickActionCategory({
@@ -40,6 +41,7 @@ class QuickActionCategory {
     required this.title,
     required this.subtitle,
     required this.icon,
+    required this.svgAssetPath,
     required this.destinations,
   });
 }

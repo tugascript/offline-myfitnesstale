@@ -39,6 +39,7 @@ class ActivePlanWidget extends StatelessWidget {
       builder: (context, state) {
         final theme = context.appTheme;
         final colors = theme.colorScheme;
+        final appColors = context.appColors;
         final currentPlanRecord = state.currentPlanRecord;
 
         if (currentPlanRecord.workoutPlan == null) {
@@ -112,10 +113,14 @@ class ActivePlanWidget extends StatelessWidget {
                         ],
                       ),
                       SizedBox(height: sizes.halfSpacing),
-                      AppLinearProgressBar(
-                        value: progressFraction,
-                        color: colors.primary,
-                        backgroundColor: colors.surfaceContainerHighest,
+                      AppSegmentedGauge(
+                        value: rawProgress,
+                        segments: 12,
+                        color: appColors.primaryEmphasis,
+                        trackColor: appColors.surfaceVariant,
+                        semanticsLabel: 'Workout plan progress',
+                        semanticsValue:
+                            '${(progressFraction * 100).toStringAsFixed(0)}%',
                       ),
                       SizedBox(height: sizes.halfSpacing),
                       Text(
@@ -131,14 +136,22 @@ class ActivePlanWidget extends StatelessWidget {
                     SizedBox(height: sizes.spacing),
                     Container(
                       padding: EdgeInsets.all(sizes.padding),
-                      decoration: BoxDecoration(color: colors.primaryContainer),
+                      decoration: BoxDecoration(
+                        color: appColors.surfaceVariant,
+                        border: Border(
+                          left: BorderSide(
+                            color: appColors.primaryEmphasis,
+                            width: 3,
+                          ),
+                        ),
+                      ),
                       child: Row(
                         children: [
                           Icon(
                             currentPlanRecord.todaysWorkouts.first.isCardio
                                 ? Icons.directions_run
                                 : Icons.fitness_center,
-                            color: colors.onPrimaryContainer,
+                            color: appColors.primaryEmphasis,
                             size: sizes.fontSize * 2,
                           ),
                           SizedBox(width: sizes.spacing),
@@ -150,7 +163,7 @@ class ActivePlanWidget extends StatelessWidget {
                                   "Today's Workout",
                                   style: TextStyle(
                                     fontSize: sizes.smallFontSize,
-                                    color: colors.onPrimaryContainer,
+                                    color: appColors.textSubtle,
                                   ),
                                 ),
                                 Text(
@@ -158,7 +171,7 @@ class ActivePlanWidget extends StatelessWidget {
                                   style: TextStyle(
                                     fontSize: sizes.fontSize,
                                     fontWeight: FontWeight.w600,
-                                    color: colors.onPrimaryContainer,
+                                    color: appColors.textPrimary,
                                   ),
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
@@ -168,7 +181,7 @@ class ActivePlanWidget extends StatelessWidget {
                           ),
                           AppIconButton(
                             icon: Icons.play_arrow,
-                            color: colors.onPrimaryContainer,
+                            color: appColors.primaryEmphasis,
                             iconSize: sizes.fontSize * 2,
                             onPressed: () {
                               context.push(

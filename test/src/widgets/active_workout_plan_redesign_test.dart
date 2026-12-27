@@ -410,7 +410,7 @@ void main() {
         expect(find.text('33%'), findsOneWidget);
         expect(find.text('4/12 workouts'), findsOneWidget);
         expect(find.text('Weeks 1/4'), findsOneWidget);
-        expect(find.byType(AppLinearProgressBar), findsOneWidget);
+        expect(find.byType(AppSegmentedGauge), findsOneWidget);
         expect(find.text('Notes'), findsOneWidget);
         expect(find.text('Focus on controlled eccentrics.'), findsNothing);
 

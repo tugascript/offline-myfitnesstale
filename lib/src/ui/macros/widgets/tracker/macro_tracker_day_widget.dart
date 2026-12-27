@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/dates.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../screens/log_nutrition_screen.dart';
 import '../../utils/macro_entry_helpers.dart';
@@ -125,9 +126,10 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
 
               final currentCal = dailyLog?.totalCalories ?? 0;
               final targetCal = dayGoal?.targetCalories ?? 2000;
-              final calProgress = targetCal > 0
-                  ? (currentCal / targetCal).clamp(0.0, 1.0)
+              final rawCalProgress = targetCal > 0
+                  ? currentCal / targetCal
                   : 0.0;
+              final isCalOverfilled = targetCal > 0 && currentCal > targetCal;
 
               final currentProtein = dailyLog?.totalProtein ?? 0;
               final targetProtein = dayGoal?.targetProtein ?? 150;
@@ -139,21 +141,38 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
               return AppCard(
                 child: Column(
                   children: [
-                    Text(
-                      'Calories: $currentCal / $targetCal kcal',
-                      textAlign: TextAlign.center,
-                      softWrap: true,
-                      style: TextStyle(
-                        fontSize: sizes.subtitleFontSize,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: sizes.halfSpacing,
+                      runSpacing: sizes.quarterSpacing,
+                      children: [
+                        Text(
+                          'Calories: $currentCal / $targetCal kcal',
+                          textAlign: TextAlign.center,
+                          softWrap: true,
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (isCalOverfilled)
+                          AppBadge(
+                            label: '+${currentCal - targetCal} kcal',
+                            color: colors.warning,
+                            isCompact: true,
+                          ),
+                      ],
                     ),
                     SizedBox(height: sizes.spacing),
-                    AppLinearProgressBar(
-                      value: calProgress,
-                      minHeight: sizes.halfSpacing,
-                      color: colors.primary,
-                      backgroundColor: colors.surfaceVariant,
+                    AppSegmentedGauge(
+                      value: rawCalProgress,
+                      segments: 14,
+                      color: colors.primaryEmphasis,
+                      trackColor: colors.surfaceVariant,
+                      overfillColor: colors.warning,
+                      semanticsLabel: 'Calories',
+                      semanticsValue: '$currentCal of $targetCal kcal',
                     ),
                     SizedBox(height: sizes.spacing),
                     LayoutBuilder(
@@ -175,21 +194,21 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
                             current: currentProtein,
                             target: targetProtein,
                             unit: 'g',
-                            color: colors.info,
+                            color: MacroColors.protein(colors),
                           ),
                           MacroProgressBar(
                             label: 'Carbs',
                             current: currentCarbs,
                             target: targetCarbs,
                             unit: 'g',
-                            color: colors.warning,
+                            color: MacroColors.carbs(colors),
                           ),
                           MacroProgressBar(
                             label: 'Fat',
                             current: currentFat,
                             target: targetFat,
                             unit: 'g',
-                            color: colors.danger,
+                            color: MacroColors.fat(colors),
                           ),
                         ];
                         return Wrap(
@@ -201,6 +220,27 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
                           ],
                         );
                       },
+                    ),
+                    SizedBox(height: sizes.spacing),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Logged Macro Split',
+                        style: TextStyle(
+                          fontSize: sizes.smallFontSize,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textMuted,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: sizes.quarterSpacing),
+                    MacroRatioStrip(
+                      protein: currentProtein,
+                      carbs: currentCarbs,
+                      fat: currentFat,
+                      showLegend: true,
+                      emptyLabel: 'No macros logged yet',
+                      semanticsLabel: 'Logged macro split',
                     ),
                   ],
                 ),
@@ -305,12 +345,9 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
                       ],
                     ),
                     SizedBox(height: sizes.halfSpacing),
-                    AppLinearProgressBar(
-                      value: targetWater > 0
-                          ? (currentWater / targetWater).clamp(0.0, 1.0)
-                          : 0.0,
-                      color: colors.water,
-                      backgroundColor: colors.water.withValues(alpha: 0.1),
+                    AppWaterLevelGauge(
+                      currentMl: currentWater,
+                      targetMl: targetWater,
                     ),
                   ],
                 ),
@@ -378,7 +415,10 @@ class _MacroTrackerDayWidgetState extends State<MacroTrackerDayWidget> {
             if (!_showAllHours && visibleHours.isEmpty) {
               return SliverToBoxAdapter(
                 child: AppEmptyState.list(
-                  icon: Icons.restaurant_menu,
+                  illustration: const AppIllustration.emptyState(
+                    assetPath: 'assets/svgs/empty_states/empty_meals.svg',
+                    excludeFromSemantics: true,
+                  ),
                   message: 'No meals logged for this day',
                 ),
               );
