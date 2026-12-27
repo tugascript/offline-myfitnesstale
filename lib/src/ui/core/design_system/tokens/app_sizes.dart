@@ -192,7 +192,6 @@ final class AppSizes {
   double get chartBottomReservedSize => padding * 2;
   double get chartLeftReservedSize => padding * 2.5;
   double get thumbnailSize => buttonSize * 0.85;
-  double get compactThumbnailSize => buttonSize * 0.72;
   double get illustrationEmblemSize => buttonIconSize * 2.0;
   double get illustrationEmptyWidth => buttonSize * 2.4;
   double get illustrationEmptyHeight => illustrationEmptyWidth * 0.625;

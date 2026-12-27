@@ -15,16 +15,18 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 /// [SvgAssetLoader] that dynamically substitutes the 4 fixed blueprint SVG
 /// placeholder hex tokens (`#FF6B00`, `#111111`, `#777777`, `#E5E5E5`) with
 /// runtime colors via [ColorMapper].
 ///
-/// Stores primitive [Color] values (never `AppColorsExtension`) and implements
-/// value equality on both the loader and its [_ThemedColorMapper] so
+/// Stores primitive [Color] values (never `AppColorsExtension`) in its
+/// [_ThemedColorMapper] and relies on [SvgAssetLoader]'s built-in `==`,
+/// `hashCode`, and `cacheKey` (which incorporate `colorMapper`) so
 /// `flutter_svg`'s cache isolates Light/Dark themes and accent overrides.
 @immutable
 class ThemedSvgLoader extends SvgAssetLoader {
@@ -33,23 +35,16 @@ class ThemedSvgLoader extends SvgAssetLoader {
   static const int subtleStrokeTokenRgb = 0x777777;
   static const int surfaceFillTokenRgb = 0xE5E5E5;
 
-  final Color accentColor;
-  final Color primaryStrokeColor;
-  final Color subtleStrokeColor;
-  final Color surfaceFillColor;
-
   ThemedSvgLoader({
     required String assetName,
-    required this.accentColor,
-    required this.primaryStrokeColor,
-    required this.subtleStrokeColor,
-    required this.surfaceFillColor,
-    AssetBundle? assetBundle,
-    String? packageName,
+    required Color accentColor,
+    required Color primaryStrokeColor,
+    required Color subtleStrokeColor,
+    required Color surfaceFillColor,
+    super.assetBundle,
+    super.packageName,
   }) : super(
          assetName,
-         assetBundle: assetBundle,
-         packageName: packageName,
          colorMapper: _ThemedColorMapper(
            accentColor: accentColor,
            primaryStrokeColor: primaryStrokeColor,
@@ -57,30 +52,6 @@ class ThemedSvgLoader extends SvgAssetLoader {
            surfaceFillColor: surfaceFillColor,
          ),
        );
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    return other is ThemedSvgLoader &&
-        other.assetName == assetName &&
-        other.packageName == packageName &&
-        other.assetBundle == assetBundle &&
-        other.accentColor == accentColor &&
-        other.primaryStrokeColor == primaryStrokeColor &&
-        other.subtleStrokeColor == subtleStrokeColor &&
-        other.surfaceFillColor == surfaceFillColor;
-  }
-
-  @override
-  int get hashCode => Object.hash(
-    assetName,
-    packageName,
-    assetBundle,
-    accentColor,
-    primaryStrokeColor,
-    subtleStrokeColor,
-    surfaceFillColor,
-  );
 }
 
 @immutable

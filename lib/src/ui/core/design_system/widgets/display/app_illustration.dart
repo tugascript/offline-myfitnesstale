@@ -31,7 +31,6 @@ class AppIllustration extends StatelessWidget {
   final double? width;
   final double? height;
   final Color? accentColor;
-  final bool framed;
   final String? semanticsLabel;
   final bool excludeFromSemantics;
   final bool _isEmptyState;
@@ -41,7 +40,6 @@ class AppIllustration extends StatelessWidget {
     required this.assetPath,
     double? size,
     this.accentColor,
-    this.framed = false,
     this.semanticsLabel,
     this.excludeFromSemantics = false,
   }) : width = size,
@@ -56,8 +54,7 @@ class AppIllustration extends StatelessWidget {
     this.accentColor,
     this.semanticsLabel,
     this.excludeFromSemantics = false,
-  }) : framed = false,
-       _isEmptyState = true;
+  }) : _isEmptyState = true;
 
   @override
   Widget build(BuildContext context) {
@@ -91,7 +88,6 @@ class AppIllustration extends StatelessWidget {
 
     final svg = SvgPicture(
       loader,
-      key: ValueKey(loader),
       width: resolvedWidth,
       height: resolvedHeight,
       fit: BoxFit.contain,
@@ -104,24 +100,11 @@ class AppIllustration extends StatelessWidget {
       },
     );
 
-    final content = framed
-        ? Container(
-            width: resolvedWidth,
-            height: resolvedHeight,
-            padding: EdgeInsets.all(sizes.quarterPadding),
-            decoration: BoxDecoration(
-              color: colors.surfaceVariant,
-              border: Border.all(color: colors.borderSubtle, width: 1),
-            ),
-            child: svg,
-          )
-        : svg;
-
     return Skeleton.replace(
       width: resolvedWidth,
       height: resolvedHeight,
       replacement: buildPlaceholder(),
-      child: content,
+      child: svg,
     );
   }
 }
