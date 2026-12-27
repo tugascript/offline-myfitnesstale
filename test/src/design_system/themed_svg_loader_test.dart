@@ -19,37 +19,39 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
+ThemedSvgLoader _makeLoader(
+  AppColorsExtension colors, {
+  String assetName = 'assets/svgs/categories/nutrition.svg',
+  Color? accent,
+}) => ThemedSvgLoader(
+  assetName: assetName,
+  accentColor: accent ?? colors.primaryEmphasis,
+  primaryStrokeColor: colors.textPrimary,
+  subtleStrokeColor: colors.textSubtle,
+  surfaceFillColor: colors.surfaceVariant,
+  assetBundle: rootBundle,
+);
+
 void main() {
   group('ThemedSvgLoader', () {
     test('maps all 4 placeholder tokens and preserves 8-digit hex alpha', () {
       final light = AppColorsExtension.light;
-      final loader = ThemedSvgLoader(
+      final mapper = _makeLoader(
+        light,
         assetName: 'assets/svgs/categories/exercises.svg',
-        accentColor: light.primaryEmphasis,
-        primaryStrokeColor: light.textPrimary,
-        subtleStrokeColor: light.textSubtle,
-        surfaceFillColor: light.surfaceVariant,
-      );
+      ).colorMapper!;
 
-      final mapper = loader.colorMapper!;
-      expect(
-        mapper.substitute(null, 'path', 'stroke', const Color(0xFFFF6B00)),
-        light.primaryEmphasis,
-      );
-      expect(
-        mapper.substitute(null, 'path', 'stroke', const Color(0xFF111111)),
-        light.textPrimary,
-      );
-      expect(
-        mapper.substitute(null, 'path', 'stroke', const Color(0xFF777777)),
-        light.textSubtle,
-      );
-      expect(
-        mapper.substitute(null, 'rect', 'fill', const Color(0xFFE5E5E5)),
-        light.surfaceVariant,
-      );
+      final cases = <(Color, Color)>[
+        (const Color(0xFFFF6B00), light.primaryEmphasis),
+        (const Color(0xFF111111), light.textPrimary),
+        (const Color(0xFF777777), light.textSubtle),
+        (const Color(0xFFE5E5E5), light.surfaceVariant),
+        (const Color(0xFF123456), const Color(0xFF123456)),
+      ];
+      for (final (input, expected) in cases) {
+        expect(mapper.substitute(null, 'path', 'stroke', input), expected);
+      }
 
-      // Preserve alpha channel on semi-transparent placeholder token.
       const semiAccent = Color(0x80FF6B00);
       final mappedSemi = mapper.substitute(null, 'rect', 'fill', semiAccent);
       expect(
@@ -57,70 +59,23 @@ void main() {
         light.primaryEmphasis.toARGB32() & 0x00FFFFFF,
       );
       expect(mappedSemi.a, closeTo(semiAccent.a, 0.001));
-
-      // Leave unrelated colors untouched.
-      const unrelated = Color(0xFF123456);
-      expect(mapper.substitute(null, 'path', 'fill', unrelated), unrelated);
     });
 
-    test(
-      'produces distinct cacheKeys across Light/Dark and accent overrides',
-      () {
-        final light = AppColorsExtension.light;
-        final dark = AppColorsExtension.dark;
+    test('isolates cacheKeys across Light/Dark and accent overrides', () {
+      final light = AppColorsExtension.light;
+      final lightA = _makeLoader(light);
+      final lightB = _makeLoader(light);
+      final dark = _makeLoader(AppColorsExtension.dark);
+      final override = _makeLoader(light, accent: light.accentTeal);
 
-        final lightLoader = ThemedSvgLoader(
-          assetName: 'assets/svgs/categories/nutrition.svg',
-          accentColor: light.primaryEmphasis,
-          primaryStrokeColor: light.textPrimary,
-          subtleStrokeColor: light.textSubtle,
-          surfaceFillColor: light.surfaceVariant,
-          assetBundle: rootBundle,
-        );
-        final darkLoader = ThemedSvgLoader(
-          assetName: 'assets/svgs/categories/nutrition.svg',
-          accentColor: dark.primaryEmphasis,
-          primaryStrokeColor: dark.textPrimary,
-          subtleStrokeColor: dark.textSubtle,
-          surfaceFillColor: dark.surfaceVariant,
-          assetBundle: rootBundle,
-        );
-        final overrideLoader = ThemedSvgLoader(
-          assetName: 'assets/svgs/categories/nutrition.svg',
-          accentColor: light.accentTeal,
-          primaryStrokeColor: light.textPrimary,
-          subtleStrokeColor: light.textSubtle,
-          surfaceFillColor: light.surfaceVariant,
-          assetBundle: rootBundle,
-        );
-        final equalLightLoader = ThemedSvgLoader(
-          assetName: 'assets/svgs/categories/nutrition.svg',
-          accentColor: light.primaryEmphasis,
-          primaryStrokeColor: light.textPrimary,
-          subtleStrokeColor: light.textSubtle,
-          surfaceFillColor: light.surfaceVariant,
-          assetBundle: rootBundle,
-        );
+      expect(lightA, equals(lightB));
+      expect(lightA.hashCode, equals(lightB.hashCode));
+      expect(lightA.cacheKey(null), equals(lightB.cacheKey(null)));
 
-        expect(lightLoader, equals(equalLightLoader));
-        expect(lightLoader.hashCode, equals(equalLightLoader.hashCode));
-        expect(
-          lightLoader.cacheKey(null),
-          equals(equalLightLoader.cacheKey(null)),
-        );
-
-        expect(lightLoader, isNot(equals(darkLoader)));
-        expect(
-          lightLoader.cacheKey(null),
-          isNot(equals(darkLoader.cacheKey(null))),
-        );
-
-        expect(lightLoader, isNot(equals(overrideLoader)));
-        expect(
-          lightLoader.cacheKey(null),
-          isNot(equals(overrideLoader.cacheKey(null))),
-        );
-      },
-    );
+      for (final other in [dark, override]) {
+        expect(lightA, isNot(equals(other)));
+        expect(lightA.cacheKey(null), isNot(equals(other.cacheKey(null))));
+      }
+    });
   });
 }

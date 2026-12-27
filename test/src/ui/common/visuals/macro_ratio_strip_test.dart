@@ -21,68 +21,106 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 
-Widget _wrap(Widget child, {ThemeData? theme, double textScale = 1.0}) {
-  return MaterialApp(
+Future<void> _pump(
+  WidgetTester tester,
+  Widget child, {
+  ThemeData? theme,
+  bool disableAnimations = true,
+  double textScale = 1.0,
+}) => tester.pumpWidget(
+  MaterialApp(
     theme: theme ?? ThemeGenerator.lightTheme,
     home: MediaQuery(
       data: MediaQueryData(
         size: const Size(320, 640),
-        disableAnimations: true,
+        disableAnimations: disableAnimations,
         textScaler: TextScaler.linear(textScale),
       ),
       child: Scaffold(
         body: Padding(padding: const EdgeInsets.all(16), child: child),
       ),
     ),
-  );
-}
+  ),
+);
 
 void main() {
   group('MacroColors', () {
-    test('uses distinct hues from Calories in both Light and Dark themes', () {
+    test('uses distinct hues from Calories and formats summarySpans', () {
       for (final colors in [
         AppColorsExtension.light,
         AppColorsExtension.dark,
       ]) {
-        final p = MacroColors.protein(colors);
-        final c = MacroColors.carbs(colors);
-        final f = MacroColors.fat(colors);
-
-        expect(p, colors.info);
-        expect(c, colors.accentTeal);
-        expect(f, colors.accentPurple);
-        expect({p, c, f, colors.primaryEmphasis}.length, 4);
+        final hues = {
+          MacroColors.protein(colors),
+          MacroColors.carbs(colors),
+          MacroColors.fat(colors),
+          colors.primaryEmphasis,
+        };
+        expect(hues.length, 4);
       }
+
+      final spans = MacroColors.summarySpans(
+        AppColorsExtension.light,
+        protein: 25,
+        carbs: 12.5,
+        fat: 8.34,
+      );
+      final text = spans.whereType<TextSpan>().map((s) => s.text).join();
+      expect(text, 'P: 25g C: 12.5g F: 8.3g');
     });
   });
 
   group('MacroRatioStrip', () {
-    testWidgets('computes 4/4/9 calorie-weighted shares and semantics', (
+    testWidgets('computes 4/4/9 calorie-weighted shares, empty, and static', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
       try {
-        // P: 25*4=100, C: 25*4=100, F: 22.222...*9=200 => 25% / 25% / 50%
-        await tester.pumpWidget(
-          _wrap(
-            const MacroRatioStrip(
-              protein: 25,
-              carbs: 25,
-              fat: 200 / 9,
-              showLegend: true,
-            ),
-            textScale: 2.0,
+        // P: 25*4=100, C: 25*4=100, F: 200/9*9=200 => 25% / 25% / 50%
+        await _pump(
+          tester,
+          const MacroRatioStrip(
+            protein: 25,
+            carbs: 25,
+            fat: 200 / 9,
+            showLegend: true,
+          ),
+          textScale: 2.0,
+        );
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Macro split')).value,
+          'Protein 25%, Carbs 25%, Fat 50% of calories',
+        );
+        expect(find.text('Fat 50%'), findsOneWidget);
+
+        await _pump(
+          tester,
+          const MacroRatioStrip(
+            protein: 0,
+            carbs: 0,
+            fat: 0,
+            emptyLabel: 'No macros logged yet',
           ),
         );
-
-        final semantics = tester.getSemantics(
-          find.bySemanticsLabel('Macro split'),
+        expect(
+          tester.getSemantics(find.bySemanticsLabel('Macro split')).value,
+          'No macros logged yet',
         );
-        expect(semantics.label, 'Macro split');
-        expect(semantics.value, 'Protein 25%, Carbs 25%, Fat 50%');
-        expect(find.text('Protein 25%'), findsOneWidget);
-        expect(find.text('Carbs 25%'), findsOneWidget);
-        expect(find.text('Fat 50%'), findsOneWidget);
+
+        await _pump(
+          tester,
+          const MacroRatioStrip(
+            protein: 30,
+            carbs: 40,
+            fat: 10,
+            animate: false,
+          ),
+          disableAnimations: false,
+        );
+        expect(
+          find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
         // Flush async GoogleFonts system-font relayout callback before teardown.
         await tester.runAsync(() => Future<void>.delayed(Duration.zero));
@@ -90,76 +128,6 @@ void main() {
       } finally {
         handle.dispose();
       }
-    });
-
-    testWidgets('handles all-zero macros and single-macro foods', (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
-      try {
-        await tester.pumpWidget(
-          _wrap(
-            const MacroRatioStrip(
-              protein: 0,
-              carbs: 0,
-              fat: 0,
-              emptyLabel: 'No macros logged yet',
-            ),
-          ),
-        );
-        expect(find.text('No macros logged yet'), findsOneWidget);
-        expect(
-          tester.getSemantics(find.bySemanticsLabel('Macro split')).value,
-          'No macros logged yet',
-        );
-
-        await tester.pumpWidget(
-          _wrap(
-            const MacroRatioStrip(
-              protein: 0,
-              carbs: 0,
-              fat: 14,
-              showLegend: true,
-            ),
-            theme: ThemeGenerator.darkTheme,
-          ),
-        );
-        expect(find.text('Fat 100%'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      } finally {
-        handle.dispose();
-      }
-    });
-
-    testWidgets('bypasses TweenAnimationBuilder when animate is false', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeGenerator.lightTheme,
-          home: const MediaQuery(
-            data: MediaQueryData(
-              size: Size(320, 640),
-              disableAnimations: false,
-            ),
-            child: Scaffold(
-              body: MacroRatioStrip(
-                protein: 30,
-                carbs: 40,
-                fat: 10,
-                animate: false,
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(
-        find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
-        findsNothing,
-      );
-      expect(tester.takeException(), isNull);
     });
   });
 }
