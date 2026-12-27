@@ -36,189 +36,149 @@ import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_list_item_widget.dar
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_plan_progress_summary.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
 
-Widget _harness(
-  Widget child, {
-  ThemeData? theme,
-  double textScale = 2.0,
-  bool disableAnimations = true,
-}) {
-  return MaterialApp(
-    theme: theme ?? ThemeGenerator.lightTheme,
-    home: MediaQuery(
-      data: MediaQueryData(
-        size: const Size(320, 640),
-        disableAnimations: disableAnimations,
-        textScaler: TextScaler.linear(textScale),
-      ),
-      child: Scaffold(
-        body: SingleChildScrollView(
-          padding: const EdgeInsets.all(8),
-          child: child,
-        ),
-      ),
-    ),
-  );
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
 
-  for (final entry in <({String name, ThemeData theme})>[
-    (name: 'light', theme: ThemeGenerator.lightTheme),
-    (name: 'dark', theme: ThemeGenerator.darkTheme),
+  const food = FoodDto(
+    id: 1,
+    name: 'Greek Yogurt Plain High Protein',
+    category: FoodCategory.dairyAndEggs,
+    caloriesBase: 100,
+    proteinBase: 17,
+    carbsBase: 6,
+    fatBase: 0,
+    servingSizeBaseGrams: 170,
+    brand: 'Farm Co',
+    isFavorite: false,
+    createdBy: CreatedBy.user,
+    portions: [],
+  );
+  const recipe = RecipeDto(
+    id: 1,
+    name: 'High Protein Chicken Rice Bowl',
+    description: null,
+    servingsYield: 2,
+    servingCalories: 520,
+    servingProtein: 45,
+    servingCarbs: 55,
+    servingFat: 12,
+    isFavorite: false,
+    createdBy: CreatedBy.user,
+    items: [],
+  );
+  const plan = WorkoutPlanDto(
+    id: 1,
+    name: '4-Day Upper Lower Split',
+    difficulty: Difficulty.intermediate,
+    scheduleType: WorkoutPlanScheduleType.fixed,
+    totalWeeks: 8,
+    totalDays: 32,
+    totalWorkouts: 32,
+    isFavorite: false,
+    createdBy: CreatedBy.user,
+    currentVersion: 1,
+  );
+  final profile = ProfileDto(
+    id: 1,
+    name: '🏋️‍♂️ Alex Rivera',
+    height: 183,
+    gender: Gender.other,
+    birthdate: DateTime(1995, 1, 1),
+  );
+  const system = SystemDto(
+    id: 1,
+    units: Units.imperial,
+    theme: ThemeType.system,
+    initialSetup: SetUpStatus.completed,
+    notificationsOn: false,
+  );
+
+  for (final (name, theme) in [
+    ('light', ThemeGenerator.lightTheme),
+    ('dark', ThemeGenerator.darkTheme),
   ]) {
-    group('Bottom-nav & library visuals (${entry.name}, 320px/200%)', () {
-      testWidgets('QuickActionsWidget and home empty states render cleanly', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          _harness(
-            const Column(
-              children: [
-                QuickActionsWidget(),
-                EmptyActivePlan(),
-                EmptyMacroGoal(),
-              ],
+    testWidgets('bottom-nav & library visuals smoke ($name, 320px/200% text)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 640),
+              disableAnimations: false,
+              textScaler: TextScaler.linear(2.0),
             ),
-            theme: entry.theme,
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.byType(AppIllustration), findsNWidgets(6));
-        expect(find.byIcon(Icons.snooze), findsNothing);
-        expect(tester.takeException(), isNull);
-      });
-
-      testWidgets(
-        'ProfileHeader handles emoji/grapheme initials and 200% scale',
-        (tester) async {
-          final profile = ProfileDto(
-            id: 1,
-            name: '🏋️‍♂️ Alex Rivera',
-            height: 183,
-            gender: Gender.other,
-            birthdate: DateTime(1995, 1, 1),
-          );
-          const system = SystemDto(
-            id: 1,
-            units: Units.imperial,
-            theme: ThemeType.system,
-            initialSetup: SetUpStatus.completed,
-            notificationsOn: false,
-          );
-
-          await tester.pumpWidget(
-            _harness(
-              ProfileHeader(
-                profile: profile,
-                system: system,
-                isEditing: false,
-                editOnPress: () {},
+            child: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(8),
+                child: Column(
+                  children: [
+                    const QuickActionsWidget(),
+                    const EmptyActivePlan(),
+                    const EmptyMacroGoal(),
+                    ProfileHeader(
+                      profile: profile,
+                      system: system,
+                      isEditing: false,
+                      editOnPress: () {},
+                    ),
+                    FoodListItemWidget(food: food, onTap: () {}),
+                    RecipeListItemWidget(recipe: recipe, onTap: () {}),
+                    WorkoutPlanCard(plan: plan, onTap: () {}),
+                  ],
+                ),
               ),
-              theme: entry.theme,
             ),
-          );
-          await tester.pumpAndSettle();
-
-          expect(find.byType(CircleAvatar), findsNothing);
-          expect(find.text('🏋️‍♂️R'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        },
+          ),
+        ),
       );
+      await tester.pumpAndSettle();
 
-      testWidgets('ActivePlanProgressSummary uses AppSegmentedGauge safely', (
-        tester,
-      ) async {
-        await tester.pumpWidget(
-          _harness(
-            const ActivePlanProgressSummary(
-              planName: 'Very Long Upper Lower Strength Hypertrophy Block',
-              completedWorkouts: 120,
-              totalWorkouts: 240,
-              progressPercentage: 50,
-              completedWeeks: 12,
-              totalWeeks: 24,
+      expect(find.byType(AppIllustration), findsNWidgets(6));
+      expect(find.byIcon(Icons.snooze), findsNothing);
+      expect(find.byType(CircleAvatar), findsNothing);
+      expect(find.text('🏋️‍♂️R'), findsOneWidget);
+      expect(find.byType(MacroRatioStrip), findsNWidgets(2));
+      // Static list cards must not mount TweenAnimationBuilder.
+      expect(
+        find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
+        findsNothing,
+      );
+      for (final emoji in const ['📅', '☀️', '🏋️']) {
+        expect(find.text(emoji), findsNothing);
+      }
+
+      // Verify ActivePlanProgressSummary uses AppSegmentedGauge safely.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const MediaQuery(
+            data: MediaQueryData(
+              size: Size(320, 640),
+              disableAnimations: true,
+              textScaler: TextScaler.linear(2.0),
             ),
-            theme: entry.theme,
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.byType(AppSegmentedGauge), findsOneWidget);
-        expect(find.byType(AppLinearProgressBar), findsNothing);
-        expect(tester.takeException(), isNull);
-      });
-
-      testWidgets('Food, Recipe, and WorkoutPlan cards render cleanly', (
-        tester,
-      ) async {
-        final food = const FoodDto(
-          id: 1,
-          name: 'Greek Yogurt Plain High Protein',
-          category: FoodCategory.dairyAndEggs,
-          caloriesBase: 100,
-          proteinBase: 17,
-          carbsBase: 6,
-          fatBase: 0,
-          servingSizeBaseGrams: 170,
-          brand: 'Farm Co',
-          isFavorite: false,
-          createdBy: CreatedBy.user,
-          portions: [],
-        );
-        final recipe = const RecipeDto(
-          id: 1,
-          name: 'High Protein Chicken Rice Bowl',
-          description: null,
-          servingsYield: 2,
-          servingCalories: 520,
-          servingProtein: 45,
-          servingCarbs: 55,
-          servingFat: 12,
-          isFavorite: false,
-          createdBy: CreatedBy.user,
-          items: [],
-        );
-        final plan = const WorkoutPlanDto(
-          id: 1,
-          name: '4-Day Upper Lower Split',
-          difficulty: Difficulty.intermediate,
-          scheduleType: WorkoutPlanScheduleType.fixed,
-          totalWeeks: 8,
-          totalDays: 32,
-          totalWorkouts: 32,
-          isFavorite: false,
-          createdBy: CreatedBy.user,
-          currentVersion: 1,
-        );
-
-        await tester.pumpWidget(
-          _harness(
-            Column(
-              children: [
-                FoodListItemWidget(food: food, onTap: () {}),
-                RecipeListItemWidget(recipe: recipe, onTap: () {}),
-                WorkoutPlanCard(plan: plan, onTap: () {}),
-              ],
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: ActivePlanProgressSummary(
+                  planName: 'Very Long Upper Lower Strength Block',
+                  completedWorkouts: 120,
+                  totalWorkouts: 240,
+                  progressPercentage: 50,
+                  completedWeeks: 12,
+                  totalWeeks: 24,
+                ),
+              ),
             ),
-            theme: entry.theme,
-            disableAnimations: false,
           ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.byType(MacroRatioStrip), findsNWidgets(2));
-        expect(
-          find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
-          findsNothing,
-        );
-        expect(find.text('📅'), findsNothing);
-        expect(find.text('☀️'), findsNothing);
-        expect(find.text('🏋️'), findsNothing);
-        expect(tester.takeException(), isNull);
-      });
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AppSegmentedGauge), findsOneWidget);
+      expect(find.byType(AppLinearProgressBar), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   }
 }

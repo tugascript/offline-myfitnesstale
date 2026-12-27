@@ -21,16 +21,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 
-const List<String> _pilotSvgAssets = [
-  'assets/svgs/categories/workout_plans.svg',
-  'assets/svgs/categories/weight_goals.svg',
-  'assets/svgs/categories/exercises.svg',
-  'assets/svgs/categories/nutrition.svg',
-  'assets/svgs/empty_states/empty_workout_plan.svg',
-  'assets/svgs/empty_states/empty_macro_goal.svg',
-  'assets/svgs/empty_states/empty_meals.svg',
-];
-
 const Set<String> _allowedHexTokens = {
   '#FF6B00',
   '#111111',
@@ -38,105 +28,74 @@ const Set<String> _allowedHexTokens = {
   '#E5E5E5',
 };
 
+List<String> _discoverPilotSvgs() {
+  final paths = <String>[];
+  for (final dirPath in const [
+    'assets/svgs/categories',
+    'assets/svgs/empty_states',
+  ]) {
+    final dir = Directory(dirPath);
+    if (!dir.existsSync()) continue;
+    for (final file in dir.listSync().whereType<File>()) {
+      if (file.path.endsWith('.svg')) {
+        paths.add(file.path.replaceAll(r'\', '/'));
+      }
+    }
+  }
+  paths.sort();
+  return paths;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  group('Pilot SVG Asset Bundle Integrity', () {
-    test('all 7 SVGs meet size, stroke, square-geometry, and token rules', () {
-      final hexPattern = RegExp(r'#[0-9A-Fa-f]{3,8}');
-      final roundedPattern = RegExp(r'\b(?:rx|ry)\s*=');
+  test('all pilot SVGs satisfy size, geometry, token-color, compilation, license, and usage rules', () async {
+    final svgPaths = _discoverPilotSvgs();
+    expect(svgPaths.length, 7);
 
-      for (final assetPath in _pilotSvgAssets) {
-        final file = File(assetPath);
-        expect(file.existsSync(), isTrue, reason: 'Missing $assetPath');
+    final hexPattern = RegExp(r'#[0-9A-Fa-f]{3,8}');
+    final roundedPattern = RegExp(r'\b(?:rx|ry)\s*=');
+    final licenseText = await rootBundle.loadString('THIRD_PARTY_LICENSES.md');
+    expect(licenseText.trim(), isNotEmpty);
 
-        final bytes = file.readAsBytesSync();
-        expect(
-          bytes.length,
-          lessThan(4096),
-          reason: '$assetPath exceeds 4 KB (${bytes.length} bytes)',
-        );
+    final combinedSource = Directory('lib/src')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'))
+        .map((f) => f.readAsStringSync())
+        .join('\n');
 
-        final content = file.readAsStringSync();
-        expect(content, contains('<svg'));
-        expect(content, contains('viewBox="'));
-        expect(content, contains('stroke-linecap="square"'));
-        expect(content, contains('stroke-linejoin="miter"'));
-        expect(
-          roundedPattern.hasMatch(content),
-          isFalse,
-          reason: '$assetPath must not use rounded rx/ry corners',
-        );
+    final light = AppColorsExtension.light;
+    for (final assetPath in svgPaths) {
+      final file = File(assetPath);
+      final bytes = file.readAsBytesSync();
+      expect(bytes.length, lessThan(4096), reason: '$assetPath > 4 KB');
 
-        final hexMatches = hexPattern
-            .allMatches(content)
-            .map((m) => m.group(0)!.toUpperCase())
-            .toSet();
-        expect(
-          hexMatches.difference(_allowedHexTokens),
-          isEmpty,
-          reason:
-              '$assetPath contains disallowed hex color(s): '
-              '${hexMatches.difference(_allowedHexTokens)}',
-        );
-      }
-    });
+      final content = file.readAsStringSync();
+      expect(content, contains('<svg'));
+      expect(content, contains('viewBox="'));
+      expect(content, contains('stroke-linecap="square"'));
+      expect(content, contains('stroke-linejoin="miter"'));
+      expect(roundedPattern.hasMatch(content), isFalse, reason: assetPath);
 
-    test('all 7 SVGs compile via ThemedSvgLoader', () async {
-      final light = AppColorsExtension.light;
-      for (final assetPath in _pilotSvgAssets) {
-        final loader = ThemedSvgLoader(
-          assetName: assetPath,
-          accentColor: light.primaryEmphasis,
-          primaryStrokeColor: light.textPrimary,
-          subtleStrokeColor: light.textSubtle,
-          surfaceFillColor: light.surfaceVariant,
-          assetBundle: rootBundle,
-        );
-        final bytes = await loader.loadBytes(null);
-        expect(bytes.lengthInBytes, greaterThan(0), reason: assetPath);
-      }
-    });
+      final disallowed = hexPattern
+          .allMatches(content)
+          .map((m) => m.group(0)!.toUpperCase())
+          .toSet()
+          .difference(_allowedHexTokens);
+      expect(disallowed, isEmpty, reason: '$assetPath: $disallowed');
 
-    test(
-      'THIRD_PARTY_LICENSES.md is bundled and documents every SVG',
-      () async {
-        final text = await rootBundle.loadString('THIRD_PARTY_LICENSES.md');
-        expect(text.trim(), isNotEmpty);
-        for (final assetPath in _pilotSvgAssets) {
-          expect(text, contains(assetPath));
-        }
-      },
-    );
-
-    test(
-      'every SVG under categories/ and empty_states/ has a live consumer',
-      () {
-        final dartFiles = Directory('lib/src')
-            .listSync(recursive: true)
-            .whereType<File>()
-            .where((f) => f.path.endsWith('.dart'))
-            .toList();
-        final combinedSource = dartFiles
-            .map((f) => f.readAsStringSync())
-            .join('\n');
-
-        for (final dirPath in const [
-          'assets/svgs/categories',
-          'assets/svgs/empty_states',
-        ]) {
-          final dir = Directory(dirPath);
-          expect(dir.existsSync(), isTrue, reason: 'Missing $dirPath');
-          for (final entity in dir.listSync().whereType<File>()) {
-            final normalized = entity.path.replaceAll(r'\', '/');
-            expect(
-              combinedSource.contains(normalized),
-              isTrue,
-              reason: 'Unreferenced SVG asset in lib/src: $normalized',
-            );
-          }
-        }
-      },
-    );
+      final loader = ThemedSvgLoader(
+        assetName: assetPath,
+        accentColor: light.primaryEmphasis,
+        primaryStrokeColor: light.textPrimary,
+        subtleStrokeColor: light.textSubtle,
+        surfaceFillColor: light.surfaceVariant,
+        assetBundle: rootBundle,
+      );
+      expect((await loader.loadBytes(null)).lengthInBytes, greaterThan(0));
+      expect(licenseText, contains(assetPath));
+      expect(combinedSource, contains(assetPath), reason: assetPath);
+    }
   });
 }

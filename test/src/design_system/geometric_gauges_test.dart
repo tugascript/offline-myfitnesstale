@@ -22,13 +22,14 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/water_level_gauge.dart';
 
-Widget _harness({
-  required Widget child,
+Future<void> _pump(
+  WidgetTester tester,
+  Widget child, {
   ThemeData? theme,
-  bool disableAnimations = false,
+  bool disableAnimations = true,
   double textScale = 1.0,
-}) {
-  return MaterialApp(
+}) => tester.pumpWidget(
+  MaterialApp(
     theme: theme ?? ThemeGenerator.lightTheme,
     home: MediaQuery(
       data: MediaQueryData(
@@ -38,8 +39,8 @@ Widget _harness({
       ),
       child: Scaffold(body: Center(child: child)),
     ),
-  );
-}
+  ),
+);
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
@@ -51,32 +52,26 @@ void main() {
       final handle = tester.ensureSemantics();
       try {
         final colors = AppColorsExtension.light;
-        for (final testCase in <({double value, String expectedPct})>[
-          (value: 0.0, expectedPct: '0%'),
-          (value: 0.5, expectedPct: '50%'),
-          (value: 1.0, expectedPct: '100%'),
-          (value: 1.25, expectedPct: '125%'),
-          (value: -0.1, expectedPct: '0%'),
-          (value: double.nan, expectedPct: '0%'),
-          (value: double.infinity, expectedPct: '0%'),
+        for (final (value, expectedPct) in const [
+          (0.0, '0%'),
+          (0.5, '50%'),
+          (1.0, '100%'),
+          (1.25, '125%'),
+          (-0.1, '0%'),
+          (double.nan, '0%'),
+          (double.infinity, '0%'),
         ]) {
-          await tester.pumpWidget(
-            _harness(
-              disableAnimations: true,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: AppSegmentedGauge(
-                  value: testCase.value,
-                  overfillColor: colors.warning,
-                  semanticsLabel: 'Progress',
-                ),
-              ),
+          await _pump(
+            tester,
+            AppSegmentedGauge(
+              value: value,
+              overfillColor: colors.warning,
+              semanticsLabel: 'Progress',
             ),
           );
-
           final semantics = tester.getSemantics(find.byType(AppSegmentedGauge));
           expect(semantics.label, 'Progress');
-          expect(semantics.value, testCase.expectedPct);
+          expect(semantics.value, expectedPct);
           expect(tester.takeException(), isNull);
         }
         // Flush async GoogleFonts system-font relayout callback before teardown.
@@ -104,180 +99,157 @@ void main() {
                 disableAnimations: disable,
               ),
               child: const Scaffold(
-                body: AppSegmentedGauge(
-                  value: 0.8,
-                  semanticsLabel: 'Plan progress',
-                ),
+                body: AppSegmentedGauge(value: 0.8, semanticsLabel: 'Plan'),
               ),
             ),
           ),
         ),
       );
-
-      // Start tween and advance partially.
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.byType(TweenAnimationBuilder<double>), findsOneWidget);
 
-      // Flip reduced motion ON with constant target value.
       disableNotifier.value = true;
       await tester.pump();
       expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
 
-    testWidgets('renders inside AppCarousel without dry-layout assertion', (
+    testWidgets('renders inside AppCarousel and AppSkeleton in Dark/200%', (
       tester,
     ) async {
-      await tester.pumpWidget(
-        _harness(
-          disableAnimations: true,
-          child: AppCarousel(
-            labels: const ['Tab 1'],
-            children: [
-              Column(
+      final dark = AppColorsExtension.dark;
+      final segments = [
+        AppRatioSegment(value: 30, color: dark.info, label: 'P'),
+        AppRatioSegment(value: 40, color: dark.accentTeal, label: 'C'),
+        AppRatioSegment(value: 30, color: dark.accentPurple, label: 'F'),
+      ];
+      await _pump(
+        tester,
+        AppCarousel(
+          labels: const ['Tab 1'],
+          children: [
+            AppSkeleton(
+              enabled: true,
+              child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const AppSegmentedGauge(value: 0.6),
-                  const SizedBox(height: 8),
-                  AppStackedRatioBar(
-                    segments: [
-                      AppRatioSegment(
-                        value: 100,
-                        color: AppColorsExtension.light.info,
-                        label: 'P',
-                      ),
-                      AppRatioSegment(
-                        value: 200,
-                        color: AppColorsExtension.light.accentTeal,
-                        label: 'C',
-                      ),
-                      AppRatioSegment(
-                        value: 50,
-                        color: AppColorsExtension.light.accentPurple,
-                        label: 'F',
-                      ),
-                    ],
-                    showLegend: true,
-                  ),
-                  const SizedBox(height: 8),
+                  AppStackedRatioBar(segments: segments, showLegend: true),
                   const WaterLevelGauge(currentMl: 1250, targetMl: 2500),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
+        theme: ThemeGenerator.darkTheme,
+        textScale: 2.0,
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(tester.takeException(), isNull);
     });
   });
 
   group('AppStackedRatioBar', () {
-    testWidgets('handles normal, single-segment, and all-zero totals', (
-      tester,
-    ) async {
-      final colors = AppColorsExtension.light;
-
-      await tester.pumpWidget(
-        _harness(
-          disableAnimations: true,
-          textScale: 2.0,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: AppStackedRatioBar(
-              segments: [
-                AppRatioSegment(value: 0, color: colors.info, label: 'P'),
-                AppRatioSegment(value: 0, color: colors.accentTeal, label: 'C'),
-                AppRatioSegment(
-                  value: 100,
-                  color: colors.accentPurple,
-                  label: 'F',
-                ),
-              ],
-              showLegend: true,
-            ),
-          ),
-        ),
-      );
-      expect(find.text('F 100%'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(
-        _harness(
-          disableAnimations: true,
-          child: AppStackedRatioBar(
+    testWidgets(
+      'handles single-segment, all-zero, rebuild, and animate:false',
+      (tester) async {
+        final c = AppColorsExtension.light;
+        await _pump(
+          tester,
+          AppStackedRatioBar(
             segments: [
-              AppRatioSegment(value: 0, color: colors.info, label: 'P'),
-              AppRatioSegment(value: 0, color: colors.accentTeal, label: 'C'),
+              AppRatioSegment(value: 0, color: c.info, label: 'P'),
+              AppRatioSegment(value: 100, color: c.accentPurple, label: 'F'),
             ],
+            showLegend: true,
+          ),
+          textScale: 2.0,
+        );
+        expect(find.text('F 100%'), findsOneWidget);
+
+        await _pump(
+          tester,
+          AppStackedRatioBar(
+            segments: [AppRatioSegment(value: 0, color: c.info, label: 'P')],
             emptyLabel: 'No data',
           ),
-        ),
-      );
-      expect(find.text('No data'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        );
+        expect(find.text('No data'), findsOneWidget);
 
-    testWidgets('handles segment length changes safely during rebuild', (
-      tester,
-    ) async {
-      final colors = AppColorsExtension.light;
-
-      await tester.pumpWidget(
-        _harness(
-          child: AppStackedRatioBar(
-            segments: [
-              AppRatioSegment(value: 50, color: colors.info, label: 'A'),
-              AppRatioSegment(value: 50, color: colors.accentTeal, label: 'B'),
-            ],
-          ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-
-      await tester.pumpWidget(
-        _harness(
-          child: AppStackedRatioBar(
-            segments: [
-              AppRatioSegment(value: 40, color: colors.info, label: 'A'),
-              AppRatioSegment(value: 40, color: colors.accentTeal, label: 'B'),
-              AppRatioSegment(
-                value: 20,
-                color: colors.accentPurple,
-                label: 'C',
-              ),
-            ],
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('bypasses TweenAnimationBuilder when animate is false', (
-      tester,
-    ) async {
-      final colors = AppColorsExtension.light;
-
-      await tester.pumpWidget(
-        _harness(
-          disableAnimations: false,
-          child: AppStackedRatioBar(
+        await _pump(
+          tester,
+          AppStackedRatioBar(
             animate: false,
             segments: [
-              AppRatioSegment(value: 40, color: colors.info, label: 'P'),
-              AppRatioSegment(value: 60, color: colors.accentTeal, label: 'C'),
+              AppRatioSegment(value: 40, color: c.info, label: 'A'),
+              AppRatioSegment(value: 60, color: c.accentTeal, label: 'B'),
             ],
           ),
-        ),
-      );
-      await tester.pump();
+          disableAnimations: false,
+        );
+        expect(
+          find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
+          findsNothing,
+        );
 
-      expect(
-        find.byWidgetPredicate((w) => w is TweenAnimationBuilder),
-        findsNothing,
-      );
-      expect(tester.takeException(), isNull);
+        // Segment length change during active tween.
+        await _pump(
+          tester,
+          AppStackedRatioBar(
+            segments: [
+              AppRatioSegment(value: 50, color: c.info, label: 'A'),
+              AppRatioSegment(value: 50, color: c.accentTeal, label: 'B'),
+            ],
+          ),
+          disableAnimations: false,
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        await _pump(
+          tester,
+          AppStackedRatioBar(
+            segments: [
+              AppRatioSegment(value: 40, color: c.info, label: 'A'),
+              AppRatioSegment(value: 40, color: c.accentTeal, label: 'B'),
+              AppRatioSegment(value: 20, color: c.accentPurple, label: 'C'),
+            ],
+          ),
+          disableAnimations: false,
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('WaterLevelGauge', () {
+    testWidgets('handles boundary values and wires overfill cue', (
+      tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      try {
+        for (final (current, target, expected) in const [
+          (0, 2500, '0 of 2500 ml (0%)'),
+          (1250, 2500, '1250 of 2500 ml (50%)'),
+          (3000, 2500, '3000 of 2500 ml (120%)'),
+          (500, 0, '500 of 0 ml (0%)'),
+        ]) {
+          await _pump(
+            tester,
+            WaterLevelGauge(currentMl: current, targetMl: target),
+          );
+          expect(
+            tester.getSemantics(find.byType(WaterLevelGauge)).value,
+            expected,
+          );
+          final gauge = tester.widget<AppSegmentedGauge>(
+            find.byType(AppSegmentedGauge),
+          );
+          expect(gauge.overfillColor, AppColorsExtension.light.warning);
+          expect(tester.takeException(), isNull);
+        }
+      } finally {
+        handle.dispose();
+      }
     });
   });
 
@@ -287,109 +259,28 @@ void main() {
     ) async {
       final handle = tester.ensureSemantics();
       try {
-        await tester.pumpWidget(
-          _harness(
-            disableAnimations: true,
-            child: const Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AppIllustration.emblem(
-                  assetPath: 'assets/svgs/categories/exercises.svg',
-                  semanticsLabel: 'Exercises emblem',
-                ),
-                AppIllustration.emptyState(
-                  assetPath: 'assets/svgs/does_not_exist.svg',
-                  excludeFromSemantics: true,
-                ),
-              ],
-            ),
+        await _pump(
+          tester,
+          const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIllustration.emblem(
+                assetPath: 'assets/svgs/categories/exercises.svg',
+                semanticsLabel: 'Exercises emblem',
+              ),
+              AppIllustration.emptyState(
+                assetPath: 'assets/svgs/does_not_exist.svg',
+                excludeFromSemantics: true,
+              ),
+            ],
           ),
         );
         await tester.pumpAndSettle();
-
         expect(find.bySemanticsLabel('Exercises emblem'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         handle.dispose();
       }
-    });
-  });
-
-  group('WaterLevelGauge', () {
-    testWidgets('handles zero, partial, over-target, and zero target', (
-      tester,
-    ) async {
-      final handle = tester.ensureSemantics();
-      try {
-        for (final testCase in <({int current, int target, String expected})>[
-          (current: 0, target: 2500, expected: '0 of 2500 ml (0%)'),
-          (current: 1250, target: 2500, expected: '1250 of 2500 ml (50%)'),
-          (current: 3000, target: 2500, expected: '3000 of 2500 ml (120%)'),
-          (current: 500, target: 0, expected: '500 of 0 ml (0%)'),
-        ]) {
-          await tester.pumpWidget(
-            _harness(
-              disableAnimations: true,
-              child: WaterLevelGauge(
-                currentMl: testCase.current,
-                targetMl: testCase.target,
-              ),
-            ),
-          );
-          final semantics = tester.getSemantics(find.byType(WaterLevelGauge));
-          expect(semantics.value, testCase.expected);
-          expect(tester.takeException(), isNull);
-        }
-      } finally {
-        handle.dispose();
-      }
-    });
-  });
-
-  group('AppSkeleton integration & dark theme', () {
-    testWidgets('renders cleanly inside AppSkeleton at 320px/200% in Dark', (
-      tester,
-    ) async {
-      final dark = AppColorsExtension.dark;
-      await tester.pumpWidget(
-        _harness(
-          theme: ThemeGenerator.darkTheme,
-          disableAnimations: true,
-          textScale: 2.0,
-          child: AppSkeleton(
-            enabled: true,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppSegmentedGauge(value: 0.7),
-                  const SizedBox(height: 8),
-                  AppStackedRatioBar(
-                    segments: [
-                      AppRatioSegment(value: 30, color: dark.info, label: 'P'),
-                      AppRatioSegment(
-                        value: 40,
-                        color: dark.accentTeal,
-                        label: 'C',
-                      ),
-                      AppRatioSegment(
-                        value: 30,
-                        color: dark.accentPurple,
-                        label: 'F',
-                      ),
-                    ],
-                    showLegend: true,
-                  ),
-                  const SizedBox(height: 8),
-                  const WaterLevelGauge(currentMl: 1000, targetMl: 2000),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      expect(tester.takeException(), isNull);
     });
   });
 }
