@@ -77,5 +77,8 @@ export 'search/modal_search_form.dart';
 export 'search/search_favorite_form.dart';
 
 export 'utils/created_by_presentation.dart';
+export 'utils/macro_colors.dart';
 export 'utils/progress_status_presentation.dart';
 export 'utils/weight_goal_phase_presentation.dart';
+
+export 'visuals/macro_ratio_strip.dart';

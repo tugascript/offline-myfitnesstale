@@ -94,6 +94,9 @@ flutter:
     - assets/icons/icon_light.svg
     - assets/svgs/muscles.svg
     - assets/svgs/muscles-front-back.svg
+    - assets/svgs/categories/
+    - assets/svgs/empty_states/
+    - THIRD_PARTY_LICENSES.md
     - assets/fonts/
     - assets/seeds/
   #   - images/a_dot_burr.jpeg
