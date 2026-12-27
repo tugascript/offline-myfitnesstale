@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <rect x="14" y="14" width="132" height="72" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
+  <rect x="26" y="28" width="20" height="10" stroke="#777777" stroke-width="1.5"/>
+  <rect x="50" y="28" width="20" height="10" stroke="#777777" stroke-width="1.5"/>
+  <rect x="74" y="28" width="20" height="10" stroke="#777777" stroke-width="1.5"/>
+  <rect x="98" y="28" width="20" height="10" stroke="#FF6B00" stroke-width="2" stroke-dasharray="4 3"/>
+  <rect x="122" y="28" width="12" height="10" stroke="#777777" stroke-width="1.5"/>
+  <rect x="26" y="48" width="108" height="8" stroke="#111111" stroke-width="1.5"/>
+  <rect x="26" y="64" width="76" height="8" stroke="#777777" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="118" y1="54" x2="118" y2="78" stroke="#FF6B00" stroke-width="2"/>
+  <line x1="108" y1="66" x2="128" y2="66" stroke="#FF6B00" stroke-width="2"/>
+  <rect x="114" y="62" width="8" height="8" stroke="#111111" stroke-width="1.5"/>
+  <line x1="6" y1="6" x2="16" y2="6" stroke="#777777" stroke-width="1.5"/>
+  <line x1="6" y1="6" x2="6" y2="16" stroke="#777777" stroke-width="1.5"/>
+  <line x1="144" y1="94" x2="154" y2="94" stroke="#777777" stroke-width="1.5"/>
+  <line x1="154" y1="84" x2="154" y2="94" stroke="#777777" stroke-width="1.5"/>
+</svg>

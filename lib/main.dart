@@ -54,8 +54,20 @@ Future<void> _initializeLocalNotifications(
   }
 }
 
+bool _licensesRegistered = false;
+
+void _registerBundledLicenses() {
+  if (_licensesRegistered) return;
+  _licensesRegistered = true;
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('THIRD_PARTY_LICENSES.md');
+    yield LicenseEntryWithLineBreaks(const ['myfitnesstale_assets'], text);
+  });
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  _registerBundledLicenses();
 
   final crashLogService = LocalCrashLogService.create();
   FlutterError.onError = (FlutterErrorDetails details) {
