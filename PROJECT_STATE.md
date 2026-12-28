@@ -42,6 +42,15 @@ Repository facts at this review:
 - GitHub Actions CI configured in `.github/workflows/ci.yml` (format, analyze, host tests, Android debug APK build);
 - no backend implementation in the current working tree.
 
+## Entity Photos & Reference-Counted Picture Lifecycle (`tugascript/entity-photos`)
+
+Wired optional user-attached photos (`PictureDto` / `PictureData`) end-to-end with zero SQLite schema changes and zero new dependencies:
+
+- **Reference-counted local storage (`PictureFileManager`)**: Manages `<appDocs>/pictures/` across all 5 JSON-picture tables (`equipment`, `exercises`, `exercise_records`, `workouts`, `workout_plans`) plus `editor_drafts`. Normalizes bare filenames vs managed absolute paths (rejecting `..` traversal and external paths), protects files shared across duplicated entities or saved drafts, and cleans up unreferenced files on replace, delete, or draft discard. `EditorDraftRepository.delete` uses a single-hop fast path for non-picture draft scopes (`food:`, `recipe:`, `macro_goal:`, `plan-mode:`).
+- **Shared media primitives**: Added `AppThumbnailFrame` + `AppSizes.compactThumbnailSize` (`core/design_system/`), extended `AppPicture` with `showBorder`, `compactFallback`, `cacheWidth`/`cacheHeight` (list/player pass `cacheHeight` only to avoid `ResizeImagePolicy.exact` squashing), `allowNetwork`, and `AppPicture.hasValidPicture`, and added `EntityPictureFormField` (`common/media/`).
+- **Editors, drafts, & Cubits**: Added `savePictureBytes` and `deletePictureIfUnreferenced` delegating helpers on `ExerciseCubit`, `WorkoutCubit`, and `WorkoutPlanCubit`. Refactored `EquipmentForm` onto `EntityPictureFormField(keyPrefix: 'equipment-photo')` (removing modal-side delete in favor of repository cleanup) and wired `EntityPictureFormField` + staged URI cleanup + draft metadata `'picture'` persistence + `comparePicture: true` unchanged checks across Exercise, Workout, and Workout Plan editors.
+- **Offline-safe display surfaces**: Detail headers (`ExerciseHeaderCard`, `WorkoutHeaderCard`, `WorkoutPlanHeader`) keep `allowNetwork: true`. List cards (`EquipmentCard`, `ExerciseCard`, `WorkoutCard`, `WorkoutPlanCard`), Home "Today's Workout" (`ActivePlanWidget`), and Live Workout Player (`ActiveExerciseCard`, `ActiveCardioExerciseCard`) suppress `PictureStorage.network` photos and render local photos with `allowNetwork: false`.
+
 ## Functional Visuals Pilot (`tugascript/functional-visuals-pilot`)
 
 Added a pure-UI geometric visual layer with zero SQLite schema changes and zero new package dependencies:
