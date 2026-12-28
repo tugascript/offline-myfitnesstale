@@ -274,6 +274,8 @@ final class PictureFileManager {
   /// Extracts all local `PictureData` URIs found anywhere inside a JSON
   /// payload string (used for `editor_drafts` protection & discard cleanup).
   static List<String> extractLocalPictureUrisFromJson(String payload) {
+    // Cheap guard: a local picture always serializes the quoted "files" value.
+    if (!payload.contains('"${PictureStorage.files.value}"')) return const [];
     try {
       final decoded = jsonDecode(payload);
       final uris = <String>[];
