@@ -231,7 +231,10 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   }
 
   bool _onRestoreDraft(Map<String, dynamic> formJson) {
-    final restored = ExerciseDraftSnapshot.fromJson(formJson);
+    final restored = ExerciseDraftSnapshot.fromJson(
+      formJson,
+      fallbackPicture: widget.isNew ? null : _baseSnapshot.picture,
+    );
     if (restored == null) return false;
     final adjusted = widget.isNew || _loadedExercise == null
         ? restored

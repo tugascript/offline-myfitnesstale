@@ -110,6 +110,21 @@ void main() {
 
         final legacyJson = snapB.toJson()..remove('picture');
         expect(ExerciseDraftSnapshot.fromJson(legacyJson)?.picture, isNull);
+        expect(
+          ExerciseDraftSnapshot.fromJson(
+            legacyJson,
+            fallbackPicture: localPic.toModel(),
+          )?.picture,
+          localPic.toModel(),
+        );
+        final clearedJson = snapB.toJson()..['picture'] = null;
+        expect(
+          ExerciseDraftSnapshot.fromJson(
+            clearedJson,
+            fallbackPicture: localPic.toModel(),
+          )?.picture,
+          isNull,
+        );
       },
     );
 
