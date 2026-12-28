@@ -145,7 +145,10 @@ final class ExerciseDraftSnapshot extends Equatable {
     form: toJson(),
   );
 
-  static ExerciseDraftSnapshot? fromJson(Map<String, dynamic> json) {
+  static ExerciseDraftSnapshot? fromJson(
+    Map<String, dynamic> json, {
+    PictureData? fallbackPicture,
+  }) {
     final type = enumByName(ExerciseType.values, json['type']);
     if (type == null) {
       return null;
@@ -164,7 +167,9 @@ final class ExerciseDraftSnapshot extends Equatable {
       name: jsonString(json, 'name'),
       description: jsonString(json, 'description'),
       videoUrl: jsonString(json, 'videoUrl'),
-      picture: jsonPictureData(json['picture']),
+      picture: json.containsKey('picture')
+          ? jsonPictureData(json['picture'])
+          : fallbackPicture,
       muscleGroup: enumByName(MuscleGroup.values, json['muscleGroup']),
       primaryMuscles: jsonEnumSet(Muscle.values, json['primaryMuscles']),
       secondaryMuscles: jsonEnumSet(Muscle.values, json['secondaryMuscles']),
