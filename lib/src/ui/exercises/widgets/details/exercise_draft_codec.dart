@@ -135,6 +135,9 @@ final class ExerciseDraftSnapshot extends Equatable {
 
   String baseFingerprint() => jsonEncode(toJson());
 
+  String legacyBaseFingerprintWithoutPicture() =>
+      jsonEncode(toJson()..remove('picture'));
+
   String encodeDraftEnvelope({required String base}) => encodeDraftEnvelopeJson(
     base: base,
     details: {

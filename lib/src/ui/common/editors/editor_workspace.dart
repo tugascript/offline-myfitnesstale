@@ -118,6 +118,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _phase == _Phase.loadFailed;
   late String _baseSnapshot;
   late String _baseHash;
+  String? _legacyBaseSnapshot;
+  String? _legacyBaseHash;
   late String _initialItems;
   late String _current;
   late String _currentItemsJson;
@@ -304,6 +306,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _current = _encodeSnapshot(_currentItemsJson);
     _baseSnapshot = _buildBaselineSnapshot(baselineItemsJson);
     _baseHash = _hashSnapshot(_baseSnapshot);
+    final baseMeta = widget.baselineMetadata;
+    if (baseMeta != null && baseMeta.containsKey('picture')) {
+      final legacyMeta = Map<String, Object?>.of(baseMeta)..remove('picture');
+      final legacySnap =
+          '{"revision":${jsonEncode(widget.revision)},"baseDetails":${jsonEncode(legacyMeta)},"details":null,"rows":$baselineItemsJson}';
+      _legacyBaseSnapshot = legacySnap;
+      _legacyBaseHash = _hashSnapshot(legacySnap);
+    }
     _dirty = _forceFullSave || _baseSnapshot != _current;
     widget.dataVersion.addListener(_onDataVersionChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -422,7 +432,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
 
     try {
-      final matches = savedBase == _baseHash || savedBase == _baseSnapshot;
+      final matches =
+          savedBase == _baseHash ||
+          savedBase == _baseSnapshot ||
+          (_legacyBaseHash != null && savedBase == _legacyBaseHash) ||
+          (_legacyBaseSnapshot != null && savedBase == _legacyBaseSnapshot);
       final answer = await _promptDraftRecovery(matches);
       if (!mounted) return _RestoreOutcome.failed;
       if (answer == _DraftRecoveryChoice.resume) {

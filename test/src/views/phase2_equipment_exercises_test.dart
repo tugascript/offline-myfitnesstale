@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/picture_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/equipment_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/exercises/dtos/exercise_dto.dart';
@@ -95,6 +97,7 @@ ExerciseDto _cardioExercise({int id = 2, String name = 'Tempo Run'}) {
 
 class _FakeExerciseCubit extends Cubit<ExerciseState> implements ExerciseCubit {
   bool shouldFail = false;
+  PictureData? lastUpdatedPicture;
   bool shouldDeleteSucceed = true;
   int deleteExerciseCalls = 0;
   int duplicateExerciseCalls = 0;
@@ -285,6 +288,7 @@ class _FakeExerciseCubit extends Cubit<ExerciseState> implements ExerciseCubit {
       );
       return false;
     }
+    lastUpdatedPicture = input.picture.value;
     return true;
   }
 
@@ -548,6 +552,74 @@ void main() {
       await tester.tap(find.text('RESUME'));
       await tester.pumpAndSettle();
       expect(find.text('Incline Press Draft'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ExerciseEditScreen.edit resumes pre-photo legacy draft and preserves saved picture',
+    (tester) async {
+      final existing = _strengthExercise(id: 56, name: 'Overhead Press')
+          .copyWith(
+            picture: const Nullable(
+              PictureDto(storage: PictureStorage.files, uri: 'saved_ohp.jpg'),
+            ),
+          );
+      final base = ExerciseDraftSnapshot.fromExercise(existing);
+      final legacyForm = base.toJson()
+        ..remove('picture')
+        ..['name'] = 'Overhead Press Legacy Draft';
+      final legacyBase = base.legacyBaseFingerprintWithoutPicture();
+      final draftRepo = EditorDraftRepository();
+      await tester.runAsync(
+        () => draftRepo.write(
+          'exercise:edit:56',
+          jsonEncode({
+            'v': 1,
+            'base': legacyBase,
+            'items': {
+              'details': {
+                'name': 'Overhead Press Legacy Draft',
+                'difficulty': base.difficulty?.name,
+                'exerciseType': base.type.name,
+              },
+              'form': legacyForm,
+            },
+          }),
+        ),
+      );
+
+      final draftCubit = EditorDraftCubit(draftRepo);
+      final exerciseCubit = _FakeExerciseCubit(selectedExercise: existing);
+      addTearDown(draftCubit.close);
+      addTearDown(exerciseCubit.close);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<EditorDraftCubit>.value(value: draftCubit),
+            BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+          ],
+          child: const MaterialApp(
+            home: ExerciseEditScreen.edit(exerciseId: 56),
+          ),
+        ),
+      );
+      await pumpUntilFound(
+        tester,
+        find.text('Unsaved draft found'),
+        settle: false,
+      );
+      expect(find.text('RESUME'), findsOneWidget);
+      await tester.tap(find.text('RESUME'));
+      await tester.pumpAndSettle();
+      expect(find.text('Overhead Press Legacy Draft'), findsOneWidget);
+
+      final formState = tester.state<ExerciseFormState>(
+        find.byType(ExerciseForm),
+      );
+      expect(formState.submit(), isTrue);
+      await tester.pumpAndSettle();
+      expect(exerciseCubit.lastUpdatedPicture?.uri, 'saved_ohp.jpg');
     },
   );
 

@@ -561,6 +561,9 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           scope: _scope,
           isNew: widget.isNew,
           baseFingerprint: _baseFingerprint,
+          legacyBaseFingerprints: widget.isNew
+              ? const {}
+              : {_baseSnapshot.legacyBaseFingerprintWithoutPicture()},
           formVersion: _formVersion,
           isBusy: isBusy,
           isDirty: _isDirty,

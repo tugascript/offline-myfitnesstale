@@ -1653,4 +1653,73 @@ void main() {
       expect(find.textContaining('Unsaved changes'), findsNothing);
     },
   );
+
+  testWidgets(
+    'EditorWorkspace resumes pre-photo draft whose base hash omitted picture',
+    (tester) async {
+      final dao = EditorDraftDao();
+      const scope = 'workout:legacy-photo-test';
+      final legacyBaselineSnapshot =
+          '{"revision":"1","baseDetails":{"name":"Leg Day"},"details":null,"rows":[{"id":1}]}';
+      int h1 = 0x811c9dc5;
+      int h2 = 0x9e3779b9;
+      for (int i = 0; i < legacyBaselineSnapshot.length; i++) {
+        final c = legacyBaselineSnapshot.codeUnitAt(i);
+        h1 = ((h1 ^ c) * 0x01000193) & 0xffffffff;
+        h2 = ((h2 ^ (c + i)) * 0x85ebca6b) & 0xffffffff;
+      }
+      final legacyHash =
+          'h1:${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
+
+      await tester.runAsync(
+        () => dao.write(
+          scope,
+          jsonEncode({
+            'base': legacyHash,
+            'items': {
+              'revision': '1',
+              'details': {'name': 'Leg Day Draft'},
+              'rows': [
+                {'id': 1},
+              ],
+            },
+          }),
+        ),
+      );
+
+      Map<String, dynamic>? restoredDetails;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: buildWorkspace(
+            scope: scope,
+            revision: '1',
+            metadata: const {
+              'name': 'Leg Day',
+              'picture': {'storage': 'files', 'uri': 'saved_leg.jpg'},
+            },
+            baselineMetadata: const {
+              'name': 'Leg Day',
+              'picture': {'storage': 'files', 'uri': 'saved_leg.jpg'},
+            },
+            restoreMetadata: (details) => restoredDetails = details,
+          ),
+        ),
+      );
+
+      for (int i = 0; i < 40; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
+        if (find.text('Resume unfinished changes?').evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.text('Resume unfinished changes?'), findsOneWidget);
+      expect(find.text('Saved version changed'), findsNothing);
+      await tester.tap(find.text('RESUME'));
+      await tester.pumpAndSettle();
+      expect(restoredDetails?['name'], 'Leg Day Draft');
+    },
+  );
 }

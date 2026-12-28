@@ -52,6 +52,7 @@ class DraftFormScaffold extends StatefulWidget {
   final String scope;
   final bool isNew;
   final String baseFingerprint;
+  final Set<String> legacyBaseFingerprints;
   final int formVersion;
   final bool isBusy;
   final bool isDirty;
@@ -69,6 +70,7 @@ class DraftFormScaffold extends StatefulWidget {
     required this.scope,
     required this.isNew,
     required this.baseFingerprint,
+    this.legacyBaseFingerprints = const {},
     required this.formVersion,
     required this.isBusy,
     required this.isDirty,
@@ -386,7 +388,8 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     }
 
     final choice = await _promptReentryChoice(
-      envelope.base == widget.baseFingerprint,
+      envelope.base == widget.baseFingerprint ||
+          widget.legacyBaseFingerprints.contains(envelope.base),
     );
     if (!mounted || _disposed) return;
     switch (choice) {
