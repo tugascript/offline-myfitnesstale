@@ -31,6 +31,7 @@ import '../../models/sqlite/workout_plan_workout_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart' show Dao;
 import '../../services/sqlite/database_helper.dart';
+import '../../services/sqlite/editor_draft_dao.dart';
 import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
@@ -62,6 +63,7 @@ final class WorkoutPlanRepository implements Repository {
 
   final Logger _logger = Logger('Workout Plan Repository');
   final PictureFileManager _pictureFileManager;
+  final EditorDraftDao _editorDraftDao;
   late final WorkoutPlanVersionStore _versionStore = WorkoutPlanVersionStore(
     workoutPlanDao: _workoutPlanDao,
     weekDao: _weekDao,
@@ -77,8 +79,11 @@ final class WorkoutPlanRepository implements Repository {
     required this._dayDao,
     required this._planWorkoutDao,
     required this._workoutDao,
+    EditorDraftDao? editorDraftDao,
     LocalFileStorageService? localFileStorageService,
-  }) : _pictureFileManager = PictureFileManager(
+  }) : _editorDraftDao =
+           editorDraftDao ?? EditorDraftDao(_workoutPlanDao.databaseHelper),
+       _pictureFileManager = PictureFileManager(
          databaseHelper: _workoutPlanDao.databaseHelper,
          storageService: localFileStorageService,
        );
@@ -836,7 +841,15 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       }
+      final deletedDraftPayload = await _editorDraftDao.deleteReturningPayload(
+        'plan:$id',
+      );
+      await _editorDraftDao.delete('plan-mode:$id');
       await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
+      await _pictureFileManager.cleanupDraftPayloadPictures(
+        deletedDraftPayload,
+        alreadyCleanedPicture: existing?.picture,
+      );
       _logger.info('Deleted workout plan with id $id');
       return ok(null);
     } catch (e) {

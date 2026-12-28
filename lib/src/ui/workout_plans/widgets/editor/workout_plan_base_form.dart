@@ -156,6 +156,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
   }
 
   void _submit() {
+    final isFormValid = _formKey.currentState!.validate();
     final isPictureFieldValid =
         _pictureFieldKey.currentState?.validateSelection() ?? true;
     if (!isPictureFieldValid || !_pictureSelection.isValid) {
@@ -164,23 +165,22 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
       }
       return;
     }
-    if (_formKey.currentState!.validate()) {
-      _formKey.currentState!.save();
-      final effectiveAdvanced =
-          _advanced ||
-          !widget.canChangeEditorMode ||
-          _data.scheduleType.isMoving;
-      widget.onAdvancedSubmitted?.call(effectiveAdvanced);
-      widget.onSubmit(
-        name: _data.name,
-        isFavorite: _data.isFavorite,
-        difficulty: _data.difficulty,
-        scheduleType: _data.scheduleType,
-        description: _data.description,
-        picture: _pictureSelection.picture,
-        uploadedPictureBytes: _pictureSelection.uploadedBytes,
-      );
+    if (!isFormValid) {
+      return;
     }
+    _formKey.currentState!.save();
+    final effectiveAdvanced =
+        _advanced || !widget.canChangeEditorMode || _data.scheduleType.isMoving;
+    widget.onAdvancedSubmitted?.call(effectiveAdvanced);
+    widget.onSubmit(
+      name: _data.name,
+      isFavorite: _data.isFavorite,
+      difficulty: _data.difficulty,
+      scheduleType: _data.scheduleType,
+      description: _data.description,
+      picture: _pictureSelection.picture,
+      uploadedPictureBytes: _pictureSelection.uploadedBytes,
+    );
   }
 
   @override

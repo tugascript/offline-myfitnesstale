@@ -75,7 +75,8 @@ final class ExerciseRepository implements Repository {
     required this._cardioExerciseRecordDao,
     EditorDraftDao? editorDraftDao,
     LocalFileStorageService? localFileStorageService,
-  }) : _editorDraftDao = editorDraftDao ?? EditorDraftDao(),
+  }) : _editorDraftDao =
+           editorDraftDao ?? EditorDraftDao(_exerciseDao.databaseHelper),
        _pictureFileManager = PictureFileManager(
          databaseHelper: _exerciseDao.databaseHelper,
          storageService: localFileStorageService,
@@ -721,32 +722,12 @@ final class ExerciseRepository implements Repository {
       },
     );
     if (result.isOk() && consumedDraftPayload != null) {
-      await _cleanupConsumedDraftPictures(
-        consumedDraftPayload!,
+      await _pictureFileManager.cleanupDraftPayloadPictures(
+        consumedDraftPayload,
         newPicture: input.picture.value,
       );
     }
     return result;
-  }
-
-  Future<void> _cleanupConsumedDraftPictures(
-    String draftPayload, {
-    PictureData? newPicture,
-    PictureData? alreadyCleanedPicture,
-  }) async {
-    final alreadyCleanedUri =
-        alreadyCleanedPicture?.storage == PictureStorage.files
-        ? alreadyCleanedPicture!.uri
-        : null;
-    for (final uri in PictureFileManager.extractLocalPictureUrisFromJson(
-      draftPayload,
-    ).toSet()) {
-      if (uri == alreadyCleanedUri) continue;
-      await _pictureFileManager.cleanupReplacedOrDeleted(
-        PictureData(storage: PictureStorage.files, uri: uri),
-        newPicture: newPicture,
-      );
-    }
   }
 
   Future<Result<ExerciseDto, ServiceError<SingleErrorTypes>>> duplicateExercise(
@@ -1226,8 +1207,8 @@ final class ExerciseRepository implements Repository {
         newPicture: input.picture.value,
       );
       if (consumedDraftPayload != null) {
-        await _cleanupConsumedDraftPictures(
-          consumedDraftPayload!,
+        await _pictureFileManager.cleanupDraftPayloadPictures(
+          consumedDraftPayload,
           newPicture: input.picture.value,
           alreadyCleanedPicture: previousPicture,
         );
@@ -1284,7 +1265,14 @@ final class ExerciseRepository implements Repository {
         );
       }
 
+      final deletedDraftPayload = await _editorDraftDao.deleteReturningPayload(
+        'exercise:edit:$id',
+      );
       await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
+      await _pictureFileManager.cleanupDraftPayloadPictures(
+        deletedDraftPayload,
+        alreadyCleanedPicture: existing?.picture,
+      );
       _logger.info("Exercise with id: $id deleted successfully");
       return ok(null);
     } catch (e) {
@@ -1673,7 +1661,14 @@ final class ExerciseRepository implements Repository {
         );
       }
 
+      final deletedDraftPayload = await _editorDraftDao.deleteReturningPayload(
+        'exercise:edit:$id',
+      );
       await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
+      await _pictureFileManager.cleanupDraftPayloadPictures(
+        deletedDraftPayload,
+        alreadyCleanedPicture: existing?.picture,
+      );
       _logger.info('Deleted equipment with id: $id');
       return ok(null);
     } catch (e) {

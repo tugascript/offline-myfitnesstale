@@ -37,6 +37,7 @@ import '../../models/sqlite/workout_set_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
+import '../../services/sqlite/editor_draft_dao.dart';
 import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
@@ -80,6 +81,7 @@ class WorkoutRepository implements Repository {
   static final Logger _logger = Logger('Workout Repository');
   final WorkoutTargetStore _targetStore;
   final PictureFileManager _pictureFileManager;
+  final EditorDraftDao _editorDraftDao;
   late final WorkoutBatchUpsertStore _batchUpsertStore =
       WorkoutBatchUpsertStore(
         workoutDao: _workoutDao,
@@ -109,8 +111,11 @@ class WorkoutRepository implements Repository {
     required this._strengthExerciseDao,
     required this._cardioExerciseDao,
     required this._workoutRecordDao,
+    EditorDraftDao? editorDraftDao,
     LocalFileStorageService? localFileStorageService,
-  }) : _targetStore = WorkoutTargetStore(
+  }) : _editorDraftDao =
+           editorDraftDao ?? EditorDraftDao(_workoutDao.databaseHelper),
+       _targetStore = WorkoutTargetStore(
          workoutDao: _workoutDao,
          setDao: _setDao,
          setExerciseDao: _setExerciseDao,
@@ -1103,7 +1108,14 @@ class WorkoutRepository implements Repository {
           ),
         );
       }
+      final deletedDraftPayload = await _editorDraftDao.deleteReturningPayload(
+        'workout:$id',
+      );
       await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
+      await _pictureFileManager.cleanupDraftPayloadPictures(
+        deletedDraftPayload,
+        alreadyCleanedPicture: existing?.picture,
+      );
       _logger.info('Deleted workout with id $id');
       return ok(null);
     } catch (e) {

@@ -324,5 +324,105 @@ void main() {
       expect(await draftFile.exists(), isFalse);
       expect(await savedFile.exists(), isTrue);
     });
+
+    test('deleting exercise, workout, and plan removes leftover edit drafts and photos', () async {
+      // 1. Exercise
+      final exUri = await saveFakePhoto('ex_del');
+      final exDraftUri = await saveFakePhoto('ex_del_draft');
+      final exFile = (await storage.resolvePictureFile(exUri))!;
+      final exDraftFile = (await storage.resolvePictureFile(exDraftUri))!;
+      final exRes = await exerciseRepo.createExercise(
+        ExerciseInput(
+          name: 'Delete Draft Ex',
+          picture: Nullable(
+            PictureData(storage: PictureStorage.files, uri: exUri),
+          ),
+          details: const StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        ),
+      );
+      expect(exRes.isOk(), isTrue);
+      final exId = exRes.value.id;
+      final exScope = 'exercise:edit:$exId';
+      await draftRepo.write(
+        exScope,
+        jsonEncode({
+          'picture': {'storage': 'files', 'uri': exDraftUri},
+        }),
+      );
+      final delEx = await exerciseRepo.deleteExercise(exId);
+      expect(delEx.isOk(), isTrue);
+      expect((await draftRepo.read(exScope)).value, isNull);
+      expect(await exFile.exists(), isFalse);
+      expect(await exDraftFile.exists(), isFalse);
+
+      // 2. Workout
+      final wUri = await saveFakePhoto('w_del');
+      final wDraftUri = await saveFakePhoto('w_del_draft');
+      final wFile = (await storage.resolvePictureFile(wUri))!;
+      final wDraftFile = (await storage.resolvePictureFile(wDraftUri))!;
+      final wRes = await workoutRepo.createWorkout(
+        WorkoutInput(
+          name: 'Delete Draft Workout',
+          isFavorite: false,
+          difficulty: Difficulty.beginner,
+          editorType: EditorType.basic,
+          picture: Nullable(
+            PictureData(storage: PictureStorage.files, uri: wUri),
+          ),
+        ),
+      );
+      expect(wRes.isOk(), isTrue);
+      final wId = wRes.value.id;
+      final wScope = 'workout:$wId';
+      await draftRepo.write(
+        wScope,
+        jsonEncode({
+          'picture': {'storage': 'files', 'uri': wDraftUri},
+        }),
+      );
+      final delW = await workoutRepo.deleteWorkout(wId);
+      expect(delW.isOk(), isTrue);
+      expect((await draftRepo.read(wScope)).value, isNull);
+      expect(await wFile.exists(), isFalse);
+      expect(await wDraftFile.exists(), isFalse);
+
+      // 3. Workout Plan
+      final pUri = await saveFakePhoto('p_del');
+      final pDraftUri = await saveFakePhoto('p_del_draft');
+      final pFile = (await storage.resolvePictureFile(pUri))!;
+      final pDraftFile = (await storage.resolvePictureFile(pDraftUri))!;
+      final pRes = await planRepo.createWorkoutPlan(
+        WorkoutPlanInput(
+          name: 'Delete Draft Plan',
+          isFavorite: false,
+          difficulty: Difficulty.beginner,
+          scheduleType: WorkoutPlanScheduleType.fixed,
+          picture: Nullable(
+            PictureData(storage: PictureStorage.files, uri: pUri),
+          ),
+        ),
+      );
+      expect(pRes.isOk(), isTrue);
+      final pId = pRes.value.id;
+      final pScope = 'plan:$pId';
+      final pModeScope = 'plan-mode:$pId';
+      await draftRepo.write(
+        pScope,
+        jsonEncode({
+          'picture': {'storage': 'files', 'uri': pDraftUri},
+        }),
+      );
+      await draftRepo.write(pModeScope, 'advanced');
+      final delP = await planRepo.deleteWorkoutPlan(pId);
+      expect(delP.isOk(), isTrue);
+      expect((await draftRepo.read(pScope)).value, isNull);
+      expect((await draftRepo.read(pModeScope)).value, isNull);
+      expect(await pFile.exists(), isFalse);
+      expect(await pDraftFile.exists(), isFalse);
+    });
   });
 }

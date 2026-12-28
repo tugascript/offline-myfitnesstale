@@ -89,6 +89,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   bool _pendingEditPop = false;
   ExerciseDto? _loadedExercise;
   bool _isLoadingEntity = false;
+  int _stagingPictureCount = 0;
   final Set<String> _stagedPictureUris = {};
 
   void _cleanupStagedPictures(ExerciseCubit cubit) {
@@ -101,44 +102,59 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
 
   Future<void> _stageUploadedPicture(Uint8List bytes) async {
     final cubit = context.read<ExerciseCubit>();
-    final savedUri = await cubit.savePictureBytes(bytes, prefix: 'exercise');
-    if (!mounted) {
-      if (savedUri != null) {
-        unawaited(cubit.deletePictureIfUnreferenced(savedUri));
-      }
-      return;
-    }
-    if (savedUri == null) {
-      setState(() {
-        _errorMessage = 'Failed to save exercise photo';
-      });
-      return;
-    }
-    _stagedPictureUris.add(savedUri);
-    final updated = ExerciseDraftSnapshot(
-      type: _currentSnapshot.type,
-      name: _currentSnapshot.name,
-      description: _currentSnapshot.description,
-      videoUrl: _currentSnapshot.videoUrl,
-      picture: PictureData(storage: PictureStorage.files, uri: savedUri),
-      muscleGroup: _currentSnapshot.muscleGroup,
-      primaryMuscles: _currentSnapshot.primaryMuscles,
-      secondaryMuscles: _currentSnapshot.secondaryMuscles,
-      equipmentIds: _currentSnapshot.equipmentIds,
-      difficulty: _currentSnapshot.difficulty,
-      weightProgress: _currentSnapshot.weightProgress,
-      cardioBaseMode: _currentSnapshot.cardioBaseMode,
-      cardioUnitType: _currentSnapshot.cardioUnitType,
-      cardioUnit: _currentSnapshot.cardioUnit,
-      isFavorite: _currentSnapshot.isFavorite,
-    );
     setState(() {
-      _currentSnapshot = updated;
-      _formVersion++;
-      _isDirty = updated != _baseSnapshot;
+      _stagingPictureCount++;
       _errorMessage = null;
     });
-    _formKey.currentState?.applySnapshot(updated);
+    String? savedUri;
+    try {
+      savedUri = await cubit.savePictureBytes(bytes, prefix: 'exercise');
+      if (!mounted || _isSubmitting) {
+        if (savedUri != null) {
+          unawaited(cubit.deletePictureIfUnreferenced(savedUri));
+        }
+        return;
+      }
+      if (savedUri == null) {
+        setState(() {
+          _errorMessage = 'Failed to save exercise photo';
+        });
+        return;
+      }
+      _stagedPictureUris.add(savedUri);
+      final updated = ExerciseDraftSnapshot(
+        type: _currentSnapshot.type,
+        name: _currentSnapshot.name,
+        description: _currentSnapshot.description,
+        videoUrl: _currentSnapshot.videoUrl,
+        picture: PictureData(storage: PictureStorage.files, uri: savedUri),
+        muscleGroup: _currentSnapshot.muscleGroup,
+        primaryMuscles: _currentSnapshot.primaryMuscles,
+        secondaryMuscles: _currentSnapshot.secondaryMuscles,
+        equipmentIds: _currentSnapshot.equipmentIds,
+        difficulty: _currentSnapshot.difficulty,
+        weightProgress: _currentSnapshot.weightProgress,
+        cardioBaseMode: _currentSnapshot.cardioBaseMode,
+        cardioUnitType: _currentSnapshot.cardioUnitType,
+        cardioUnit: _currentSnapshot.cardioUnit,
+        isFavorite: _currentSnapshot.isFavorite,
+      );
+      setState(() {
+        _currentSnapshot = updated;
+        _formVersion++;
+        _isDirty = updated != _baseSnapshot;
+        _errorMessage = null;
+      });
+      _formKey.currentState?.applySnapshot(updated);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _stagingPictureCount = (_stagingPictureCount - 1).clamp(0, 999);
+        });
+      } else {
+        _stagingPictureCount = (_stagingPictureCount - 1).clamp(0, 999);
+      }
+    }
   }
 
   void _completeSave(bool value) {
@@ -251,6 +267,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   }
 
   Future<bool> _triggerSave() async {
+    if (_stagingPictureCount > 0) return false;
     final formState = _formKey.currentState;
     if (formState == null) return false;
 
@@ -532,7 +549,8 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
             errorDescription: 'Built-in exercises cannot be edited. Duplicate it to create an editable copy.',
           );
         }
-        final isBusy = _isSubmitting || state.isLoading;
+        final isBusy =
+            _isSubmitting || _stagingPictureCount > 0 || state.isLoading;
 
         return DraftFormScaffold(
           title: widget.isNew ? 'Create Exercise' : 'Edit Exercise',

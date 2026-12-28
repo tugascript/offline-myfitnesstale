@@ -109,6 +109,7 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
   }
 
   void _submit() {
+    final isFormValid = _formKey.currentState!.validate();
     final isPictureFieldValid =
         _pictureFieldKey.currentState?.validateSelection() ?? true;
     if (!isPictureFieldValid || !_pictureSelection.isValid) {
@@ -117,18 +118,19 @@ class _WorkoutBaseFormState extends State<WorkoutBaseForm> {
       }
       return;
     }
-    if (_formKey.currentState!.validate()) {
-      _formKey.currentState!.save();
-      widget.onSubmit(
-        name: _data.name,
-        isFavorite: _data.isFavorite,
-        difficulty: _data.difficulty,
-        editorType: _data.editorType,
-        description: _data.description,
-        picture: _pictureSelection.picture,
-        uploadedPictureBytes: _pictureSelection.uploadedBytes,
-      );
+    if (!isFormValid) {
+      return;
     }
+    _formKey.currentState!.save();
+    widget.onSubmit(
+      name: _data.name,
+      isFavorite: _data.isFavorite,
+      difficulty: _data.difficulty,
+      editorType: _data.editorType,
+      description: _data.description,
+      picture: _pictureSelection.picture,
+      uploadedPictureBytes: _pictureSelection.uploadedBytes,
+    );
   }
 
   @override
