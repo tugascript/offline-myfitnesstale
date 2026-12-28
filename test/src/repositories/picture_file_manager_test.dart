@@ -1,0 +1,263 @@
+// Copyright (C) 2026 Afonso Barracha
+//
+// This file is part of My Fitness Tale.
+//
+// My Fitness Tale is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// My Fitness Tale is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
+import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/core/picture_file_manager.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/exercise_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/inputs/equipment_input.dart';
+import 'package:myfitnesstale/src/data/repositories/exercises/inputs/exercise_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/inputs/workout_plan_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/inputs/workout_input.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
+import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
+
+import '../../support/test_database.dart';
+
+void main() {
+  final testDb = TestDatabase();
+  late Directory tempDir;
+  late LocalFileStorageService storage;
+  late PictureFileManager manager;
+  late ExerciseRepository exerciseRepo;
+  late WorkoutRepository workoutRepo;
+  late WorkoutPlanRepository planRepo;
+  late EditorDraftRepository draftRepo;
+
+  setUp(() async {
+    await testDb.initialize();
+    tempDir = await Directory.systemTemp.createTemp('picture_file_mgr_test_');
+    final helper = DatabaseHelper();
+    storage = LocalFileStorageService.create(
+      directoryProvider: () async => tempDir,
+    );
+    manager = PictureFileManager(
+      databaseHelper: helper,
+      storageService: storage,
+    );
+    exerciseRepo = ExerciseRepository.create(helper, storage);
+    workoutRepo = WorkoutRepository.create(helper, storage);
+    planRepo = WorkoutPlanRepository.create(helper, storage);
+    draftRepo = EditorDraftRepository(EditorDraftDao(helper), storage);
+  });
+
+  tearDown(() async {
+    await testDb.destroy();
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  });
+
+  Future<String> saveFakePhoto(String prefix) => storage.savePictureBytes(
+    Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4]),
+    prefix: prefix,
+  );
+
+  group('PictureFileManager & Repository Reference Counting', () {
+    test(
+      'preserves shared file across duplicate delete and cleans up last ref',
+      () async {
+        final uri = await saveFakePhoto('exercise');
+        final file = await storage.resolvePictureFile(uri);
+        expect(file, isNotNull);
+        expect(await file!.exists(), isTrue);
+
+        final created = await exerciseRepo.createExercise(
+          ExerciseInput(
+            name: 'Bench Press Test',
+            description: const Nullable(''),
+            picture: Nullable(
+              PictureData(storage: PictureStorage.files, uri: uri),
+            ),
+            difficulty: const Nullable(Difficulty.intermediate),
+            isFavorite: false,
+            details: const StrengthExerciseDetails(
+              muscleGroup: MuscleGroup.push,
+              muscles: TargetMuscles(
+                primary: {Muscle.chest},
+                secondary: {Muscle.triceps},
+              ),
+              weightProgress: ExerciseWeightProgress.positive,
+            ),
+            equipmentIds: const {},
+          ),
+          CreatedBy.user,
+        );
+        expect(created.isOk(), isTrue);
+
+        final duplicated = await exerciseRepo.duplicateExercise(
+          created.value.id,
+          name: 'Bench Press Copy',
+        );
+        expect(duplicated.isOk(), isTrue);
+        expect(await manager.countLocalPictureReferences(uri), 2);
+
+        // Delete original — file MUST still exist for duplicate.
+        final del1 = await exerciseRepo.deleteExercise(created.value.id);
+        expect(del1.isOk(), isTrue);
+        expect(await manager.countLocalPictureReferences(uri), 1);
+        expect(await file.exists(), isTrue);
+
+        // Delete duplicate — file MUST now be deleted.
+        final del2 = await exerciseRepo.deleteExercise(duplicated.value.id);
+        expect(del2.isOk(), isTrue);
+        expect(await manager.countLocalPictureReferences(uri), 0);
+        expect(await file.exists(), isFalse);
+      },
+    );
+
+    test(
+      'preserves shared file across duplicate workout and plan replace/delete',
+      () async {
+        final wUri = await saveFakePhoto('workout');
+        final wFile = (await storage.resolvePictureFile(wUri))!;
+        final w1 = await workoutRepo.createWorkout(
+          WorkoutInput(
+            name: 'Push A',
+            difficulty: Difficulty.beginner,
+            editorType: EditorType.basic,
+            isFavorite: false,
+            picture: Nullable(
+              PictureData(storage: PictureStorage.files, uri: wUri),
+            ),
+          ),
+        );
+        final w2 = await workoutRepo.duplicateWorkout(
+          w1.value.id,
+          name: 'Push B',
+        );
+        expect(await manager.countLocalPictureReferences(wUri), 2);
+
+        // Replace photo on w1 — wUri must survive for w2.
+        final wNewUri = await saveFakePhoto('workout_new');
+        final wNewFile = (await storage.resolvePictureFile(wNewUri))!;
+        await workoutRepo.updateWorkout(
+          w1.value.id,
+          WorkoutInput(
+            name: 'Push A',
+            difficulty: Difficulty.beginner,
+            editorType: EditorType.basic,
+            isFavorite: false,
+            picture: Nullable(
+              PictureData(storage: PictureStorage.files, uri: wNewUri),
+            ),
+          ),
+        );
+        expect(await wFile.exists(), isTrue);
+        expect(await wNewFile.exists(), isTrue);
+
+        await workoutRepo.deleteWorkout(w2.value.id);
+        expect(await wFile.exists(), isFalse);
+        await workoutRepo.deleteWorkout(w1.value.id);
+        expect(await wNewFile.exists(), isFalse);
+
+        // WorkoutPlan duplicate sharing.
+        final pUri = await saveFakePhoto('plan');
+        final pFile = (await storage.resolvePictureFile(pUri))!;
+        final p1 = await planRepo.createWorkoutPlan(
+          WorkoutPlanInput(
+            name: 'Plan A',
+            difficulty: Difficulty.beginner,
+            scheduleType: WorkoutPlanScheduleType.fixed,
+            isFavorite: false,
+            picture: Nullable(
+              PictureData(storage: PictureStorage.files, uri: pUri),
+            ),
+          ),
+        );
+        final p2 = await planRepo.duplicateWorkoutPlan(
+          p1.value.id,
+          name: 'Plan B',
+        );
+        await planRepo.deleteWorkoutPlan(p1.value.id);
+        expect(await pFile.exists(), isTrue);
+        await planRepo.deleteWorkoutPlan(p2.value.id);
+        expect(await pFile.exists(), isFalse);
+      },
+    );
+
+    test('protects draft-referenced photos and deletes them on draft discard', () async {
+      final uri = await saveFakePhoto('draft_photo');
+      final file = (await storage.resolvePictureFile(uri))!;
+
+      await draftRepo.write(
+        'exercise:new:123',
+        jsonEncode({
+          'picture': {'storage': 'files', 'uri': uri},
+        }),
+      );
+      expect(await manager.countLocalPictureReferences(uri), 1);
+      expect(await manager.deleteIfUnreferenced(uri), isFalse);
+      expect(await file.exists(), isTrue);
+
+      // Discard draft — file must be cleaned up since no entity references it.
+      final deleted = await draftRepo.delete('exercise:new:123');
+      expect(deleted.isOk(), isTrue);
+      expect(await manager.countLocalPictureReferences(uri), 0);
+      expect(await file.exists(), isFalse);
+    });
+
+    test(
+      'equipment delete uses DB truth instead of stale caller state',
+      () async {
+        final uri = await saveFakePhoto('equipment');
+        final file = (await storage.resolvePictureFile(uri))!;
+
+        final created = await exerciseRepo.createEquipment(
+          EquipmentInput(
+            name: 'Kettlebell Test',
+            rarity: EquipmentRarity.common,
+            isFavorite: false,
+            picture: Nullable(
+              PictureData(storage: PictureStorage.files, uri: uri),
+            ),
+          ),
+        );
+        expect(created.isOk(), isTrue);
+        final id = created.value.id;
+
+        // Verify managed absolute path normalizes to the same reference.
+        expect(await manager.countLocalPictureReferences(file.path), 1);
+
+        final del = await exerciseRepo.deleteEquipment(id);
+        expect(del.isOk(), isTrue);
+        expect(await file.exists(), isFalse);
+      },
+    );
+
+    test(
+      'normalizes bare filenames and rejects traversal outside pictures/',
+      () async {
+        expect(await manager.normalizeLocalUri('../secret.jpg'), isNull);
+        expect(await manager.normalizeLocalUri('/etc/passwd'), isNull);
+        expect(Equipment.table, 'equipment');
+      },
+    );
+  });
+}

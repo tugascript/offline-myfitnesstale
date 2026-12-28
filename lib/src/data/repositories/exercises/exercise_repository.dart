@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:typed_data';
+
 import 'package:logging/logging.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -35,11 +37,14 @@ import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
 import '../../services/sqlite/editor_draft_dao.dart';
 import '../../services/sqlite/join_dao.dart';
+import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
+import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/picture_file_manager.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import './dtos/equipment_dto.dart';
@@ -57,6 +62,7 @@ final class ExerciseRepository implements Repository {
   _exerciseEquipmentJoinDao;
   final Dao<CardioExerciseRecord> _cardioExerciseRecordDao;
   final EditorDraftDao _editorDraftDao;
+  final PictureFileManager _pictureFileManager;
 
   final Logger _logger = Logger('ExerciseRepository');
 
@@ -68,9 +74,23 @@ final class ExerciseRepository implements Repository {
     required this._exerciseEquipmentJoinDao,
     required this._cardioExerciseRecordDao,
     EditorDraftDao? editorDraftDao,
-  }) : _editorDraftDao = editorDraftDao ?? EditorDraftDao();
+    LocalFileStorageService? localFileStorageService,
+  }) : _editorDraftDao = editorDraftDao ?? EditorDraftDao(),
+       _pictureFileManager = PictureFileManager(
+         databaseHelper: _exerciseDao.databaseHelper,
+         storageService: localFileStorageService,
+       );
 
-  factory ExerciseRepository.create([DatabaseHelper? databaseHelper]) {
+  Future<String> savePictureBytes(Uint8List bytes, {required String prefix}) =>
+      _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix);
+
+  Future<bool> deletePictureIfUnreferenced(String? uri) =>
+      _pictureFileManager.deleteIfUnreferenced(uri);
+
+  factory ExerciseRepository.create([
+    DatabaseHelper? databaseHelper,
+    LocalFileStorageService? localFileStorageService,
+  ]) {
     final helper = databaseHelper ?? DatabaseHelper();
     return ExerciseRepository(
       exerciseDao: Dao(
@@ -109,6 +129,7 @@ final class ExerciseRepository implements Repository {
         fromMap: CardioExerciseRecord.fromMap,
       ),
       editorDraftDao: EditorDraftDao(helper),
+      localFileStorageService: localFileStorageService,
     );
   }
 
@@ -969,7 +990,8 @@ final class ExerciseRepository implements Repository {
 
     final ExerciseDetails normalizedDetails = normalizedDetailsResult.value;
 
-    return runResultTransaction(
+    PictureData? previousPicture;
+    final result = await runResultTransaction<ExerciseDto, SingleErrorTypes>(
       dao: _exerciseDao,
       logger: _logger,
       failureType: SingleErrorTypes.operationFailure,
@@ -986,6 +1008,7 @@ final class ExerciseRepository implements Repository {
             ),
           );
         }
+        previousPicture = exercise.picture;
 
         if (exercise.createdBy == CreatedBy.system) {
           _logger.warning('Attempted to modify machine-authored exercise $id');
@@ -1146,6 +1169,13 @@ final class ExerciseRepository implements Repository {
         );
       },
     );
+    if (result.isOk()) {
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        previousPicture,
+        newPicture: input.picture.value,
+      );
+    }
+    return result;
   }
 
   Future<Result<ExerciseDto, ServiceError<SingleErrorTypes>>>
@@ -1185,6 +1215,7 @@ final class ExerciseRepository implements Repository {
     _logger.info("Deleting exercise with id: $id");
 
     try {
+      final existing = await _exerciseDao.selectOne(id);
       final bool deleted = await _exerciseDao.deleteOne(id);
       if (!deleted) {
         return err(
@@ -1195,6 +1226,7 @@ final class ExerciseRepository implements Repository {
         );
       }
 
+      await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
       _logger.info("Exercise with id: $id deleted successfully");
       return ok(null);
     } catch (e) {
@@ -1571,6 +1603,7 @@ final class ExerciseRepository implements Repository {
   ) async {
     _logger.info('Deleting equipment with id: $id');
     try {
+      final existing = await _equipmentDao.selectOne(id);
       final deleted = await _equipmentDao.deleteOne(id);
       if (!deleted) {
         _logger.info('Equipment with id: $id not found');
@@ -1582,6 +1615,7 @@ final class ExerciseRepository implements Repository {
         );
       }
 
+      await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
       _logger.info('Deleted equipment with id: $id');
       return ok(null);
     } catch (e) {
@@ -1620,6 +1654,10 @@ final class ExerciseRepository implements Repository {
         updatedAt: DateUtilities.getNowUtcUnix(),
       );
       await _equipmentDao.update(updatedEquipment);
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        equipment.picture,
+        newPicture: updatedEquipment.picture,
+      );
       _logger.info('Updated equipment with id: $id');
       return ok(EquipmentDto.fromModel(updatedEquipment));
     } catch (e) {

@@ -22,6 +22,8 @@ import 'package:logging/logging.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/result.dart';
 import '../../services/sqlite/editor_draft_dao.dart';
+import '../../services/storage/local_file_storage_service.dart';
+import 'picture_file_manager.dart';
 import 'repository.dart';
 
 typedef UnpublishedDraftEntry = ({String scope, Map<String, dynamic> details});
@@ -29,9 +31,22 @@ typedef UnpublishedDraftEntry = ({String scope, Map<String, dynamic> details});
 final class EditorDraftRepository implements Repository {
   static final Logger _logger = Logger('EditorDraftRepository');
 
-  EditorDraftRepository([EditorDraftDao? dao]) : _dao = dao ?? EditorDraftDao();
+  EditorDraftRepository([
+    EditorDraftDao? dao,
+    LocalFileStorageService? localFileStorageService,
+  ]) : this._(dao ?? EditorDraftDao(), localFileStorageService);
+
+  EditorDraftRepository._(
+    EditorDraftDao dao,
+    LocalFileStorageService? localFileStorageService,
+  ) : _dao = dao,
+      _pictureFileManager = PictureFileManager(
+        databaseHelper: dao.databaseHelper,
+        storageService: localFileStorageService,
+      );
 
   final EditorDraftDao _dao;
+  final PictureFileManager _pictureFileManager;
 
   Future<Result<T, ServiceError<OperationErrorTypes>>> _run<T>(
     Future<T> Function() action,
@@ -58,9 +73,34 @@ final class EditorDraftRepository implements Repository {
     String payload,
   ) => _run(() => _dao.write(scope, payload));
 
+  static const List<String> _pictureCapableScopePrefixes = [
+    'exercise:',
+    'workout:',
+    'basic:',
+    'advanced:',
+    'cardio:',
+    'plan:',
+  ];
+
+  static bool _mayContainLocalPicture(String scope) =>
+      _pictureCapableScopePrefixes.any(scope.startsWith);
+
   Future<Result<void, ServiceError<OperationErrorTypes>>> delete(
     String scope,
-  ) => _run(() => _dao.delete(scope));
+  ) => _run(() async {
+    if (!_mayContainLocalPicture(scope)) {
+      await _dao.delete(scope);
+      return;
+    }
+    final existingPayload = await _dao.deleteReturningPayload(scope);
+    if (existingPayload == null) return;
+    final stagedUris = PictureFileManager.extractLocalPictureUrisFromJson(
+      existingPayload,
+    );
+    for (final uri in stagedUris.toSet()) {
+      await _pictureFileManager.deleteIfUnreferenced(uri);
+    }
+  });
 
   Future<Result<List<UnpublishedDraftEntry>, ServiceError<OperationErrorTypes>>>
   listUnpublishedDrafts(List<String> prefixes) => _run(() async {
