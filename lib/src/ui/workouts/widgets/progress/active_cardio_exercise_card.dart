@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/dtos/picture_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
@@ -36,6 +37,7 @@ class ActiveCardioExerciseCard extends StatelessWidget {
   final String? unit;
   final int exerciseRestSecs;
   final int setRestSecs;
+  final PictureDto? picture;
 
   const ActiveCardioExerciseCard({
     super.key,
@@ -52,6 +54,7 @@ class ActiveCardioExerciseCard extends StatelessWidget {
     this.unit,
     required this.exerciseRestSecs,
     required this.setRestSecs,
+    this.picture,
   });
 
   String _formatTarget() {
@@ -113,6 +116,21 @@ class ActiveCardioExerciseCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: sizes.halfSpacing),
+          if (AppPicture.hasValidPicture(picture) &&
+              picture!.storage != PictureStorage.network) ...[
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: sizes.mediaMaxHeight * 0.55,
+              ),
+              child: AppPicture(
+                picture: picture!,
+                compactFallback: true,
+                cacheHeight: 240,
+                allowNetwork: false,
+              ),
+            ),
+            SizedBox(height: sizes.halfSpacing),
+          ],
           Text(
             exerciseName,
             style: TextStyle(

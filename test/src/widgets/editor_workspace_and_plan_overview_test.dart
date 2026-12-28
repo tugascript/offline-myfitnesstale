@@ -761,6 +761,8 @@ void main() {
               required difficulty,
               required scheduleType,
               description,
+              picture,
+              uploadedPictureBytes,
             }) {},
           ),
         ),

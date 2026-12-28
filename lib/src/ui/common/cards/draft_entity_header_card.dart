@@ -17,11 +17,14 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/core/dtos/picture_dto.dart';
+import '../common.dart';
 import '../../core/design_system/design_system.dart';
 
 class DraftEntityHeaderCard extends StatelessWidget {
   final String name;
   final bool isFavorite;
+  final PictureDto? picture;
   final List<Widget> badges;
   final String? subtitleMetadata;
   final String? description;
@@ -33,6 +36,7 @@ class DraftEntityHeaderCard extends StatelessWidget {
     super.key,
     required this.name,
     required this.isFavorite,
+    this.picture,
     required this.badges,
     this.subtitleMetadata,
     this.description,
@@ -80,6 +84,10 @@ class DraftEntityHeaderCard extends StatelessWidget {
               ),
             ],
           ),
+          if (AppPicture.hasValidPicture(picture)) ...[
+            SizedBox(height: sizes.halfSpacing),
+            AppPicture(picture: picture!, aspectRatio: 4 / 3),
+          ],
           if (badges.isNotEmpty) ...[
             SizedBox(height: sizes.quarterSpacing),
             Wrap(

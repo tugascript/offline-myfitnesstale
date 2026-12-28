@@ -19,6 +19,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/dtos/picture_dto.dart';
+import '../../../../data/services/storage/local_file_storage_service.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
@@ -36,6 +38,10 @@ class ExerciseForm extends StatefulWidget {
   final IconData? submitIcon;
   final bool showSubmitButton;
   final ValueChanged<ExerciseDraftSnapshot>? onSnapshotChanged;
+  final ValueChanged<Uint8List>? onUploadedPictureBytes;
+  final LocalFileStorageService? storageService;
+  final EntityImagePicker? pickImageBytes;
+  final EntityPictureEditor? editPictureBytes;
 
   final ExerciseType initialType;
   final bool allowTypeSelection;
@@ -43,6 +49,7 @@ class ExerciseForm extends StatefulWidget {
   final String initialName;
   final String? initialDescription;
   final String? initialVideoUrl;
+  final PictureData? initialPicture;
   final MuscleGroup? initialMuscleGroup;
   final Set<Muscle> initialPrimaryMuscles;
   final Set<Muscle> initialSecondaryMuscles;
@@ -58,6 +65,8 @@ class ExerciseForm extends StatefulWidget {
     required String name,
     required String? description,
     required String? videoUrl,
+    PictureData? picture,
+    Uint8List? uploadedPictureBytes,
     required ExerciseDetails details,
     required Set<int> equipmentIds,
     required Difficulty? difficulty,
@@ -72,12 +81,17 @@ class ExerciseForm extends StatefulWidget {
     this.submitIcon,
     this.showSubmitButton = true,
     this.onSnapshotChanged,
+    this.onUploadedPictureBytes,
+    this.storageService,
+    this.pickImageBytes,
+    this.editPictureBytes,
     this.initialType = ExerciseType.strength,
     this.allowTypeSelection = true,
     this.allowCardioUnitEditing = true,
     required this.initialName,
     required this.initialDescription,
     this.initialVideoUrl,
+    this.initialPicture,
     this.initialMuscleGroup,
     this.initialPrimaryMuscles = const {},
     this.initialSecondaryMuscles = const {},
@@ -104,6 +118,9 @@ class ExerciseFormState extends State<ExerciseForm> {
   late final _FormData _data;
   bool _hasVideoUrl = false;
   bool _equipmentSelectionLoaded = false;
+  String? _pictureError;
+  Uint8List? _pendingPictureBytes;
+  int _pictureFieldKey = 0;
 
   @override
   void initState() {
@@ -124,6 +141,7 @@ class ExerciseFormState extends State<ExerciseForm> {
     });
     _data = _FormData(
       type: widget.initialType,
+      picture: widget.initialPicture,
       muscleGroup: widget.initialMuscleGroup,
       primaryMuscles: {...widget.initialPrimaryMuscles},
       secondaryMuscles: {...widget.initialSecondaryMuscles},
@@ -194,6 +212,7 @@ class ExerciseFormState extends State<ExerciseForm> {
       name: _nameController.text,
       description: _descriptionController.text,
       videoUrl: _videoUrlController.text,
+      picture: _data.picture,
       muscleGroup: _data.muscleGroup,
       primaryMuscles: {..._data.primaryMuscles},
       secondaryMuscles: {..._data.secondaryMuscles},
@@ -215,6 +234,7 @@ class ExerciseFormState extends State<ExerciseForm> {
     setState(() {
       _data
         ..type = widget.allowTypeSelection ? snapshot.type : _data.type
+        ..picture = snapshot.picture
         ..muscleGroup = snapshot.muscleGroup
         ..primaryMuscles = {...snapshot.primaryMuscles}
         ..secondaryMuscles = {...snapshot.secondaryMuscles}
@@ -233,12 +253,18 @@ class ExerciseFormState extends State<ExerciseForm> {
       if (widget.allowCardioUnitEditing) {
         _cardioUnitController.text = snapshot.cardioUnit;
       }
+      _pendingPictureBytes = null;
+      _pictureError = null;
+      _pictureFieldKey++;
     });
   }
 
   bool submit() {
     final formState = _formKey.currentState;
     if (formState == null || !formState.validate()) {
+      return false;
+    }
+    if (_pictureError != null) {
       return false;
     }
     if (_data.type == ExerciseType.strength && _data.muscleGroup == null) {
@@ -279,6 +305,8 @@ class ExerciseFormState extends State<ExerciseForm> {
       videoUrl: _videoUrlController.text.trim().isEmpty
           ? null
           : _videoUrlController.text.trim(),
+      picture: _data.picture,
+      uploadedPictureBytes: _pendingPictureBytes,
       details: details,
       equipmentIds: equipmentIds,
       difficulty: _data.difficulty,
@@ -744,6 +772,47 @@ class ExerciseFormState extends State<ExerciseForm> {
             _buildCardioSection(sizes)
           else
             _buildStrengthSection(sizes),
+          SizedBox(height: sizes.spacing),
+          AppFormSection(
+            title: 'Photo',
+            icon: Icons.photo_outlined,
+            child: EntityPictureFormField(
+              key: ValueKey('exercise-photo-field-$_pictureFieldKey'),
+              keyPrefix: 'exercise-photo',
+              label: 'Photo (Optional, Horizontal 4:3)',
+              urlHintText: 'https://example.com/exercise.jpg',
+              cropHintText: 'Only horizontal 4:3 photos are supported. Drag corners to frame the exercise.',
+              initialPicture: _data.picture != null
+                  ? PictureDto(
+                      storage: _data.picture!.storage,
+                      uri: _data.picture!.uri,
+                    )
+                  : null,
+              storageService: widget.storageService,
+              pickImageBytes: widget.pickImageBytes,
+              editPictureBytes: widget.editPictureBytes,
+              enabled: !widget.isLoading,
+              errorText: _pictureError,
+              onChanged: (selection) {
+                setState(() {
+                  _pictureError = selection.validationError;
+                  if (selection.uploadedBytes != null) {
+                    if (widget.onUploadedPictureBytes != null) {
+                      _pendingPictureBytes = null;
+                      widget.onUploadedPictureBytes!(selection.uploadedBytes!);
+                    } else {
+                      _pendingPictureBytes = selection.uploadedBytes;
+                      _data.picture = null;
+                    }
+                  } else {
+                    _pendingPictureBytes = null;
+                    _data.picture = selection.picture;
+                  }
+                });
+                _notifySnapshotChanged();
+              },
+            ),
+          ),
           BlocBuilder<ExerciseCubit, ExerciseState>(
             buildWhen: (prev, curr) =>
                 prev.isLoading != curr.isLoading ||
@@ -837,6 +906,7 @@ class ExerciseFormState extends State<ExerciseForm> {
 
 final class _FormData {
   ExerciseType type;
+  PictureData? picture;
   MuscleGroup? muscleGroup;
   Set<Muscle> primaryMuscles;
   Set<Muscle> secondaryMuscles;
@@ -849,6 +919,7 @@ final class _FormData {
 
   _FormData({
     required this.type,
+    this.picture,
     required this.muscleGroup,
     required this.primaryMuscles,
     required this.secondaryMuscles,

@@ -72,6 +72,15 @@ class ExerciseHeaderCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: sizes.spacing),
+          if (AppPicture.hasValidPicture(exerciseDto.picture)) ...[
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sizes.modalMaxWidth),
+                child: AppPicture(picture: exerciseDto.picture!),
+              ),
+            ),
+            SizedBox(height: sizes.spacing),
+          ],
           detailsSection,
           if (exerciseDto.description.isNotEmpty) ...[
             SizedBox(height: sizes.spacing),

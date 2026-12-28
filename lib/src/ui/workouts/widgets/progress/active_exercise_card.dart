@@ -17,6 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/dtos/picture_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/json_data.dart';
 import '../../../common/common.dart';
@@ -42,6 +43,7 @@ class ActiveExerciseCard extends StatelessWidget {
   final VoidCallback? onChangeExercise;
   final String? targetText;
   final bool showTargetBadge;
+  final PictureDto? picture;
 
   const ActiveExerciseCard({
     super.key,
@@ -63,6 +65,7 @@ class ActiveExerciseCard extends StatelessWidget {
     this.onChangeExercise,
     this.targetText,
     this.showTargetBadge = true,
+    this.picture,
   });
 
   String _formatRepsLabel() {
@@ -117,6 +120,21 @@ class ActiveExerciseCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: sizes.halfSpacing),
+          if (AppPicture.hasValidPicture(picture) &&
+              picture!.storage != PictureStorage.network) ...[
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: sizes.mediaMaxHeight * 0.55,
+              ),
+              child: AppPicture(
+                picture: picture!,
+                compactFallback: true,
+                cacheHeight: 240,
+                allowNetwork: false,
+              ),
+            ),
+            SizedBox(height: sizes.halfSpacing),
+          ],
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,

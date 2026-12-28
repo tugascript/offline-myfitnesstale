@@ -82,6 +82,16 @@ class WorkoutHeaderCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (AppPicture.hasValidPicture(workoutDto.picture)) ...[
+            SizedBox(height: sizes.spacing),
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sizes.modalMaxWidth),
+                child: AppPicture(picture: workoutDto.picture!),
+              ),
+            ),
+            SizedBox(height: sizes.spacing),
+          ],
           Wrap(
             spacing: sizes.spacing,
             runSpacing: sizes.halfSpacing,

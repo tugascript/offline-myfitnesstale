@@ -17,6 +17,7 @@
 
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -39,6 +40,27 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
   WorkoutPlanCubit({required WorkoutPlanRepository workoutPlanRepository})
     : _workoutPlanService = workoutPlanRepository,
       super(WorkoutPlanState.initial());
+
+  Future<String?> savePictureBytes(
+    Uint8List bytes, {
+    required String prefix,
+  }) async {
+    try {
+      return await _workoutPlanService.savePictureBytes(bytes, prefix: prefix);
+    } catch (e, st) {
+      _logger.warning('savePictureBytes failed for prefix=$prefix', e, st);
+      return null;
+    }
+  }
+
+  Future<void> deletePictureIfUnreferenced(String? uri) async {
+    if (uri == null || uri.trim().isEmpty) return;
+    try {
+      await _workoutPlanService.deletePictureIfUnreferenced(uri);
+    } catch (e, st) {
+      _logger.warning('deletePictureIfUnreferenced failed for uri=$uri', e, st);
+    }
+  }
 
   final Logger _logger = Logger('WorkoutPlanCubit');
 

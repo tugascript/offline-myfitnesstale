@@ -15,13 +15,18 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/dtos/picture_dto.dart';
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/json_data.dart';
 import '../../../../utils/nullable.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
@@ -51,19 +56,46 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
     required Difficulty difficulty,
     required WorkoutPlanScheduleType scheduleType,
     String? description,
+    PictureData? picture,
+    Uint8List? uploadedPictureBytes,
     String? draftScope,
     bool autoResume = false,
     bool? initialAdvanced,
   }) async {
+    final router = GoRouter.of(context);
+    final cubit = context.read<WorkoutPlanCubit>();
+    var resolvedPicture = picture;
+    String? newlySavedUri;
+    if (uploadedPictureBytes != null) {
+      newlySavedUri = await cubit.savePictureBytes(
+        uploadedPictureBytes,
+        prefix: 'workout_plan',
+      );
+      if (newlySavedUri == null) {
+        if (mounted) {
+          AppSnackBar.showError(context, 'Failed to save workout plan photo');
+        }
+        return;
+      }
+      resolvedPicture = PictureData(
+        storage: PictureStorage.files,
+        uri: newlySavedUri,
+      );
+    }
     final input = WorkoutPlanInput(
       name: name,
       isFavorite: isFavorite,
       difficulty: difficulty,
       scheduleType: scheduleType,
       description: Nullable(normalizePlanOptionalText(description)),
+      picture: Nullable(resolvedPicture),
     );
-    final router = GoRouter.of(context);
-    final cubit = context.read<WorkoutPlanCubit>();
+    if (!mounted) {
+      if (newlySavedUri != null) {
+        unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+      }
+      return;
+    }
     final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => _UnpublishedWorkoutPlanEditorPage(
@@ -74,6 +106,9 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
         ),
       ),
     );
+    if (newlySavedUri != null) {
+      unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+    }
     if (!mounted) return;
     final id = cubit.state.selectedWorkoutPlan?.id;
     Navigator.of(context).pop();
@@ -122,6 +157,7 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
                       difficulty: restored.difficulty,
                       scheduleType: restored.scheduleType,
                       description: restored.description.value,
+                      picture: restored.picture.value,
                       draftScope: entry.scope,
                       autoResume: true,
                       initialAdvanced: tryPlanAdvancedFromDraftMetadata(
@@ -171,6 +207,7 @@ class _UnpublishedWorkoutPlanEditorPage extends StatefulWidget {
 
 class _UnpublishedWorkoutPlanEditorPageState
     extends State<_UnpublishedWorkoutPlanEditorPage> {
+  late final WorkoutPlanCubit _workoutPlanCubit;
   late final String _draftScope =
       widget.draftScope ?? newUnpublishedPlanScope();
   late WorkoutPlanInput _input = widget.initialInput;
@@ -178,11 +215,36 @@ class _UnpublishedWorkoutPlanEditorPageState
   bool _requiresAdvanced = false;
   bool _isEditingHeader = false;
   bool _hasBlocks = false;
+  final Set<String> _stagedPictureUris = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _workoutPlanCubit = context.read<WorkoutPlanCubit>();
+  }
+
+  @override
+  void dispose() {
+    final uris = List<String>.from(_stagedPictureUris);
+    _stagedPictureUris.clear();
+    for (final uri in uris) {
+      unawaited(_workoutPlanCubit.deletePictureIfUnreferenced(uri));
+    }
+    super.dispose();
+  }
+
+  PictureDto? get _previewPicture => _input.picture.value != null
+      ? PictureDto(
+          storage: _input.picture.value!.storage,
+          uri: _input.picture.value!.uri,
+        )
+      : null;
 
   WorkoutPlanDto get _previewDto => WorkoutPlanDto(
     id: 0,
     name: _input.name,
     description: _input.description.value,
+    picture: _previewPicture,
     currentVersion: 1,
     totalWeeks: _hasBlocks ? 1 : 0,
     totalDays: 0,
@@ -222,7 +284,31 @@ class _UnpublishedWorkoutPlanEditorPageState
               required Difficulty difficulty,
               required WorkoutPlanScheduleType scheduleType,
               String? description,
-            }) {
+              PictureData? picture,
+              Uint8List? uploadedPictureBytes,
+            }) async {
+              var resolvedPicture = picture;
+              if (uploadedPictureBytes != null) {
+                final savedUri = await _workoutPlanCubit.savePictureBytes(
+                  uploadedPictureBytes,
+                  prefix: 'workout_plan',
+                );
+                if (savedUri == null) {
+                  if (context.mounted) {
+                    AppSnackBar.showError(
+                      context,
+                      'Failed to save workout plan photo',
+                    );
+                  }
+                  return;
+                }
+                _stagedPictureUris.add(savedUri);
+                resolvedPicture = PictureData(
+                  storage: PictureStorage.files,
+                  uri: savedUri,
+                );
+              }
+              if (!mounted) return;
               setState(() {
                 _input = WorkoutPlanInput(
                   name: name,
@@ -230,6 +316,7 @@ class _UnpublishedWorkoutPlanEditorPageState
                   difficulty: difficulty,
                   scheduleType: scheduleType,
                   description: Nullable(normalizePlanOptionalText(description)),
+                  picture: Nullable(resolvedPicture),
                 );
                 _isEditingHeader = false;
               });
@@ -241,6 +328,7 @@ class _UnpublishedWorkoutPlanEditorPageState
     return DraftEntityHeaderCard(
       name: _input.name,
       isFavorite: _input.isFavorite,
+      picture: _previewPicture,
       description: _input.description.value,
       editButtonKey: const ValueKey('workout-plan-header-edit'),
       editTooltip: 'Edit plan details',

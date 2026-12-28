@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
+import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import 'equipment_rarity_badge.dart';
@@ -37,8 +38,13 @@ class EquipmentCard extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return AppCard.listItem(
-      onTap: onTap,
+    final picture = equipment.picture;
+    final showThumbnail =
+        AppPicture.hasValidPicture(picture) &&
+        picture!.storage != PictureStorage.network;
+
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           equipment.name,
@@ -70,6 +76,33 @@ class EquipmentCard extends StatelessWidget {
             ),
           ],
         ),
+      ],
+    );
+
+    return AppCard.listItem(
+      onTap: onTap,
+      children: [
+        if (showThumbnail)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              AppThumbnailFrame(
+                size: sizes.compactThumbnailSize,
+                child: AppPicture(
+                  picture: picture,
+                  aspectRatio: 1.0,
+                  showBorder: false,
+                  compactFallback: true,
+                  cacheHeight: 160,
+                  allowNetwork: false,
+                ),
+              ),
+              SizedBox(width: sizes.spacing),
+              Expanded(child: content),
+            ],
+          )
+        else
+          content,
       ],
     );
   }

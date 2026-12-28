@@ -15,11 +15,16 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/dtos/picture_dto.dart';
 import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
+import '../../../../data/services/storage/local_file_storage_service.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/json_data.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 
@@ -37,6 +42,10 @@ class WorkoutPlanBaseForm extends StatefulWidget {
   final bool showEditorMode;
   final ValueChanged<bool>? onAdvancedSubmitted;
   final String? initialDescription;
+  final PictureDto? initialPicture;
+  final LocalFileStorageService? storageService;
+  final EntityImagePicker? pickImageBytes;
+  final EntityPictureEditor? editPictureBytes;
 
   final void Function({
     required String name,
@@ -44,6 +53,8 @@ class WorkoutPlanBaseForm extends StatefulWidget {
     required Difficulty difficulty,
     required WorkoutPlanScheduleType scheduleType,
     String? description,
+    PictureData? picture,
+    Uint8List? uploadedPictureBytes,
   })
   onSubmit;
 
@@ -61,6 +72,10 @@ class WorkoutPlanBaseForm extends StatefulWidget {
     this.showEditorMode = false,
     this.onAdvancedSubmitted,
     this.initialDescription,
+    this.initialPicture,
+    this.storageService,
+    this.pickImageBytes,
+    this.editPictureBytes,
     required this.onSubmit,
   });
 
@@ -74,6 +89,9 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
   final _descriptionController = TextEditingController();
   late final _FormData _data;
   late bool _advanced;
+  late EntityPictureSelection _pictureSelection;
+  String? _pictureError;
+  bool _isPictureBusy = false;
 
   @override
   void initState() {
@@ -85,6 +103,26 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
       scheduleType: widget.initialScheduleType,
       description: widget.initialDescription,
     );
+    final initialPicture = widget.initialPicture;
+    if (initialPicture == null) {
+      _pictureSelection = const EntityPictureSelection.none();
+    } else if (initialPicture.storage == PictureStorage.network) {
+      _pictureSelection = EntityPictureSelection(
+        mode: EntityPictureSourceMode.url,
+        picture: PictureData(
+          storage: initialPicture.storage,
+          uri: initialPicture.uri,
+        ),
+      );
+    } else {
+      _pictureSelection = EntityPictureSelection(
+        mode: EntityPictureSourceMode.upload,
+        picture: PictureData(
+          storage: initialPicture.storage,
+          uri: initialPicture.uri,
+        ),
+      );
+    }
     _advanced = widget.initialAdvanced || !widget.canChangeEditorMode;
     _nameController.text = widget.initialName;
     _descriptionController.text = widget.initialDescription ?? '';
@@ -134,6 +172,10 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
   }
 
   void _submit() {
+    if (!_pictureSelection.isValid) {
+      setState(() => _pictureError = _pictureSelection.validationError);
+      return;
+    }
     if (_formKey.currentState!.validate()) {
       _formKey.currentState!.save();
       final effectiveAdvanced =
@@ -147,6 +189,8 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
         difficulty: _data.difficulty,
         scheduleType: _data.scheduleType,
         description: _data.description,
+        picture: _pictureSelection.picture,
+        uploadedPictureBytes: _pictureSelection.uploadedBytes,
       );
     }
   }
@@ -310,8 +354,39 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             ),
           ],
           SizedBox(height: sizes.spacing),
+          AppExpandingSection(
+            title: 'Photo (Optional)',
+            icon: Icons.photo_outlined,
+            dense: true,
+            initiallyExpanded: widget.initialPicture != null,
+            children: [
+              EntityPictureFormField(
+                keyPrefix: 'workout-plan-photo',
+                label: 'Photo (Optional, Horizontal 4:3)',
+                urlHintText: 'https://example.com/plan.jpg',
+                cropHintText: 'Only horizontal 4:3 photos are supported. Drag corners to frame the workout plan.',
+                initialPicture: widget.initialPicture,
+                storageService: widget.storageService,
+                pickImageBytes: widget.pickImageBytes,
+                editPictureBytes: widget.editPictureBytes,
+                enabled: !(widget.isLoading || _isPictureBusy),
+                errorText: _pictureError,
+                onBusyChanged: (busy) {
+                  if (!mounted || _isPictureBusy == busy) return;
+                  setState(() => _isPictureBusy = busy);
+                },
+                onChanged: (selection) {
+                  setState(() {
+                    _pictureSelection = selection;
+                    _pictureError = null;
+                  });
+                },
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.spacing),
           AppElevatedButton(
-            isLoading: widget.isLoading,
+            isLoading: widget.isLoading || _isPictureBusy,
             fullWidth: true,
             onPressed: _submit,
             label: widget.submitLabel,

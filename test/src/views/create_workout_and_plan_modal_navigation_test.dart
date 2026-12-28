@@ -185,6 +185,8 @@ void main() {
       ),
       'Push Day',
     );
+    await tester.ensureVisible(find.text('CREATE WORKOUT'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('CREATE WORKOUT'));
     await pumpUntilFound(tester, find.text('Exercises'), maxAttempts: 40);
 
@@ -206,6 +208,8 @@ void main() {
       ),
       'Hypertrophy Block',
     );
+    await tester.ensureVisible(find.text('CREATE WORKOUT PLAN'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('CREATE WORKOUT PLAN'));
     await pumpUntilFound(tester, find.text('Week Blocks'), maxAttempts: 40);
 
@@ -229,6 +233,8 @@ void main() {
       ),
       'Push Day',
     );
+    await tester.ensureVisible(find.text('CREATE WORKOUT'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('CREATE WORKOUT'));
     await pumpUntilFound(tester, find.text('Exercises'), maxAttempts: 40);
 
@@ -254,6 +260,8 @@ void main() {
       ),
       'Hypertrophy Block',
     );
+    await tester.ensureVisible(find.text('CREATE WORKOUT PLAN'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('CREATE WORKOUT PLAN'));
     await pumpUntilFound(tester, find.text('Week Blocks'), maxAttempts: 40);
 
@@ -279,6 +287,8 @@ void main() {
         ),
         'Cool Workout',
       );
+      await tester.ensureVisible(find.text('CREATE WORKOUT'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('CREATE WORKOUT'));
       await pumpUntilFound(tester, find.text('Exercises'), maxAttempts: 40);
 
@@ -328,6 +338,8 @@ void main() {
       ),
       'Spring Block',
     );
+    await tester.ensureVisible(find.text('CREATE WORKOUT PLAN'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('CREATE WORKOUT PLAN'));
     await pumpUntilFound(tester, find.text('Week Blocks'), maxAttempts: 40);
 

@@ -18,6 +18,7 @@
 import '../../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../../data/utils/json_data.dart';
 import '../../../../utils/nullable.dart';
 import '../../../common/common.dart';
 
@@ -42,6 +43,7 @@ Map<String, Object?>? planInputToDraftMetadata(
     'isFavorite': input.isFavorite,
     'description': input.description.value,
     'scheduleType': input.scheduleType.name,
+    'picture': input.picture.value?.toMap(),
     'advanced': ?advanced,
   };
 }
@@ -52,6 +54,12 @@ Map<String, Object?> planDtoToDraftMetadata(WorkoutPlanDto plan) => {
   'isFavorite': plan.isFavorite,
   'description': normalizePlanOptionalText(plan.description),
   'scheduleType': plan.scheduleType.name,
+  'picture': plan.picture != null
+      ? PictureData(
+          uri: plan.picture!.uri,
+          storage: plan.picture!.storage,
+        ).toMap()
+      : null,
 };
 
 bool? tryPlanAdvancedFromDraftMetadata(Map<String, dynamic>? map) {
@@ -59,7 +67,10 @@ bool? tryPlanAdvancedFromDraftMetadata(Map<String, dynamic>? map) {
   return raw is bool ? raw : null;
 }
 
-WorkoutPlanInput? tryPlanInputFromDraftMetadata(Map<String, dynamic> map) {
+WorkoutPlanInput? tryPlanInputFromDraftMetadata(
+  Map<String, dynamic> map, {
+  WorkoutPlanDto? base,
+}) {
   final rawName = map['name'];
   final rawIsFavorite = map['isFavorite'];
   final difficulty = enumByName(Difficulty.values, map['difficulty']);
@@ -76,17 +87,38 @@ WorkoutPlanInput? tryPlanInputFromDraftMetadata(Map<String, dynamic> map) {
       (rawDescription != null && rawDescription is! String)) {
     return null;
   }
+  final PictureData? resolvedPicture;
+  if (map.containsKey('picture')) {
+    final rawPicture = map['picture'];
+    if (rawPicture is Map<String, dynamic>) {
+      resolvedPicture = PictureData.fromMap(rawPicture);
+    } else if (rawPicture is Map) {
+      resolvedPicture = PictureData.fromMap(
+        Map<String, dynamic>.from(rawPicture),
+      );
+    } else {
+      resolvedPicture = null;
+    }
+  } else {
+    resolvedPicture = base?.picture != null
+        ? PictureData(uri: base!.picture!.uri, storage: base.picture!.storage)
+        : null;
+  }
   return WorkoutPlanInput(
     name: rawName,
     isFavorite: rawIsFavorite,
     difficulty: difficulty,
     scheduleType: scheduleType,
     description: Nullable(normalizePlanOptionalText(rawDescription as String?)),
+    picture: Nullable(resolvedPicture),
   );
 }
 
-WorkoutPlanInput planInputFromDraftMetadata(Map<String, dynamic> map) {
-  final parsed = tryPlanInputFromDraftMetadata(map);
+WorkoutPlanInput planInputFromDraftMetadata(
+  Map<String, dynamic> map, {
+  WorkoutPlanDto? base,
+}) {
+  final parsed = tryPlanInputFromDraftMetadata(map, base: base);
   if (parsed == null) {
     throw const FormatException('Invalid workout plan draft metadata');
   }
@@ -100,11 +132,20 @@ bool isPlanMetadataUnchanged(
   required Difficulty difficulty,
   required WorkoutPlanScheduleType scheduleType,
   String? description,
+  bool comparePicture = false,
+  PictureData? picture,
 }) {
-  return name == saved.name &&
+  final baseMatch =
+      name == saved.name &&
       isFavorite == saved.isFavorite &&
       difficulty == saved.difficulty &&
       scheduleType == saved.scheduleType &&
       normalizePlanOptionalText(description) ==
           normalizePlanOptionalText(saved.description);
+  if (!baseMatch) return false;
+  if (!comparePicture) return true;
+  final savedPic = saved.picture != null
+      ? PictureData(uri: saved.picture!.uri, storage: saved.picture!.storage)
+      : null;
+  return picture == savedPic;
 }

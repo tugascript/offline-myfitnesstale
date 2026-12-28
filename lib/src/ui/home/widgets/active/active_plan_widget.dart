@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../workout_plans/view_models/states/workout_plan_record_state.dart';
@@ -145,12 +146,33 @@ class ActivePlanWidget extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            currentPlanRecord.todaysWorkouts.first.isCardio
-                                ? Icons.directions_run
-                                : Icons.fitness_center,
-                            color: appColors.primaryEmphasis,
-                            size: sizes.fontSize * 2,
+                          Builder(
+                            builder: (context) {
+                              final todayWorkout =
+                                  currentPlanRecord.todaysWorkouts.first;
+                              final picture = todayWorkout.picture;
+                              if (AppPicture.hasValidPicture(picture) &&
+                                  picture!.storage != PictureStorage.network) {
+                                return AppThumbnailFrame(
+                                  size: sizes.compactThumbnailSize,
+                                  child: AppPicture(
+                                    picture: picture,
+                                    aspectRatio: 1.0,
+                                    showBorder: false,
+                                    compactFallback: true,
+                                    cacheHeight: 160,
+                                    allowNetwork: false,
+                                  ),
+                                );
+                              }
+                              return Icon(
+                                todayWorkout.isCardio
+                                    ? Icons.directions_run
+                                    : Icons.fitness_center,
+                                color: appColors.primaryEmphasis,
+                                size: sizes.fontSize * 2,
+                              );
+                            },
                           ),
                           SizedBox(width: sizes.spacing),
                           Expanded(
