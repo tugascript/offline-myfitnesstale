@@ -8,7 +8,7 @@
   <line x1="44" y1="24" x2="44" y2="20" stroke="#777777" stroke-width="1.5"/>
   <line x1="32" y1="30" x2="38" y2="20" stroke="#FF6B00" stroke-width="2.5"/>
   <rect x="29" y="28" width="6" height="4" fill="#FF6B00"/>
-  <polyline points="16,47 25,41 33,44 45,36" stroke="#FF6B00" stroke-width="2.5"/>
+  <polyline points="16,46.5 25,41 33,44 44.2,37.1" stroke="#FF6B00" stroke-width="2.5"/>
   <polyline points="40,36 46,36 46,42" stroke="#FF6B00" stroke-width="2.5"/>
   <line x1="16" y1="50" x2="48" y2="50" stroke="#777777" stroke-width="1.5"/>
   <line x1="2" y1="2" x2="8" y2="2" stroke="#777777" stroke-width="1.5"/>
