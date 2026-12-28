@@ -47,6 +47,7 @@ final class EditorDraftRepository implements Repository {
 
   final EditorDraftDao _dao;
   final PictureFileManager _pictureFileManager;
+  final Map<String, Set<String>> _knownScopePictureUris = {};
 
   Future<Result<T, ServiceError<OperationErrorTypes>>> _run<T>(
     Future<T> Function() action,
@@ -67,25 +68,30 @@ final class EditorDraftRepository implements Repository {
   Future<Result<String?, ServiceError<OperationErrorTypes>>> read(
     String scope,
   ) => _run(() async {
-    return _dao.read(scope);
+    final payload = await _dao.read(scope);
+    if (_mayContainLocalPicture(scope)) {
+      if (payload != null) {
+        _knownScopePictureUris[scope] =
+            PictureFileManager.extractLocalPictureUrisFromJson(payload).toSet();
+      } else {
+        _knownScopePictureUris.remove(scope);
+      }
+    }
+    return payload;
   });
 
   Future<Result<void, ServiceError<OperationErrorTypes>>> write(
     String scope,
     String payload,
   ) => _run(() async {
+    await _dao.write(scope, payload);
     if (!_mayContainLocalPicture(scope)) {
-      await _dao.write(scope, payload);
       return;
     }
-    final previousPayload = await _dao.read(scope);
-    await _dao.write(scope, payload);
-    final previousUris = previousPayload == null
-        ? const <String>{}
-        : PictureFileManager.extractLocalPictureUrisFromJson(previousPayload)
-              .toSet();
+    final previousUris = _knownScopePictureUris[scope] ?? const <String>{};
     final nextUris = PictureFileManager.extractLocalPictureUrisFromJson(payload)
         .toSet();
+    _knownScopePictureUris[scope] = nextUris;
     for (final uri in previousUris.difference(nextUris)) {
       await _pictureFileManager.deleteIfUnreferenced(uri);
     }
@@ -106,6 +112,7 @@ final class EditorDraftRepository implements Repository {
   Future<Result<void, ServiceError<OperationErrorTypes>>> delete(
     String scope,
   ) => _run(() async {
+    _knownScopePictureUris.remove(scope);
     if (!_mayContainLocalPicture(scope)) {
       await _dao.delete(scope);
       return;
