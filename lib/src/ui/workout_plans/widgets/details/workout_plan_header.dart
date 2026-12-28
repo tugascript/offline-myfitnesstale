@@ -74,6 +74,16 @@ class WorkoutPlanHeader extends StatelessWidget {
                 ),
             ],
           ),
+          if (AppPicture.hasValidPicture(plan.picture)) ...[
+            SizedBox(height: sizes.spacing),
+            Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sizes.modalMaxWidth),
+                child: AppPicture(picture: plan.picture!),
+              ),
+            ),
+            SizedBox(height: sizes.spacing),
+          ],
           Text(
             'Totals',
             style: TextStyle(

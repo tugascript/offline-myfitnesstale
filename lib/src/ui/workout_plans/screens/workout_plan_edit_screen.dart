@@ -15,9 +15,13 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/core/dtos/picture_dto.dart';
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
 import '../../../data/repositories/workout_plans/inputs/workout_plan_input.dart';
 import '../../../data/utils/enums.dart';
@@ -45,6 +49,7 @@ class WorkoutPlanEditScreen extends StatefulWidget {
 }
 
 class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
+  late final WorkoutPlanCubit _workoutPlanCubit;
   WorkoutPlanInput? _details;
   bool _isEditingHeader = false;
   bool _hasDraftBlocks = false;
@@ -53,14 +58,26 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   bool _isRefreshingEntry = false;
   bool _entryRefreshFailed = false;
   int _entryRefreshToken = 0;
+  final Set<String> _stagedPictureUris = {};
 
   bool get _effectiveAdvanced => _advanced || _requiresAdvanced;
 
   @override
   void initState() {
     super.initState();
+    _workoutPlanCubit = context.read<WorkoutPlanCubit>();
     _loadIfNeeded();
     _loadEditorMode();
+  }
+
+  @override
+  void dispose() {
+    final uris = List<String>.from(_stagedPictureUris);
+    _stagedPictureUris.clear();
+    for (final uri in uris) {
+      unawaited(_workoutPlanCubit.deletePictureIfUnreferenced(uri));
+    }
+    super.dispose();
   }
 
   Future<void> _loadEditorMode() async {
@@ -120,6 +137,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     required Difficulty difficulty,
     required WorkoutPlanScheduleType scheduleType,
     String? description,
+    PictureData? picture,
   }) {
     return WorkoutPlanInput(
       name: name,
@@ -128,14 +146,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
       scheduleType: scheduleType,
       totalWeeks: plan.totalWeeks,
       description: Nullable(description),
-      picture: Nullable(
-        plan.picture != null
-            ? PictureData(
-                uri: plan.picture!.uri,
-                storage: plan.picture!.storage,
-              )
-            : null,
-      ),
+      picture: Nullable(picture),
       video: Nullable(
         plan.video != null
             ? VideoData(uri: plan.video!.uri, platform: plan.video!.platform)
@@ -144,14 +155,35 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     );
   }
 
-  void _handleHeaderSubmit(
+  Future<void> _handleHeaderSubmit(
     WorkoutPlanDto plan, {
     required String name,
     required bool isFavorite,
     required Difficulty difficulty,
     required WorkoutPlanScheduleType scheduleType,
     String? description,
-  }) {
+    PictureData? picture,
+    Uint8List? uploadedPictureBytes,
+  }) async {
+    var resolvedPicture = picture;
+    if (uploadedPictureBytes != null) {
+      final savedUri = await _workoutPlanCubit.savePictureBytes(
+        uploadedPictureBytes,
+        prefix: 'workout_plan',
+      );
+      if (savedUri == null) {
+        if (mounted) {
+          AppSnackBar.showError(context, 'Failed to save workout plan photo');
+        }
+        return;
+      }
+      _stagedPictureUris.add(savedUri);
+      resolvedPicture = PictureData(
+        storage: PictureStorage.files,
+        uri: savedUri,
+      );
+    }
+    if (!mounted) return;
     final unchanged = isPlanMetadataUnchanged(
       plan,
       name: name,
@@ -159,6 +191,8 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
       difficulty: difficulty,
       scheduleType: scheduleType,
       description: description,
+      comparePicture: true,
+      picture: resolvedPicture,
     );
     setState(() {
       _details = unchanged
@@ -170,6 +204,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
               difficulty: difficulty,
               scheduleType: scheduleType,
               description: normalizePlanOptionalText(description),
+              picture: resolvedPicture,
             );
       _isEditingHeader = false;
     });
@@ -212,6 +247,8 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
               required WorkoutPlanScheduleType scheduleType,
               required bool isFavorite,
               required String name,
+              PictureData? picture,
+              Uint8List? uploadedPictureBytes,
             }) => _handleHeaderSubmit(
               plan,
               name: name,
@@ -219,6 +256,8 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
               difficulty: difficulty,
               scheduleType: scheduleType,
               description: description,
+              picture: picture,
+              uploadedPictureBytes: uploadedPictureBytes,
             ),
         isLoading: isLoading,
       );
@@ -228,6 +267,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     return DraftEntityHeaderCard(
       name: preview.name,
       isFavorite: preview.isFavorite,
+      picture: preview.picture,
       description: preview.description,
       editButtonKey: const ValueKey('workout-plan-header-edit'),
       editTooltip: 'Edit plan details',
@@ -309,11 +349,19 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                   difficulty: changed.difficulty,
                   isFavorite: changed.isFavorite,
                   description: changed.description,
+                  picture: Nullable(
+                    changed.picture.value != null
+                        ? PictureDto(
+                            storage: changed.picture.value!.storage,
+                            uri: changed.picture.value!.uri,
+                          )
+                        : null,
+                  ),
                   scheduleType: changed.scheduleType,
                 );
 
           void restoreMetadata(Map<String, dynamic> map) {
-            final restored = planInputFromDraftMetadata(map);
+            final restored = planInputFromDraftMetadata(map, base: plan);
             setState(
               () => _details = _buildDetailsInput(
                 plan,
@@ -322,6 +370,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                 difficulty: restored.difficulty,
                 description: restored.description.value,
                 scheduleType: restored.scheduleType,
+                picture: restored.picture.value,
               ),
             );
           }

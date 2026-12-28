@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
+import '../../../data/utils/enums.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 
@@ -33,16 +34,43 @@ class WorkoutCard extends StatelessWidget {
     final colors = context.appColors;
     final sizes = context.appSizes;
 
+    final picture = workout.picture;
+    final showThumbnail =
+        AppPicture.hasValidPicture(picture) &&
+        picture!.storage != PictureStorage.network;
+
+    final header = Text(
+      workout.name,
+      style: TextStyle(
+        fontSize: sizes.subtitleFontSize,
+        fontWeight: FontWeight.bold,
+      ),
+    );
+
     return AppCard.listItem(
       onTap: onTap,
       children: [
-        Text(
-          workout.name,
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        if (showThumbnail)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              AppThumbnailFrame(
+                size: sizes.compactThumbnailSize,
+                child: AppPicture(
+                  picture: picture,
+                  aspectRatio: 1.0,
+                  showBorder: false,
+                  compactFallback: true,
+                  cacheHeight: 160,
+                  allowNetwork: false,
+                ),
+              ),
+              SizedBox(width: sizes.spacing),
+              Expanded(child: header),
+            ],
+          )
+        else
+          header,
         SizedBox(height: sizes.spacing),
         Padding(
           padding: EdgeInsets.only(right: sizes.padding),

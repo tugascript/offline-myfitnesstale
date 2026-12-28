@@ -405,6 +405,8 @@ void main() {
                       required Difficulty difficulty,
                       required WorkoutPlanScheduleType scheduleType,
                       String? description,
+                      picture,
+                      uploadedPictureBytes,
                     }) {
                       submittedScheduleType = scheduleType;
                     },

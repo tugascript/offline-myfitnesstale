@@ -98,7 +98,6 @@ class _EditEquipmentModalState extends State<EditEquipmentModal> {
                     setState(() => _errorMessage = null);
                   }
                   final cubit = context.read<ExerciseCubit>();
-                  final existingPicture = widget.equipment.picture;
                   String? newlySavedUri;
                   var resolvedPicture = picture;
 
@@ -144,14 +143,6 @@ class _EditEquipmentModalState extends State<EditEquipmentModal> {
                       });
                     }
                     return;
-                  }
-
-                  if (existingPicture != null &&
-                      existingPicture.storage == PictureStorage.files &&
-                      (resolvedPicture == null ||
-                          resolvedPicture.storage != PictureStorage.files ||
-                          resolvedPicture.uri != existingPicture.uri)) {
-                    await resolvedStorage.deletePicture(existingPicture.uri);
                   }
 
                   if (context.mounted) {

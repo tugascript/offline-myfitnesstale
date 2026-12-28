@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -74,6 +75,7 @@ class ExerciseEditScreen extends StatefulWidget {
 
 class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   final _formKey = GlobalKey<ExerciseFormState>();
+  late final ExerciseCubit _exerciseCubit;
   late final String _scope;
   late ExerciseDraftSnapshot _baseSnapshot;
   late String _baseFingerprint;
@@ -87,6 +89,57 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   bool _pendingEditPop = false;
   ExerciseDto? _loadedExercise;
   bool _isLoadingEntity = false;
+  final Set<String> _stagedPictureUris = {};
+
+  void _cleanupStagedPictures(ExerciseCubit cubit) {
+    final uris = List<String>.from(_stagedPictureUris);
+    _stagedPictureUris.clear();
+    for (final uri in uris) {
+      unawaited(cubit.deletePictureIfUnreferenced(uri));
+    }
+  }
+
+  Future<void> _stageUploadedPicture(Uint8List bytes) async {
+    final cubit = context.read<ExerciseCubit>();
+    final savedUri = await cubit.savePictureBytes(bytes, prefix: 'exercise');
+    if (!mounted) {
+      if (savedUri != null) {
+        unawaited(cubit.deletePictureIfUnreferenced(savedUri));
+      }
+      return;
+    }
+    if (savedUri == null) {
+      setState(() {
+        _errorMessage = 'Failed to save exercise photo';
+      });
+      return;
+    }
+    _stagedPictureUris.add(savedUri);
+    final updated = ExerciseDraftSnapshot(
+      type: _currentSnapshot.type,
+      name: _currentSnapshot.name,
+      description: _currentSnapshot.description,
+      videoUrl: _currentSnapshot.videoUrl,
+      picture: PictureData(storage: PictureStorage.files, uri: savedUri),
+      muscleGroup: _currentSnapshot.muscleGroup,
+      primaryMuscles: _currentSnapshot.primaryMuscles,
+      secondaryMuscles: _currentSnapshot.secondaryMuscles,
+      equipmentIds: _currentSnapshot.equipmentIds,
+      difficulty: _currentSnapshot.difficulty,
+      weightProgress: _currentSnapshot.weightProgress,
+      cardioBaseMode: _currentSnapshot.cardioBaseMode,
+      cardioUnitType: _currentSnapshot.cardioUnitType,
+      cardioUnit: _currentSnapshot.cardioUnit,
+      isFavorite: _currentSnapshot.isFavorite,
+    );
+    setState(() {
+      _currentSnapshot = updated;
+      _formVersion++;
+      _isDirty = updated != _baseSnapshot;
+      _errorMessage = null;
+    });
+    _formKey.currentState?.applySnapshot(updated);
+  }
 
   void _completeSave(bool value) {
     final completer = _saveCompleter;
@@ -99,6 +152,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   @override
   void initState() {
     super.initState();
+    _exerciseCubit = context.read<ExerciseCubit>();
     if (widget.isNew) {
       _scope = resolveNewDraftScope(
         kind: 'exercise',
@@ -169,6 +223,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
             name: restored.name,
             description: restored.description,
             videoUrl: restored.videoUrl,
+            picture: restored.picture,
             muscleGroup: restored.muscleGroup,
             primaryMuscles: restored.primaryMuscles,
             secondaryMuscles: restored.secondaryMuscles,
@@ -213,6 +268,8 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
     required String name,
     required String? description,
     required String? videoUrl,
+    PictureData? picture,
+    Uint8List? uploadedPictureBytes,
     required ExerciseDetails details,
     required Set<int> equipmentIds,
     required Difficulty? difficulty,
@@ -224,6 +281,30 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
     });
 
     final cubit = context.read<ExerciseCubit>();
+    var resolvedPicture = picture;
+    String? newlySavedUri;
+    if (uploadedPictureBytes != null) {
+      newlySavedUri = await cubit.savePictureBytes(
+        uploadedPictureBytes,
+        prefix: 'exercise',
+      );
+      if (newlySavedUri == null) {
+        if (mounted) {
+          setState(() {
+            _isSubmitting = false;
+            _errorMessage = 'Failed to save exercise photo';
+          });
+        }
+        _completeSave(false);
+        return;
+      }
+      _stagedPictureUris.add(newlySavedUri);
+      resolvedPicture = PictureData(
+        storage: PictureStorage.files,
+        uri: newlySavedUri,
+      );
+    }
+
     if (widget.isNew) {
       final ExerciseDto? created;
       try {
@@ -231,6 +312,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           ExerciseInput(
             name: name,
             description: Nullable(description),
+            picture: Nullable(resolvedPicture),
             video: Nullable(
               videoUrl != null
                   ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
@@ -245,6 +327,9 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           _scope,
         );
       } catch (_) {
+        if (newlySavedUri != null) {
+          unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+        }
         if (mounted) {
           setState(() {
             _isSubmitting = false;
@@ -255,14 +340,21 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         return;
       }
       if (!mounted) {
+        if (created == null && newlySavedUri != null) {
+          unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+        }
         _completeSave(false);
         return;
       }
       if (created != null) {
         _pendingCreatedExercise = created;
+        _cleanupStagedPictures(cubit);
         setState(() => _isSubmitting = false);
         _completeSave(true);
         return;
+      }
+      if (newlySavedUri != null) {
+        unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
       }
       setState(() {
         _isSubmitting = false;
@@ -275,6 +367,9 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
 
     final currentExercise = _loadedExercise ?? cubit.state.selectedExercise;
     if (currentExercise == null || currentExercise.id != widget.exerciseId) {
+      if (newlySavedUri != null) {
+        unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+      }
       setState(() {
         _isSubmitting = false;
         _errorMessage = 'Exercise not found';
@@ -283,7 +378,6 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
       return;
     }
 
-    final existingPicture = currentExercise.picture;
     final existingVideo = currentExercise.video;
     final bool updated;
     try {
@@ -293,14 +387,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           name: name,
           description: Nullable(description),
           details: details,
-          picture: Nullable(
-            existingPicture != null
-                ? PictureData(
-                    uri: existingPicture.uri,
-                    storage: existingPicture.storage,
-                  )
-                : null,
-          ),
+          picture: Nullable(resolvedPicture),
           video: Nullable(
             videoUrl != null
                 ? VideoData(uri: videoUrl, platform: VideoPlatform.youtube)
@@ -319,6 +406,9 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         draftScope: _scope,
       );
     } catch (_) {
+      if (newlySavedUri != null) {
+        unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+      }
       if (mounted) {
         setState(() {
           _isSubmitting = false;
@@ -329,14 +419,21 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
       return;
     }
     if (!mounted) {
+      if (!updated && newlySavedUri != null) {
+        unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+      }
       _completeSave(false);
       return;
     }
     if (updated) {
       _pendingEditPop = true;
+      _cleanupStagedPictures(cubit);
       setState(() => _isSubmitting = false);
       _completeSave(true);
       return;
+    }
+    if (newlySavedUri != null) {
+      unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
     }
     setState(() {
       _isSubmitting = false;
@@ -380,6 +477,9 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
 
   @override
   void dispose() {
+    if (_stagedPictureUris.isNotEmpty) {
+      _cleanupStagedPictures(_exerciseCubit);
+    }
     _completeSave(false);
     super.dispose();
   }
@@ -467,6 +567,9 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
             initialVideoUrl: _currentSnapshot.videoUrl.isEmpty
                 ? null
                 : _currentSnapshot.videoUrl,
+            initialPicture: _currentSnapshot.picture,
+            onUploadedPictureBytes: (bytes) =>
+                unawaited(_stageUploadedPicture(bytes)),
             initialMuscleGroup: _currentSnapshot.muscleGroup,
             initialPrimaryMuscles: _currentSnapshot.primaryMuscles,
             initialSecondaryMuscles: _currentSnapshot.secondaryMuscles,

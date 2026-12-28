@@ -15,10 +15,14 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/core/dtos/picture_dto.dart';
 import '../../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../../data/repositories/workouts/inputs/workout_input.dart';
 import '../../../../data/utils/display_names.dart';
@@ -63,18 +67,45 @@ class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
       required Difficulty difficulty,
       required EditorType editorType,
       String? description,
+      PictureData? picture,
+      Uint8List? uploadedPictureBytes,
       String? draftScope,
       bool autoResume = false,
     }) async {
+      final router = GoRouter.of(context);
+      final cubit = context.read<WorkoutCubit>();
+      var resolvedPicture = picture;
+      String? newlySavedUri;
+      if (uploadedPictureBytes != null) {
+        newlySavedUri = await cubit.savePictureBytes(
+          uploadedPictureBytes,
+          prefix: 'workout',
+        );
+        if (newlySavedUri == null) {
+          if (context.mounted) {
+            AppSnackBar.showError(context, 'Failed to save workout photo');
+          }
+          return;
+        }
+        resolvedPicture = PictureData(
+          storage: PictureStorage.files,
+          uri: newlySavedUri,
+        );
+      }
       final input = WorkoutInput(
         name: name,
         isFavorite: isFavorite,
         difficulty: difficulty,
         editorType: editorType,
         description: Nullable(normalizeOptionalText(description)),
+        picture: Nullable(resolvedPicture),
       );
-      final router = GoRouter.of(context);
-      final cubit = context.read<WorkoutCubit>();
+      if (!context.mounted) {
+        if (newlySavedUri != null) {
+          unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+        }
+        return;
+      }
       Units units = Units.metric;
       if (editorType != EditorType.cardio) {
         try {
@@ -94,6 +125,9 @@ class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
           ),
         ),
       );
+      if (newlySavedUri != null) {
+        unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
+      }
       if (!context.mounted) return;
       final id = cubit.state.selectedWorkout?.id;
       Navigator.of(context).pop();
@@ -140,6 +174,7 @@ class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
                       difficulty: restored.difficulty,
                       editorType: restored.editorType,
                       description: restored.description.value,
+                      picture: restored.picture.value,
                       draftScope: entry.scope,
                       autoResume: true,
                     );
@@ -184,6 +219,7 @@ class _UnpublishedWorkoutEditorPage extends StatefulWidget {
 
 class _UnpublishedWorkoutEditorPageState
     extends State<_UnpublishedWorkoutEditorPage> {
+  late final WorkoutCubit _workoutCubit;
   late final String _draftScope =
       widget.draftScope ?? newUnpublishedWorkoutScope();
   late WorkoutInput _input = widget.initialInput;
@@ -191,6 +227,30 @@ class _UnpublishedWorkoutEditorPageState
   bool _upgradedFromBasic = false;
   List<SetEditorData> _latestBasicSets = const [];
   List<ComplexSetEditorData>? _upgradedBasicSets;
+  final Set<String> _stagedPictureUris = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _workoutCubit = context.read<WorkoutCubit>();
+  }
+
+  @override
+  void dispose() {
+    final uris = List<String>.from(_stagedPictureUris);
+    _stagedPictureUris.clear();
+    for (final uri in uris) {
+      unawaited(_workoutCubit.deletePictureIfUnreferenced(uri));
+    }
+    super.dispose();
+  }
+
+  PictureDto? get _previewPicture => _input.picture.value != null
+      ? PictureDto(
+          storage: _input.picture.value!.storage,
+          uri: _input.picture.value!.uri,
+        )
+      : null;
 
   WorkoutDto get _previewDto => WorkoutDto(
     id: 0,
@@ -198,6 +258,7 @@ class _UnpublishedWorkoutEditorPageState
     muscleGroups: const {},
     muscles: const TargetMuscles(primary: {}, secondary: {}),
     description: _input.description.value,
+    picture: _previewPicture,
     difficulty: _input.difficulty,
     version: 1,
     isFavorite: _input.isFavorite,
@@ -226,7 +287,31 @@ class _UnpublishedWorkoutEditorPageState
               required Difficulty difficulty,
               required EditorType editorType,
               String? description,
-            }) {
+              PictureData? picture,
+              Uint8List? uploadedPictureBytes,
+            }) async {
+              var resolvedPicture = picture;
+              if (uploadedPictureBytes != null) {
+                final savedUri = await _workoutCubit.savePictureBytes(
+                  uploadedPictureBytes,
+                  prefix: 'workout',
+                );
+                if (savedUri == null) {
+                  if (context.mounted) {
+                    AppSnackBar.showError(
+                      context,
+                      'Failed to save workout photo',
+                    );
+                  }
+                  return;
+                }
+                _stagedPictureUris.add(savedUri);
+                resolvedPicture = PictureData(
+                  storage: PictureStorage.files,
+                  uri: savedUri,
+                );
+              }
+              if (!mounted) return;
               setState(() {
                 if (_input.editorType == EditorType.basic &&
                     editorType == EditorType.advanced) {
@@ -239,6 +324,7 @@ class _UnpublishedWorkoutEditorPageState
                   difficulty: difficulty,
                   editorType: editorType,
                   description: Nullable(normalizeOptionalText(description)),
+                  picture: Nullable(resolvedPicture),
                 );
                 _isEditingHeader = false;
               });
@@ -250,6 +336,7 @@ class _UnpublishedWorkoutEditorPageState
     return DraftEntityHeaderCard(
       name: _input.name,
       isFavorite: _input.isFavorite,
+      picture: _previewPicture,
       description: _input.description.value,
       editButtonKey: const ValueKey('workout-header-edit'),
       editTooltip: 'Edit workout details',

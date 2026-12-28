@@ -1038,6 +1038,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                       activeState.currentExercisePosition + 1,
                                   totalExercises: totalCardioExercises,
                                   exerciseName: cardioExerciseDto!.name,
+                                  picture: cardioExerciseDto.picture,
                                   mode: currentCardioExercise!.mode,
                                   targetQuantity:
                                       currentCardioExercise.quantity,
@@ -1293,6 +1294,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                                   maxReps: workoutSetExercise.maxReps,
                                   toMaxReps: workoutSetExercise.toMaxReps,
                                   exerciseName: exercise!.name,
+                                  picture: exercise.picture,
                                   recommendedRestSecs:
                                       currentSet.recommendedRestSecs,
                                   maxRestSecs: currentSet.maxRestSecs,

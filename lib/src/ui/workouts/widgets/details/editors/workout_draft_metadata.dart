@@ -35,6 +35,7 @@ Map<String, Object?>? workoutInputToDraftMetadata(WorkoutInput? input) {
     'isFavorite': input.isFavorite,
     'description': input.description.value,
     'editorType': input.editorType.name,
+    'picture': input.picture.value?.toMap(),
   };
 }
 
@@ -44,6 +45,12 @@ Map<String, Object?> workoutDtoToDraftMetadata(WorkoutDto workout) => {
   'isFavorite': workout.isFavorite,
   'description': normalizeOptionalText(workout.description),
   'editorType': workout.editorType.name,
+  'picture': workout.picture != null
+      ? PictureData(
+          uri: workout.picture!.uri,
+          storage: workout.picture!.storage,
+        ).toMap()
+      : null,
 };
 
 WorkoutInput? tryWorkoutInputFromDraftMetadata(
@@ -63,17 +70,30 @@ WorkoutInput? tryWorkoutInputFromDraftMetadata(
       (rawDescription != null && rawDescription is! String)) {
     return null;
   }
+  final PictureData? resolvedPicture;
+  if (map.containsKey('picture')) {
+    final rawPicture = map['picture'];
+    if (rawPicture is Map<String, dynamic>) {
+      resolvedPicture = PictureData.fromMap(rawPicture);
+    } else if (rawPicture is Map) {
+      resolvedPicture = PictureData.fromMap(
+        Map<String, dynamic>.from(rawPicture),
+      );
+    } else {
+      resolvedPicture = null;
+    }
+  } else {
+    resolvedPicture = base?.picture != null
+        ? PictureData(uri: base!.picture!.uri, storage: base.picture!.storage)
+        : null;
+  }
   return WorkoutInput(
     name: rawName,
     isFavorite: rawIsFavorite,
     difficulty: difficulty,
     editorType: editorType,
     description: Nullable(normalizeOptionalText(rawDescription as String?)),
-    picture: Nullable(
-      base?.picture != null
-          ? PictureData(uri: base!.picture!.uri, storage: base.picture!.storage)
-          : null,
-    ),
+    picture: Nullable(resolvedPicture),
     video: Nullable(
       base?.video != null
           ? VideoData(uri: base!.video!.uri, platform: base.video!.platform)
@@ -101,11 +121,20 @@ bool isWorkoutMetadataUnchanged(
   required Difficulty difficulty,
   required EditorType editorType,
   String? description,
+  bool comparePicture = false,
+  PictureData? picture,
 }) {
-  return name == saved.name &&
+  final baseMatch =
+      name == saved.name &&
       isFavorite == saved.isFavorite &&
       difficulty == saved.difficulty &&
       editorType == saved.editorType &&
       normalizeOptionalText(description) ==
           normalizeOptionalText(saved.description);
+  if (!baseMatch) return false;
+  if (!comparePicture) return true;
+  final savedPic = saved.picture != null
+      ? PictureData(uri: saved.picture!.uri, storage: saved.picture!.storage)
+      : null;
+  return picture == savedPic;
 }

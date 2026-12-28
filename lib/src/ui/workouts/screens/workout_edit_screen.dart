@@ -15,11 +15,14 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../data/repositories/core/dtos/picture_dto.dart';
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
 import '../../../data/repositories/workouts/inputs/workout_input.dart';
 import '../../../data/utils/display_names.dart';
@@ -97,6 +100,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
   bool _entryRefreshFailed = false;
   int _entryRefreshToken = 0;
   int? _pendingEntryRequestId;
+  final Set<String> _stagedPictureUris = {};
 
   Future<bool> _hasSavedAdvancedUpgradeDraft(WorkoutDto workout) async {
     if (workout.editorType != EditorType.basic ||
@@ -188,6 +192,11 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
 
   @override
   void dispose() {
+    final uris = List<String>.from(_stagedPictureUris);
+    _stagedPictureUris.clear();
+    for (final uri in uris) {
+      unawaited(_workoutCubit.deletePictureIfUnreferenced(uri));
+    }
     if (_isRefreshingEntry &&
         _pendingEntryRequestId != null &&
         !_workoutCubit.isClosed) {
@@ -230,7 +239,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     );
   }
 
-  void _handleHeaderSubmit(
+  Future<void> _handleHeaderSubmit(
     WorkoutDto workout,
     WorkoutDto preview, {
     required String name,
@@ -238,7 +247,28 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     required Difficulty difficulty,
     required EditorType editorType,
     String? description,
-  }) {
+    PictureData? picture,
+    Uint8List? uploadedPictureBytes,
+  }) async {
+    var resolvedPicture = picture;
+    if (uploadedPictureBytes != null) {
+      final savedUri = await _workoutCubit.savePictureBytes(
+        uploadedPictureBytes,
+        prefix: 'workout',
+      );
+      if (savedUri == null) {
+        if (mounted) {
+          AppSnackBar.showError(context, 'Failed to save workout photo');
+        }
+        return;
+      }
+      _stagedPictureUris.add(savedUri);
+      resolvedPicture = PictureData(
+        storage: PictureStorage.files,
+        uri: savedUri,
+      );
+    }
+    if (!mounted) return;
     final unchanged = isWorkoutMetadataUnchanged(
       workout,
       name: name,
@@ -246,6 +276,8 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
       difficulty: difficulty,
       editorType: editorType,
       description: description,
+      comparePicture: true,
+      picture: resolvedPicture,
     );
     setState(() {
       if (preview.editorType == EditorType.basic &&
@@ -263,14 +295,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
               difficulty: difficulty,
               editorType: editorType,
               description: Nullable(normalizeOptionalText(description)),
-              picture: Nullable(
-                workout.picture != null
-                    ? PictureData(
-                        uri: workout.picture!.uri,
-                        storage: workout.picture!.storage,
-                      )
-                    : null,
-              ),
+              picture: Nullable(resolvedPicture),
               video: Nullable(
                 workout.video != null
                     ? VideoData(
@@ -298,6 +323,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     return DraftEntityHeaderCard(
       name: preview.name,
       isFavorite: preview.isFavorite,
+      picture: preview.picture,
       description: preview.description,
       editButtonKey: const ValueKey('workout-header-edit'),
       editTooltip: 'Edit workout details',
@@ -341,6 +367,8 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
               required Difficulty difficulty,
               required EditorType editorType,
               String? description,
+              PictureData? picture,
+              Uint8List? uploadedPictureBytes,
             }) => _handleHeaderSubmit(
               workout,
               preview,
@@ -349,6 +377,8 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
               difficulty: difficulty,
               editorType: editorType,
               description: description,
+              picture: picture,
+              uploadedPictureBytes: uploadedPictureBytes,
             ),
       );
     }
@@ -495,6 +525,14 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
                 difficulty: changed.difficulty,
                 isFavorite: changed.isFavorite,
                 description: changed.description,
+                picture: Nullable(
+                  changed.picture.value != null
+                      ? PictureDto(
+                          storage: changed.picture.value!.storage,
+                          uri: changed.picture.value!.uri,
+                        )
+                      : null,
+                ),
                 editorType: changed.editorType,
               );
         final hasComplexSets = (workout.sets ?? []).any(

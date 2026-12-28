@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
@@ -36,7 +37,6 @@ import './states/exercise_state.dart';
 class ExerciseCubit extends Cubit<ExerciseState>
     with FavoriteRequestSerializer {
   final ExerciseRepository _exerciseService;
-  final LocalFileStorageService _localFileStorageService;
 
   final Logger _logger = Logger("ExerciseCubit");
 
@@ -44,9 +44,28 @@ class ExerciseCubit extends Cubit<ExerciseState>
     required ExerciseRepository exerciseRepository,
     LocalFileStorageService? localFileStorageService,
   }) : _exerciseService = exerciseRepository,
-       _localFileStorageService =
-           localFileStorageService ?? LocalFileStorageService.create(),
        super(ExerciseState.initial());
+
+  Future<String?> savePictureBytes(
+    Uint8List bytes, {
+    required String prefix,
+  }) async {
+    try {
+      return await _exerciseService.savePictureBytes(bytes, prefix: prefix);
+    } catch (e, st) {
+      _logger.warning('savePictureBytes failed for prefix=$prefix', e, st);
+      return null;
+    }
+  }
+
+  Future<void> deletePictureIfUnreferenced(String? uri) async {
+    if (uri == null || uri.trim().isEmpty) return;
+    try {
+      await _exerciseService.deletePictureIfUnreferenced(uri);
+    } catch (e, st) {
+      _logger.warning('deletePictureIfUnreferenced failed for uri=$uri', e, st);
+    }
+  }
 
   Future<void> getExercises({
     String? name,
@@ -688,9 +707,6 @@ class ExerciseCubit extends Cubit<ExerciseState>
 
   Future<bool> deleteEquipment(int id) async {
     _logger.info('deleteEquipment: deleting equipment');
-    final targetPicture = state.selectedEquipment?.equipment.id == id
-        ? state.selectedEquipment?.equipment.picture
-        : state.equipments.where((e) => e.id == id).firstOrNull?.picture;
     emit(state.copyWith(isLoading: true));
 
     final result = await _exerciseService.deleteEquipment(id);
@@ -726,15 +742,6 @@ class ExerciseCubit extends Cubit<ExerciseState>
             ),
           );
           return false;
-      }
-    }
-
-    if (targetPicture != null &&
-        targetPicture.storage == PictureStorage.files) {
-      try {
-        await _localFileStorageService.deletePicture(targetPicture.uri);
-      } catch (e, st) {
-        _logger.warning('Failed to delete equipment picture', e, st);
       }
     }
 
