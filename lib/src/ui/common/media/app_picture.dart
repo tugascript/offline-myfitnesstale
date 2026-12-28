@@ -32,6 +32,11 @@ class AppPicture extends StatefulWidget {
   final double aspectRatio;
   final LocalFileStorageService? storageService;
   final BoxFit fit;
+  final bool showBorder;
+  final bool compactFallback;
+  final int? cacheWidth;
+  final int? cacheHeight;
+  final bool allowNetwork;
 
   const AppPicture({
     super.key,
@@ -39,6 +44,11 @@ class AppPicture extends StatefulWidget {
     this.aspectRatio = PictureUtils.horizontalAspectRatio,
     this.storageService,
     this.fit = BoxFit.cover,
+    this.showBorder = true,
+    this.compactFallback = false,
+    this.cacheWidth,
+    this.cacheHeight,
+    this.allowNetwork = true,
   }) : memoryBytes = null;
 
   const AppPicture.memory({
@@ -46,8 +56,17 @@ class AppPicture extends StatefulWidget {
     required Uint8List this.memoryBytes,
     this.aspectRatio = PictureUtils.horizontalAspectRatio,
     this.fit = BoxFit.cover,
+    this.showBorder = true,
+    this.compactFallback = false,
+    this.cacheWidth,
+    this.cacheHeight,
+    this.allowNetwork = true,
   }) : picture = null,
        storageService = null;
+
+  /// Returns `true` when [picture] has a non-blank URI.
+  static bool hasValidPicture(PictureDto? picture) =>
+      picture != null && picture.uri.trim().isNotEmpty;
 
   @override
   State<AppPicture> createState() => _AppPictureState();
@@ -103,10 +122,9 @@ class _AppPictureState extends State<AppPicture> {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: colors.surfaceVariant,
-          border: Border.all(
-            color: theme.colorScheme.outlineVariant,
-            width: 0.75,
-          ),
+          border: widget.showBorder
+              ? Border.all(color: theme.colorScheme.outlineVariant, width: 0.75)
+              : null,
         ),
         child: _buildImageContent(context),
       ),
@@ -123,6 +141,8 @@ class _AppPictureState extends State<AppPicture> {
         fit: widget.fit,
         width: double.infinity,
         height: double.infinity,
+        cacheWidth: widget.cacheWidth,
+        cacheHeight: widget.cacheHeight,
         errorBuilder: (_, _, _) => _buildFallback(
           context,
           Icons.broken_image_outlined,
@@ -147,6 +167,8 @@ class _AppPictureState extends State<AppPicture> {
           fit: widget.fit,
           width: double.infinity,
           height: double.infinity,
+          cacheWidth: widget.cacheWidth,
+          cacheHeight: widget.cacheHeight,
           errorBuilder: (_, _, _) => _buildFallback(
             context,
             Icons.broken_image_outlined,
@@ -154,14 +176,34 @@ class _AppPictureState extends State<AppPicture> {
           ),
         );
       case PictureStorage.network:
+        if (!widget.allowNetwork) {
+          return _buildFallback(
+            context,
+            Icons.link_off_outlined,
+            'Network preview disabled',
+          );
+        }
         return Image.network(
           picture.uri,
           fit: widget.fit,
           width: double.infinity,
           height: double.infinity,
+          cacheWidth: widget.cacheWidth,
+          cacheHeight: widget.cacheHeight,
           loadingBuilder: (context, child, loadingProgress) {
             if (loadingProgress == null) {
               return child;
+            }
+            if (MediaQuery.disableAnimationsOf(context)) {
+              return Center(
+                child: Icon(
+                  Icons.image_outlined,
+                  size: widget.compactFallback
+                      ? sizes.iconSm
+                      : sizes.iconXl * 0.65,
+                  color: colors.textSubtle,
+                ),
+              );
             }
             return Center(
               // design-system-allow: network image download progress indicator
@@ -187,7 +229,9 @@ class _AppPictureState extends State<AppPicture> {
               return Center(
                 child: Icon(
                   Icons.image_outlined,
-                  size: sizes.iconXl * 0.65,
+                  size: widget.compactFallback
+                      ? sizes.iconSm
+                      : sizes.iconXl * 0.65,
                   color: colors.textSubtle,
                 ),
               );
@@ -207,6 +251,8 @@ class _AppPictureState extends State<AppPicture> {
               fit: widget.fit,
               width: double.infinity,
               height: double.infinity,
+              cacheWidth: widget.cacheWidth,
+              cacheHeight: widget.cacheHeight,
               errorBuilder: (_, _, _) => _buildFallback(
                 context,
                 Icons.broken_image_outlined,
@@ -221,6 +267,12 @@ class _AppPictureState extends State<AppPicture> {
   Widget _buildFallback(BuildContext context, IconData icon, String message) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+
+    if (widget.compactFallback) {
+      return Center(
+        child: Icon(icon, size: sizes.iconSm, color: colors.textSubtle),
+      );
+    }
 
     return Padding(
       padding: EdgeInsets.all(sizes.padding),
