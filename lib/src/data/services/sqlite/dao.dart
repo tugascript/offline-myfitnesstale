@@ -40,6 +40,8 @@ final class Dao<T extends Model> {
   }) : _tableName = tableName,
        _logger = Logger("$tableName DAO");
 
+  DatabaseHelper get databaseHelper => _databaseHelper;
+
   Future<List<T>> selectMany({
     String? where,
     List<Object?>? whereArgs,

@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:typed_data';
+
 import 'package:logging/logging.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -29,10 +31,12 @@ import '../../models/sqlite/workout_plan_workout_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart' show Dao;
 import '../../services/sqlite/database_helper.dart';
+import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/picture_file_manager.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../workouts/dtos/workout_dto.dart';
@@ -57,6 +61,7 @@ final class WorkoutPlanRepository implements Repository {
   final Dao<Workout> _workoutDao;
 
   final Logger _logger = Logger('Workout Plan Repository');
+  final PictureFileManager _pictureFileManager;
   late final WorkoutPlanVersionStore _versionStore = WorkoutPlanVersionStore(
     workoutPlanDao: _workoutPlanDao,
     weekDao: _weekDao,
@@ -72,9 +77,22 @@ final class WorkoutPlanRepository implements Repository {
     required this._dayDao,
     required this._planWorkoutDao,
     required this._workoutDao,
-  });
+    LocalFileStorageService? localFileStorageService,
+  }) : _pictureFileManager = PictureFileManager(
+         databaseHelper: _workoutPlanDao.databaseHelper,
+         storageService: localFileStorageService,
+       );
 
-  factory WorkoutPlanRepository.create([DatabaseHelper? databaseHelper]) {
+  Future<String> savePictureBytes(Uint8List bytes, {required String prefix}) =>
+      _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix);
+
+  Future<bool> deletePictureIfUnreferenced(String? uri) =>
+      _pictureFileManager.deleteIfUnreferenced(uri);
+
+  factory WorkoutPlanRepository.create([
+    DatabaseHelper? databaseHelper,
+    LocalFileStorageService? localFileStorageService,
+  ]) {
     final helper = databaseHelper ?? DatabaseHelper();
     return WorkoutPlanRepository(
       workoutPlanDao: Dao<WorkoutPlan>(
@@ -102,6 +120,7 @@ final class WorkoutPlanRepository implements Repository {
         tableName: Workout.table,
         fromMap: Workout.fromMap,
       ),
+      localFileStorageService: localFileStorageService,
     );
   }
 
@@ -345,11 +364,23 @@ final class WorkoutPlanRepository implements Repository {
     WorkoutPlanInput? creation,
     required int workoutPlanId,
     required List<WorkoutPlanWeekBatchCreateInput> weeks,
-  }) => _versionStore.createWorkoutPlanVersionWithWeeks(
-    creation: creation,
-    workoutPlanId: workoutPlanId,
-    weeks: weeks,
-  );
+  }) async {
+    final existing = workoutPlanId > 0
+        ? await _workoutPlanDao.selectOne(workoutPlanId)
+        : null;
+    final result = await _versionStore.createWorkoutPlanVersionWithWeeks(
+      creation: creation,
+      workoutPlanId: workoutPlanId,
+      weeks: weeks,
+    );
+    if (result.isOk() && existing != null && creation != null) {
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        existing.picture,
+        newPicture: creation.picture.value,
+      );
+    }
+    return result;
+  }
 
   Future<Result<Set<String>, ServiceError<OperationErrorTypes>>>
   getWorkoutPlanNames(Set<String> names, {Transaction? transaction}) async {
@@ -658,7 +689,7 @@ final class WorkoutPlanRepository implements Repository {
   updateWorkoutPlan(int id, WorkoutPlanInput input) async {
     _logger.info('Updating workout plan with id $id');
     try {
-      return await _workoutPlanDao.startTransaction((txn) async {
+      final result = await _workoutPlanDao.startTransaction((txn) async {
         final WorkoutPlan? plan = await _workoutPlanDao.selectOne(id, txn);
         if (plan == null) {
           _logger.info('Workout plan with id $id not found');
@@ -700,8 +731,17 @@ final class WorkoutPlanRepository implements Repository {
         );
         await _workoutPlanDao.update(updatedPlan, txn);
         _logger.info('Updated workout plan with id $id');
-        return ok(WorkoutPlanDto.fromModel(updatedPlan));
+        return ok((
+          previous: plan.picture,
+          dto: WorkoutPlanDto.fromModel(updatedPlan),
+        ));
       });
+      if (result.isErr()) return err(result.error);
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        result.value.previous,
+        newPicture: input.picture.value,
+      );
+      return ok(result.value.dto);
     } catch (e) {
       _logger.severe('Failed to update workout plan with id $id', e);
       return err(
@@ -755,6 +795,7 @@ final class WorkoutPlanRepository implements Repository {
   ) async {
     _logger.info('Deleting workout plan with id $id');
     try {
+      final existing = await _workoutPlanDao.selectOne(id);
       final bool deleted = await _workoutPlanDao.deleteOne(id);
       if (!deleted) {
         return err(
@@ -764,6 +805,7 @@ final class WorkoutPlanRepository implements Repository {
           ),
         );
       }
+      await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
       _logger.info('Deleted workout plan with id $id');
       return ok(null);
     } catch (e) {

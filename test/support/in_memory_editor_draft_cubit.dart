@@ -18,11 +18,15 @@
 import 'package:sqflite/sqflite.dart';
 
 import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
+import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/editor_draft_dao.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/editor_draft_cubit.dart';
 
 class InMemoryEditorDraftDao implements EditorDraftDao {
   final Map<String, String> _store = {};
+
+  @override
+  DatabaseHelper get databaseHelper => DatabaseHelper();
 
   @override
   Future<String?> read(String scope, [Transaction? trx]) async => _store[scope];
@@ -45,6 +49,12 @@ class InMemoryEditorDraftDao implements EditorDraftDao {
   Future<void> delete(String scope, [Transaction? trx]) async {
     _store.remove(scope);
   }
+
+  @override
+  Future<String?> deleteReturningPayload(
+    String scope, [
+    Transaction? trx,
+  ]) async => _store.remove(scope);
 
   @override
   Future<void> write(String scope, String payload, [Transaction? trx]) async {

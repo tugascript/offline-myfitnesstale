@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:typed_data';
+
 import 'package:logging/logging.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -35,12 +37,14 @@ import '../../models/sqlite/workout_set_model.dart';
 import '../../services/common.dart';
 import '../../services/sqlite/dao.dart';
 import '../../services/sqlite/database_helper.dart';
+import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
+import '../core/picture_file_manager.dart';
 import '../core/repository.dart';
 import '../core/repository_helpers.dart';
 import '../exercises/dtos/exercise_dto.dart';
@@ -75,6 +79,7 @@ class WorkoutRepository implements Repository {
 
   static final Logger _logger = Logger('Workout Repository');
   final WorkoutTargetStore _targetStore;
+  final PictureFileManager _pictureFileManager;
   late final WorkoutBatchUpsertStore _batchUpsertStore =
       WorkoutBatchUpsertStore(
         workoutDao: _workoutDao,
@@ -104,6 +109,7 @@ class WorkoutRepository implements Repository {
     required this._strengthExerciseDao,
     required this._cardioExerciseDao,
     required this._workoutRecordDao,
+    LocalFileStorageService? localFileStorageService,
   }) : _targetStore = WorkoutTargetStore(
          workoutDao: _workoutDao,
          setDao: _setDao,
@@ -111,9 +117,22 @@ class WorkoutRepository implements Repository {
          setExerciseOptionDao: _setExerciseOptionDao,
          setExerciseTargetDao: _setExerciseTargetDao,
          logger: _logger,
+       ),
+       _pictureFileManager = PictureFileManager(
+         databaseHelper: _workoutDao.databaseHelper,
+         storageService: localFileStorageService,
        );
 
-  factory WorkoutRepository.create([DatabaseHelper? databaseHelper]) {
+  Future<String> savePictureBytes(Uint8List bytes, {required String prefix}) =>
+      _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix);
+
+  Future<bool> deletePictureIfUnreferenced(String? uri) =>
+      _pictureFileManager.deleteIfUnreferenced(uri);
+
+  factory WorkoutRepository.create([
+    DatabaseHelper? databaseHelper,
+    LocalFileStorageService? localFileStorageService,
+  ]) {
     final helper = databaseHelper ?? DatabaseHelper();
     return WorkoutRepository(
       workoutDao: Dao<Workout>(
@@ -171,6 +190,7 @@ class WorkoutRepository implements Repository {
         tableName: WorkoutRecord.table,
         fromMap: WorkoutRecord.fromMap,
       ),
+      localFileStorageService: localFileStorageService,
     );
   }
 
@@ -997,6 +1017,10 @@ class WorkoutRepository implements Repository {
         updatedAt: DateUtilities.getNowUtcUnix(),
       );
       await _workoutDao.update(updatedWorkout);
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        workout.picture,
+        newPicture: updatedWorkout.picture,
+      );
       _logger.info('Updated workout with id $id');
       return ok(WorkoutDto.fromModel(updatedWorkout));
     } catch (e) {
@@ -1053,6 +1077,7 @@ class WorkoutRepository implements Repository {
   ) async {
     _logger.info('Deleting workout with id $id');
     try {
+      final existing = await _workoutDao.selectOne(id);
       final bool deleted = await _workoutDao.deleteOne(id);
       if (!deleted) {
         return err(
@@ -1062,6 +1087,7 @@ class WorkoutRepository implements Repository {
           ),
         );
       }
+      await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
       _logger.info('Deleted workout with id $id');
       return ok(null);
     } catch (e) {
@@ -2563,20 +2589,44 @@ class WorkoutRepository implements Repository {
     WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutSetUpsertInput> inputs,
-  }) => _batchUpsertStore.batchUpsertWorkoutSets(
-    creation: creation,
-    workoutId: workoutId,
-    inputs: inputs,
-  );
+  }) async {
+    final existing = workoutId > 0
+        ? await _workoutDao.selectOne(workoutId)
+        : null;
+    final result = await _batchUpsertStore.batchUpsertWorkoutSets(
+      creation: creation,
+      workoutId: workoutId,
+      inputs: inputs,
+    );
+    if (result.isOk() && existing != null && creation != null) {
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        existing.picture,
+        newPicture: creation.picture.value,
+      );
+    }
+    return result;
+  }
 
   Future<Result<WorkoutDto, ServiceError<SingleErrorTypes>>>
   batchUpsertCardioWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutCardioSetUpsertInput> inputs,
-  }) => _batchUpsertStore.batchUpsertCardioWorkoutSets(
-    creation: creation,
-    workoutId: workoutId,
-    inputs: inputs,
-  );
+  }) async {
+    final existing = workoutId > 0
+        ? await _workoutDao.selectOne(workoutId)
+        : null;
+    final result = await _batchUpsertStore.batchUpsertCardioWorkoutSets(
+      creation: creation,
+      workoutId: workoutId,
+      inputs: inputs,
+    );
+    if (result.isOk() && existing != null && creation != null) {
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        existing.picture,
+        newPicture: creation.picture.value,
+      );
+    }
+    return result;
+  }
 }

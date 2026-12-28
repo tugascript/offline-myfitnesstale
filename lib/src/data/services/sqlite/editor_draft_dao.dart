@@ -37,6 +37,8 @@ class EditorDraftDao {
         fromMap: EditorDraft.fromMap,
       );
 
+  DatabaseHelper get databaseHelper => _databaseHelper;
+
   Future<String?> read(String scope, [Transaction? trx]) async {
     final where = WhereBuilder()..and(EditorDraftColumns.scope.equal, scope);
     final rows = await _dao.selectMany(
@@ -78,6 +80,25 @@ class EditorDraftDao {
       whereArgs: where.args!,
       trx: trx,
     );
+  }
+
+  Future<String?> deleteReturningPayload(
+    String scope, [
+    Transaction? trx,
+  ]) async {
+    if (_databaseHelper.supportsInsertReturning) {
+      final DatabaseExecutor executor = trx ?? await _databaseHelper.db;
+      final rows = await executor.rawQuery(
+        'DELETE FROM ${EditorDraft.table} '
+        'WHERE ${EditorDraftColumns.scope.value} = ? '
+        'RETURNING ${EditorDraftColumns.payload.value}',
+        [scope],
+      );
+      return rows.firstOrNull?[EditorDraftColumns.payload.value] as String?;
+    }
+    final existing = await read(scope, trx);
+    await delete(scope, trx);
+    return existing;
   }
 
   Future<void> _writeInExecutor(
