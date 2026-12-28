@@ -59,6 +59,7 @@ export 'media/app_picture.dart';
 export 'media/app_picture_editor.dart';
 export 'media/app_video_player.dart';
 export 'media/entity_picture_form_field.dart';
+export 'media/entity_thumbnail.dart';
 export 'media/youtube_video_player.dart';
 
 export 'modals/duplicate_entity_modal.dart';

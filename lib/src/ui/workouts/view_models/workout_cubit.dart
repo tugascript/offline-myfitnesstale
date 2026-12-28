@@ -54,12 +54,17 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     Uint8List bytes, {
     required String prefix,
   }) async {
-    try {
-      return await _workoutService.savePictureBytes(bytes, prefix: prefix);
-    } catch (e, st) {
-      _logger.warning('savePictureBytes failed for prefix=$prefix', e, st);
+    final result = await _workoutService.savePictureBytes(
+      bytes,
+      prefix: prefix,
+    );
+    if (result.isErr()) {
+      _logger.warning(
+        'savePictureBytes failed for prefix=$prefix: ${result.error.description}',
+      );
       return null;
     }
+    return result.value;
   }
 
   Future<void> deletePictureIfUnreferenced(String? uri) async {

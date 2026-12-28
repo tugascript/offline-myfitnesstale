@@ -83,8 +83,24 @@ final class WorkoutPlanRepository implements Repository {
          storageService: localFileStorageService,
        );
 
-  Future<String> savePictureBytes(Uint8List bytes, {required String prefix}) =>
-      _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix);
+  Future<Result<String, ServiceError<OperationErrorTypes>>> savePictureBytes(
+    Uint8List bytes, {
+    required String prefix,
+  }) async {
+    try {
+      return ok(
+        await _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix),
+      );
+    } catch (e, st) {
+      _logger.warning('Failed to save picture for prefix=$prefix', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to save picture',
+        ),
+      );
+    }
+  }
 
   Future<bool> deletePictureIfUnreferenced(String? uri) =>
       _pictureFileManager.deleteIfUnreferenced(uri);
@@ -365,9 +381,24 @@ final class WorkoutPlanRepository implements Repository {
     required int workoutPlanId,
     required List<WorkoutPlanWeekBatchCreateInput> weeks,
   }) async {
-    final existing = workoutPlanId > 0
-        ? await _workoutPlanDao.selectOne(workoutPlanId)
-        : null;
+    WorkoutPlan? existing;
+    if (workoutPlanId > 0) {
+      try {
+        existing = await _workoutPlanDao.selectOne(workoutPlanId);
+      } catch (e, st) {
+        _logger.severe(
+          'Failed to read workout plan $workoutPlanId before version update',
+          e,
+          st,
+        );
+        return err(
+          const ServiceError(
+            type: SingleErrorTypes.operationFailure,
+            description: 'Failed to update workout plan',
+          ),
+        );
+      }
+    }
     final result = await _versionStore.createWorkoutPlanVersionWithWeeks(
       creation: creation,
       workoutPlanId: workoutPlanId,

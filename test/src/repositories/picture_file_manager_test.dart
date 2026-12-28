@@ -259,5 +259,70 @@ void main() {
         expect(Equipment.table, 'equipment');
       },
     );
+
+    test('draft overwrite deletes replaced unreferenced photo and escapes LIKE wildcards', () async {
+      final uriA = await saveFakePhoto('draft_a');
+      final uriB = await saveFakePhoto('draft_b');
+      final fileA = (await storage.resolvePictureFile(uriA))!;
+      final fileB = (await storage.resolvePictureFile(uriB))!;
+
+      await draftRepo.write(
+        'exercise:new:overwrite',
+        jsonEncode({
+          'picture': {'storage': 'files', 'uri': uriA},
+        }),
+      );
+      expect(await fileA.exists(), isTrue);
+
+      // Overwrite with uriB -> uriA must be deleted automatically.
+      await draftRepo.write(
+        'exercise:new:overwrite',
+        jsonEncode({
+          'picture': {'storage': 'files', 'uri': uriB},
+        }),
+      );
+      expect(await fileA.exists(), isFalse);
+      expect(await fileB.exists(), isTrue);
+      expect(await manager.countLocalPictureReferences(uriA), 0);
+      expect(await manager.countLocalPictureReferences(uriB), 1);
+
+      // Clean up uriB via draft delete.
+      await draftRepo.delete('exercise:new:overwrite');
+      expect(await fileB.exists(), isFalse);
+    });
+
+    test('createExercise cleans up unused draft photo when saving with a different photo', () async {
+      final draftUri = await saveFakePhoto('draft_old');
+      final savedUri = await saveFakePhoto('draft_saved');
+      final draftFile = (await storage.resolvePictureFile(draftUri))!;
+      final savedFile = (await storage.resolvePictureFile(savedUri))!;
+      const scope = 'exercise:new:consumed';
+
+      await draftRepo.write(
+        scope,
+        jsonEncode({
+          'picture': {'storage': 'files', 'uri': draftUri},
+        }),
+      );
+
+      final created = await exerciseRepo.createExercise(
+        ExerciseInput(
+          name: 'Draft Consume Test',
+          picture: Nullable(
+            PictureData(storage: PictureStorage.files, uri: savedUri),
+          ),
+          details: const StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        ),
+        CreatedBy.user,
+        scope,
+      );
+      expect(created.isOk(), isTrue);
+      expect(await draftFile.exists(), isFalse);
+      expect(await savedFile.exists(), isTrue);
+    });
   });
 }

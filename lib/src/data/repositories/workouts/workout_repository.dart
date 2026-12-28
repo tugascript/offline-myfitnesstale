@@ -123,8 +123,24 @@ class WorkoutRepository implements Repository {
          storageService: localFileStorageService,
        );
 
-  Future<String> savePictureBytes(Uint8List bytes, {required String prefix}) =>
-      _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix);
+  Future<Result<String, ServiceError<OperationErrorTypes>>> savePictureBytes(
+    Uint8List bytes, {
+    required String prefix,
+  }) async {
+    try {
+      return ok(
+        await _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix),
+      );
+    } catch (e, st) {
+      _logger.warning('Failed to save picture for prefix=$prefix', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to save picture',
+        ),
+      );
+    }
+  }
 
   Future<bool> deletePictureIfUnreferenced(String? uri) =>
       _pictureFileManager.deleteIfUnreferenced(uri);
@@ -2585,19 +2601,33 @@ class WorkoutRepository implements Repository {
     }
   }
 
-  Future<Result<int, ServiceError<SingleErrorTypes>>> batchUpsertWorkoutSets({
-    WorkoutInput? creation,
+  Future<Result<T, ServiceError<SingleErrorTypes>>>
+  _runBatchUpsertWithPictureCleanup<T>({
+    required WorkoutInput? creation,
     required int workoutId,
-    required List<WorkoutSetUpsertInput> inputs,
+    required String failureDescription,
+    required Future<Result<T, ServiceError<SingleErrorTypes>>> Function()
+    action,
   }) async {
-    final existing = workoutId > 0
-        ? await _workoutDao.selectOne(workoutId)
-        : null;
-    final result = await _batchUpsertStore.batchUpsertWorkoutSets(
-      creation: creation,
-      workoutId: workoutId,
-      inputs: inputs,
-    );
+    Workout? existing;
+    if (workoutId > 0) {
+      try {
+        existing = await _workoutDao.selectOne(workoutId);
+      } catch (e, st) {
+        _logger.severe(
+          'Failed to read workout $workoutId before batch upsert',
+          e,
+          st,
+        );
+        return err(
+          ServiceError(
+            type: SingleErrorTypes.operationFailure,
+            description: failureDescription,
+          ),
+        );
+      }
+    }
+    final result = await action();
     if (result.isOk() && existing != null && creation != null) {
       await _pictureFileManager.cleanupReplacedOrDeleted(
         existing.picture,
@@ -2607,26 +2637,34 @@ class WorkoutRepository implements Repository {
     return result;
   }
 
+  Future<Result<int, ServiceError<SingleErrorTypes>>> batchUpsertWorkoutSets({
+    WorkoutInput? creation,
+    required int workoutId,
+    required List<WorkoutSetUpsertInput> inputs,
+  }) => _runBatchUpsertWithPictureCleanup(
+    creation: creation,
+    workoutId: workoutId,
+    failureDescription: 'Failed to update workout',
+    action: () => _batchUpsertStore.batchUpsertWorkoutSets(
+      creation: creation,
+      workoutId: workoutId,
+      inputs: inputs,
+    ),
+  );
+
   Future<Result<WorkoutDto, ServiceError<SingleErrorTypes>>>
   batchUpsertCardioWorkoutSets({
     WorkoutInput? creation,
     required int workoutId,
     required List<WorkoutCardioSetUpsertInput> inputs,
-  }) async {
-    final existing = workoutId > 0
-        ? await _workoutDao.selectOne(workoutId)
-        : null;
-    final result = await _batchUpsertStore.batchUpsertCardioWorkoutSets(
+  }) => _runBatchUpsertWithPictureCleanup(
+    creation: creation,
+    workoutId: workoutId,
+    failureDescription: 'Failed to update cardio workout',
+    action: () => _batchUpsertStore.batchUpsertCardioWorkoutSets(
       creation: creation,
       workoutId: workoutId,
       inputs: inputs,
-    );
-    if (result.isOk() && existing != null && creation != null) {
-      await _pictureFileManager.cleanupReplacedOrDeleted(
-        existing.picture,
-        newPicture: creation.picture.value,
-      );
-    }
-    return result;
-  }
+    ),
+  );
 }

@@ -73,6 +73,7 @@ class EquipmentForm extends StatefulWidget {
 
 class _EquipmentFormState extends State<EquipmentForm> {
   final _formKey = GlobalKey<FormState>();
+  final _pictureFieldKey = GlobalKey<EntityPictureFormFieldState>();
   final TextEditingController _nameController = TextEditingController();
 
   late String _name;
@@ -121,27 +122,9 @@ class _EquipmentFormState extends State<EquipmentForm> {
     _name = widget.initialName;
     _rarity = widget.initialRarity;
     _nameController.text = _name;
-
-    final initialPicture = widget.initialPicture;
-    if (initialPicture == null) {
-      _pictureSelection = const EntityPictureSelection.none();
-    } else if (initialPicture.storage == PictureStorage.network) {
-      _pictureSelection = EntityPictureSelection(
-        mode: EntityPictureSourceMode.url,
-        picture: PictureData(
-          storage: initialPicture.storage,
-          uri: initialPicture.uri,
-        ),
-      );
-    } else {
-      _pictureSelection = EntityPictureSelection(
-        mode: EntityPictureSourceMode.upload,
-        picture: PictureData(
-          storage: initialPicture.storage,
-          uri: initialPicture.uri,
-        ),
-      );
-    }
+    _pictureSelection = EntityPictureSelection.fromPicture(
+      widget.initialPicture,
+    );
   }
 
   @override
@@ -154,10 +137,14 @@ class _EquipmentFormState extends State<EquipmentForm> {
     if (_isBusy) return;
 
     final isFormValid = _formKey.currentState!.validate();
-    if (!_pictureSelection.isValid) {
-      setState(() {
-        _pictureError = _pictureSelection.validationError;
-      });
+    final isPictureFieldValid =
+        _pictureFieldKey.currentState?.validateSelection() ?? true;
+    if (!isPictureFieldValid || !_pictureSelection.isValid) {
+      if (_pictureSelection.validationError != null) {
+        setState(() {
+          _pictureError = _pictureSelection.validationError;
+        });
+      }
       return;
     }
 
@@ -255,6 +242,7 @@ class _EquipmentFormState extends State<EquipmentForm> {
           ),
           SizedBox(height: sizes.spacing),
           EntityPictureFormField(
+            key: _pictureFieldKey,
             keyPrefix: 'equipment-photo',
             label: 'Photo (Optional, Horizontal 4:3)',
             urlHintText: 'https://example.com/equipment.jpg',

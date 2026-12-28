@@ -31,6 +31,8 @@ final class PictureDto extends Equatable implements Dto {
     return PictureDto(storage: picture.storage, uri: picture.uri);
   }
 
+  PictureData toModel() => PictureData(storage: storage, uri: uri);
+
   @override
   PictureDto copyWith({PictureStorage? storage, String? uri}) {
     return PictureDto(storage: storage ?? this.storage, uri: uri ?? this.uri);

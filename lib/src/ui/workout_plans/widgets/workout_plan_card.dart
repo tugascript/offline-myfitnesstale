@@ -18,7 +18,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workout_plans/dtos/workout_plan_dto.dart';
-import '../../../data/utils/enums.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import './workout_plan_schedule_type_badge.dart';
@@ -35,9 +34,7 @@ class WorkoutPlanCard extends StatelessWidget {
     final colors = context.appColors;
 
     final picture = plan.picture;
-    final showThumbnail =
-        AppPicture.hasValidPicture(picture) &&
-        picture!.storage != PictureStorage.network;
+    final showThumbnail = AppPicture.hasOfflinePicture(picture);
 
     final header = Text(
       plan.name,
@@ -54,17 +51,7 @@ class WorkoutPlanCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              AppThumbnailFrame(
-                size: sizes.compactThumbnailSize,
-                child: AppPicture(
-                  picture: picture,
-                  aspectRatio: 1.0,
-                  showBorder: false,
-                  compactFallback: true,
-                  cacheHeight: 160,
-                  allowNetwork: false,
-                ),
-              ),
+              EntityThumbnail(picture: picture!),
               SizedBox(width: sizes.spacing),
               Expanded(child: header),
             ],

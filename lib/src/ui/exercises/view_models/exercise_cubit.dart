@@ -26,7 +26,6 @@ import '../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../data/repositories/exercises/exercise_repository.dart';
 import '../../../data/repositories/exercises/inputs/equipment_input.dart';
 import '../../../data/repositories/exercises/inputs/exercise_input.dart';
-import '../../../data/services/storage/local_file_storage_service.dart';
 import '../../../data/utils/enums.dart';
 import '../../../utils/errors.dart';
 import '../../../utils/nullable.dart';
@@ -40,22 +39,25 @@ class ExerciseCubit extends Cubit<ExerciseState>
 
   final Logger _logger = Logger("ExerciseCubit");
 
-  ExerciseCubit({
-    required ExerciseRepository exerciseRepository,
-    LocalFileStorageService? localFileStorageService,
-  }) : _exerciseService = exerciseRepository,
-       super(ExerciseState.initial());
+  ExerciseCubit({required ExerciseRepository exerciseRepository})
+    : _exerciseService = exerciseRepository,
+      super(ExerciseState.initial());
 
   Future<String?> savePictureBytes(
     Uint8List bytes, {
     required String prefix,
   }) async {
-    try {
-      return await _exerciseService.savePictureBytes(bytes, prefix: prefix);
-    } catch (e, st) {
-      _logger.warning('savePictureBytes failed for prefix=$prefix', e, st);
+    final result = await _exerciseService.savePictureBytes(
+      bytes,
+      prefix: prefix,
+    );
+    if (result.isErr()) {
+      _logger.warning(
+        'savePictureBytes failed for prefix=$prefix: ${result.error.description}',
+      );
       return null;
     }
+    return result.value;
   }
 
   Future<void> deletePictureIfUnreferenced(String? uri) async {

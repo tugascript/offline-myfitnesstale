@@ -118,9 +118,11 @@ class ExerciseFormState extends State<ExerciseForm> {
   late final _FormData _data;
   bool _hasVideoUrl = false;
   bool _equipmentSelectionLoaded = false;
+  PictureDto? _initialPicture;
   String? _pictureError;
   Uint8List? _pendingPictureBytes;
-  int _pictureFieldKey = 0;
+  final _pictureFieldKey = GlobalKey<EntityPictureFormFieldState>();
+  int _pictureResetToken = 0;
 
   @override
   void initState() {
@@ -152,6 +154,9 @@ class ExerciseFormState extends State<ExerciseForm> {
       cardioUnitType: widget.initialCardioUnitType,
       isFavorite: widget.initialIsFavorite,
     );
+    _initialPicture = widget.initialPicture != null
+        ? PictureDto.fromModel(widget.initialPicture!)
+        : null;
     _nameController.text = widget.initialName;
     _descriptionController.text = widget.initialDescription ?? '';
     _videoUrlController.text = widget.initialVideoUrl ?? '';
@@ -253,9 +258,12 @@ class ExerciseFormState extends State<ExerciseForm> {
       if (widget.allowCardioUnitEditing) {
         _cardioUnitController.text = snapshot.cardioUnit;
       }
+      _initialPicture = snapshot.picture != null
+          ? PictureDto.fromModel(snapshot.picture!)
+          : null;
       _pendingPictureBytes = null;
       _pictureError = null;
-      _pictureFieldKey++;
+      _pictureResetToken++;
     });
   }
 
@@ -264,7 +272,9 @@ class ExerciseFormState extends State<ExerciseForm> {
     if (formState == null || !formState.validate()) {
       return false;
     }
-    if (_pictureError != null) {
+    final pictureValid =
+        _pictureFieldKey.currentState?.validateSelection() ?? true;
+    if (!pictureValid || _pictureError != null) {
       return false;
     }
     if (_data.type == ExerciseType.strength && _data.muscleGroup == null) {
@@ -777,17 +787,13 @@ class ExerciseFormState extends State<ExerciseForm> {
             title: 'Photo',
             icon: Icons.photo_outlined,
             child: EntityPictureFormField(
-              key: ValueKey('exercise-photo-field-$_pictureFieldKey'),
+              key: _pictureFieldKey,
+              resetToken: _pictureResetToken,
               keyPrefix: 'exercise-photo',
               label: 'Photo (Optional, Horizontal 4:3)',
               urlHintText: 'https://example.com/exercise.jpg',
               cropHintText: 'Only horizontal 4:3 photos are supported. Drag corners to frame the exercise.',
-              initialPicture: _data.picture != null
-                  ? PictureDto(
-                      storage: _data.picture!.storage,
-                      uri: _data.picture!.uri,
-                    )
-                  : null,
+              initialPicture: _initialPicture,
               storageService: widget.storageService,
               pickImageBytes: widget.pickImageBytes,
               editPictureBytes: widget.editPictureBytes,

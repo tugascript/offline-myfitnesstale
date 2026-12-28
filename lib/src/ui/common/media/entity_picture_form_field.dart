@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
@@ -56,6 +57,18 @@ final class EntityPictureSelection extends Equatable {
       uploadedBytes = null,
       validationError = null;
 
+  factory EntityPictureSelection.fromPicture(PictureDto? picture) {
+    if (picture == null) {
+      return const EntityPictureSelection.none();
+    }
+    return EntityPictureSelection(
+      mode: picture.storage == PictureStorage.network
+          ? EntityPictureSourceMode.url
+          : EntityPictureSourceMode.upload,
+      picture: picture.toModel(),
+    );
+  }
+
   bool get hasUpload => uploadedBytes != null;
   bool get isValid => validationError == null;
 
@@ -71,7 +84,7 @@ class EntityPictureFormField extends StatefulWidget {
   final String urlHintText;
   final String cropHintText;
   final PictureDto? initialPicture;
-  final Uint8List? initialUploadedBytes;
+  final int resetToken;
   final LocalFileStorageService? storageService;
   final EntityImagePicker? pickImageBytes;
   final EntityPictureEditor? editPictureBytes;
@@ -87,7 +100,7 @@ class EntityPictureFormField extends StatefulWidget {
     this.urlHintText = 'https://example.com/photo.jpg',
     this.cropHintText = 'Only horizontal 4:3 photos are supported. Drag corners to frame the photo.',
     this.initialPicture,
-    this.initialUploadedBytes,
+    this.resetToken = 0,
     this.storageService,
     this.pickImageBytes,
     this.editPictureBytes,
@@ -104,6 +117,8 @@ class EntityPictureFormField extends StatefulWidget {
 class EntityPictureFormFieldState extends State<EntityPictureFormField> {
   final TextEditingController _urlController = TextEditingController();
   final ImagePicker _imagePicker = ImagePicker();
+  Timer? _urlPreviewDebounce;
+  String _debouncedPreviewUrl = '';
 
   late EntityPictureSourceMode _sourceMode;
   PictureDto? _existingLocalPicture;
@@ -125,24 +140,23 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
   }
 
   void _initFromWidget() {
-    _uploadedBytes = widget.initialUploadedBytes;
-    _rawPickedBytes = widget.initialUploadedBytes;
+    _urlPreviewDebounce?.cancel();
+    _uploadedBytes = null;
+    _rawPickedBytes = null;
     final initialPicture = widget.initialPicture;
-    if (_uploadedBytes != null) {
-      _sourceMode = EntityPictureSourceMode.upload;
-      _existingLocalPicture = initialPicture?.storage == PictureStorage.files
-          ? initialPicture
-          : null;
-    } else if (initialPicture == null) {
+    if (initialPicture == null) {
       _sourceMode = EntityPictureSourceMode.none;
       _existingLocalPicture = null;
+      _debouncedPreviewUrl = '';
     } else if (initialPicture.storage == PictureStorage.network) {
       _sourceMode = EntityPictureSourceMode.url;
       _urlController.text = initialPicture.uri;
+      _debouncedPreviewUrl = initialPicture.uri;
       _existingLocalPicture = null;
     } else {
       _sourceMode = EntityPictureSourceMode.upload;
       _existingLocalPicture = initialPicture;
+      _debouncedPreviewUrl = '';
     }
   }
 
@@ -150,7 +164,7 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
   void didUpdateWidget(covariant EntityPictureFormField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialPicture != widget.initialPicture ||
-        oldWidget.initialUploadedBytes != widget.initialUploadedBytes) {
+        oldWidget.resetToken != widget.resetToken) {
       _urlController.clear();
       _uploadError = null;
       _initFromWidget();
@@ -159,6 +173,7 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
 
   @override
   void dispose() {
+    _urlPreviewDebounce?.cancel();
     _urlController.dispose();
     super.dispose();
   }
@@ -224,7 +239,11 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
   }
 
   Future<Uint8List?> _defaultPickImage(ImageSource source) async {
-    final pickedFile = await _imagePicker.pickImage(source: source);
+    final pickedFile = await _imagePicker.pickImage(
+      source: source,
+      maxWidth: PictureUtils.defaultEditorMaxDimension.toDouble(),
+      maxHeight: PictureUtils.defaultEditorMaxDimension.toDouble(),
+    );
     if (pickedFile == null) return null;
     return pickedFile.readAsBytes();
   }
@@ -237,80 +256,23 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
     );
   }
 
-  Future<void> _pickAndEdit(ImageSource source) async {
-    if (_isBusy) return;
-
+  void _setBusy(bool busy, {String? uploadError, bool clearError = false}) {
     setState(() {
-      _isPickingOrEditing = true;
-      _uploadError = null;
+      _isPickingOrEditing = busy;
+      if (clearError) {
+        _uploadError = null;
+      } else if (uploadError != null) {
+        _uploadError = uploadError;
+      }
     });
     _emitChanged();
-
-    try {
-      final picker = widget.pickImageBytes ?? _defaultPickImage;
-      final rawBytes = await picker(source);
-      if (!mounted || rawBytes == null) {
-        if (mounted) {
-          setState(() {
-            _isPickingOrEditing = false;
-          });
-          _emitChanged();
-        }
-        return;
-      }
-
-      final editor = widget.editPictureBytes ?? _defaultEditPicture;
-      final croppedBytes = await editor(rawBytes);
-      if (!mounted) return;
-
-      setState(() {
-        _isPickingOrEditing = false;
-        if (croppedBytes != null) {
-          _rawPickedBytes = rawBytes;
-          _uploadedBytes = croppedBytes;
-          _uploadError = null;
-        }
-      });
-      _emitChanged();
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _isPickingOrEditing = false;
-        _uploadError = 'Unable to pick or process that photo.';
-      });
-      _emitChanged();
-    }
   }
 
-  Future<void> _recropCurrentPhoto() async {
-    if (_isBusy) return;
-
-    Uint8List? sourceBytes = _rawPickedBytes ?? _uploadedBytes;
-    if (sourceBytes == null &&
-        _existingLocalPicture?.storage == PictureStorage.files) {
-      final file = await _storageService.resolvePictureFile(
-        _existingLocalPicture!.uri,
-      );
-      if (file != null && await file.exists()) {
-        sourceBytes = await file.readAsBytes();
-      }
-    }
-
-    if (!mounted || sourceBytes == null) {
-      if (mounted) {
-        setState(() {
-          _uploadError = 'Original photo file could not be opened.';
-        });
-      }
-      return;
-    }
-
-    setState(() {
-      _isPickingOrEditing = true;
-      _uploadError = null;
-    });
-    _emitChanged();
-
+  Future<void> _editAndApplyBytes(
+    Uint8List sourceBytes, {
+    required String errorMessage,
+    required bool replaceRaw,
+  }) async {
     try {
       final editor = widget.editPictureBytes ?? _defaultEditPicture;
       final croppedBytes = await editor(sourceBytes);
@@ -319,7 +281,11 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
       setState(() {
         _isPickingOrEditing = false;
         if (croppedBytes != null) {
-          _rawPickedBytes ??= sourceBytes;
+          if (replaceRaw) {
+            _rawPickedBytes = sourceBytes;
+          } else {
+            _rawPickedBytes ??= sourceBytes;
+          }
           _uploadedBytes = croppedBytes;
           _uploadError = null;
         }
@@ -327,12 +293,115 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
       _emitChanged();
     } catch (_) {
       if (!mounted) return;
-      setState(() {
-        _isPickingOrEditing = false;
-        _uploadError = 'Unable to edit photo.';
-      });
-      _emitChanged();
+      _setBusy(false, uploadError: errorMessage);
     }
+  }
+
+  Future<void> _pickAndEdit(ImageSource source) async {
+    if (_isBusy) return;
+    _setBusy(true, clearError: true);
+
+    try {
+      final picker = widget.pickImageBytes ?? _defaultPickImage;
+      final rawBytes = await picker(source);
+      if (!mounted) return;
+      if (rawBytes == null) {
+        _setBusy(false);
+        return;
+      }
+      await _editAndApplyBytes(
+        rawBytes,
+        errorMessage: 'Unable to pick or process that photo.',
+        replaceRaw: true,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _setBusy(false, uploadError: 'Unable to pick or process that photo.');
+    }
+  }
+
+  Future<void> _recropCurrentPhoto() async {
+    if (_isBusy) return;
+    _setBusy(true, clearError: true);
+
+    Uint8List? sourceBytes = _rawPickedBytes ?? _uploadedBytes;
+    if (sourceBytes == null &&
+        _existingLocalPicture?.storage == PictureStorage.files) {
+      try {
+        final file = await _storageService.resolvePictureFile(
+          _existingLocalPicture!.uri,
+        );
+        if (file != null && await file.exists()) {
+          sourceBytes = await file.readAsBytes();
+        }
+      } catch (_) {
+        sourceBytes = null;
+      }
+    }
+
+    if (!mounted) return;
+    if (sourceBytes == null) {
+      _setBusy(false, uploadError: 'Original photo file could not be opened.');
+      return;
+    }
+
+    await _editAndApplyBytes(
+      sourceBytes,
+      errorMessage: 'Unable to edit photo.',
+      replaceRaw: false,
+    );
+  }
+
+  Widget _buildConstrainedPreview(AppSizes sizes, Widget child) {
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: sizes.buttonSize * 3.2),
+        child: child,
+      ),
+    );
+  }
+
+  Widget _buildUploadPreview(
+    AppSizes sizes, {
+    required bool isBusy,
+    required Widget preview,
+    required bool canRecrop,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildConstrainedPreview(sizes, preview),
+        SizedBox(height: sizes.halfSpacing),
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: sizes.halfSpacing,
+          runSpacing: sizes.quarterSpacing,
+          children: [
+            if (canRecrop)
+              AppTextButton(
+                key: ValueKey('${widget.keyPrefix}-recrop'),
+                isLoading: isBusy,
+                isDense: true,
+                uppercase: false,
+                onPressed: _recropCurrentPhoto,
+                icon: Icons.crop,
+                label: 'Crop 4:3',
+              ),
+            AppTextButton(
+              key: ValueKey('${widget.keyPrefix}-remove'),
+              isLoading: isBusy,
+              isDense: true,
+              isDestructive: true,
+              uppercase: false,
+              onPressed: _clearUploadedPhoto,
+              icon: Icons.delete_outline,
+              label: 'Remove',
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   void _clearUploadedPhoto() {
@@ -351,7 +420,7 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final isBusy = _isBusy;
-    final urlText = _urlController.text.trim();
+    final urlText = _debouncedPreviewUrl;
     final hasValidPreviewUrl =
         _sourceMode == EntityPictureSourceMode.url &&
         PictureUtils.isValidNetworkUrl(urlText);
@@ -421,22 +490,29 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
             keyboardType: TextInputType.url,
             labelText: 'Photo URL',
             hintText: widget.urlHintText,
-            onChanged: (_) {
-              setState(() {});
+            onChanged: (value) {
               _emitChanged();
+              _urlPreviewDebounce?.cancel();
+              _urlPreviewDebounce = Timer(
+                const Duration(milliseconds: 350),
+                () {
+                  if (!mounted) return;
+                  setState(() {
+                    _debouncedPreviewUrl = value.trim();
+                  });
+                },
+              );
             },
             validator: PictureUtils.validateRequiredUrl,
           ),
           if (hasValidPreviewUrl) ...[
             SizedBox(height: sizes.spacing),
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizes.buttonSize * 3.2),
-                child: AppPicture(
-                  picture: PictureDto(
-                    storage: PictureStorage.network,
-                    uri: urlText,
-                  ),
+            _buildConstrainedPreview(
+              sizes,
+              AppPicture(
+                picture: PictureDto(
+                  storage: PictureStorage.network,
+                  uri: urlText,
                 ),
               ),
             ),
@@ -468,77 +544,22 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
           ),
           if (_uploadedBytes != null) ...[
             SizedBox(height: sizes.spacing),
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizes.buttonSize * 3.2),
-                child: AppPicture.memory(memoryBytes: _uploadedBytes!),
-              ),
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: sizes.halfSpacing,
-              runSpacing: sizes.quarterSpacing,
-              children: [
-                AppTextButton(
-                  key: ValueKey('${widget.keyPrefix}-recrop'),
-                  isLoading: isBusy,
-                  isDense: true,
-                  uppercase: false,
-                  onPressed: _recropCurrentPhoto,
-                  icon: Icons.crop,
-                  label: 'Crop 4:3',
-                ),
-                AppTextButton(
-                  key: ValueKey('${widget.keyPrefix}-remove'),
-                  isLoading: isBusy,
-                  isDense: true,
-                  isDestructive: true,
-                  uppercase: false,
-                  onPressed: _clearUploadedPhoto,
-                  icon: Icons.delete_outline,
-                  label: 'Remove',
-                ),
-              ],
+            _buildUploadPreview(
+              sizes,
+              isBusy: isBusy,
+              preview: AppPicture.memory(memoryBytes: _uploadedBytes!),
+              canRecrop: true,
             ),
           ] else if (_existingLocalPicture != null) ...[
             SizedBox(height: sizes.spacing),
-            Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: sizes.buttonSize * 3.2),
-                child: AppPicture(
-                  picture: _existingLocalPicture!,
-                  storageService: _storageService,
-                ),
+            _buildUploadPreview(
+              sizes,
+              isBusy: isBusy,
+              preview: AppPicture(
+                picture: _existingLocalPicture!,
+                storageService: _storageService,
               ),
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: sizes.halfSpacing,
-              runSpacing: sizes.quarterSpacing,
-              children: [
-                if (_existingLocalPicture!.storage == PictureStorage.files)
-                  AppTextButton(
-                    key: ValueKey('${widget.keyPrefix}-recrop'),
-                    isLoading: isBusy,
-                    isDense: true,
-                    uppercase: false,
-                    onPressed: _recropCurrentPhoto,
-                    icon: Icons.crop,
-                    label: 'Crop 4:3',
-                  ),
-                AppTextButton(
-                  key: ValueKey('${widget.keyPrefix}-remove'),
-                  isLoading: isBusy,
-                  isDense: true,
-                  isDestructive: true,
-                  uppercase: false,
-                  onPressed: _clearUploadedPhoto,
-                  icon: Icons.delete_outline,
-                  label: 'Remove',
-                ),
-              ],
+              canRecrop: _existingLocalPicture!.storage == PictureStorage.files,
             ),
           ] else ...[
             SizedBox(height: sizes.spacing),

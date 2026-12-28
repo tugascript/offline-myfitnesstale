@@ -120,8 +120,7 @@ class ActiveExerciseCard extends StatelessWidget {
             ],
           ),
           SizedBox(height: sizes.halfSpacing),
-          if (AppPicture.hasValidPicture(picture) &&
-              picture!.storage != PictureStorage.network) ...[
+          if (AppPicture.hasOfflinePicture(picture)) ...[
             ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: sizes.mediaMaxHeight * 0.55,

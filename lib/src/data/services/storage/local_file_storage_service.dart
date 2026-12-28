@@ -68,10 +68,13 @@ final class LocalFileStorageService {
   static final Random _random = Random();
 
   final DirectoryProvider _directoryProvider;
+  final bool _usesDefaultDirectoryProvider;
   final BackupExclusionHandler? _backupExclusionHandler;
   final FileExportHandler? _fileExportHandler;
   final FileImportHandler? _fileImportHandler;
   final BackupFileImportHandler? _backupFileImportHandler;
+
+  static String? _cachedDefaultPicturesPath;
 
   const LocalFileStorageService({
     DirectoryProvider? directoryProvider,
@@ -79,7 +82,8 @@ final class LocalFileStorageService {
     this._fileExportHandler,
     this._fileImportHandler,
     this._backupFileImportHandler,
-  }) : _directoryProvider =
+  }) : _usesDefaultDirectoryProvider = directoryProvider == null,
+       _directoryProvider =
            directoryProvider ?? getApplicationDocumentsDirectory;
 
   factory LocalFileStorageService.create({
@@ -132,10 +136,16 @@ final class LocalFileStorageService {
   }
 
   Future<Directory> getPicturesDirectory() async {
+    if (_usesDefaultDirectoryProvider && _cachedDefaultPicturesPath != null) {
+      return Directory(_cachedDefaultPicturesPath!);
+    }
     final baseDir = await _directoryProvider();
     final picturesDir = Directory(p.join(baseDir.path, picturesFolderName));
     if (!await picturesDir.exists()) {
       await picturesDir.create(recursive: true);
+    }
+    if (_usesDefaultDirectoryProvider) {
+      _cachedDefaultPicturesPath = p.normalize(p.absolute(picturesDir.path));
     }
     return picturesDir;
   }
@@ -507,6 +517,31 @@ final class LocalFileStorageService {
     await file.writeAsBytes(bytes, flush: true);
     _logger.info('Saved picture bytes to $fileName (${bytes.length} bytes)');
     return fileName;
+  }
+
+  /// Synchronously resolves [uri] against the cached default pictures root.
+  /// Returns `null` when the cache is cold, a custom `directoryProvider` is
+  /// injected, [uri] is blank, or [uri] escapes the pictures directory.
+  File? resolvePictureFileSync(String uri) {
+    if (!_usesDefaultDirectoryProvider) {
+      return null;
+    }
+    final picturesRoot = _cachedDefaultPicturesPath;
+    if (picturesRoot == null) {
+      return null;
+    }
+    final trimmed = uri.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final resolvedPath = p.isAbsolute(trimmed)
+        ? p.normalize(trimmed)
+        : p.normalize(p.join(picturesRoot, trimmed));
+    if (!p.isWithin(picturesRoot, resolvedPath)) {
+      _logger.warning('Rejected picture path outside storage root: $uri');
+      return null;
+    }
+    return File(resolvedPath);
   }
 
   Future<File?> resolvePictureFile(String uri) async {

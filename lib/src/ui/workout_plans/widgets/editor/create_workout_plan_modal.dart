@@ -234,10 +234,7 @@ class _UnpublishedWorkoutPlanEditorPageState
   }
 
   PictureDto? get _previewPicture => _input.picture.value != null
-      ? PictureDto(
-          storage: _input.picture.value!.storage,
-          uri: _input.picture.value!.uri,
-        )
+      ? PictureDto.fromModel(_input.picture.value!)
       : null;
 
   WorkoutPlanDto get _previewDto => WorkoutPlanDto(
