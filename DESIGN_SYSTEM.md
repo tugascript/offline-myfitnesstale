@@ -144,6 +144,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Key/value or stacked stat display | `AppMetricTile(layout: inline \| stacked)` / `AppDetailNumber` | `design_system.dart` |
 | Linear progress bar (`LinearProgressIndicator`) | `AppLinearProgressBar` (or `AppSegmentedGauge` for hero gauges) | `design_system.dart` |
 | Theme-adapted blueprint SVG (`SvgPicture.asset`) | `AppIllustration.emblem` / `AppIllustration.emptyState` (backed by `ThemedSvgLoader`) | `design_system.dart` |
+| Square thumbnail frame for list-card leading images | `AppThumbnailFrame(size:, child:)` (default `sizes.compactThumbnailSize`) | `design_system.dart` |
 | Segmented gauge / stacked ratio bar | `AppSegmentedGauge`, `AppStackedRatioBar` | `design_system.dart` |
 | Macro nutrient colors & P/C/F calorie-weighted strip | `MacroColors`, `MacroRatioStrip` | `common.dart` |
 | Horizontal paged carousel | `AppCarousel` | `design_system.dart` |
@@ -207,6 +208,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppStackedRatioBar` & `AppRatioSegment` — sharp proportional horizontal strip painted via `CustomPaint` with value-equatable tweening, optional `animate` flag (disable on static list cards), neutral all-zero track, `Semantics(container: true)`, `Skeleton.replace`, and optional wrapping legend.
 - `ThemedSvgLoader` — `SvgAssetLoader` using a value-equal `ColorMapper` storing only primitive `Color` fields to remap `#FF6B00`, `#111111`, `#777777`, and `#E5E5E5` while preserving alpha and isolating `flutter_svg` cache keys per theme/accent.
 - `AppIllustration` (`emblem` / `emptyState`) — renders theme-adapted blueprint SVGs via `ThemedSvgLoader` with `Skeleton.replace` and zero internal `Column`s. **Constraint:** SVGs rendered via `AppIllustration` may only use the 4 placeholder hex token colors mapped by `ThemedSvgLoader` (`#FF6B00`, `#111111`, `#777777`, `#E5E5E5`).
+- `AppThumbnailFrame` — square container (`BorderRadius.zero`, `1px` `colors.borderSubtle`, `colors.surfaceVariant` backing, default `sizes.compactThumbnailSize`) for leading list-card photos.
 - `AppCarousel` — natural-height horizontal paging carousel with underline tab indicators.
 - `AppPaginatedList<T>` & `AppPaginatedGrid<T>` — infinite-scroll views with skeleton loading, empty state, and loading footer.
 - `AppLineChart<T>` — time-series `fl_chart` wrapper with `AppLineChartPoint<T>`, axis formatting, and point-tap callbacks.
@@ -238,7 +240,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 - **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem`, `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`.
 - **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`.
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
-- **Media (`media/`)**: `AppPicture`, `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
+- **Media (`media/`)**: `AppPicture` (supports `showBorder`, `compactFallback`, `cacheHeight`, `allowNetwork`, and `AppPicture.hasValidPicture`), `EntityPictureFormField` (shared None / URL / Upload+4:3 Crop picker with `keyPrefix`), `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
 - **Presentation Mappers (`utils/`)**: `CreatedByPresentation`, `ProgressStatusPresentation`, `WeightGoalPhasePresentation`, `MacroColors` (Protein: `info`, Carbs: `accentTeal`, Fat: `accentPurple`).
 - **Visuals (`visuals/`)**: `MacroRatioStrip` (calorie-weighted `4P + 4C + 9F` ratio bar built on `AppStackedRatioBar` and `MacroColors`).
 
