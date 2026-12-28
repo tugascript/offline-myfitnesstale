@@ -85,6 +85,7 @@ class WorkoutPlanBaseForm extends StatefulWidget {
 
 class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
   final _formKey = GlobalKey<FormState>();
+  final _pictureFieldKey = GlobalKey<EntityPictureFormFieldState>();
   final _nameController = TextEditingController();
   final _descriptionController = TextEditingController();
   late final _FormData _data;
@@ -103,26 +104,9 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
       scheduleType: widget.initialScheduleType,
       description: widget.initialDescription,
     );
-    final initialPicture = widget.initialPicture;
-    if (initialPicture == null) {
-      _pictureSelection = const EntityPictureSelection.none();
-    } else if (initialPicture.storage == PictureStorage.network) {
-      _pictureSelection = EntityPictureSelection(
-        mode: EntityPictureSourceMode.url,
-        picture: PictureData(
-          storage: initialPicture.storage,
-          uri: initialPicture.uri,
-        ),
-      );
-    } else {
-      _pictureSelection = EntityPictureSelection(
-        mode: EntityPictureSourceMode.upload,
-        picture: PictureData(
-          storage: initialPicture.storage,
-          uri: initialPicture.uri,
-        ),
-      );
-    }
+    _pictureSelection = EntityPictureSelection.fromPicture(
+      widget.initialPicture,
+    );
     _advanced = widget.initialAdvanced || !widget.canChangeEditorMode;
     _nameController.text = widget.initialName;
     _descriptionController.text = widget.initialDescription ?? '';
@@ -172,8 +156,12 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
   }
 
   void _submit() {
-    if (!_pictureSelection.isValid) {
-      setState(() => _pictureError = _pictureSelection.validationError);
+    final isPictureFieldValid =
+        _pictureFieldKey.currentState?.validateSelection() ?? true;
+    if (!isPictureFieldValid || !_pictureSelection.isValid) {
+      if (_pictureSelection.validationError != null) {
+        setState(() => _pictureError = _pictureSelection.validationError);
+      }
       return;
     }
     if (_formKey.currentState!.validate()) {
@@ -361,6 +349,7 @@ class _WorkoutPlanBaseFormState extends State<WorkoutPlanBaseForm> {
             initiallyExpanded: widget.initialPicture != null,
             children: [
               EntityPictureFormField(
+                key: _pictureFieldKey,
                 keyPrefix: 'workout-plan-photo',
                 label: 'Photo (Optional, Horizontal 4:3)',
                 urlHintText: 'https://example.com/plan.jpg',

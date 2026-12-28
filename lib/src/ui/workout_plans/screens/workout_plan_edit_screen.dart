@@ -351,10 +351,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
                   description: changed.description,
                   picture: Nullable(
                     changed.picture.value != null
-                        ? PictureDto(
-                            storage: changed.picture.value!.storage,
-                            uri: changed.picture.value!.uri,
-                          )
+                        ? PictureDto.fromModel(changed.picture.value!)
                         : null,
                   ),
                   scheduleType: changed.scheduleType,

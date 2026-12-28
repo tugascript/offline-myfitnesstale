@@ -17,6 +17,8 @@
 
 import 'dart:convert';
 
+import '../../../data/utils/json_data.dart';
+
 /// Zero-allocation enum lookup by [Enum.name]. Returns `null` when [raw] is
 /// not a matching string.
 T? enumByName<T extends Enum>(List<T> values, Object? raw) {
@@ -66,6 +68,17 @@ bool jsonBool(Map raw, String key, [bool fallback = false]) {
 int? jsonInt(Map raw, String key) {
   final value = raw[key];
   return value is int ? value : null;
+}
+
+/// Parses a JSON map into [PictureData], returning `null` if [raw] is absent,
+/// not a map, or contains invalid fields/storage enum values.
+PictureData? jsonPictureData(Object? raw) {
+  if (raw is! Map) return null;
+  try {
+    return PictureData.fromMap(Map<String, dynamic>.from(raw));
+  } catch (_) {
+    return null;
+  }
 }
 
 /// Parses a JSON list of enum names into a typed [Set], ignoring unknown or

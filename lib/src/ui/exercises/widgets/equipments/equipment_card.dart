@@ -18,7 +18,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
-import '../../../../data/utils/enums.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import 'equipment_rarity_badge.dart';
@@ -39,9 +38,7 @@ class EquipmentCard extends StatelessWidget {
     final colors = context.appColors;
 
     final picture = equipment.picture;
-    final showThumbnail =
-        AppPicture.hasValidPicture(picture) &&
-        picture!.storage != PictureStorage.network;
+    final showThumbnail = AppPicture.hasOfflinePicture(picture);
 
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -86,17 +83,7 @@ class EquipmentCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              AppThumbnailFrame(
-                size: sizes.compactThumbnailSize,
-                child: AppPicture(
-                  picture: picture,
-                  aspectRatio: 1.0,
-                  showBorder: false,
-                  compactFallback: true,
-                  cacheHeight: 160,
-                  allowNetwork: false,
-                ),
-              ),
+              EntityThumbnail(picture: picture!),
               SizedBox(width: sizes.spacing),
               Expanded(child: content),
             ],

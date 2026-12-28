@@ -81,8 +81,24 @@ final class ExerciseRepository implements Repository {
          storageService: localFileStorageService,
        );
 
-  Future<String> savePictureBytes(Uint8List bytes, {required String prefix}) =>
-      _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix);
+  Future<Result<String, ServiceError<OperationErrorTypes>>> savePictureBytes(
+    Uint8List bytes, {
+    required String prefix,
+  }) async {
+    try {
+      return ok(
+        await _pictureFileManager.saveUploadedBytes(bytes, prefix: prefix),
+      );
+    } catch (e, st) {
+      _logger.warning('Failed to save picture for prefix=$prefix', e, st);
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to save picture',
+        ),
+      );
+    }
+  }
 
   Future<bool> deletePictureIfUnreferenced(String? uri) =>
       _pictureFileManager.deleteIfUnreferenced(uri);
@@ -643,7 +659,8 @@ final class ExerciseRepository implements Repository {
       createdBy: createdBy,
     );
 
-    return runResultTransaction(
+    String? consumedDraftPayload;
+    final result = await runResultTransaction<ExerciseDto, SingleErrorTypes>(
       dao: _exerciseDao,
       logger: _logger,
       failureType: SingleErrorTypes.operationFailure,
@@ -685,7 +702,10 @@ final class ExerciseRepository implements Repository {
         );
         if (linksResult.isErr()) return err(linksResult.error);
         if (draftScope != null && draftScope.isNotEmpty) {
-          await _editorDraftDao.delete(draftScope, txn);
+          consumedDraftPayload = await _editorDraftDao.deleteReturningPayload(
+            draftScope,
+            txn,
+          );
         }
 
         _logger.info("Created exercise with id: $exerciseId");
@@ -700,6 +720,33 @@ final class ExerciseRepository implements Repository {
         );
       },
     );
+    if (result.isOk() && consumedDraftPayload != null) {
+      await _cleanupConsumedDraftPictures(
+        consumedDraftPayload!,
+        newPicture: input.picture.value,
+      );
+    }
+    return result;
+  }
+
+  Future<void> _cleanupConsumedDraftPictures(
+    String draftPayload, {
+    PictureData? newPicture,
+    PictureData? alreadyCleanedPicture,
+  }) async {
+    final alreadyCleanedUri =
+        alreadyCleanedPicture?.storage == PictureStorage.files
+        ? alreadyCleanedPicture!.uri
+        : null;
+    for (final uri in PictureFileManager.extractLocalPictureUrisFromJson(
+      draftPayload,
+    ).toSet()) {
+      if (uri == alreadyCleanedUri) continue;
+      await _pictureFileManager.cleanupReplacedOrDeleted(
+        PictureData(storage: PictureStorage.files, uri: uri),
+        newPicture: newPicture,
+      );
+    }
   }
 
   Future<Result<ExerciseDto, ServiceError<SingleErrorTypes>>> duplicateExercise(
@@ -991,6 +1038,7 @@ final class ExerciseRepository implements Repository {
     final ExerciseDetails normalizedDetails = normalizedDetailsResult.value;
 
     PictureData? previousPicture;
+    String? consumedDraftPayload;
     final result = await runResultTransaction<ExerciseDto, SingleErrorTypes>(
       dao: _exerciseDao,
       logger: _logger,
@@ -1153,7 +1201,10 @@ final class ExerciseRepository implements Repository {
         );
         if (linksResult.isErr()) return err(linksResult.error);
         if (draftScope != null && draftScope.isNotEmpty) {
-          await _editorDraftDao.delete(draftScope, txn);
+          consumedDraftPayload = await _editorDraftDao.deleteReturningPayload(
+            draftScope,
+            txn,
+          );
         }
 
         _logger.info("Updated exercise with id: $id");
@@ -1174,6 +1225,13 @@ final class ExerciseRepository implements Repository {
         previousPicture,
         newPicture: input.picture.value,
       );
+      if (consumedDraftPayload != null) {
+        await _cleanupConsumedDraftPictures(
+          consumedDraftPayload!,
+          newPicture: input.picture.value,
+          alreadyCleanedPicture: previousPicture,
+        );
+      }
     }
     return result;
   }

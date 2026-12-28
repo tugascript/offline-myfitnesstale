@@ -93,12 +93,7 @@ final class ExerciseDraftSnapshot extends Equatable {
       videoUrl: exercise.video?.platform == VideoPlatform.youtube
           ? exercise.video!.uri
           : '',
-      picture: exercise.picture != null
-          ? PictureData(
-              storage: exercise.picture!.storage,
-              uri: exercise.picture!.uri,
-            )
-          : null,
+      picture: exercise.picture?.toModel(),
       muscleGroup: strengthDetails?.muscleGroup,
       primaryMuscles: strengthDetails?.muscles.primary ?? const {},
       secondaryMuscles: strengthDetails?.muscles.secondary ?? const {},
@@ -164,22 +159,12 @@ final class ExerciseDraftSnapshot extends Equatable {
       };
     }
 
-    PictureData? parsePicture(Object? raw) {
-      if (raw is Map<String, dynamic>) {
-        return PictureData.fromMap(raw);
-      }
-      if (raw is Map) {
-        return PictureData.fromMap(Map<String, dynamic>.from(raw));
-      }
-      return null;
-    }
-
     return ExerciseDraftSnapshot(
       type: type,
       name: jsonString(json, 'name'),
       description: jsonString(json, 'description'),
       videoUrl: jsonString(json, 'videoUrl'),
-      picture: parsePicture(json['picture']),
+      picture: jsonPictureData(json['picture']),
       muscleGroup: enumByName(MuscleGroup.values, json['muscleGroup']),
       primaryMuscles: jsonEnumSet(Muscle.values, json['primaryMuscles']),
       secondaryMuscles: jsonEnumSet(Muscle.values, json['secondaryMuscles']),

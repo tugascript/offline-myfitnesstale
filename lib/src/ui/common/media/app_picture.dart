@@ -68,11 +68,16 @@ class AppPicture extends StatefulWidget {
   static bool hasValidPicture(PictureDto? picture) =>
       picture != null && picture.uri.trim().isNotEmpty;
 
+  /// Returns `true` when [picture] has a non-blank offline (asset/file) URI.
+  static bool hasOfflinePicture(PictureDto? picture) =>
+      hasValidPicture(picture) && picture!.storage != PictureStorage.network;
+
   @override
   State<AppPicture> createState() => _AppPictureState();
 }
 
 class _AppPictureState extends State<AppPicture> {
+  File? _syncLocalFile;
   Future<File?>? _localFileFuture;
 
   LocalFileStorageService get _storageService =>
@@ -97,8 +102,18 @@ class _AppPictureState extends State<AppPicture> {
   void _initFileFuture() {
     if (widget.memoryBytes == null &&
         widget.picture?.storage == PictureStorage.files) {
-      _localFileFuture = _resolveExistingFile(widget.picture!.uri);
+      final syncFile = _storageService.resolvePictureFileSync(
+        widget.picture!.uri,
+      );
+      if (syncFile != null) {
+        _syncLocalFile = syncFile;
+        _localFileFuture = null;
+      } else {
+        _syncLocalFile = null;
+        _localFileFuture = _resolveExistingFile(widget.picture!.uri);
+      }
     } else {
+      _syncLocalFile = null;
       _localFileFuture = null;
     }
   }
@@ -222,6 +237,27 @@ class _AppPictureState extends State<AppPicture> {
           ),
         );
       case PictureStorage.files:
+        if (_syncLocalFile != null) {
+          return Image.file(
+            _syncLocalFile!,
+            fit: widget.fit,
+            width: double.infinity,
+            height: double.infinity,
+            cacheWidth: widget.cacheWidth,
+            cacheHeight: widget.cacheHeight,
+            errorBuilder: (_, error, _) => error is FileSystemException
+                ? _buildFallback(
+                    context,
+                    Icons.image_not_supported_outlined,
+                    'Local photo unavailable',
+                  )
+                : _buildFallback(
+                    context,
+                    Icons.broken_image_outlined,
+                    'Unable to open local photo',
+                  ),
+          );
+        }
         return FutureBuilder<File?>(
           future: _localFileFuture,
           builder: (context, snapshot) {

@@ -2592,7 +2592,13 @@ void main() {
     });
 
     test('ExerciseCubit.deleteEquipment does not underflow total and recovers when deletePicture throws', () async {
-      final exRepo = ExerciseRepository.create();
+      final exRepo = ExerciseRepository.create(
+        null,
+        LocalFileStorageService(
+          directoryProvider: () async =>
+              throw const FileSystemException('fs fail'),
+        ),
+      );
       final eqRes = await exRepo.createEquipment(
         const EquipmentInput(
           name: 'Cold Equip',
@@ -2602,13 +2608,7 @@ void main() {
         ),
       );
       expect(eqRes.isOk(), isTrue);
-      final cubit = ExerciseCubit(
-        exerciseRepository: exRepo,
-        localFileStorageService: LocalFileStorageService(
-          directoryProvider: () async =>
-              throw const FileSystemException('fs fail'),
-        ),
-      );
+      final cubit = ExerciseCubit(exerciseRepository: exRepo);
       addTearDown(cubit.close);
       cubit.emit(
         cubit.state.copyWith(

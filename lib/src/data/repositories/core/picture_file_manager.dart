@@ -43,13 +43,35 @@ import '../../utils/json_data.dart';
 final class PictureFileManager {
   static final Logger _logger = Logger('PictureFileManager');
 
-  static const List<({String table, String column})> _pictureTables = [
-    (table: Equipment.table, column: 'picture'),
-    (table: Exercise.table, column: 'picture'),
-    (table: ExerciseRecord.table, column: 'picture'),
-    (table: Workout.table, column: 'picture'),
-    (table: WorkoutPlan.table, column: 'picture'),
-  ];
+  static final String _refQuery =
+      'SELECT 0 AS is_draft, ${EquipmentColumns.picture.value} AS raw '
+      'FROM ${Equipment.table} '
+      'WHERE ${EquipmentColumns.picture.value} IS NOT NULL '
+      "AND ${EquipmentColumns.picture.value} LIKE ? ESCAPE '\\' "
+      'UNION ALL '
+      'SELECT 0, ${ExerciseColumns.picture.value} '
+      'FROM ${Exercise.table} '
+      'WHERE ${ExerciseColumns.picture.value} IS NOT NULL '
+      "AND ${ExerciseColumns.picture.value} LIKE ? ESCAPE '\\' "
+      'UNION ALL '
+      'SELECT 0, ${ExerciseRecordColumns.picture.value} '
+      'FROM ${ExerciseRecord.table} '
+      'WHERE ${ExerciseRecordColumns.picture.value} IS NOT NULL '
+      "AND ${ExerciseRecordColumns.picture.value} LIKE ? ESCAPE '\\' "
+      'UNION ALL '
+      'SELECT 0, ${WorkoutColumns.picture.value} '
+      'FROM ${Workout.table} '
+      'WHERE ${WorkoutColumns.picture.value} IS NOT NULL '
+      "AND ${WorkoutColumns.picture.value} LIKE ? ESCAPE '\\' "
+      'UNION ALL '
+      'SELECT 0, ${WorkoutPlanColumns.picture.value} '
+      'FROM ${WorkoutPlan.table} '
+      'WHERE ${WorkoutPlanColumns.picture.value} IS NOT NULL '
+      "AND ${WorkoutPlanColumns.picture.value} LIKE ? ESCAPE '\\' "
+      'UNION ALL '
+      'SELECT 1, ${EditorDraftColumns.payload.value} '
+      'FROM ${EditorDraft.table} '
+      "WHERE ${EditorDraftColumns.payload.value} LIKE ? ESCAPE '\\'";
 
   final DatabaseHelper _databaseHelper;
   final LocalFileStorageService _storageService;
@@ -60,12 +82,12 @@ final class PictureFileManager {
   }) : _databaseHelper = databaseHelper ?? DatabaseHelper(),
        _storageService = storageService ?? LocalFileStorageService.create();
 
-  static bool hasValidPicture(PictureData? picture) =>
-      picture != null && picture.uri.trim().isNotEmpty;
+  static String _escapeLike(String value) => value
+      .replaceAll(r'\', r'\\')
+      .replaceAll('%', r'\%')
+      .replaceAll('_', r'\_');
 
-  /// Canonicalizes a managed local picture URI to its relative basename when
-  /// possible so bare filenames and managed absolute paths compare equal.
-  Future<String?> normalizeLocalUri(String uri) async {
+  String? _normalizeWithRoot(String uri, String? picturesRoot) {
     final trimmed = uri.trim();
     if (trimmed.isEmpty) return null;
     if (!p.isAbsolute(trimmed)) {
@@ -78,18 +100,34 @@ final class PictureFileManager {
       }
       return normalized;
     }
-    try {
-      final picturesDir = await _storageService.getPicturesDirectory();
-      final root = p.normalize(p.absolute(picturesDir.path));
-      final normalized = p.normalize(trimmed);
-      if (!p.isWithin(root, normalized)) {
-        return null;
-      }
-      return p.relative(normalized, from: root);
-    } catch (e, st) {
-      _logger.warning('Failed to normalize local picture URI: $trimmed', e, st);
+    if (picturesRoot == null) return null;
+    final normalized = p.normalize(trimmed);
+    if (!p.isWithin(picturesRoot, normalized)) {
       return null;
     }
+    return p.relative(normalized, from: picturesRoot);
+  }
+
+  Future<String?> _getPicturesRoot() async {
+    try {
+      final picturesDir = await _storageService.getPicturesDirectory();
+      return p.normalize(p.absolute(picturesDir.path));
+    } catch (e, st) {
+      _logger.warning('Failed to resolve pictures directory root', e, st);
+      return null;
+    }
+  }
+
+  /// Canonicalizes a managed local picture URI to its relative basename when
+  /// possible so bare filenames and managed absolute paths compare equal.
+  Future<String?> normalizeLocalUri(String uri) async {
+    final trimmed = uri.trim();
+    if (trimmed.isEmpty) return null;
+    if (!p.isAbsolute(trimmed)) {
+      return _normalizeWithRoot(trimmed, null);
+    }
+    final root = await _getPicturesRoot();
+    return _normalizeWithRoot(trimmed, root);
   }
 
   Future<String> saveUploadedBytes(Uint8List bytes, {required String prefix}) =>
@@ -97,54 +135,69 @@ final class PictureFileManager {
 
   /// Counts references to a local picture URI across all 5 JSON-picture tables
   /// and `editor_drafts`.
-  Future<int> countLocalPictureReferences(
+  Future<int> countLocalPictureReferences(String uri, {DatabaseExecutor? db}) =>
+      _countReferences(uri, db: db);
+
+  Future<int> _countReferences(
     String uri, {
     DatabaseExecutor? db,
+    int? stopAt,
   }) async {
-    final normalizedTarget = await normalizeLocalUri(uri);
+    final trimmed = uri.trim();
+    if (trimmed.isEmpty) return 0;
+
+    String? picturesRoot;
+    var rootResolved = false;
+    Future<String?> resolveRoot() async {
+      if (!rootResolved) {
+        picturesRoot = await _getPicturesRoot();
+        rootResolved = true;
+      }
+      return picturesRoot;
+    }
+
+    final normalizedTarget = p.isAbsolute(trimmed)
+        ? _normalizeWithRoot(trimmed, await resolveRoot())
+        : _normalizeWithRoot(trimmed, null);
     if (normalizedTarget == null) return 0;
 
     final executor = db ?? await _databaseHelper.db;
+    final pattern = '%${_escapeLike(normalizedTarget)}%';
+    final rows = await executor.rawQuery(_refQuery, List.filled(6, pattern));
     var count = 0;
 
-    for (final entry in _pictureTables) {
-      final rows = await executor.query(
-        entry.table,
-        columns: [entry.column],
-        where: '${entry.column} IS NOT NULL',
-      );
-      for (final row in rows) {
-        final raw = row[entry.column];
-        if (raw is! String || raw.trim().isEmpty) continue;
+    for (final row in rows) {
+      final raw = row['raw'];
+      if (raw is! String || raw.trim().isEmpty) continue;
+      final isDraft = row['is_draft'] == 1;
+      if (isDraft) {
+        final uris = extractLocalPictureUrisFromJson(raw);
+        for (final draftUri in uris) {
+          final root = p.isAbsolute(draftUri.trim())
+              ? await resolveRoot()
+              : null;
+          if (_normalizeWithRoot(draftUri, root) == normalizedTarget) {
+            count++;
+            if (stopAt != null && count >= stopAt) {
+              return count;
+            }
+          }
+        }
+      } else {
         try {
           final picture = PictureData.fromJson(raw);
           if (picture.storage != PictureStorage.files) continue;
-          final normalized = await normalizeLocalUri(picture.uri);
-          if (normalized == normalizedTarget) {
+          final root = p.isAbsolute(picture.uri.trim())
+              ? await resolveRoot()
+              : null;
+          if (_normalizeWithRoot(picture.uri, root) == normalizedTarget) {
             count++;
+            if (stopAt != null && count >= stopAt) {
+              return count;
+            }
           }
         } catch (e) {
-          _logger.warning(
-            'Ignoring corrupt picture JSON in ${entry.table}: $e',
-          );
-        }
-      }
-    }
-
-    final draftRows = await executor.query(
-      EditorDraft.table,
-      columns: [EditorDraftColumns.payload.value],
-      where: '${EditorDraftColumns.payload.value} LIKE ?',
-      whereArgs: ['%$normalizedTarget%'],
-    );
-    for (final row in draftRows) {
-      final payload = row[EditorDraftColumns.payload.value];
-      if (payload is! String || payload.trim().isEmpty) continue;
-      final uris = extractLocalPictureUrisFromJson(payload);
-      for (final draftUri in uris) {
-        final normalized = await normalizeLocalUri(draftUri);
-        if (normalized == normalizedTarget) {
-          count++;
+          _logger.warning('Ignoring corrupt picture JSON in row: $e');
         }
       }
     }
@@ -157,7 +210,9 @@ final class PictureFileManager {
   Future<bool> deleteIfUnreferenced(String? uri, {DatabaseExecutor? db}) async {
     if (uri == null || uri.trim().isEmpty) return false;
     try {
-      final refs = await countLocalPictureReferences(uri, db: db);
+      final normalized = await normalizeLocalUri(uri);
+      if (normalized == null) return false;
+      final refs = await _countReferences(uri, db: db, stopAt: 1);
       if (refs > 0) return false;
       return await _storageService.deletePicture(uri);
     } catch (e, st) {

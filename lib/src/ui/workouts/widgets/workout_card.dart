@@ -18,7 +18,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/workouts/dtos/workout_dto.dart';
-import '../../../data/utils/enums.dart';
 import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 
@@ -35,9 +34,7 @@ class WorkoutCard extends StatelessWidget {
     final sizes = context.appSizes;
 
     final picture = workout.picture;
-    final showThumbnail =
-        AppPicture.hasValidPicture(picture) &&
-        picture!.storage != PictureStorage.network;
+    final showThumbnail = AppPicture.hasOfflinePicture(picture);
 
     final header = Text(
       workout.name,
@@ -54,17 +51,7 @@ class WorkoutCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              AppThumbnailFrame(
-                size: sizes.compactThumbnailSize,
-                child: AppPicture(
-                  picture: picture,
-                  aspectRatio: 1.0,
-                  showBorder: false,
-                  compactFallback: true,
-                  cacheHeight: 160,
-                  allowNetwork: false,
-                ),
-              ),
+              EntityThumbnail(picture: picture!),
               SizedBox(width: sizes.spacing),
               Expanded(child: header),
             ],

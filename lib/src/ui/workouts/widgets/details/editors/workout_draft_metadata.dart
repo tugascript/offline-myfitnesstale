@@ -45,12 +45,7 @@ Map<String, Object?> workoutDtoToDraftMetadata(WorkoutDto workout) => {
   'isFavorite': workout.isFavorite,
   'description': normalizeOptionalText(workout.description),
   'editorType': workout.editorType.name,
-  'picture': workout.picture != null
-      ? PictureData(
-          uri: workout.picture!.uri,
-          storage: workout.picture!.storage,
-        ).toMap()
-      : null,
+  'picture': workout.picture?.toModel().toMap(),
 };
 
 WorkoutInput? tryWorkoutInputFromDraftMetadata(
@@ -70,23 +65,9 @@ WorkoutInput? tryWorkoutInputFromDraftMetadata(
       (rawDescription != null && rawDescription is! String)) {
     return null;
   }
-  final PictureData? resolvedPicture;
-  if (map.containsKey('picture')) {
-    final rawPicture = map['picture'];
-    if (rawPicture is Map<String, dynamic>) {
-      resolvedPicture = PictureData.fromMap(rawPicture);
-    } else if (rawPicture is Map) {
-      resolvedPicture = PictureData.fromMap(
-        Map<String, dynamic>.from(rawPicture),
-      );
-    } else {
-      resolvedPicture = null;
-    }
-  } else {
-    resolvedPicture = base?.picture != null
-        ? PictureData(uri: base!.picture!.uri, storage: base.picture!.storage)
-        : null;
-  }
+  final PictureData? resolvedPicture = map.containsKey('picture')
+      ? jsonPictureData(map['picture'])
+      : base?.picture?.toModel();
   return WorkoutInput(
     name: rawName,
     isFavorite: rawIsFavorite,
@@ -133,8 +114,5 @@ bool isWorkoutMetadataUnchanged(
           normalizeOptionalText(saved.description);
   if (!baseMatch) return false;
   if (!comparePicture) return true;
-  final savedPic = saved.picture != null
-      ? PictureData(uri: saved.picture!.uri, storage: saved.picture!.storage)
-      : null;
-  return picture == savedPic;
+  return picture == saved.picture?.toModel();
 }

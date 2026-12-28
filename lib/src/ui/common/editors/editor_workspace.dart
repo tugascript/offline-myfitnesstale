@@ -237,14 +237,36 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
+  static bool _deepEquals(Object? a, Object? b) {
+    if (identical(a, b)) return true;
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final entry in a.entries) {
+        if (!b.containsKey(entry.key) ||
+            !_deepEquals(entry.value, b[entry.key])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_deepEquals(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+
   void _syncSnapshot({required bool scheduleAutosave}) {
     final effectiveVersion = _effectiveDataVersion;
     final dataVersionChanged =
         _syncedDataVersion == null || effectiveVersion != _syncedDataVersion;
     final metadataChanged =
         widget.revision != _syncedRevision ||
-        !mapEquals(widget.metadata, _syncedMetadata) ||
-        !mapEquals(widget.baselineMetadata, _syncedBaselineMetadata);
+        !_deepEquals(widget.metadata, _syncedMetadata) ||
+        !_deepEquals(widget.baselineMetadata, _syncedBaselineMetadata);
 
     if (!dataVersionChanged && !metadataChanged) {
       if (scheduleAutosave && _suppressNextAutosave) {

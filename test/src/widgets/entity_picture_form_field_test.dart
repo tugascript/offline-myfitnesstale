@@ -82,4 +82,34 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'validateSelection blocks empty Upload mode and surfaces inline error',
+    (tester) async {
+      final key = GlobalKey<EntityPictureFormFieldState>();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: EntityPictureFormField(key: key, onChanged: (_) {}),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Upload'));
+      await tester.pumpAndSettle();
+
+      expect(key.currentState!.validateSelection(), isFalse);
+      await tester.pump();
+      expect(
+        find.text('Please upload a 4:3 photo or select None'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
