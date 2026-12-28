@@ -1661,14 +1661,7 @@ final class ExerciseRepository implements Repository {
         );
       }
 
-      final deletedDraftPayload = await _editorDraftDao.deleteReturningPayload(
-        'exercise:edit:$id',
-      );
       await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
-      await _pictureFileManager.cleanupDraftPayloadPictures(
-        deletedDraftPayload,
-        alreadyCleanedPicture: existing?.picture,
-      );
       _logger.info('Deleted equipment with id: $id');
       return ok(null);
     } catch (e) {

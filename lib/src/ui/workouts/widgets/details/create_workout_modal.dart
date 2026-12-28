@@ -293,6 +293,14 @@ class _UnpublishedWorkoutEditorPageState
                   uploadedPictureBytes,
                   prefix: 'workout',
                 );
+                if (!mounted) {
+                  if (savedUri != null) {
+                    unawaited(
+                      _workoutCubit.deletePictureIfUnreferenced(savedUri),
+                    );
+                  }
+                  return;
+                }
                 if (savedUri == null) {
                   if (context.mounted) {
                     AppSnackBar.showError(

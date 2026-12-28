@@ -290,6 +290,14 @@ class _UnpublishedWorkoutPlanEditorPageState
                   uploadedPictureBytes,
                   prefix: 'workout_plan',
                 );
+                if (!mounted) {
+                  if (savedUri != null) {
+                    unawaited(
+                      _workoutPlanCubit.deletePictureIfUnreferenced(savedUri),
+                    );
+                  }
+                  return;
+                }
                 if (savedUri == null) {
                   if (context.mounted) {
                     AppSnackBar.showError(

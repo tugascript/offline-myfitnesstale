@@ -256,10 +256,14 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
         uploadedPictureBytes,
         prefix: 'workout',
       );
-      if (savedUri == null) {
-        if (mounted) {
-          AppSnackBar.showError(context, 'Failed to save workout photo');
+      if (!mounted) {
+        if (savedUri != null) {
+          unawaited(_workoutCubit.deletePictureIfUnreferenced(savedUri));
         }
+        return;
+      }
+      if (savedUri == null) {
+        AppSnackBar.showError(context, 'Failed to save workout photo');
         return;
       }
       _stagedPictureUris.add(savedUri);
