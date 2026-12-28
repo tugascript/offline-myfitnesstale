@@ -247,6 +247,30 @@ final class PictureFileManager {
     await deleteIfUnreferenced(oldPicture.uri, db: db);
   }
 
+  /// Cleans up any managed local picture URIs found inside a consumed or
+  /// deleted draft payload (skipping [alreadyCleanedPicture] when already
+  /// checked).
+  Future<void> cleanupDraftPayloadPictures(
+    String? draftPayload, {
+    PictureData? newPicture,
+    PictureData? alreadyCleanedPicture,
+    DatabaseExecutor? db,
+  }) async {
+    if (draftPayload == null || draftPayload.trim().isEmpty) return;
+    final alreadyCleanedUri =
+        alreadyCleanedPicture?.storage == PictureStorage.files
+        ? alreadyCleanedPicture!.uri
+        : null;
+    for (final uri in extractLocalPictureUrisFromJson(draftPayload).toSet()) {
+      if (uri == alreadyCleanedUri) continue;
+      await cleanupReplacedOrDeleted(
+        PictureData(storage: PictureStorage.files, uri: uri),
+        newPicture: newPicture,
+        db: db,
+      );
+    }
+  }
+
   /// Extracts all local `PictureData` URIs found anywhere inside a JSON
   /// payload string (used for `editor_drafts` protection & discard cleanup).
   static List<String> extractLocalPictureUrisFromJson(String payload) {

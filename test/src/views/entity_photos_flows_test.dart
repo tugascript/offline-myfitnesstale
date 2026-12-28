@@ -34,9 +34,11 @@ import 'package:myfitnesstale/src/ui/exercises/widgets/details/exercise_header_c
 import 'package:myfitnesstale/src/ui/exercises/widgets/equipments/equipment_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/exercise_card.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/details/workout_plan_header.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_base_form.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_draft_metadata.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/workout_draft_metadata.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_base_form.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/workout_header_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_cardio_exercise_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/active_exercise_card.dart';
@@ -378,5 +380,102 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'WorkoutBaseForm shows inline URL error and blocks submit when Photo URL is empty',
+      (tester) async {
+        var submitted = false;
+        await tester.pumpWidget(
+          _wrapNarrow(
+            WorkoutBaseForm(
+              isLoading: false,
+              initialName: 'Push Day',
+              initialIsFavorite: false,
+              initialDifficulty: Difficulty.beginner,
+              initialEditorType: EditorType.basic,
+              submitLabel: 'SAVE WORKOUT',
+              onSubmit:
+                  ({
+                    required name,
+                    required isFavorite,
+                    required difficulty,
+                    required editorType,
+                    description,
+                    picture,
+                    uploadedPictureBytes,
+                  }) {
+                    submitted = true;
+                  },
+            ),
+            theme: ThemeGenerator.lightTheme,
+            textScale: 1.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Photo (Optional)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('URL'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('SAVE WORKOUT'));
+        await tester.pumpAndSettle();
+
+        expect(submitted, isFalse);
+        expect(find.text('Please enter an image URL'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'WorkoutPlanBaseForm shows inline URL error and blocks submit when Photo URL is invalid',
+      (tester) async {
+        var submitted = false;
+        await tester.pumpWidget(
+          _wrapNarrow(
+            WorkoutPlanBaseForm(
+              isLoading: false,
+              initialName: 'Hypertrophy',
+              initialIsFavorite: false,
+              initialDifficulty: Difficulty.intermediate,
+              initialScheduleType: WorkoutPlanScheduleType.fixed,
+              submitLabel: 'SAVE PLAN',
+              onSubmit:
+                  ({
+                    required name,
+                    required isFavorite,
+                    required difficulty,
+                    required scheduleType,
+                    description,
+                    picture,
+                    uploadedPictureBytes,
+                  }) {
+                    submitted = true;
+                  },
+            ),
+            theme: ThemeGenerator.lightTheme,
+            textScale: 1.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Photo (Optional)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('URL'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Photo URL'),
+          'not-a-url',
+        );
+        await tester.tap(find.text('SAVE PLAN'));
+        await tester.pumpAndSettle();
+
+        expect(submitted, isFalse);
+        expect(
+          find.text('Please enter a valid HTTP or HTTPS image URL'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
