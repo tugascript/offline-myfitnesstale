@@ -119,6 +119,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
         setState(() {
           _errorMessage = 'Failed to save exercise photo';
         });
+        _formKey.currentState?.applySnapshot(_currentSnapshot);
         return;
       }
       _stagedPictureUris.add(savedUri);

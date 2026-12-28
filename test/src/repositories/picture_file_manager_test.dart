@@ -424,5 +424,42 @@ void main() {
       expect(await pFile.exists(), isFalse);
       expect(await pDraftFile.exists(), isFalse);
     });
+
+    test(
+      'deleteEquipment leaves exercise edit draft with same id untouched',
+      () async {
+        final eqUri = await saveFakePhoto('eq_same_id');
+        final exDraftUri = await saveFakePhoto('ex_draft_same_id');
+        final eqFile = (await storage.resolvePictureFile(eqUri))!;
+        final exDraftFile = (await storage.resolvePictureFile(exDraftUri))!;
+
+        final eqRes = await exerciseRepo.createEquipment(
+          EquipmentInput(
+            name: 'Shared ID Equip',
+            rarity: EquipmentRarity.common,
+            isFavorite: false,
+            picture: Nullable(
+              PictureData(storage: PictureStorage.files, uri: eqUri),
+            ),
+          ),
+        );
+        expect(eqRes.isOk(), isTrue);
+        final eqId = eqRes.value.id;
+        final exScope = 'exercise:edit:$eqId';
+
+        await draftRepo.write(
+          exScope,
+          jsonEncode({
+            'picture': {'storage': 'files', 'uri': exDraftUri},
+          }),
+        );
+
+        final delEq = await exerciseRepo.deleteEquipment(eqId);
+        expect(delEq.isOk(), isTrue);
+        expect(await eqFile.exists(), isFalse);
+        expect((await draftRepo.read(exScope)).value, isNotNull);
+        expect(await exDraftFile.exists(), isTrue);
+      },
+    );
   });
 }

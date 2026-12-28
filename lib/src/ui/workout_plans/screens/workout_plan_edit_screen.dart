@@ -171,10 +171,14 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
         uploadedPictureBytes,
         prefix: 'workout_plan',
       );
-      if (savedUri == null) {
-        if (mounted) {
-          AppSnackBar.showError(context, 'Failed to save workout plan photo');
+      if (!mounted) {
+        if (savedUri != null) {
+          unawaited(_workoutPlanCubit.deletePictureIfUnreferenced(savedUri));
         }
+        return;
+      }
+      if (savedUri == null) {
+        AppSnackBar.showError(context, 'Failed to save workout plan photo');
         return;
       }
       _stagedPictureUris.add(savedUri);
