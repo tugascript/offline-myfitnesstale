@@ -39,12 +39,16 @@ class ExerciseRecordsHistory extends StatefulWidget {
   final Units units;
   final ExerciseDto exercise;
   final ScrollController? scrollController;
+  final bool fillRemaining;
+  final double bottomClearance;
 
   const ExerciseRecordsHistory({
     super.key,
     required this.units,
     required this.exercise,
     this.scrollController,
+    this.fillRemaining = false,
+    this.bottomClearance = 0,
   });
 
   @override
@@ -146,7 +150,7 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
       return;
     }
     setState(() => _dateRange = nextRange);
-    if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
+    if (widget.scrollController?.hasClients ?? false) {
       widget.scrollController!.jumpTo(0);
     }
     _load(pagination: _initialPagination);
@@ -155,7 +159,6 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final breakPoint = AppBreakPoint.fromContext(context);
 
     final headerSliver = SliverToBoxAdapter(
       child: Padding(
@@ -212,15 +215,26 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
             SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
           ];
         } else if (!isLoading && records.isEmpty) {
-          bodySlivers = [
-            SliverToBoxAdapter(
-              child: AppEmptyState.list(
-                height: breakPoint.height / 3,
-                message: 'Empty history',
-                icon: _showChart ? Icons.auto_graph : Icons.history,
-              ),
+          final emptyContent = AppEmptyState.list(
+            message: 'Empty history',
+            scrollable: !widget.fillRemaining,
+            illustration: AppIllustration.compactEmptyState(
+              assetPath: _showChart
+                  ? 'assets/svgs/empty_states/empty_chart.svg'
+                  : 'assets/svgs/empty_states/empty_history.svg',
             ),
-          ];
+          );
+          bodySlivers = widget.fillRemaining
+              ? [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: widget.bottomClearance),
+                      child: emptyContent,
+                    ),
+                  ),
+                ]
+              : [SliverToBoxAdapter(child: emptyContent)];
         } else if (_showChart) {
           bodySlivers = [
             SliverToBoxAdapter(
@@ -298,9 +312,17 @@ class _ExerciseRecordsHistoryState extends State<ExerciseRecordsHistory> {
           ];
         }
 
+        final isEmpty = !isLoading && records.isEmpty;
         return RecordHistorySliverShell(
           headerSliver: headerSliver,
-          bodySlivers: bodySlivers,
+          bodySlivers: [
+            ...bodySlivers,
+            if (!(widget.fillRemaining && isEmpty) &&
+                widget.bottomClearance > 0)
+              SliverToBoxAdapter(
+                child: SizedBox(height: widget.bottomClearance),
+              ),
+          ],
         );
       },
     );

@@ -99,40 +99,53 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
               ? (selectedWorkout?.name ?? 'Workout History')
               : 'Workout History',
           isEntity: isSingleWorkout,
-          scrollable: true,
+          scrollable: false,
           body: BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, profileState) {
               final units = profileState.system?.units ?? Units.metric;
-              return Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child: BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
-                  listener: (context, state) {
-                    if (state.error != null) {
-                      AppSnackBar.showError(context, state.error!.description);
-                    }
-                  },
-                  builder: (context, state) {
-                    return Column(
-                      mainAxisSize: MainAxisSize.max,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        LatestWorkoutRecord(
+              return BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
+                listener: (context, state) {
+                  if (state.error != null) {
+                    AppSnackBar.showError(context, state.error!.description);
+                  }
+                },
+                builder: (context, state) {
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.spacing,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: LatestWorkoutRecord(
+                            units: units,
+                            workoutId: widget.workoutId,
+                            workoutVersion: workoutVersion,
+                            isCardio: selectedWorkout?.isCardio,
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: sizes.viewPadding,
+                        ),
+                        sliver: WorkoutRecordHistory(
                           units: units,
                           workoutId: widget.workoutId,
                           workoutVersion: workoutVersion,
                           isCardio: selectedWorkout?.isCardio,
+                          asSliver: true,
+                          bottomClearance: isSingleWorkout
+                              ? sizes.buttonSize * 1.5
+                              : sizes.doubleSpacing,
                         ),
-                        SizedBox(height: sizes.spacing),
-                        WorkoutRecordHistory(
-                          units: units,
-                          workoutId: widget.workoutId,
-                          workoutVersion: workoutVersion,
-                          isCardio: selectedWorkout?.isCardio,
-                        ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                    ],
+                  );
+                },
               );
             },
           ),

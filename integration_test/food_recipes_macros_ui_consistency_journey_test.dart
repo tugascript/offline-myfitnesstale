@@ -24,6 +24,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/recipe_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/week_macro_goal_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_details_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/food_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/foods/screens/foods_screen.dart';
@@ -31,6 +32,7 @@ import 'package:myfitnesstale/src/ui/foods/widgets/food_list_item_widget.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/log_nutrition_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goal_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/macros/screens/macro_goals_screen.dart';
+import 'package:myfitnesstale/src/ui/macros/widgets/goals/empty_active_macro_goal.dart';
 import 'package:myfitnesstale/src/ui/macros/widgets/tracker/macro_tracker_day_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_edit_screen.dart';
@@ -283,7 +285,10 @@ void main() {
       );
       await harness.pumpUntilFound(
         tester,
-        find.byIcon(Icons.pie_chart_outline),
+        find.descendant(
+          of: find.byType(EmptyActiveMacroGoal),
+          matching: find.byType(AppIllustration),
+        ),
       );
       await tester.pump(const Duration(milliseconds: 350));
 

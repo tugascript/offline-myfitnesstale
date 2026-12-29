@@ -30,7 +30,9 @@ class EmptyActiveMacroGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      icon: Icons.pie_chart_outline,
+      illustration: const AppIllustration.emptyState(
+        assetPath: 'assets/svgs/empty_states/empty_macro_goal.svg',
+      ),
       title: 'No active macro goal',
       actions: [
         AppTextButton(

@@ -69,25 +69,23 @@ class _WeightRecordsScreenState extends State<WeightRecordsScreen> {
               controller: _scrollController,
               slivers: [
                 SliverPadding(
-                  padding: EdgeInsets.all(sizes.viewPadding),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            bottom: sizes.betweenSpacing,
-                          ),
-                          child: LatestWeightRecord(units: units),
-                        ),
-                      ),
-                      WeightRecordsHistory(
-                        units: units,
-                        scrollController: _scrollController,
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: sizes.buttonSize * 1.5),
-                      ),
-                    ],
+                  padding: EdgeInsets.fromLTRB(
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.betweenSpacing,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: LatestWeightRecord(units: units),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: sizes.viewPadding),
+                  sliver: WeightRecordsHistory(
+                    units: units,
+                    scrollController: _scrollController,
+                    fillRemaining: true,
+                    bottomClearance: sizes.buttonSize * 1.5,
                   ),
                 ),
               ],

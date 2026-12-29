@@ -30,6 +30,8 @@ class WorkoutRecordHistory extends StatefulWidget {
   final int? workoutId;
   final int? workoutVersion;
   final bool? isCardio;
+  final bool asSliver;
+  final double bottomClearance;
 
   const WorkoutRecordHistory({
     super.key,
@@ -37,6 +39,8 @@ class WorkoutRecordHistory extends StatefulWidget {
     this.workoutId,
     this.workoutVersion,
     this.isCardio,
+    this.asSliver = false,
+    this.bottomClearance = 0,
   });
 
   @override
@@ -104,49 +108,160 @@ class _WorkoutRecordHistoryState extends State<WorkoutRecordHistory> {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.sizeOf(context).height;
+    final sizes = context.appSizes;
 
-    return RecordHistorySection(
-      title: 'Workout Records',
-      filterBar: HistoryDateRangeFilterBar(
-        units: widget.units,
-        selectedRange: _dateRange,
-        onChanged: _onDateRangeSelected,
-      ),
-      child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
+    final filterBar = HistoryDateRangeFilterBar(
+      units: widget.units,
+      selectedRange: _dateRange,
+      onChanged: _onDateRangeSelected,
+    );
+
+    if (widget.asSliver) {
+      return BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
         builder: (context, state) {
+          final headerSliver = SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: sizes.spacing),
+              child: RecordHistoryHeader(
+                title: 'Workout Records',
+                filterBar: filterBar,
+              ),
+            ),
+          );
+
           if (!state.isLoadingRecords && state.recordsError != null) {
-            return AppEmptyState(
-              emoji: '⚠️',
-              title: 'Could not load workout records',
-              actions: [
-                AppTextButton(
-                  key: const ValueKey('workout-records-history-retry'),
-                  isLoading: false,
-                  isDense: true,
-                  label: 'Retry',
-                  icon: Icons.refresh,
-                  onPressed: () {
-                    final range = _dateRange;
-                    context.read<WorkoutRecordCubit>().getWorkoutRecords(
-                      workoutId: widget.workoutId,
-                      dateRange: range != null
-                          ? (range.start, range.end)
-                          : null,
-                      skipSkipped: true,
-                      limit: 20,
-                      offset: 0,
-                    );
-                  },
+            return SliverMainAxisGroup(
+              slivers: [
+                headerSliver,
+                SliverToBoxAdapter(
+                  child: AppCard(
+                    fullWidth: true,
+                    child: AppErrorState(
+                      title: 'Could not load workout records',
+                      description: state.recordsError!.description,
+                      actionLabel: 'Retry',
+                      actionIcon: Icons.refresh,
+                      actionButtonKey: const ValueKey(
+                        'workout-records-history-retry',
+                      ),
+                      onAction: () {
+                        final range = _dateRange;
+                        context.read<WorkoutRecordCubit>().getWorkoutRecords(
+                          workoutId: widget.workoutId,
+                          dateRange: range != null
+                              ? (range.start, range.end)
+                              : null,
+                          skipSkipped: true,
+                          limit: 20,
+                          offset: 0,
+                        );
+                      },
+                    ),
+                  ),
                 ),
+                if (widget.bottomClearance > 0)
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: widget.bottomClearance),
+                  ),
               ],
             );
           }
 
           if (!state.isLoadingRecords && state.workoutRecords.isEmpty) {
+            return SliverMainAxisGroup(
+              slivers: [
+                headerSliver,
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: widget.bottomClearance),
+                    child: AppEmptyState.list(
+                      message: 'Empty history',
+                      scrollable: false,
+                      illustration: const AppIllustration.compactEmptyState(
+                        assetPath: 'assets/svgs/empty_states/empty_history.svg',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: screenHeight / 2.35,
+                  child: SingleWorkoutRecordList(
+                    units: widget.units,
+                    isLoading: state.isLoadingRecords,
+                    workoutRecords: state.workoutRecords,
+                    pagination: state.pagination,
+                    workoutId: widget.workoutId,
+                    workoutVersion: widget.workoutVersion,
+                    isCardio: widget.isCardio,
+                    onLoadMore: () {
+                      context.read<WorkoutRecordCubit>().getWorkoutRecords(
+                        workoutId: widget.workoutId,
+                        dateRange: _dateRange != null
+                            ? (_dateRange!.start, _dateRange!.end)
+                            : null,
+                        skipSkipped: true,
+                        limit: 20,
+                        offset: state.workoutRecords.length,
+                      );
+                    },
+                  ),
+                ),
+              ),
+              if (widget.bottomClearance > 0)
+                SliverToBoxAdapter(
+                  child: SizedBox(height: widget.bottomClearance),
+                ),
+            ],
+          );
+        },
+      );
+    }
+
+    return RecordHistorySection(
+      title: 'Workout Records',
+      filterBar: filterBar,
+      child: BlocBuilder<WorkoutRecordCubit, WorkoutRecordState>(
+        builder: (context, state) {
+          if (!state.isLoadingRecords && state.recordsError != null) {
+            return AppCard(
+              fullWidth: true,
+              child: AppErrorState(
+                title: 'Could not load workout records',
+                description: state.recordsError!.description,
+                actionLabel: 'Retry',
+                actionIcon: Icons.refresh,
+                actionButtonKey: const ValueKey(
+                  'workout-records-history-retry',
+                ),
+                onAction: () {
+                  final range = _dateRange;
+                  context.read<WorkoutRecordCubit>().getWorkoutRecords(
+                    workoutId: widget.workoutId,
+                    dateRange: range != null ? (range.start, range.end) : null,
+                    skipSkipped: true,
+                    limit: 20,
+                    offset: 0,
+                  );
+                },
+              ),
+            );
+          }
+
+          if (!state.isLoadingRecords && state.workoutRecords.isEmpty) {
             return AppEmptyState.list(
-              height: screenHeight / 3,
               message: 'Empty history',
-              icon: Icons.history,
+              illustration: const AppIllustration.compactEmptyState(
+                assetPath: 'assets/svgs/empty_states/empty_history.svg',
+              ),
             );
           }
 

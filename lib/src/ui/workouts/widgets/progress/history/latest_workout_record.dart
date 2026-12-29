@@ -75,24 +75,21 @@ class _LatestWorkoutRecordState extends State<LatestWorkoutRecord> {
             : record;
 
         if (!state.isLoadingLatest && state.latestError != null) {
-          return AppEmptyState(
-            emoji: '⚠️',
-            title: 'Could not load latest workout record',
-            actions: [
-              AppTextButton(
-                key: const ValueKey('latest-workout-record-retry'),
-                isLoading: false,
-                isDense: true,
-                label: 'Retry',
-                icon: Icons.refresh,
-                onPressed: () {
-                  context.read<WorkoutRecordCubit>().getLatestWorkoutRecord(
-                    workoutId: widget.workoutId,
-                    skipSkipped: true,
-                  );
-                },
-              ),
-            ],
+          return AppCard(
+            fullWidth: true,
+            child: AppErrorState(
+              title: 'Could not load latest workout record',
+              description: state.latestError!.description,
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              actionButtonKey: const ValueKey('latest-workout-record-retry'),
+              onAction: () {
+                context.read<WorkoutRecordCubit>().getLatestWorkoutRecord(
+                  workoutId: widget.workoutId,
+                  skipSkipped: true,
+                );
+              },
+            ),
           );
         }
 

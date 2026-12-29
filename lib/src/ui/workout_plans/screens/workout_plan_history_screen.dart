@@ -87,47 +87,56 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
               ? (selectedWorkoutPlan?.name ?? 'Plan History')
               : 'Plan History',
           isEntity: isSinglePlan,
-          scrollable: true,
+          scrollable: false,
           body: BlocBuilder<ProfileCubit, ProfileState>(
             builder: (context, profileState) {
               final units = profileState.system?.units ?? Units.metric;
-              return Padding(
-                padding: EdgeInsets.all(sizes.viewPadding),
-                child:
-                    BlocConsumer<
-                      WorkoutPlanRecordCubit,
-                      WorkoutPlanRecordState
-                    >(
-                      listenWhen: (previous, current) =>
-                          (ModalRoute.of(context)?.isCurrent ?? true) &&
-                          current.error != null &&
-                          current.error != previous.error,
-                      listener: (context, state) {
-                        AppSnackBar.showError(
-                          context,
-                          state.error!.description,
-                        );
-                      },
-                      builder: (context, state) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.max,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            LatestWorkoutPlanRecord(
-                              units: units,
-                              workoutPlanId: widget.workoutPlanId,
-                              workoutPlanVersion: workoutPlanVersion,
-                            ),
-                            SizedBox(height: sizes.spacing),
-                            WorkoutPlanRecordHistory(
-                              units: units,
-                              workoutPlanId: widget.workoutPlanId,
-                              workoutPlanVersion: workoutPlanVersion,
-                            ),
-                          ],
-                        );
-                      },
-                    ),
+              return BlocConsumer<
+                WorkoutPlanRecordCubit,
+                WorkoutPlanRecordState
+              >(
+                listenWhen: (previous, current) =>
+                    (ModalRoute.of(context)?.isCurrent ?? true) &&
+                    current.error != null &&
+                    current.error != previous.error,
+                listener: (context, state) {
+                  AppSnackBar.showError(context, state.error!.description);
+                },
+                builder: (context, state) {
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.spacing,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: LatestWorkoutPlanRecord(
+                            units: units,
+                            workoutPlanId: widget.workoutPlanId,
+                            workoutPlanVersion: workoutPlanVersion,
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: sizes.viewPadding,
+                        ),
+                        sliver: WorkoutPlanRecordHistory(
+                          units: units,
+                          workoutPlanId: widget.workoutPlanId,
+                          workoutPlanVersion: workoutPlanVersion,
+                          asSliver: true,
+                          bottomClearance: isSinglePlan
+                              ? sizes.buttonSize * 1.5
+                              : sizes.doubleSpacing,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               );
             },
           ),

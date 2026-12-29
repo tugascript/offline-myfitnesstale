@@ -62,7 +62,9 @@ class SingleWorkoutRecordList extends StatelessWidget {
       separatorSpacing: 0,
       emptyState: AppEmptyState.list(
         message: 'No workout records found',
-        icon: Icons.history,
+        illustration: const AppIllustration.compactEmptyState(
+          assetPath: 'assets/svgs/empty_states/empty_history.svg',
+        ),
       ),
       loadingPlaceholder: AppSkeleton(
         enabled: true,

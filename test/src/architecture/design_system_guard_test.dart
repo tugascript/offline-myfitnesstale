@@ -37,6 +37,7 @@ final RegExp _allowPattern = RegExp(r'//\s*design-system-allow:\s*\S+');
 
 final Map<RegExp, String> _bannedPrimitives = {
   RegExp(r'(?<![\w.])Scaffold\s*\('): 'AppScaffold',
+  RegExp(r'(?<![\w.])BottomNavigationBar\s*\('): 'AppBottomNavBar',
   RegExp(r'(?<![\w.])ExpansionTile\s*\('): 'AppExpandingSection',
   RegExp(r'(?<![\w.])Card\s*\('): 'AppCard',
   RegExp(r'(?<![\w.])ElevatedButton(?:\.icon)?\s*\('): 'AppElevatedButton',

@@ -88,20 +88,19 @@ class _WeightGoalScreenState extends State<WeightGoalScreen> {
           controller: _scrollController,
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.all(sizes.viewPadding),
-              sliver: SliverMainAxisGroup(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: sizes.betweenSpacing),
-                      child: const ActiveWeightGoal(),
-                    ),
-                  ),
-                  const WeightGoalHistory(),
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: sizes.buttonSize * 1.5),
-                  ),
-                ],
+              padding: EdgeInsets.fromLTRB(
+                sizes.viewPadding,
+                sizes.viewPadding,
+                sizes.viewPadding,
+                sizes.betweenSpacing,
+              ),
+              sliver: const SliverToBoxAdapter(child: ActiveWeightGoal()),
+            ),
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: sizes.viewPadding),
+              sliver: WeightGoalHistory(
+                fillRemaining: true,
+                bottomClearance: sizes.buttonSize * 1.5,
               ),
             ),
           ],

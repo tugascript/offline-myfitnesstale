@@ -26,8 +26,15 @@ import './cardio_goal_history_list.dart';
 
 class CardioGoalHistory extends StatefulWidget {
   final Units units;
+  final bool asSliver;
+  final double bottomClearance;
 
-  const CardioGoalHistory({super.key, required this.units});
+  const CardioGoalHistory({
+    super.key,
+    required this.units,
+    this.asSliver = false,
+    this.bottomClearance = 0,
+  });
 
   @override
   State<CardioGoalHistory> createState() => _CardioGoalHistoryState();
@@ -78,16 +85,112 @@ class _CardioGoalHistoryState extends State<CardioGoalHistory> {
     final sizes = context.appSizes;
     final breakPoint = AppBreakPoint.fromContext(context);
 
+    final header = Text(
+      'Goal History',
+      style: TextStyle(
+        fontSize: sizes.titleFontSize,
+        fontWeight: FontWeight.bold,
+      ),
+    );
+
+    if (widget.asSliver) {
+      return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+        builder: (context, state) {
+          final history = state.cardioGoals
+              .where((g) => g.id != state.activeCardioGoal?.id)
+              .toList();
+
+          final headerSliver = SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: sizes.spacing),
+              child: header,
+            ),
+          );
+
+          if (!state.isCardioGoalsLoading &&
+              history.isEmpty &&
+              state.cardioGoalsError != null) {
+            return SliverMainAxisGroup(
+              slivers: [
+                headerSliver,
+                SliverToBoxAdapter(
+                  child: AppCard(
+                    fullWidth: true,
+                    padding: EdgeInsets.all(sizes.doublePadding),
+                    child: AppErrorState(
+                      title: 'Could not load cardio goals history',
+                      actionLabel: 'Retry',
+                      actionIcon: Icons.refresh,
+                      actionButtonKey: const ValueKey(
+                        'cardio-goal-history-retry',
+                      ),
+                      onAction: () {
+                        final pagination = state.cardioGoalPagination;
+                        context.read<ExerciseRecordCubit>().getCardioGoals(
+                          exerciseId: pagination.exerciseId,
+                          skipInProgress: pagination.skipInProgress,
+                          limit: pagination.limit,
+                          offset: 0,
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                if (widget.bottomClearance > 0)
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: widget.bottomClearance),
+                  ),
+              ],
+            );
+          }
+
+          if (!state.isCardioGoalsLoading && history.isEmpty) {
+            return SliverMainAxisGroup(
+              slivers: [
+                headerSliver,
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: EdgeInsets.only(bottom: widget.bottomClearance),
+                    child: AppEmptyState.list(
+                      message: 'Empty history',
+                      scrollable: false,
+                      illustration: const AppIllustration.compactEmptyState(
+                        assetPath: 'assets/svgs/empty_states/empty_history.svg',
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return SliverMainAxisGroup(
+            slivers: [
+              headerSliver,
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: breakPoint.height / 2,
+                  child: CardioGoalHistoryList(
+                    units: widget.units,
+                    scrollController: _scrollController,
+                  ),
+                ),
+              ),
+              if (widget.bottomClearance > 0)
+                SliverToBoxAdapter(
+                  child: SizedBox(height: widget.bottomClearance),
+                ),
+            ],
+          );
+        },
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Goal History',
-          style: TextStyle(
-            fontSize: sizes.titleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        header,
         SizedBox(height: sizes.spacing),
         BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
           builder: (context, state) {
@@ -121,9 +224,10 @@ class _CardioGoalHistoryState extends State<CardioGoalHistory> {
 
             if (!state.isCardioGoalsLoading && history.isEmpty) {
               return AppEmptyState.list(
-                height: breakPoint.height / 3,
                 message: 'Empty history',
-                icon: Icons.history,
+                illustration: const AppIllustration.compactEmptyState(
+                  assetPath: 'assets/svgs/empty_states/empty_history.svg',
+                ),
               );
             }
 

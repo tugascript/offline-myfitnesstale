@@ -37,11 +37,15 @@ class WeightRecordsHistory extends StatefulWidget {
 
   final Units units;
   final ScrollController? scrollController;
+  final bool fillRemaining;
+  final double bottomClearance;
 
   const WeightRecordsHistory({
     super.key,
     required this.units,
     this.scrollController,
+    this.fillRemaining = false,
+    this.bottomClearance = 0,
   });
 
   @override
@@ -144,7 +148,7 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
       return;
     }
     setState(() => _dateRange = nextRange);
-    if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
+    if (widget.scrollController?.hasClients ?? false) {
       widget.scrollController!.jumpTo(0);
     }
     _load(pagination: _initialPagination);
@@ -228,15 +232,26 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
             ),
           ];
         } else if (!isLoading && records.isEmpty) {
-          bodySlivers = [
-            SliverToBoxAdapter(
-              child: AppEmptyState.list(
-                height: breakPoint.height / 3,
-                message: 'Empty history',
-                icon: _showChart ? Icons.auto_graph : Icons.history,
-              ),
+          final emptyContent = AppEmptyState.list(
+            message: 'Empty history',
+            scrollable: !widget.fillRemaining,
+            illustration: AppIllustration.compactEmptyState(
+              assetPath: _showChart
+                  ? 'assets/svgs/empty_states/empty_chart.svg'
+                  : 'assets/svgs/empty_states/empty_history.svg',
             ),
-          ];
+          );
+          bodySlivers = widget.fillRemaining
+              ? [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: widget.bottomClearance),
+                      child: emptyContent,
+                    ),
+                  ),
+                ]
+              : [SliverToBoxAdapter(child: emptyContent)];
         } else if (_showChart) {
           bodySlivers = [
             SliverToBoxAdapter(
@@ -284,9 +299,17 @@ class _WeightRecordsHistoryState extends State<WeightRecordsHistory> {
           ];
         }
 
+        final isEmpty = !isLoading && records.isEmpty;
         return RecordHistorySliverShell(
           headerSliver: headerSliver,
-          bodySlivers: bodySlivers,
+          bodySlivers: [
+            ...bodySlivers,
+            if (!(widget.fillRemaining && isEmpty) &&
+                widget.bottomClearance > 0)
+              SliverToBoxAdapter(
+                child: SizedBox(height: widget.bottomClearance),
+              ),
+          ],
         );
       },
     );

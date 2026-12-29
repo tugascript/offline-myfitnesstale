@@ -267,6 +267,8 @@ void main() {
       expect(find.text('In Progress'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
       expect(find.textContaining('Completed:'), findsOneWidget);
+      await tester.ensureVisible(find.byType(SingleWorkoutPlanRecordList));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Abandoned'),
         200,

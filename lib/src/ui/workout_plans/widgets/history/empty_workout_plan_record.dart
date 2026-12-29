@@ -33,7 +33,9 @@ class EmptyWorkoutPlanRecord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '📋',
+      illustration: const AppIllustration.emptyState(
+        assetPath: 'assets/svgs/empty_states/empty_workout_plan.svg',
+      ),
       title: 'No workout plan records',
       actions: [
         if (workoutPlanId != null)

@@ -2512,6 +2512,7 @@ void main() {
         const ValueKey('active-cardio-goal-delete-btn'),
       );
       await tester.ensureVisible(deleteBtn);
+      await tester.pumpAndSettle();
       await tester.tap(deleteBtn);
       await tester.pumpAndSettle();
       await tester.tap(find.text('DELETE'));

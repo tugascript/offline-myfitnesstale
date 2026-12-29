@@ -71,19 +71,22 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(MusclesData), findsOneWidget);
-      expect(find.text('🏋️‍♂️ Muscle Group'), findsOneWidget);
+      expect(find.text('Muscle Group'), findsOneWidget);
+      expect(find.byIcon(Icons.workspaces_outline), findsOneWidget);
       expect(find.byType(MuscleGroupBadge), findsOneWidget);
 
-      expect(find.text('💪 Primary Muscles'), findsOneWidget);
+      expect(find.text('Primary Muscles'), findsOneWidget);
+      expect(find.byIcon(Icons.bolt), findsOneWidget);
       expect(find.text('Chest'), findsOneWidget);
       expect(find.text('Upper Chest'), findsOneWidget);
 
-      expect(find.text(' Equipment'), findsOneWidget);
+      expect(find.text('Equipment'), findsOneWidget);
       expect(find.byIcon(Icons.fitness_center), findsOneWidget);
       expect(find.text('Barbell'), findsOneWidget);
       expect(find.text('Incline Bench'), findsOneWidget);
 
-      expect(find.text('🥈 Secondary Muscles'), findsOneWidget);
+      expect(find.text('Secondary Muscles'), findsOneWidget);
+      expect(find.byIcon(Icons.adjust), findsOneWidget);
       expect(find.text('Triceps'), findsOneWidget);
       expect(find.text('Front Delts'), findsOneWidget);
 
@@ -98,11 +101,11 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('🏋️‍♂️ Muscle Group'), findsOneWidget);
+        expect(find.text('Muscle Group'), findsOneWidget);
         expect(find.byType(MuscleGroupBadge), findsOneWidget);
-        expect(find.text('💪 Primary Muscles'), findsNothing);
-        expect(find.text('🥈 Secondary Muscles'), findsNothing);
-        expect(find.text(' Equipment'), findsNothing);
+        expect(find.text('Primary Muscles'), findsNothing);
+        expect(find.text('Secondary Muscles'), findsNothing);
+        expect(find.text('Equipment'), findsNothing);
         expect(find.byType(MuscleBadge), findsNothing);
       },
     );
@@ -120,12 +123,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('🏋️‍♂️ Muscle Group'), findsOneWidget);
-      expect(find.text('💪 Primary Muscles'), findsOneWidget);
+      expect(find.text('Muscle Group'), findsOneWidget);
+      expect(find.text('Primary Muscles'), findsOneWidget);
       expect(find.text('Lats'), findsOneWidget);
       expect(find.text('Biceps'), findsOneWidget);
-      expect(find.text('🥈 Secondary Muscles'), findsNothing);
-      expect(find.text(' Equipment'), findsNothing);
+      expect(find.text('Secondary Muscles'), findsNothing);
+      expect(find.text('Equipment'), findsNothing);
     });
 
     testWidgets(
@@ -141,9 +144,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('🥈 Secondary Muscles'), findsOneWidget);
+        expect(find.text('Secondary Muscles'), findsOneWidget);
         expect(find.text('Abdominals'), findsOneWidget);
-        expect(find.text(' Equipment'), findsNothing);
+        expect(find.text('Equipment'), findsNothing);
       },
     );
 
@@ -166,9 +169,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text(' Equipment'), findsOneWidget);
+        expect(find.text('Equipment'), findsOneWidget);
         expect(find.text('Dumbbell'), findsOneWidget);
-        expect(find.text('🥈 Secondary Muscles'), findsNothing);
+        expect(find.text('Secondary Muscles'), findsNothing);
       },
     );
 
@@ -192,9 +195,9 @@ void main() {
         await tester.pumpWidget(buildTestableWidget(widget));
         await tester.pumpAndSettle();
 
-        expect(find.text('💪 Primary Muscles'), findsOneWidget);
+        expect(find.text('Primary Muscles'), findsOneWidget);
         expect(find.text('Quadriceps'), findsOneWidget);
-        expect(find.text('🥈 Secondary Muscles'), findsOneWidget);
+        expect(find.text('Secondary Muscles'), findsOneWidget);
         expect(find.text('Glutes'), findsOneWidget);
         expect(find.text('Calves'), findsOneWidget);
       },
@@ -279,7 +282,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('🏋️‍♂️ Muscle Groups'), findsOneWidget);
+      expect(find.text('Muscle Groups'), findsOneWidget);
       expect(find.text('Push'), findsOneWidget);
       expect(find.text('Pull'), findsOneWidget);
     });

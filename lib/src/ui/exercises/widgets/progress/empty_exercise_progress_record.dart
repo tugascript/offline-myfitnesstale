@@ -29,7 +29,9 @@ class EmptyExerciseProgressRecord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      icon: Icons.fitness_center,
+      illustration: const AppIllustration.emptyState(
+        assetPath: 'assets/svgs/empty_states/empty_exercise_records.svg',
+      ),
       title: 'No exercise records',
       actions: [
         SizedBox(

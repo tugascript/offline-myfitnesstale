@@ -26,7 +26,9 @@ class EmptyWeightRecord extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '⚖️',
+      illustration: const AppIllustration.emptyState(
+        assetPath: 'assets/svgs/empty_states/empty_weight_record.svg',
+      ),
       title: 'No weight records',
       actions: [
         AppTextButton(
