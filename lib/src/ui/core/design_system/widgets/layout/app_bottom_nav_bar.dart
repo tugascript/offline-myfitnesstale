@@ -24,19 +24,9 @@ import '../display/app_illustration.dart';
 @immutable
 final class AppBottomNavItem {
   final String label;
-  final String? svgAssetPath;
-  final IconData? icon;
-  final IconData? activeIcon;
+  final String svgAssetPath;
 
-  const AppBottomNavItem.svg({required this.label, required this.svgAssetPath})
-    : icon = null,
-      activeIcon = null;
-
-  const AppBottomNavItem.icon({
-    required this.label,
-    required this.icon,
-    this.activeIcon,
-  }) : svgAssetPath = null;
+  const AppBottomNavItem.svg({required this.label, required this.svgAssetPath});
 }
 
 /// Design-system bottom navigation bar wrapping Flutter's [BottomNavigationBar]
@@ -52,6 +42,8 @@ class AppBottomNavBar extends StatelessWidget {
   final ValueChanged<int> onTap;
 
   static const Duration _indicatorDuration = Duration(milliseconds: 220);
+  static const double _inactiveSubtleAlpha = 0.65;
+  static const double _activeSubtleAlpha = 0.75;
 
   const AppBottomNavBar({
     super.key,
@@ -119,20 +111,16 @@ class AppBottomNavBar extends StatelessWidget {
       for (final item in items)
         BottomNavigationBarItem(
           label: item.label,
-          icon: item.svgAssetPath != null
-              ? buildSvgIcon(
-                  item.svgAssetPath!,
-                  color: colors.textSubtle,
-                  subtleAlpha: 0.65,
-                )
-              : Icon(item.icon, size: sizes.navIconSize),
-          activeIcon: item.svgAssetPath != null
-              ? buildSvgIcon(
-                  item.svgAssetPath!,
-                  color: colors.primaryEmphasis,
-                  subtleAlpha: 0.75,
-                )
-              : Icon(item.activeIcon ?? item.icon, size: sizes.navIconSize),
+          icon: buildSvgIcon(
+            item.svgAssetPath,
+            color: colors.textSubtle,
+            subtleAlpha: _inactiveSubtleAlpha,
+          ),
+          activeIcon: buildSvgIcon(
+            item.svgAssetPath,
+            color: colors.primaryEmphasis,
+            subtleAlpha: _activeSubtleAlpha,
+          ),
         ),
     ];
 

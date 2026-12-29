@@ -32,6 +32,11 @@ class AppEmptyState extends StatelessWidget {
   final List<Widget> actions;
   final AppEmptyStateVariant variant;
   final double? height;
+
+  /// Whether the inline variant wraps its content in a [SingleChildScrollView].
+  ///
+  /// Set to `false` only when mounted inside `SliverFillRemaining(hasScrollBody: false)`
+  /// or another bounded parent that prevents overflow.
   final bool scrollable;
 
   const AppEmptyState({

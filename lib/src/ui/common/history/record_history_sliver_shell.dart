@@ -17,6 +17,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/design_system/design_system.dart';
+
 /// Returns `true` when [controller] is attached, scrollable, and scrolled to
 /// at least [threshold] of its `maxScrollExtent`.
 bool isNearScrollBottom(
@@ -74,6 +76,65 @@ class RecordHistorySliverShell extends StatelessWidget {
       headerSliver: headerSliver,
       bodySlivers: [SliverToBoxAdapter(child: child)],
       bottomClearance: bottomClearance,
+    );
+  }
+
+  /// Convenience factory for the standard compact blueprint empty-history state.
+  factory RecordHistorySliverShell.emptyHistory({
+    Key? key,
+    required Widget headerSliver,
+    String message = 'Empty history',
+    String? subtitle,
+    String assetPath = 'assets/svgs/empty_states/empty_history.svg',
+    bool fillRemaining = true,
+    double bottomClearance = 0,
+  }) {
+    return RecordHistorySliverShell.empty(
+      key: key,
+      headerSliver: headerSliver,
+      fillRemaining: fillRemaining,
+      bottomClearance: bottomClearance,
+      child: AppEmptyState.list(
+        message: message,
+        subtitle: subtitle,
+        scrollable: !fillRemaining,
+        illustration: AppIllustration.compactEmptyState(assetPath: assetPath),
+      ),
+    );
+  }
+
+  /// Renders a standardized [AppErrorState] inside an [AppCard] below
+  /// [headerSliver].
+  factory RecordHistorySliverShell.error({
+    Key? key,
+    required Widget headerSliver,
+    required String title,
+    String? description,
+    Key? retryButtonKey,
+    VoidCallback? onRetry,
+    EdgeInsetsGeometry? cardPadding,
+    double bottomClearance = 0,
+  }) {
+    return RecordHistorySliverShell(
+      key: key,
+      headerSliver: headerSliver,
+      bottomClearance: bottomClearance,
+      bodySlivers: [
+        SliverToBoxAdapter(
+          child: AppCard(
+            fullWidth: true,
+            padding: cardPadding,
+            child: AppErrorState(
+              title: title,
+              description: description,
+              actionLabel: onRetry != null ? 'Retry' : null,
+              actionIcon: Icons.refresh,
+              actionButtonKey: retryButtonKey,
+              onAction: onRetry,
+            ),
+          ),
+        ),
+      ],
     );
   }
 

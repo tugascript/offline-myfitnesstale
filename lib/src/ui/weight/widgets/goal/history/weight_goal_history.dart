@@ -82,32 +82,19 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
         if (!weightState.isLoadingGoals &&
             weightState.weightGoals.isEmpty &&
             weightState.goalsError != null) {
-          return RecordHistorySliverShell(
+          return RecordHistorySliverShell.error(
             headerSliver: headerSliver,
+            title: 'Could not load weight goals history',
+            description: weightState.goalsError?.description,
+            retryButtonKey: const ValueKey('weight-goal-history-retry'),
             bottomClearance: widget.bottomClearance,
-            bodySlivers: [
-              SliverToBoxAdapter(
-                child: AppCard(
-                  fullWidth: true,
-                  child: AppErrorState(
-                    title: 'Could not load weight goals history',
-                    description: weightState.goalsError?.description,
-                    actionLabel: 'Retry',
-                    actionIcon: Icons.refresh,
-                    actionButtonKey: const ValueKey(
-                      'weight-goal-history-retry',
-                    ),
-                    onAction: () {
-                      context.read<WeightRecordCubit>().getWeightGoals(
-                        skipInProgress: true,
-                        offset: 0,
-                        limit: 20,
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ],
+            onRetry: () {
+              context.read<WeightRecordCubit>().getWeightGoals(
+                skipInProgress: true,
+                offset: 0,
+                limit: 20,
+              );
+            },
           );
         }
 
@@ -121,17 +108,10 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
             weightState.goalsError != null;
 
         if (!isInitialLoading && weightState.weightGoals.isEmpty) {
-          return RecordHistorySliverShell.empty(
+          return RecordHistorySliverShell.emptyHistory(
             headerSliver: headerSliver,
             fillRemaining: widget.fillRemaining,
             bottomClearance: widget.bottomClearance,
-            child: AppEmptyState.list(
-              message: 'Empty history',
-              scrollable: !widget.fillRemaining,
-              illustration: const AppIllustration.compactEmptyState(
-                assetPath: 'assets/svgs/empty_states/empty_history.svg',
-              ),
-            ),
           );
         }
 

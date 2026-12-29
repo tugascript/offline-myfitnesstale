@@ -22,6 +22,7 @@ import '../../../../data/repositories/exercises/dtos/cardio_goal_dto.dart';
 import '../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../../data/utils/exercise_details.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../home/view_models/profile_cubit.dart';
 import '../../view_models/exercise_record_cubit.dart';
@@ -67,7 +68,6 @@ class CardioGoalHistoryList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
     final effectiveUnits =
         units ??
         context.select((ProfileCubit c) => c.state.system?.units) ??
@@ -124,37 +124,20 @@ class CardioGoalHistoryList extends StatelessWidget {
 
           if (index == history.length) {
             if (showLoadMoreError) {
-              return Padding(
-                padding: EdgeInsets.all(sizes.padding),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      state.cardioGoalsError!.description,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                    SizedBox(height: sizes.halfSpacing),
-                    AppTextButton(
-                      key: const ValueKey(
-                        'cardio-goal-history-load-more-retry',
-                      ),
-                      isLoading: false,
-                      isDense: true,
-                      label: 'Retry',
-                      icon: Icons.refresh,
-                      onPressed: () {
-                        final pagination = state.cardioGoalPagination;
-                        context.read<ExerciseRecordCubit>().getCardioGoals(
-                          exerciseId: pagination.exerciseId,
-                          skipInProgress: pagination.skipInProgress,
-                          limit: pagination.limit,
-                          offset: state.cardioGoals.length,
-                        );
-                      },
-                    ),
-                  ],
+              return HistoryLoadMoreErrorTile(
+                message: state.cardioGoalsError!.description,
+                retryButtonKey: const ValueKey(
+                  'cardio-goal-history-load-more-retry',
                 ),
+                onRetry: () {
+                  final pagination = state.cardioGoalPagination;
+                  context.read<ExerciseRecordCubit>().getCardioGoals(
+                    exerciseId: pagination.exerciseId,
+                    skipInProgress: pagination.skipInProgress,
+                    limit: pagination.limit,
+                    offset: state.cardioGoals.length,
+                  );
+                },
               );
             }
             return AppSkeleton(
