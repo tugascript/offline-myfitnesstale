@@ -196,6 +196,11 @@ final class AppSizes {
   double get illustrationEmblemSize => buttonIconSize * 2.0;
   double get illustrationEmptyWidth => buttonSize * 2.4;
   double get illustrationEmptyHeight => illustrationEmptyWidth * 0.625;
+  double get illustrationCompactEmptyWidth => buttonSize * 1.4;
+  double get illustrationCompactEmptyHeight =>
+      illustrationCompactEmptyWidth * 0.625;
+  double get navIconSize => buttonIconSize * 1.04;
+  double get navIndicatorHeight => padding * 0.125;
   double get segmentedGaugeHeight => spacing * 0.75;
   double get ratioBarHeight => spacing * 0.5;
   double get waterGaugeHeight => spacing * 1.6;

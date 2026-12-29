@@ -71,6 +71,7 @@ export 'widgets/inputs/app_switch.dart';
 export 'widgets/inputs/app_switch_tile.dart';
 export 'widgets/inputs/app_text_form_field.dart';
 
+export 'widgets/layout/app_bottom_nav_bar.dart';
 export 'widgets/layout/app_divider.dart';
 export 'widgets/layout/app_expanding_input_section.dart';
 export 'widgets/layout/app_expanding_section.dart';

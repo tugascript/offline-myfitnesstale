@@ -28,22 +28,22 @@ class AppEmptyState extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? illustration;
-  final String? emoji;
   final IconData? icon;
   final List<Widget> actions;
   final AppEmptyStateVariant variant;
   final double? height;
+  final bool scrollable;
 
   const AppEmptyState({
     super.key,
     required this.title,
     this.subtitle,
     this.illustration,
-    this.emoji,
     this.icon,
     this.actions = const [],
     this.variant = AppEmptyStateVariant.card,
     this.height,
+    this.scrollable = true,
   });
 
   /// Compact inline empty state for lists (replaces `NotFoundList`).
@@ -51,17 +51,21 @@ class AppEmptyState extends StatelessWidget {
     Key? key,
     String? entityName,
     String? message,
+    String? subtitle,
     Widget? illustration,
     IconData? icon,
     double? height,
+    bool scrollable = true,
     List<Widget> actions = const [],
   }) {
     return AppEmptyState(
       key: key,
       title: message ?? 'No ${entityName ?? 'items'} found',
+      subtitle: subtitle,
       illustration: illustration,
       icon: illustration == null ? (icon ?? Icons.search_off) : null,
       height: height,
+      scrollable: scrollable,
       actions: actions,
       variant: AppEmptyStateVariant.inline,
     );
@@ -79,21 +83,13 @@ class AppEmptyState extends StatelessWidget {
       children: [
         if (illustration != null)
           illustration!
-        else if (emoji != null)
-          Text(
-            emoji!,
-            style: TextStyle(
-              fontSize: sizes.doubleTitleFontSize,
-              fontWeight: isInline ? null : FontWeight.bold,
-            ),
-          )
         else if (icon != null)
           Icon(
             icon,
             size: sizes.iconXl,
             color: isInline ? colors.textSubtle : colors.textMuted,
           ),
-        if (illustration != null || emoji != null || icon != null)
+        if (illustration != null || icon != null)
           SizedBox(height: sizes.spacing),
         Text(
           title,
@@ -133,7 +129,11 @@ class AppEmptyState extends StatelessWidget {
       );
     }
 
-    final centered = Center(child: SingleChildScrollView(child: content));
+    final centered = Center(
+      child: scrollable
+          ? SingleChildScrollView(primary: false, child: content)
+          : content,
+    );
     if (height != null) {
       return SizedBox(height: height, child: centered);
     }

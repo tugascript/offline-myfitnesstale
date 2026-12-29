@@ -160,10 +160,11 @@ sealed class ThemeGenerator {
         color: isDark ? appColors.secondary : Colors.black,
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
-        selectedItemColor: appColors.secondary,
-        unselectedItemColor: Colors.grey,
+        selectedItemColor: appColors.primaryEmphasis,
+        unselectedItemColor: appColors.textSubtle,
         backgroundColor: appColors.surface,
-        type: BottomNavigationBarType.shifting,
+        type: BottomNavigationBarType.fixed,
+        elevation: 0,
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         foregroundColor: appColors.onPrimary,
