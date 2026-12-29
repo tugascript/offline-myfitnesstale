@@ -160,7 +160,9 @@ exports still never persist passkeys.
   swipe, outside-tap, and system Back dismissal; selecting a destination closes
   the sheet completely before opening the existing routed page.
 - Quick-action sheets have square corners; Foods uses a generic food icon.
-- Home category cards use emojis; submenu destinations retain Material icons.
+- Home category cards use theme-adapted blueprint SVG emblems (`assets/svgs/categories/`); submenu destinations retain Material icons.
+- The bottom navigation bar uses `AppBottomNavBar` with 2-state blueprint SVGs (`assets/svgs/navigation/`) and a sharp RTL-aware top active indicator bar; `lib/src/ui/` enforces zero emojis (excluding text checkmark `\u2713`).
+- Empty history sections across weight, exercise, cardio, strength/cardio goals, macro goals, workout, and workout plan history screens center vertically and horizontally in remaining viewport via `SliverFillRemaining(hasScrollBody: false)`.
 - Back returns directly to Home with its scroll position retained. Category
   cards use at most two columns, falling back to one on narrow screens or with
   large text. Sheets size to content and scroll when necessary.
