@@ -20,6 +20,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:myfitnesstale/src/data/models/sqlite/editor_draft_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/repositories/core/editor_draft_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/core/picture_file_manager.dart';
@@ -627,5 +629,233 @@ void main() {
       expect((await draftRepo.read(pModeScope)).value, isNull);
       expect(await pFile.exists(), isFalse);
     });
+
+    test(
+      'deleteWorkoutPlan rolls back when only plan-mode delete fails',
+      () async {
+        final db = await testDb.db;
+        final pUri = await saveFakePhoto('tx_pm');
+        final pFile = (await storage.resolvePictureFile(pUri))!;
+        final pRes = await planRepo.createWorkoutPlan(
+          WorkoutPlanInput(
+            name: 'TX Plan Mode',
+            isFavorite: false,
+            difficulty: Difficulty.beginner,
+            scheduleType: WorkoutPlanScheduleType.fixed,
+            picture: Nullable(
+              PictureData(storage: PictureStorage.files, uri: pUri),
+            ),
+          ),
+        );
+        expect(pRes.isOk(), isTrue);
+        final pId = pRes.value.id;
+        final pScope = 'plan:$pId';
+        final pModeScope = 'plan-mode:$pId';
+        await draftRepo.write(
+          pScope,
+          jsonEncode({
+            'picture': {'storage': 'files', 'uri': pUri},
+          }),
+        );
+        await draftRepo.write(pModeScope, 'advanced');
+
+        await db.execute(
+          "CREATE TRIGGER fail_plan_mode_delete BEFORE DELETE ON editor_drafts "
+          "WHEN OLD.scope LIKE 'plan-mode:%' "
+          "BEGIN SELECT RAISE(ABORT, 'plan mode fail'); END;",
+        );
+        expect((await planRepo.deleteWorkoutPlan(pId)).isErr(), isTrue);
+        expect((await planRepo.getWorkoutPlan(pId)).isOk(), isTrue);
+        expect((await draftRepo.read(pScope)).value, isNotNull);
+        expect((await draftRepo.read(pModeScope)).value, isNotNull);
+        expect(await pFile.exists(), isTrue);
+
+        await db.execute('DROP TRIGGER fail_plan_mode_delete;');
+        expect((await planRepo.deleteWorkoutPlan(pId)).isOk(), isTrue);
+        expect((await draftRepo.read(pScope)).value, isNull);
+        expect((await draftRepo.read(pModeScope)).value, isNull);
+        expect(await pFile.exists(), isFalse);
+      },
+    );
+
+    test('cursor scan retains owner at row 251 across concurrent deletion after page 1', () async {
+      final db = await testDb.db;
+      final eqUri = await saveFakePhoto('cursor_eq');
+      final eqFile = (await storage.resolvePictureFile(eqUri))!;
+      final draftUri = await saveFakePhoto('cursor_draft');
+      final draftFile = (await storage.resolvePictureFile(draftUri))!;
+
+      // Seed 250 unrelated equipment rows, then owner at row 251.
+      final eqIds = <int>[];
+      await db.transaction((txn) async {
+        for (var i = 0; i < 250; i++) {
+          final id = await txn.insert(Equipment.table, {
+            EquipmentColumns.name.value: 'Dummy Eq $i',
+            EquipmentColumns.rarity.value: EquipmentRarity.common.value,
+            EquipmentColumns.isFavorite.value: 0,
+            EquipmentColumns.createdBy.value: CreatedBy.user.value,
+            EquipmentColumns.picture.value: jsonEncode({
+              'storage': 'files',
+              'uri': 'other_$i.jpg',
+            }),
+            EquipmentColumns.createdAt.value: 1700000000,
+            EquipmentColumns.updatedAt.value: 1700000000,
+          });
+          eqIds.add(id);
+        }
+        eqIds.add(
+          await txn.insert(Equipment.table, {
+            EquipmentColumns.name.value: 'Owner Eq 251',
+            EquipmentColumns.rarity.value: EquipmentRarity.common.value,
+            EquipmentColumns.isFavorite.value: 0,
+            EquipmentColumns.createdBy.value: CreatedBy.user.value,
+            EquipmentColumns.picture.value: jsonEncode({
+              'storage': 'files',
+              'uri': eqUri,
+            }),
+            EquipmentColumns.createdAt.value: 1700000000,
+            EquipmentColumns.updatedAt.value: 1700000000,
+          }),
+        );
+      });
+
+      // Exact 250-row boundary: owner at row 250 is not skipped either.
+      final eq250Uri = await saveFakePhoto('cursor_eq_250');
+      final eq250File = (await storage.resolvePictureFile(eq250Uri))!;
+      await db.update(
+        Equipment.table,
+        {
+          EquipmentColumns.picture.value: jsonEncode({
+            'storage': 'files',
+            'uri': eq250Uri,
+          }),
+        },
+        where: '${EquipmentColumns.id.value} = ?',
+        whereArgs: [eqIds[249]],
+      );
+
+      // Seed 250 unrelated draft rows, then owner at draft 251.
+      final draftIds = <int>[];
+      await db.transaction((txn) async {
+        for (var i = 0; i < 250; i++) {
+          final id = await txn.insert(EditorDraft.table, {
+            EditorDraftColumns.scope.value: 'dummy:$i',
+            EditorDraftColumns.payload.value: '{}',
+            EditorDraftColumns.createdAt.value: 1700000000,
+            EditorDraftColumns.updatedAt.value: 1700000000,
+          });
+          draftIds.add(id);
+        }
+        draftIds.add(
+          await txn.insert(EditorDraft.table, {
+            EditorDraftColumns.scope.value: 'exercise:new:owner251',
+            EditorDraftColumns.payload.value: jsonEncode({
+              'picture': {'storage': 'files', 'uri': draftUri},
+            }),
+            EditorDraftColumns.createdAt.value: 1700000000,
+            EditorDraftColumns.updatedAt.value: 1700000000,
+          }),
+        );
+      });
+
+      // Wrap DB executor to delete row 1 / draft 1 immediately after page 1.
+      final eqSpy = _DeletingAfterFirstPageExecutor(
+        db,
+        targetTable: Equipment.table,
+        idColumn: EquipmentColumns.id.value,
+        idToDelete: eqIds.first,
+      );
+      expect(await manager.countLocalPictureReferences(eqUri, db: eqSpy), 1);
+      expect(await manager.deleteIfUnreferenced(eqUri, db: eqSpy), isFalse);
+      expect(await eqFile.exists(), isTrue);
+      expect(await manager.countLocalPictureReferences(eq250Uri), 1);
+      expect(await eq250File.exists(), isTrue);
+
+      final draftSpy = _DeletingAfterFirstPageExecutor(
+        db,
+        targetTable: EditorDraft.table,
+        idColumn: EditorDraftColumns.id.value,
+        idToDelete: draftIds.first,
+      );
+      expect(
+        await manager.countLocalPictureReferences(draftUri, db: draftSpy),
+        1,
+      );
+      expect(
+        await manager.deleteIfUnreferenced(draftUri, db: draftSpy),
+        isFalse,
+      );
+      expect(await draftFile.exists(), isTrue);
+
+      // Removing the final owners allows cleanup to delete the files.
+      await db.delete(
+        Equipment.table,
+        where: '${EquipmentColumns.id.value} = ?',
+        whereArgs: [eqIds.last],
+      );
+      await db.delete(
+        EditorDraft.table,
+        where: '${EditorDraftColumns.id.value} = ?',
+        whereArgs: [draftIds.last],
+      );
+      expect(await manager.deleteIfUnreferenced(eqUri), isTrue);
+      expect(await eqFile.exists(), isFalse);
+      expect(await manager.deleteIfUnreferenced(draftUri), isTrue);
+      expect(await draftFile.exists(), isFalse);
+    });
   });
+}
+
+final class _DeletingAfterFirstPageExecutor implements DatabaseExecutor {
+  final Database _delegate;
+  final String targetTable;
+  final String idColumn;
+  final int idToDelete;
+  bool _deleted = false;
+
+  _DeletingAfterFirstPageExecutor(
+    this._delegate, {
+    required this.targetTable,
+    required this.idColumn,
+    required this.idToDelete,
+  });
+
+  @override
+  Future<List<Map<String, Object?>>> query(
+    String table, {
+    bool? distinct,
+    List<String>? columns,
+    String? where,
+    List<Object?>? whereArgs,
+    String? groupBy,
+    String? having,
+    String? orderBy,
+    int? limit,
+    int? offset,
+  }) async {
+    final rows = await _delegate.query(
+      table,
+      distinct: distinct,
+      columns: columns,
+      where: where,
+      whereArgs: whereArgs,
+      groupBy: groupBy,
+      having: having,
+      orderBy: orderBy,
+      limit: limit,
+      offset: offset,
+    );
+    if (!_deleted && table == targetTable && rows.isNotEmpty) {
+      _deleted = true;
+      await _delegate.delete(
+        targetTable,
+        where: '$idColumn = ?',
+        whereArgs: [idToDelete],
+      );
+    }
+    return rows;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

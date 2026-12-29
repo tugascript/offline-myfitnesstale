@@ -45,12 +45,33 @@ final class PictureFileManager {
 
   static const int _scanBatchSize = 250;
 
-  static final List<({String table, String column})> _pictureTables = [
-    (table: Equipment.table, column: EquipmentColumns.picture.value),
-    (table: Exercise.table, column: ExerciseColumns.picture.value),
-    (table: ExerciseRecord.table, column: ExerciseRecordColumns.picture.value),
-    (table: Workout.table, column: WorkoutColumns.picture.value),
-    (table: WorkoutPlan.table, column: WorkoutPlanColumns.picture.value),
+  static final List<({String table, String idColumn, String column})>
+  _pictureTables = [
+    (
+      table: Equipment.table,
+      idColumn: EquipmentColumns.id.value,
+      column: EquipmentColumns.picture.value,
+    ),
+    (
+      table: Exercise.table,
+      idColumn: ExerciseColumns.id.value,
+      column: ExerciseColumns.picture.value,
+    ),
+    (
+      table: ExerciseRecord.table,
+      idColumn: ExerciseRecordColumns.id.value,
+      column: ExerciseRecordColumns.picture.value,
+    ),
+    (
+      table: Workout.table,
+      idColumn: WorkoutColumns.id.value,
+      column: WorkoutColumns.picture.value,
+    ),
+    (
+      table: WorkoutPlan.table,
+      idColumn: WorkoutPlanColumns.id.value,
+      column: WorkoutPlanColumns.picture.value,
+    ),
   ];
 
   final DatabaseHelper _databaseHelper;
@@ -136,18 +157,53 @@ final class PictureFileManager {
         : _normalizeWithRoot(trimmed, null);
     if (normalizedTarget == null) return 0;
 
-    final executor = db ?? await _databaseHelper.db;
+    if (db == null) {
+      final database = await _databaseHelper.db;
+      return database.transaction(
+        (txn) => _scanReferences(
+          txn,
+          normalizedTarget: normalizedTarget,
+          resolveRoot: resolveRoot,
+          stopAt: stopAt,
+        ),
+      );
+    }
+    if (db is Database) {
+      return db.transaction(
+        (txn) => _scanReferences(
+          txn,
+          normalizedTarget: normalizedTarget,
+          resolveRoot: resolveRoot,
+          stopAt: stopAt,
+        ),
+      );
+    }
+    return _scanReferences(
+      db,
+      normalizedTarget: normalizedTarget,
+      resolveRoot: resolveRoot,
+      stopAt: stopAt,
+    );
+  }
+
+  Future<int> _scanReferences(
+    DatabaseExecutor executor, {
+    required String normalizedTarget,
+    required Future<String?> Function() resolveRoot,
+    required int? stopAt,
+  }) async {
     var count = 0;
 
     for (final entry in _pictureTables) {
-      var offset = 0;
+      var lastId = 0;
       while (true) {
         final rows = await executor.query(
           entry.table,
-          columns: [entry.column],
-          where: '${entry.column} IS NOT NULL',
+          columns: [entry.idColumn, entry.column],
+          where: '${entry.idColumn} > ? AND ${entry.column} IS NOT NULL',
+          whereArgs: [lastId],
+          orderBy: '${entry.idColumn} ASC',
           limit: _scanBatchSize,
-          offset: offset,
         );
         if (rows.isEmpty) break;
         for (final row in rows) {
@@ -172,17 +228,24 @@ final class PictureFileManager {
           }
         }
         if (rows.length < _scanBatchSize) break;
-        offset += rows.length;
+        final nextLastId = rows.last[entry.idColumn];
+        if (nextLastId is! int) break;
+        lastId = nextLastId;
       }
     }
 
-    var draftOffset = 0;
+    var lastDraftId = 0;
     while (true) {
       final draftRows = await executor.query(
         EditorDraft.table,
-        columns: [EditorDraftColumns.payload.value],
+        columns: [
+          EditorDraftColumns.id.value,
+          EditorDraftColumns.payload.value,
+        ],
+        where: '${EditorDraftColumns.id.value} > ?',
+        whereArgs: [lastDraftId],
+        orderBy: '${EditorDraftColumns.id.value} ASC',
         limit: _scanBatchSize,
-        offset: draftOffset,
       );
       if (draftRows.isEmpty) break;
       for (final row in draftRows) {
@@ -202,7 +265,9 @@ final class PictureFileManager {
         }
       }
       if (draftRows.length < _scanBatchSize) break;
-      draftOffset += draftRows.length;
+      final nextLastDraftId = draftRows.last[EditorDraftColumns.id.value];
+      if (nextLastDraftId is! int) break;
+      lastDraftId = nextLastDraftId;
     }
 
     return count;
