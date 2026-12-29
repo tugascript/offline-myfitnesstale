@@ -573,7 +573,7 @@ final class LocalFileStorageService {
     return file.exists();
   }
 
-  Future<bool> deletePicture(String uri) async {
+  Future<bool> deletePicture(String uri, {bool rethrowErrors = false}) async {
     final trimmed = uri.trim();
     if (trimmed.isEmpty) {
       return false;
@@ -596,9 +596,11 @@ final class LocalFileStorageService {
       _logger.info('Deleted local picture: $trimmed');
       return true;
     } on MissingPluginException {
+      if (rethrowErrors) rethrow;
       return false;
     } catch (e, st) {
       _logger.warning('Failed to delete local picture: $trimmed', e, st);
+      if (rethrowErrors) rethrow;
       return false;
     }
   }

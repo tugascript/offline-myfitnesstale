@@ -38,6 +38,7 @@ import 'package:myfitnesstale/src/data/services/storage/local_file_storage_servi
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/utils/errors.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 import '../../support/test_database.dart';
@@ -880,6 +881,61 @@ void main() {
         expect(await file.exists(), isFalse);
       });
     }
+
+    test(
+      'repository deletePictureIfUnreferenced preserves Result contract',
+      () async {
+        final helper = DatabaseHelper();
+        final uri = await saveFakePhoto('result_contract');
+        final file = (await storage.resolvePictureFile(uri))!;
+
+        await draftRepo.write(
+          'exercise:new:retained',
+          jsonEncode({
+            'picture': {'storage': 'files', 'uri': uri},
+          }),
+        );
+        final retained = await exerciseRepo.deletePictureIfUnreferenced(uri);
+        expect(retained.isOk(), isTrue);
+        expect(retained.value, isFalse);
+        expect(await file.exists(), isTrue);
+
+        await draftRepo.delete('exercise:new:retained');
+        // draftRepo.delete already unlinked the file; create a fresh one to test ok(true).
+        final unrefUri = await saveFakePhoto('result_delete');
+        final unrefFile = (await storage.resolvePictureFile(unrefUri))!;
+        final deleted = await workoutRepo.deletePictureIfUnreferenced(unrefUri);
+        expect(deleted.isOk(), isTrue);
+        expect(deleted.value, isTrue);
+        expect(await unrefFile.exists(), isFalse);
+
+        final failingStorage = LocalFileStorageService(
+          directoryProvider: () async =>
+              throw const FileSystemException('fs fail'),
+        );
+        final failingExRepo = ExerciseRepository.create(helper, failingStorage);
+        final failingWRepo = WorkoutRepository.create(helper, failingStorage);
+        final failingPRepo = WorkoutPlanRepository.create(
+          helper,
+          failingStorage,
+        );
+        final exErr = await failingExRepo.deletePictureIfUnreferenced(
+          'missing.jpg',
+        );
+        final wErr = await failingWRepo.deletePictureIfUnreferenced(
+          'missing.jpg',
+        );
+        final pErr = await failingPRepo.deletePictureIfUnreferenced(
+          'missing.jpg',
+        );
+        expect(exErr.isErr(), isTrue);
+        expect(exErr.error.type, OperationErrorTypes.operationFailure);
+        expect(wErr.isErr(), isTrue);
+        expect(wErr.error.type, OperationErrorTypes.operationFailure);
+        expect(pErr.isErr(), isTrue);
+        expect(pErr.error.type, OperationErrorTypes.operationFailure);
+      },
+    );
   });
 }
 

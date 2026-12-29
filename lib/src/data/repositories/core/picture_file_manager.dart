@@ -22,6 +22,8 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import '../../../utils/errors.dart';
+import '../../../utils/result.dart';
 import '../../models/sqlite/editor_draft_model.dart';
 import '../../models/sqlite/equipment_model.dart';
 import '../../models/sqlite/exercise_model.dart';
@@ -278,23 +280,40 @@ final class PictureFileManager {
   }
 
   /// Deletes [uri] from managed local storage only if zero DB rows and zero
-  /// drafts reference it.
-  Future<bool> deleteIfUnreferenced(String? uri, {DatabaseExecutor? db}) async {
-    if (uri == null || uri.trim().isEmpty) return false;
+  /// drafts reference it, preserving database/filesystem failures as errors.
+  Future<Result<bool, ServiceError<OperationErrorTypes>>>
+  deleteIfUnreferencedResult(String? uri, {DatabaseExecutor? db}) async {
+    if (uri == null || uri.trim().isEmpty) return ok(false);
     try {
       final normalized = await normalizeLocalUri(uri);
-      if (normalized == null) return false;
+      if (normalized == null) return ok(false);
       final refs = await _countReferences(uri, db: db, stopAt: 1);
-      if (refs > 0) return false;
-      return await _storageService.deletePicture(uri);
+      if (refs > 0) return ok(false);
+      final deleted = await _storageService.deletePicture(
+        uri,
+        rethrowErrors: true,
+      );
+      return ok(deleted);
     } catch (e, st) {
       _logger.warning(
         'Failed reference-checked deletion for picture URI: $uri',
         e,
         st,
       );
-      return false;
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to delete picture',
+        ),
+      );
     }
+  }
+
+  /// Deletes [uri] from managed local storage only if zero DB rows and zero
+  /// drafts reference it.
+  Future<bool> deleteIfUnreferenced(String? uri, {DatabaseExecutor? db}) async {
+    final result = await deleteIfUnreferencedResult(uri, db: db);
+    return result.isOk() ? result.value : false;
   }
 
   /// Cleans up [oldPicture] after a committed DB update/delete if it is a
