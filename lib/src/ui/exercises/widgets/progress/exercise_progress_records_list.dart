@@ -77,7 +77,9 @@ class ExerciseProgressRecordsList extends StatelessWidget {
     if (!isLoading && exerciseRecords.isEmpty) {
       return AppEmptyState.list(
         message: 'No exercise records found',
-        icon: Icons.history,
+        illustration: const AppIllustration.compactEmptyState(
+          assetPath: 'assets/svgs/empty_states/empty_history.svg',
+        ),
       );
     }
 

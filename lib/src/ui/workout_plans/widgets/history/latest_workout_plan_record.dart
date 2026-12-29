@@ -73,23 +73,22 @@ class _LatestWorkoutPlanRecordState extends State<LatestWorkoutPlanRecord> {
             : record;
 
         if (!state.isLoadingLatest && state.latestError != null) {
-          return AppEmptyState(
-            emoji: '⚠️',
-            title: 'Could not load latest workout plan record',
-            actions: [
-              AppTextButton(
-                key: const ValueKey('latest-workout-plan-record-retry'),
-                isLoading: false,
-                isDense: true,
-                label: 'Retry',
-                icon: Icons.refresh,
-                onPressed: () {
-                  context
-                      .read<WorkoutPlanRecordCubit>()
-                      .getLatestWorkoutPlanRecord(widget.workoutPlanId);
-                },
+          return AppCard(
+            fullWidth: true,
+            child: AppErrorState(
+              title: 'Could not load latest workout plan record',
+              description: state.latestError!.description,
+              actionLabel: 'Retry',
+              actionIcon: Icons.refresh,
+              actionButtonKey: const ValueKey(
+                'latest-workout-plan-record-retry',
               ),
-            ],
+              onAction: () {
+                context
+                    .read<WorkoutPlanRecordCubit>()
+                    .getLatestWorkoutPlanRecord(widget.workoutPlanId);
+              },
+            ),
           );
         }
 

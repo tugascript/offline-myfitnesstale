@@ -26,7 +26,9 @@ class EmptyWeightGoal extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      emoji: '🎯',
+      illustration: const AppIllustration.emptyState(
+        assetPath: 'assets/svgs/empty_states/empty_weight_goal.svg',
+      ),
       title: 'No weight goals',
       actions: [
         AppTextButton(

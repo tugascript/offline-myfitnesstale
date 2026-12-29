@@ -123,45 +123,64 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
 
     return AppScaffold(
       title: 'Strength & Cardio Goals',
-      scrollable: true,
+      scrollable: false,
       body: BlocBuilder<ProfileCubit, ProfileState>(
         builder: (context, profileState) {
           final units = profileState.system?.units ?? Units.metric;
 
-          return Padding(
-            padding: EdgeInsets.all(sizes.viewPadding),
-            child: BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
-              listenWhen: (previous, current) =>
-                  (ModalRoute.of(context)?.isCurrent ?? true) &&
-                  current.error != null &&
-                  current.error != previous.error &&
-                  _isErrorForSelectedType(current),
-              listener: (context, state) {
-                if (state.error != null) {
-                  AppSnackBar.showError(context, state.error!.description);
-                }
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.max,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ExerciseTypeToggle(
-                    key: const ValueKey('exercise-goals-type-toggle'),
-                    selectedType: _selectedType,
-                    onChanged: _onTypeChanged,
+          return BlocListener<ExerciseRecordCubit, ExerciseRecordState>(
+            listenWhen: (previous, current) =>
+                (ModalRoute.of(context)?.isCurrent ?? true) &&
+                current.error != null &&
+                current.error != previous.error &&
+                _isErrorForSelectedType(current),
+            listener: (context, state) {
+              if (state.error != null) {
+                AppSnackBar.showError(context, state.error!.description);
+              }
+            },
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.spacing,
                   ),
-                  SizedBox(height: sizes.spacing),
-                  if (_selectedType == ExerciseType.strength) ...[
-                    ActiveStrengthGoalCard(units: units),
-                    SizedBox(height: sizes.spacing),
-                    StrengthGoalHistory(units: units),
-                  ] else ...[
-                    ActiveCardioGoalCard(units: units),
-                    SizedBox(height: sizes.spacing),
-                    CardioGoalHistory(units: units),
-                  ],
-                ],
-              ),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ExerciseTypeToggle(
+                          key: const ValueKey('exercise-goals-type-toggle'),
+                          selectedType: _selectedType,
+                          onChanged: _onTypeChanged,
+                        ),
+                        SizedBox(height: sizes.spacing),
+                        if (_selectedType == ExerciseType.strength)
+                          ActiveStrengthGoalCard(units: units)
+                        else
+                          ActiveCardioGoalCard(units: units),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: sizes.viewPadding),
+                  sliver: _selectedType == ExerciseType.strength
+                      ? StrengthGoalHistory(
+                          units: units,
+                          asSliver: true,
+                          bottomClearance: sizes.buttonSize * 1.5,
+                        )
+                      : CardioGoalHistory(
+                          units: units,
+                          asSliver: true,
+                          bottomClearance: sizes.buttonSize * 1.5,
+                        ),
+                ),
+              ],
             ),
           );
         },

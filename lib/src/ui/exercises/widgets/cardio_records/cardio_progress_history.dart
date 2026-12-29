@@ -40,6 +40,8 @@ class CardioProgressHistory extends StatelessWidget {
   final ValueChanged<int> onOpenExerciseRecords;
   final VoidCallback? onRetry;
   final VoidCallback? onLoadMore;
+  final bool fillRemaining;
+  final double bottomClearance;
 
   const CardioProgressHistory({
     super.key,
@@ -49,6 +51,8 @@ class CardioProgressHistory extends StatelessWidget {
     required this.onOpenExerciseRecords,
     this.onRetry,
     this.onLoadMore,
+    this.fillRemaining = false,
+    this.bottomClearance = 0,
   });
 
   void _defaultRetry(BuildContext context) {
@@ -120,15 +124,25 @@ class CardioProgressHistory extends StatelessWidget {
             SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
           ];
         } else if (!isLoading && records.isEmpty) {
-          bodySlivers = const [
-            SliverToBoxAdapter(
-              child: AppEmptyState(
-                icon: Icons.directions_run,
-                title: 'No Cardio Records',
-                subtitle: 'Open a cardio exercise and tap Log Progress to record a session.',
-              ),
+          final emptyContent = AppEmptyState.list(
+            message: 'No Cardio Records',
+            subtitle: 'Open a cardio exercise and tap Log Progress to record a session.',
+            scrollable: !fillRemaining,
+            illustration: const AppIllustration.compactEmptyState(
+              assetPath: 'assets/svgs/empty_states/empty_cardio_records.svg',
             ),
-          ];
+          );
+          bodySlivers = fillRemaining
+              ? [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: bottomClearance),
+                      child: emptyContent,
+                    ),
+                  ),
+                ]
+              : [SliverToBoxAdapter(child: emptyContent)];
         } else {
           final hasMore =
               !isScoped && records.length < state.cardioRecordPagination.total;
@@ -166,9 +180,14 @@ class CardioProgressHistory extends StatelessWidget {
           ];
         }
 
+        final isEmpty = !isLoading && records.isEmpty;
         return RecordHistorySliverShell(
           headerSliver: headerSliver,
-          bodySlivers: bodySlivers,
+          bodySlivers: [
+            ...bodySlivers,
+            if (!(fillRemaining && isEmpty) && bottomClearance > 0)
+              SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
+          ],
         );
       },
     );

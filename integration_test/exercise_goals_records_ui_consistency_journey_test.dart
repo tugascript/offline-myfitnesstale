@@ -36,6 +36,7 @@ import 'package:myfitnesstale/src/ui/exercises/widgets/records/exercise_records_
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/active_strength_goal_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/create_strength_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/edit_strength_goal_modal.dart';
+import 'package:myfitnesstale/src/ui/exercises/widgets/strength_goal/empty_active_strength_goal_card.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'support/device_test_harness.dart';
@@ -67,7 +68,13 @@ void main() {
         tester,
         find.text('No active strength goal'),
       );
-      expect(find.byIcon(Icons.emoji_events_outlined), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(EmptyActiveStrengthGoalCard),
+          matching: find.byType(AppIllustration),
+        ),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(milliseconds: 500));
 
       // Dirty-close discard guard on CreateStrengthGoalModal
@@ -206,7 +213,13 @@ void main() {
       );
       await harness.pumpUntilFound(tester, find.textContaining('RECORDS'));
       await harness.pumpUntilFound(tester, find.byType(EmptyExerciseRecord));
-      expect(find.byIcon(Icons.fitness_center), findsAtLeastNWidgets(1));
+      expect(
+        find.descendant(
+          of: find.byType(EmptyExerciseRecord),
+          matching: find.byType(AppIllustration),
+        ),
+        findsOneWidget,
+      );
       await tester.pump(const Duration(milliseconds: 500));
 
       // Verify initial weight is blank (not '0.00') + dirty-close guard
@@ -349,7 +362,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byType(EmptyActiveCardioGoalCard),
-          matching: find.byIcon(Icons.directions_run),
+          matching: find.byType(AppIllustration),
         ),
         findsOneWidget,
       );

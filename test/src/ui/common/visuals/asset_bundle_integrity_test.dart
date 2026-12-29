@@ -28,11 +28,12 @@ const Set<String> _allowedHexTokens = {
   '#E5E5E5',
 };
 
-List<String> _discoverPilotSvgs() {
+List<String> _discoverBlueprintSvgs() {
   final paths = <String>[];
   for (final dirPath in const [
     'assets/svgs/categories',
     'assets/svgs/empty_states',
+    'assets/svgs/navigation',
   ]) {
     final dir = Directory(dirPath);
     if (!dir.existsSync()) continue;
@@ -46,12 +47,43 @@ List<String> _discoverPilotSvgs() {
   return paths;
 }
 
+String _stripDartComments(String source) {
+  final out = StringBuffer();
+  final len = source.length;
+  var i = 0;
+  while (i < len) {
+    final c = source[i];
+    final next = i + 1 < len ? source[i + 1] : '';
+    if (c == '/' && next == '/') {
+      while (i < len && source[i] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (c == '/' && next == '*') {
+      i += 2;
+      while (i < len) {
+        if (source[i] == '*' && i + 1 < len && source[i + 1] == '/') {
+          i += 2;
+          break;
+        }
+        if (source[i] == '\n') out.write('\n');
+        i++;
+      }
+      continue;
+    }
+    out.write(c);
+    i++;
+  }
+  return out.toString();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('all pilot SVGs satisfy size, geometry, token-color, compilation, license, and usage rules', () async {
-    final svgPaths = _discoverPilotSvgs();
-    expect(svgPaths.length, 7);
+  test('all blueprint SVGs satisfy size, geometry, token-color, compilation, license, and usage rules', () async {
+    final svgPaths = _discoverBlueprintSvgs();
+    expect(svgPaths.length, 18);
 
     final hexPattern = RegExp(r'#[0-9A-Fa-f]{3,8}');
     final roundedPattern = RegExp(r'\b(?:rx|ry)\s*=');
@@ -62,7 +94,7 @@ void main() {
         .listSync(recursive: true)
         .whereType<File>()
         .where((f) => f.path.endsWith('.dart'))
-        .map((f) => f.readAsStringSync())
+        .map((f) => _stripDartComments(f.readAsStringSync()))
         .join('\n');
 
     final light = AppColorsExtension.light;
@@ -73,7 +105,18 @@ void main() {
 
       final content = file.readAsStringSync();
       expect(content, contains('<svg'));
-      expect(content, contains('viewBox="'));
+      if (assetPath.startsWith('assets/svgs/categories/')) {
+        expect(content, contains('viewBox="0 0 64 64"'), reason: assetPath);
+      } else if (assetPath.startsWith('assets/svgs/empty_states/')) {
+        expect(content, contains('viewBox="0 0 160 100"'), reason: assetPath);
+      } else if (assetPath.startsWith('assets/svgs/navigation/')) {
+        expect(content, contains('viewBox="0 0 32 32"'), reason: assetPath);
+        expect(
+          content.toUpperCase(),
+          isNot(contains('#E5E5E5')),
+          reason: '$assetPath must not use opaque #E5E5E5 fills',
+        );
+      }
       expect(content, contains('stroke-linecap="square"'));
       expect(content, contains('stroke-linejoin="miter"'));
       expect(roundedPattern.hasMatch(content), isFalse, reason: assetPath);
@@ -98,4 +141,28 @@ void main() {
       expect(combinedSource, contains(assetPath), reason: assetPath);
     }
   });
+
+  test(
+    'lib/src/ui/ contains zero emojis (excluding text checkmark U+2713)',
+    () {
+      final emojiPattern = RegExp(
+        r'[\u200D\uFE0F\u{1F000}-\u{1FAFF}\u2600-\u2712\u2714-\u27BF]',
+        unicode: true,
+      );
+      final violations = <String>[];
+      for (final file
+          in Directory('lib/src/ui')
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.dart'))) {
+        final lines = _stripDartComments(file.readAsStringSync()).split('\n');
+        for (var i = 0; i < lines.length; i++) {
+          if (emojiPattern.hasMatch(lines[i])) {
+            violations.add('${file.path}:${i + 1}: ${lines[i].trim()}');
+          }
+        }
+      }
+      expect(violations, isEmpty, reason: violations.join('\n'));
+    },
+  );
 }

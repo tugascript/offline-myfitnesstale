@@ -28,7 +28,9 @@ class EmptyActiveCardioGoalCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AppEmptyState(
-      icon: Icons.directions_run,
+      illustration: const AppIllustration.emptyState(
+        assetPath: 'assets/svgs/empty_states/empty_cardio_records.svg',
+      ),
       title: 'No active cardio goal',
       actions: [
         SizedBox(

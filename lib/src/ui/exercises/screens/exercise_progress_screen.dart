@@ -183,80 +183,85 @@ class _ExerciseProgressScreenState extends State<ExerciseProgressScreen> {
               controller: _scrollController,
               slivers: [
                 SliverPadding(
-                  padding: EdgeInsets.all(sizes.viewPadding),
-                  sliver: SliverMainAxisGroup(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ExerciseTypeToggle(
-                              key: const ValueKey(
-                                'exercise-progress-type-toggle',
-                              ),
-                              selectedType: _selectedType,
-                              onChanged: (type) {
-                                if (type == _selectedType) return;
-                                setState(() => _selectedType = type);
-                                if (_scrollController.hasClients) {
-                                  _scrollController.jumpTo(0);
-                                }
-                                _loadActiveTab(offset: 0);
-                              },
-                            ),
-                            SizedBox(height: sizes.spacing),
-                          ],
-                        ),
-                      ),
-                      if (_selectedType == ExerciseType.strength) ...[
-                        SliverToBoxAdapter(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              LatestExerciseProgressRecord(
-                                units: units,
-                                onOpenExerciseRecords: _openExerciseRecords,
-                              ),
-                              SizedBox(height: sizes.spacing),
-                            ],
-                          ),
-                        ),
-                        ExerciseProgressHistory(
-                          units: units,
-                          dateRange: _dateRange,
-                          onDateRangeChanged: _onDateRangeChanged,
-                          onOpenExerciseRecords: _openExerciseRecords,
-                          onRetry: () => _loadGlobalStrength(offset: 0),
-                          onLoadMore: () => _loadGlobalStrength(
-                            offset: context
-                                .read<ExerciseRecordCubit>()
-                                .state
-                                .exerciseRecords
-                                .length,
-                          ),
-                        ),
-                      ] else ...[
-                        CardioProgressHistory(
-                          dateRange: _dateRange,
-                          units: units,
-                          onDateRangeChanged: _onDateRangeChanged,
-                          onOpenExerciseRecords: _openExerciseRecords,
-                          onRetry: () => _loadGlobalCardio(offset: 0),
-                          onLoadMore: () => _loadGlobalCardio(
-                            offset: context
-                                .read<ExerciseRecordCubit>()
-                                .state
-                                .cardioRecords
-                                .length,
-                          ),
-                        ),
-                      ],
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: sizes.doubleSpacing),
-                      ),
-                    ],
+                  padding: EdgeInsets.fromLTRB(
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.spacing,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: ExerciseTypeToggle(
+                      key: const ValueKey('exercise-progress-type-toggle'),
+                      selectedType: _selectedType,
+                      onChanged: (type) {
+                        if (type == _selectedType) return;
+                        setState(() => _selectedType = type);
+                        if (_scrollController.hasClients) {
+                          _scrollController.jumpTo(0);
+                        }
+                        _loadActiveTab(offset: 0);
+                      },
+                    ),
                   ),
                 ),
+                if (_selectedType == ExerciseType.strength) ...[
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      sizes.viewPadding,
+                      0,
+                      sizes.viewPadding,
+                      sizes.spacing,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: LatestExerciseProgressRecord(
+                        units: units,
+                        onOpenExerciseRecords: _openExerciseRecords,
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: sizes.viewPadding,
+                    ),
+                    sliver: ExerciseProgressHistory(
+                      units: units,
+                      dateRange: _dateRange,
+                      onDateRangeChanged: _onDateRangeChanged,
+                      onOpenExerciseRecords: _openExerciseRecords,
+                      fillRemaining: true,
+                      bottomClearance: sizes.doubleSpacing,
+                      onRetry: () => _loadGlobalStrength(offset: 0),
+                      onLoadMore: () => _loadGlobalStrength(
+                        offset: context
+                            .read<ExerciseRecordCubit>()
+                            .state
+                            .exerciseRecords
+                            .length,
+                      ),
+                    ),
+                  ),
+                ] else
+                  SliverPadding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: sizes.viewPadding,
+                    ),
+                    sliver: CardioProgressHistory(
+                      dateRange: _dateRange,
+                      units: units,
+                      onDateRangeChanged: _onDateRangeChanged,
+                      onOpenExerciseRecords: _openExerciseRecords,
+                      fillRemaining: true,
+                      bottomClearance: sizes.doubleSpacing,
+                      onRetry: () => _loadGlobalCardio(offset: 0),
+                      onLoadMore: () => _loadGlobalCardio(
+                        offset: context
+                            .read<ExerciseRecordCubit>()
+                            .state
+                            .cardioRecords
+                            .length,
+                      ),
+                    ),
+                  ),
               ],
             ),
           );

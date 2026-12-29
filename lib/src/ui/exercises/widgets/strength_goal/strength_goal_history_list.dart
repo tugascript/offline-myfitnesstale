@@ -82,7 +82,9 @@ class StrengthGoalHistoryList extends StatelessWidget {
         if (!isInitialLoading && history.isEmpty) {
           return AppEmptyState.list(
             message: 'Empty history',
-            icon: Icons.history,
+            illustration: const AppIllustration.compactEmptyState(
+              assetPath: 'assets/svgs/empty_states/empty_history.svg',
+            ),
           );
         }
 

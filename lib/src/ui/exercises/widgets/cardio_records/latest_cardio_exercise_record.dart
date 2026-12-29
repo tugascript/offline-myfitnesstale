@@ -98,7 +98,9 @@ class _LatestCardioExerciseRecordState
 
         if (!isLoading && record == null) {
           return AppEmptyState(
-            icon: Icons.directions_run,
+            illustration: const AppIllustration.emptyState(
+              assetPath: 'assets/svgs/empty_states/empty_cardio_records.svg',
+            ),
             title: 'No Cardio Records Yet',
             subtitle:
                 'Log your first ${widget.exercise.name} session to start tracking progress.',

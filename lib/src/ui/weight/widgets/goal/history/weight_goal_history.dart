@@ -28,7 +28,14 @@ import '../../../view_models/weight_record_cubit.dart';
 import './weight_goal_card.dart';
 
 class WeightGoalHistory extends StatefulWidget {
-  const WeightGoalHistory({super.key});
+  final bool fillRemaining;
+  final double bottomClearance;
+
+  const WeightGoalHistory({
+    super.key,
+    this.fillRemaining = false,
+    this.bottomClearance = 0,
+  });
 
   @override
   State<WeightGoalHistory> createState() => _WeightGoalHistoryState();
@@ -92,6 +99,10 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
                   ),
                 ),
               ),
+              if (widget.bottomClearance > 0)
+                SliverToBoxAdapter(
+                  child: SizedBox(height: widget.bottomClearance),
+                ),
             ],
           );
         }
@@ -129,20 +140,42 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
                       ),
                     ),
                   ),
+                  if (widget.bottomClearance > 0)
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: widget.bottomClearance),
+                    ),
                 ],
               );
             }
 
             if (weightState.weightGoals.isEmpty) {
+              final emptyContent = AppEmptyState.list(
+                message: 'Empty history',
+                scrollable: !widget.fillRemaining,
+                illustration: const AppIllustration.compactEmptyState(
+                  assetPath: 'assets/svgs/empty_states/empty_history.svg',
+                ),
+              );
               return SliverMainAxisGroup(
                 slivers: [
                   headerSliver,
-                  SliverToBoxAdapter(
-                    child: AppEmptyState.list(
-                      message: 'Empty history',
-                      icon: Icons.history,
-                    ),
-                  ),
+                  if (widget.fillRemaining)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          bottom: widget.bottomClearance,
+                        ),
+                        child: emptyContent,
+                      ),
+                    )
+                  else ...[
+                    SliverToBoxAdapter(child: emptyContent),
+                    if (widget.bottomClearance > 0)
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: widget.bottomClearance),
+                      ),
+                  ],
                 ],
               );
             }
@@ -197,6 +230,10 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
                         ),
                       ),
                     ),
+                  ),
+                if (widget.bottomClearance > 0)
+                  SliverToBoxAdapter(
+                    child: SizedBox(height: widget.bottomClearance),
                   ),
               ],
             );

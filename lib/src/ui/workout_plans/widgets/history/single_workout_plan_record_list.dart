@@ -76,7 +76,9 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
       separatorSpacing: sizes.margins,
       emptyState: AppEmptyState.list(
         message: 'No plan records found',
-        icon: Icons.history,
+        illustration: const AppIllustration.compactEmptyState(
+          assetPath: 'assets/svgs/empty_states/empty_history.svg',
+        ),
       ),
       loadingPlaceholder: AppSkeleton(
         enabled: true,

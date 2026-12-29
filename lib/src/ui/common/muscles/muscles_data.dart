@@ -79,7 +79,8 @@ class MusclesData extends StatelessWidget {
                     : null,
                 right: primaryMuscles.isNotEmpty
                     ? MusclesWrap(
-                        title: '💪 Primary Muscles',
+                        leading: Icon(Icons.bolt, size: sizes.subtitleFontSize),
+                        title: 'Primary Muscles',
                         muscles: primaryMuscles,
                       )
                     : null,
@@ -92,7 +93,11 @@ class MusclesData extends StatelessWidget {
                     : null,
                 right: secondaryMuscles.isNotEmpty
                     ? MusclesWrap(
-                        title: '🥈 Secondary Muscles',
+                        leading: Icon(
+                          Icons.adjust,
+                          size: sizes.subtitleFontSize,
+                        ),
+                        title: 'Secondary Muscles',
                         muscles: secondaryMuscles,
                       )
                     : null,
@@ -144,14 +149,20 @@ class _MuscleGroupSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          muscleGroups.length > 1
-              ? '🏋️‍♂️ Muscle Groups'
-              : '🏋️‍♂️ Muscle Group',
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.w600,
-          ),
+        Row(
+          children: [
+            Icon(Icons.workspaces_outline, size: sizes.subtitleFontSize),
+            SizedBox(width: sizes.quarterSpacing),
+            Flexible(
+              child: Text(
+                muscleGroups.length > 1 ? 'Muscle Groups' : 'Muscle Group',
+                style: TextStyle(
+                  fontSize: sizes.subtitleFontSize,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
         ),
         SizedBox(height: sizes.halfSpacing),
         Wrap(
@@ -181,9 +192,10 @@ class _EquipmentData extends StatelessWidget {
         Row(
           children: [
             Icon(Icons.fitness_center, size: sizes.subtitleFontSize),
+            SizedBox(width: sizes.quarterSpacing),
             Flexible(
               child: Text(
-                ' Equipment',
+                'Equipment',
                 style: TextStyle(
                   fontSize: sizes.subtitleFontSize,
                   fontWeight: FontWeight.w600,

@@ -120,51 +120,61 @@ class _ExerciseRecordsListScreenState extends State<ExerciseRecordsListScreen> {
                 child: CustomScrollView(
                   controller: _scrollController,
                   slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.all(sizes.viewPadding),
-                      sliver: SliverMainAxisGroup(
-                        slivers: [
-                          if (selectedExercise.type == ExerciseType.cardio) ...[
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: sizes.doubleSpacing,
-                                ),
-                                child: LatestCardioExerciseRecord(
-                                  exercise: selectedExercise,
-                                  units: units,
-                                ),
-                              ),
-                            ),
-                            CardioExerciseRecordsHistory(
-                              exercise: selectedExercise,
-                              units: units,
-                              scrollController: _scrollController,
-                            ),
-                          ] else ...[
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: EdgeInsets.only(
-                                  bottom: sizes.doubleSpacing,
-                                ),
-                                child: LatestExerciseRecord(
-                                  units: units,
-                                  exercise: selectedExercise,
-                                ),
-                              ),
-                            ),
-                            ExerciseRecordsHistory(
-                              units: units,
-                              exercise: selectedExercise,
-                              scrollController: _scrollController,
-                            ),
-                          ],
-                          SliverToBoxAdapter(
-                            child: SizedBox(height: sizes.buttonSize * 1.5),
+                    if (selectedExercise.type == ExerciseType.cardio) ...[
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.doubleSpacing,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: LatestCardioExerciseRecord(
+                            exercise: selectedExercise,
+                            units: units,
                           ),
-                        ],
+                        ),
                       ),
-                    ),
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: sizes.viewPadding,
+                        ),
+                        sliver: CardioExerciseRecordsHistory(
+                          exercise: selectedExercise,
+                          units: units,
+                          scrollController: _scrollController,
+                          fillRemaining: true,
+                          bottomClearance: sizes.buttonSize * 1.5,
+                        ),
+                      ),
+                    ] else ...[
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.viewPadding,
+                          sizes.doubleSpacing,
+                        ),
+                        sliver: SliverToBoxAdapter(
+                          child: LatestExerciseRecord(
+                            units: units,
+                            exercise: selectedExercise,
+                          ),
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: sizes.viewPadding,
+                        ),
+                        sliver: ExerciseRecordsHistory(
+                          units: units,
+                          exercise: selectedExercise,
+                          scrollController: _scrollController,
+                          fillRemaining: true,
+                          bottomClearance: sizes.buttonSize * 1.5,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

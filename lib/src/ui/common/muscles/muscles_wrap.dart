@@ -44,10 +44,13 @@ class MusclesWrap extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            ?leading,
+            if (leading != null) ...[
+              leading!,
+              SizedBox(width: sizes.quarterSpacing),
+            ],
             Flexible(
               child: Text(
-                leading != null ? ' $title' : title,
+                title,
                 style: TextStyle(
                   fontSize: sizes.subtitleFontSize,
                   fontWeight: FontWeight.w600,

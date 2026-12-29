@@ -144,9 +144,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
-
     return BlocConsumer<ProfileCubit, ProfileState>(
       listener: (context, state) {
         if (_shouldRedirectToOnboarding(state)) {
@@ -205,9 +202,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
               return const SizedBox.shrink();
             }),
           ),
-          bottomNavigationBar: BottomNavigationBar(
-            key: const ValueKey('main-bottom-navigation'),
-            type: BottomNavigationBarType.fixed,
+          bottomNavigationBar: AppBottomNavBar(
+            barKey: const ValueKey('main-bottom-navigation'),
             currentIndex: activeIndex,
             onTap: (index) {
               if (isHomeLoading) return;
@@ -219,26 +215,22 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
                 }
               });
             },
-            selectedItemColor: colors.primary,
-            unselectedItemColor: colors.textSubtle,
-            selectedFontSize: sizes.fontSize,
-            unselectedFontSize: sizes.fontSize,
-            items: [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.home, size: sizes.iconLg),
+            items: const [
+              AppBottomNavItem.svg(
                 label: 'Home',
+                svgAssetPath: 'assets/svgs/navigation/nav_home.svg',
               ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.fitness_center, size: sizes.iconLg),
+              AppBottomNavItem.svg(
                 label: 'Plan',
+                svgAssetPath: 'assets/svgs/navigation/nav_plan.svg',
               ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.restaurant_menu, size: sizes.iconLg),
+              AppBottomNavItem.svg(
                 label: 'Macros',
+                svgAssetPath: 'assets/svgs/navigation/nav_macros.svg',
               ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.person, size: sizes.iconLg),
+              AppBottomNavItem.svg(
                 label: 'Profile',
+                svgAssetPath: 'assets/svgs/navigation/nav_profile.svg',
               ),
             ],
           ),

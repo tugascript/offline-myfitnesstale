@@ -145,7 +145,12 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
               controller: _scrollController,
               slivers: [
                 SliverPadding(
-                  padding: EdgeInsets.all(sizes.viewPadding),
+                  padding: EdgeInsets.fromLTRB(
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.viewPadding,
+                    sizes.doubleSpacing,
+                  ),
                   sliver: SliverMainAxisGroup(
                     slivers: [
                       SliverToBoxAdapter(
@@ -156,38 +161,40 @@ class _MacroGoalsScreenState extends State<MacroGoalsScreen> {
                         ),
                       ),
                       SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.only(bottom: sizes.doubleSpacing),
-                          child: ActiveMacroGoal(
-                            activeGoal: state.activeGoal,
-                            isLoading: state.isLoadingActiveGoal,
-                            hasLoaded: state.hasLoadedActiveGoal,
-                            hasError: state.activeGoalError != null,
-                            onCreateGoal: _openGoalEditor,
-                            onEditGoal: (goal) =>
-                                _openGoalEditor(existingGoal: goal),
-                            onRetry: () => context
-                                .read<MacroTrackingCubit>()
-                                .getActiveMacroGoal(),
-                          ),
+                        child: ActiveMacroGoal(
+                          activeGoal: state.activeGoal,
+                          isLoading: state.isLoadingActiveGoal,
+                          hasLoaded: state.hasLoadedActiveGoal,
+                          hasError: state.activeGoalError != null,
+                          onCreateGoal: _openGoalEditor,
+                          onEditGoal: (goal) =>
+                              _openGoalEditor(existingGoal: goal),
+                          onRetry: () => context
+                              .read<MacroTrackingCubit>()
+                              .getActiveMacroGoal(),
                         ),
                       ),
-                      MacroGoalHistory(
-                        goals: state.goalHistory,
-                        activeGoalId: state.activeGoal?.id,
-                        isLoading: state.isLoadingGoalHistory,
-                        hasLoaded: state.hasLoadedGoalHistory,
-                        hasError: state.goalHistoryError != null,
-                        errorDescription: state.goalHistoryError?.description,
-                        onRetry: () =>
-                            context.read<MacroTrackingCubit>().getMacroGoals(),
-                        onLoadMoreRetry: () =>
-                            context.read<MacroTrackingCubit>().getMacroGoals(
-                              offset: state.goalHistory.length,
-                              limit: state.goalPagination.limit,
-                            ),
-                      ),
                     ],
+                  ),
+                ),
+                SliverPadding(
+                  padding: EdgeInsets.symmetric(horizontal: sizes.viewPadding),
+                  sliver: MacroGoalHistory(
+                    goals: state.goalHistory,
+                    activeGoalId: state.activeGoal?.id,
+                    isLoading: state.isLoadingGoalHistory,
+                    hasLoaded: state.hasLoadedGoalHistory,
+                    hasError: state.goalHistoryError != null,
+                    errorDescription: state.goalHistoryError?.description,
+                    fillRemaining: true,
+                    bottomClearance: sizes.buttonSize * 1.5,
+                    onRetry: () =>
+                        context.read<MacroTrackingCubit>().getMacroGoals(),
+                    onLoadMoreRetry: () =>
+                        context.read<MacroTrackingCubit>().getMacroGoals(
+                          offset: state.goalHistory.length,
+                          limit: state.goalPagination.limit,
+                        ),
                   ),
                 ),
               ],

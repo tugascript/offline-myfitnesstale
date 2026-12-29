@@ -39,6 +39,8 @@ class ExerciseProgressHistory extends StatelessWidget {
   final Future<void> Function(int exerciseId) onOpenExerciseRecords;
   final VoidCallback? onRetry;
   final VoidCallback? onLoadMore;
+  final bool fillRemaining;
+  final double bottomClearance;
 
   const ExerciseProgressHistory({
     super.key,
@@ -48,6 +50,8 @@ class ExerciseProgressHistory extends StatelessWidget {
     required this.onOpenExerciseRecords,
     this.onRetry,
     this.onLoadMore,
+    this.fillRemaining = false,
+    this.bottomClearance = 0,
   });
 
   void _defaultRetry(BuildContext context) {
@@ -123,15 +127,24 @@ class ExerciseProgressHistory extends StatelessWidget {
             SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
           ];
         } else if (!isLoading && records.isEmpty) {
-          bodySlivers = [
-            SliverToBoxAdapter(
-              child: AppEmptyState.list(
-                height: AppBreakPoint.fromContext(context).height / 3,
-                message: 'Empty history',
-                icon: Icons.history,
-              ),
+          final emptyContent = AppEmptyState.list(
+            message: 'Empty history',
+            scrollable: !fillRemaining,
+            illustration: const AppIllustration.compactEmptyState(
+              assetPath: 'assets/svgs/empty_states/empty_history.svg',
             ),
-          ];
+          );
+          bodySlivers = fillRemaining
+              ? [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: bottomClearance),
+                      child: emptyContent,
+                    ),
+                  ),
+                ]
+              : [SliverToBoxAdapter(child: emptyContent)];
         } else {
           bodySlivers = [
             SliverList.separated(
@@ -159,9 +172,14 @@ class ExerciseProgressHistory extends StatelessWidget {
           ];
         }
 
+        final isEmpty = !isLoading && records.isEmpty;
         return RecordHistorySliverShell(
           headerSliver: headerSliver,
-          bodySlivers: bodySlivers,
+          bodySlivers: [
+            ...bodySlivers,
+            if (!(fillRemaining && isEmpty) && bottomClearance > 0)
+              SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
+          ],
         );
       },
     );

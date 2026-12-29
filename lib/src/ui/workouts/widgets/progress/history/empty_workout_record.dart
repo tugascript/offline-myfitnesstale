@@ -37,7 +37,9 @@ class EmptyWorkoutRecord extends StatelessWidget {
     final sizes = context.appSizes;
 
     return AppEmptyState(
-      emoji: '🏋️',
+      illustration: const AppIllustration.emptyState(
+        assetPath: 'assets/svgs/empty_states/empty_exercise_records.svg',
+      ),
       title: 'No workout records',
       actions: [
         if (workoutId != null)

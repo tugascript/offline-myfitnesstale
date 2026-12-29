@@ -67,6 +67,8 @@ class MacroGoalHistory extends StatelessWidget {
   final String? errorDescription;
   final VoidCallback? onRetry;
   final VoidCallback? onLoadMoreRetry;
+  final bool fillRemaining;
+  final double bottomClearance;
 
   const MacroGoalHistory({
     super.key,
@@ -78,6 +80,8 @@ class MacroGoalHistory extends StatelessWidget {
     this.errorDescription,
     this.onRetry,
     this.onLoadMoreRetry,
+    this.fillRemaining = false,
+    this.bottomClearance = 0,
   });
 
   @override
@@ -88,37 +92,64 @@ class MacroGoalHistory extends StatelessWidget {
         isLoading || (!hasLoaded && !hasError && history.isEmpty);
 
     if (!showSkeleton && hasError && history.isEmpty) {
-      final errorWidget = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildHeader(sizes),
-          SizedBox(height: sizes.spacing),
-          AppCard(
-            fullWidth: true,
-            padding: EdgeInsets.all(sizes.doublePadding),
-            child: AppErrorState(
-              title: 'Could not load macro goals history',
-              actionLabel: onRetry != null ? 'Retry' : null,
-              actionIcon: Icons.refresh,
-              actionButtonKey: const ValueKey('macro-goal-history-retry'),
-              onAction: onRetry,
+      return SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: sizes.spacing),
+              child: _buildHeader(sizes),
             ),
           ),
+          SliverToBoxAdapter(
+            child: AppCard(
+              fullWidth: true,
+              padding: EdgeInsets.all(sizes.doublePadding),
+              child: AppErrorState(
+                title: 'Could not load macro goals history',
+                actionLabel: onRetry != null ? 'Retry' : null,
+                actionIcon: Icons.refresh,
+                actionButtonKey: const ValueKey('macro-goal-history-retry'),
+                onAction: onRetry,
+              ),
+            ),
+          ),
+          if (bottomClearance > 0)
+            SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
         ],
       );
-      return SliverToBoxAdapter(child: errorWidget);
     }
 
     if (!showSkeleton && history.isEmpty) {
-      final emptyWidget = Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildHeader(sizes),
-          SizedBox(height: sizes.spacing),
-          AppEmptyState.list(message: 'Empty history', icon: Icons.history),
+      final emptyContent = AppEmptyState.list(
+        message: 'Empty history',
+        scrollable: !fillRemaining,
+        illustration: const AppIllustration.compactEmptyState(
+          assetPath: 'assets/svgs/empty_states/empty_history.svg',
+        ),
+      );
+      return SliverMainAxisGroup(
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: sizes.spacing),
+              child: _buildHeader(sizes),
+            ),
+          ),
+          if (fillRemaining)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: bottomClearance),
+                child: emptyContent,
+              ),
+            )
+          else ...[
+            SliverToBoxAdapter(child: emptyContent),
+            if (bottomClearance > 0)
+              SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
+          ],
         ],
       );
-      return SliverToBoxAdapter(child: emptyWidget);
     }
 
     final showInitialSkeleton = showSkeleton && history.isEmpty;
@@ -166,16 +197,15 @@ class MacroGoalHistory extends StatelessWidget {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.only(
-              left: sizes.halfSpacing,
-              bottom: sizes.spacing,
-            ),
+            padding: EdgeInsets.only(bottom: sizes.spacing),
             child: _buildHeader(sizes),
           ),
         ),
         showInitialSkeleton
             ? AppSkeleton.sliver(enabled: true, sliver: sliverList)
             : sliverList,
+        if (bottomClearance > 0)
+          SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
       ],
     );
   }

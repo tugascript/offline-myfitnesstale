@@ -41,12 +41,16 @@ class CardioExerciseRecordsHistory extends StatefulWidget {
   final ExerciseDto exercise;
   final Units units;
   final ScrollController? scrollController;
+  final bool fillRemaining;
+  final double bottomClearance;
 
   const CardioExerciseRecordsHistory({
     super.key,
     required this.exercise,
     this.units = Units.metric,
     this.scrollController,
+    this.fillRemaining = false,
+    this.bottomClearance = 0,
   });
 
   @override
@@ -149,7 +153,7 @@ class _CardioExerciseRecordsHistoryState
   void _applyDateRange(DateTimeRange? nextRange) {
     if (HistoryDatePolicy.isSameCalendarRange(nextRange, _dateRange)) return;
     setState(() => _dateRange = nextRange);
-    if (!_showChart && (widget.scrollController?.hasClients ?? false)) {
+    if (widget.scrollController?.hasClients ?? false) {
       widget.scrollController!.jumpTo(0);
     }
     _load(pagination: _initialPagination);
@@ -244,15 +248,27 @@ class _CardioExerciseRecordsHistoryState
             SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
           ];
         } else if (!isLoading && records.isEmpty) {
-          bodySlivers = const [
-            SliverToBoxAdapter(
-              child: AppEmptyState(
-                icon: Icons.history,
-                title: 'No Records in Range',
-                subtitle: 'Try expanding the date range or log a new record.',
-              ),
+          final emptyContent = AppEmptyState.list(
+            message: 'No Records in Range',
+            subtitle: 'Try expanding the date range or log a new record.',
+            scrollable: !widget.fillRemaining,
+            illustration: AppIllustration.compactEmptyState(
+              assetPath: _showChart
+                  ? 'assets/svgs/empty_states/empty_chart.svg'
+                  : 'assets/svgs/empty_states/empty_history.svg',
             ),
-          ];
+          );
+          bodySlivers = widget.fillRemaining
+              ? [
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: widget.bottomClearance),
+                      child: emptyContent,
+                    ),
+                  ),
+                ]
+              : [SliverToBoxAdapter(child: emptyContent)];
         } else if (_showChart) {
           bodySlivers = [
             SliverToBoxAdapter(
@@ -305,9 +321,17 @@ class _CardioExerciseRecordsHistoryState
           ];
         }
 
+        final isEmpty = !isLoading && records.isEmpty;
         return RecordHistorySliverShell(
           headerSliver: headerSliver,
-          bodySlivers: bodySlivers,
+          bodySlivers: [
+            ...bodySlivers,
+            if (!(widget.fillRemaining && isEmpty) &&
+                widget.bottomClearance > 0)
+              SliverToBoxAdapter(
+                child: SizedBox(height: widget.bottomClearance),
+              ),
+          ],
         );
       },
     );
