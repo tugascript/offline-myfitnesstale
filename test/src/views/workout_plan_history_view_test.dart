@@ -265,10 +265,13 @@ void main() {
       );
 
       expect(find.text('In Progress'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Completed'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('Completed'), findsOneWidget);
       expect(find.textContaining('Completed:'), findsOneWidget);
-      await tester.ensureVisible(find.byType(SingleWorkoutPlanRecordList));
-      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.text('Abandoned'),
         200,
@@ -320,6 +323,11 @@ void main() {
       );
 
       expect(find.text('Upper/Lower Split'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Push/Pull/Legs'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('Push/Pull/Legs'), findsOneWidget);
     },
   );
