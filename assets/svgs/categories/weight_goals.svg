@@ -1,18 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linecap="square" stroke-linejoin="miter">
-  <rect x="8" y="10" width="48" height="46" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
-  <rect x="16" y="16" width="32" height="16" fill="none" stroke="#111111" stroke-width="2"/>
-  <line x1="20" y1="24" x2="20" y2="20" stroke="#777777" stroke-width="1.5"/>
-  <line x1="26" y1="24" x2="26" y2="18" stroke="#777777" stroke-width="1.5"/>
-  <line x1="32" y1="24" x2="32" y2="20" stroke="#777777" stroke-width="1.5"/>
-  <line x1="38" y1="24" x2="38" y2="18" stroke="#777777" stroke-width="1.5"/>
-  <line x1="44" y1="24" x2="44" y2="20" stroke="#777777" stroke-width="1.5"/>
-  <line x1="32" y1="30" x2="38" y2="20" stroke="#FF6B00" stroke-width="2.5"/>
-  <rect x="29" y="28" width="6" height="4" fill="#FF6B00"/>
-  <polyline points="16,46.5 25,41 33,44 44.2,37.1" stroke="#FF6B00" stroke-width="2.5"/>
-  <polyline points="40,36 46,36 46,42" stroke="#FF6B00" stroke-width="2.5"/>
+  <rect x="8" y="8" width="48" height="48" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
+  <rect x="16" y="14" width="32" height="14" fill="none" stroke="#111111" stroke-width="2"/>
+  <line x1="20" y1="25" x2="20" y2="22" stroke="#777777" stroke-width="1.5"/>
+  <line x1="26" y1="25" x2="26" y2="20" stroke="#777777" stroke-width="1.5"/>
+  <line x1="32" y1="25" x2="32" y2="17" stroke="#FF6B00" stroke-width="1.5"/>
+  <line x1="38" y1="25" x2="38" y2="20" stroke="#777777" stroke-width="1.5"/>
+  <line x1="44" y1="25" x2="44" y2="22" stroke="#777777" stroke-width="1.5"/>
+  <line x1="32" y1="28" x2="36" y2="19" stroke="#FF6B00" stroke-width="2"/>
+  <polyline points="16,46 25,40 33,44 43,34" stroke="#FF6B00" stroke-width="2"/>
+  <polyline points="39,33 44,33 44,38" stroke="#FF6B00" stroke-width="2"/>
   <line x1="16" y1="50" x2="48" y2="50" stroke="#777777" stroke-width="1.5"/>
-  <line x1="2" y1="2" x2="8" y2="2" stroke="#777777" stroke-width="1.5"/>
-  <line x1="2" y1="2" x2="2" y2="8" stroke="#777777" stroke-width="1.5"/>
-  <line x1="56" y1="62" x2="62" y2="62" stroke="#777777" stroke-width="1.5"/>
-  <line x1="62" y1="56" x2="62" y2="62" stroke="#777777" stroke-width="1.5"/>
 </svg>

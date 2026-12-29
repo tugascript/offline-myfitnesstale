@@ -11,8 +11,4 @@
   <rect x="108" y="64" width="28" height="16" stroke="#777777" stroke-width="1.5" stroke-dasharray="4 3"/>
   <line x1="76" y1="47" x2="84" y2="47" stroke="#FF6B00" stroke-width="2"/>
   <line x1="80" y1="43" x2="80" y2="51" stroke="#FF6B00" stroke-width="2"/>
-  <line x1="6" y1="6" x2="16" y2="6" stroke="#777777" stroke-width="1.5"/>
-  <line x1="6" y1="6" x2="6" y2="16" stroke="#777777" stroke-width="1.5"/>
-  <line x1="144" y1="94" x2="154" y2="94" stroke="#777777" stroke-width="1.5"/>
-  <line x1="154" y1="84" x2="154" y2="94" stroke="#777777" stroke-width="1.5"/>
 </svg>

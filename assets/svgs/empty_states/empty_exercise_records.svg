@@ -7,8 +7,4 @@
   <rect x="116" y="38" width="10" height="24" fill="#111111"/>
   <line x1="68" y1="22" x2="92" y2="22" stroke="#777777" stroke-width="1.5" stroke-dasharray="3 3"/>
   <line x1="68" y1="78" x2="92" y2="78" stroke="#777777" stroke-width="1.5" stroke-dasharray="3 3"/>
-  <line x1="8" y1="6" x2="18" y2="6" stroke="#777777" stroke-width="1.5"/>
-  <line x1="8" y1="6" x2="8" y2="16" stroke="#777777" stroke-width="1.5"/>
-  <line x1="142" y1="94" x2="152" y2="94" stroke="#777777" stroke-width="1.5"/>
-  <line x1="152" y1="84" x2="152" y2="94" stroke="#777777" stroke-width="1.5"/>
 </svg>
