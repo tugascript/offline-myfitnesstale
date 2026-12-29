@@ -48,7 +48,6 @@ import 'package:myfitnesstale/src/ui/exercises/screens/exercises_list_screen.dar
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/states/exercise_record_state.dart';
-import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/cardio_goal_history_list.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/create_cardio_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/edit_cardio_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/details/cardio_exercise_details_section.dart';
@@ -1943,13 +1942,7 @@ void main() {
         ),
         findsWidgets,
       );
-      final historyListView = find.descendant(
-        of: find.byType(StrengthGoalHistoryList),
-        matching: find.byType(ListView),
-      );
-      await tester.ensureVisible(historyListView);
-      await tester.pumpAndSettle();
-      await tester.drag(historyListView, const Offset(0, -1200));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
       await tester.pumpAndSettle();
 
       expect(
@@ -2519,14 +2512,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(recordCubit.deletedCardioGoalIds, [1]);
 
-      // Scroll cardio history list to trigger pagination.
-      final historyListView = find.descendant(
-        of: find.byType(CardioGoalHistoryList),
-        matching: find.byType(ListView),
-      );
-      await tester.ensureVisible(historyListView);
-      await tester.pumpAndSettle();
-      await tester.drag(historyListView, const Offset(0, -3000));
+      // Scroll cardio history sliver to trigger pagination.
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
       await tester.pumpAndSettle();
       expect(
         recordCubit.getCardioGoalsCalls.any((call) => call.$2 == 11),

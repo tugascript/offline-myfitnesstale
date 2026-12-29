@@ -258,11 +258,10 @@ void main() {
         home: Scaffold(
           body: BlocProvider<WorkoutPlanRecordCubit>.value(
             value: cubit,
-            child: Builder(
-              builder: (context) => WorkoutPlanRecordHistory(
-                units: Units.metric,
-                workoutPlanId: 1,
-              ),
+            child: const CustomScrollView(
+              slivers: [
+                WorkoutPlanRecordHistory(units: Units.metric, workoutPlanId: 1),
+              ],
             ),
           ),
         ),

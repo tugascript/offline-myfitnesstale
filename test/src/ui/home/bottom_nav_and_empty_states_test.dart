@@ -15,12 +15,16 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/workout_record_repository.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/empty_active_cardio_goal_card.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/progress/empty_exercise_progress_record.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/records/empty_exercise_record.dart';
@@ -30,7 +34,30 @@ import 'package:myfitnesstale/src/ui/macros/widgets/goals/macro_goal_history.dar
 import 'package:myfitnesstale/src/ui/weight/widgets/goal/active/empty_weight_goal.dart';
 import 'package:myfitnesstale/src/ui/weight/widgets/records/empty_weight_record.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/history/empty_workout_plan_record.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/states/workout_record_state.dart';
+import 'package:myfitnesstale/src/ui/workouts/view_models/workout_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/progress/history/empty_workout_record.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/progress/history/workout_record_history.dart';
+
+class _FakeWorkoutRecordCubit extends WorkoutRecordCubit {
+  int getWorkoutRecordsCalls = 0;
+
+  _FakeWorkoutRecordCubit(WorkoutRecordState initialState)
+    : super(workoutRecordRepository: WorkoutRecordRepository.create()) {
+    emit(initialState);
+  }
+
+  @override
+  Future<void> getWorkoutRecords({
+    int? workoutId,
+    (DateTime, DateTime)? dateRange,
+    bool? skipSkipped,
+    int? limit,
+    int? offset,
+  }) async {
+    getWorkoutRecordsCalls++;
+  }
+}
 
 const List<AppBottomNavItem> _navItems = [
   AppBottomNavItem.svg(
@@ -84,10 +111,17 @@ void main() {
         expect(innerBar.currentIndex, 0);
         expect(innerBar.type, BottomNavigationBarType.fixed);
 
-        // Indicator CustomPaint renders above the inner BottomNavigationBar.
+        // Indicator CustomPaint is isolated in a RepaintBoundary above BottomNavigationBar.
         final indicatorPaint = find.descendant(
           of: find.byType(AppBottomNavBar),
           matching: find.byType(CustomPaint),
+        );
+        expect(
+          find.ancestor(
+            of: indicatorPaint.first,
+            matching: find.byType(RepaintBoundary),
+          ),
+          findsWidgets,
         );
         final indicatorRect = tester.getRect(indicatorPaint.first);
         final barRect = tester.getRect(find.byKey(barKey));
@@ -133,22 +167,29 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('returns SizedBox.shrink when items is empty', (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ThemeGenerator.lightTheme,
-          home: Scaffold(
-            body: AppBottomNavBar(
-              items: const [],
-              currentIndex: 0,
-              onTap: (_) {},
+    testWidgets('returns SizedBox.shrink when items has fewer than 2 entries', (
+      tester,
+    ) async {
+      for (final items in [
+        const <AppBottomNavItem>[],
+        [_navItems.first],
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: AppBottomNavBar(
+                items: items,
+                currentIndex: 0,
+                onTap: (_) {},
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.byType(BottomNavigationBar), findsNothing);
+        expect(find.byType(BottomNavigationBar), findsNothing);
+      }
     });
 
     testWidgets(
@@ -352,5 +393,96 @@ void main() {
         },
       );
     }
+
+    testWidgets(
+      'WorkoutRecordHistory renders AppErrorState and invokes retry key',
+      (tester) async {
+        final cubit = _FakeWorkoutRecordCubit(
+          WorkoutRecordState.initial().copyWith(
+            isLoadingRecords: false,
+            recordsError: const Nullable(
+              ErrorState(
+                type: 'test',
+                description: 'Network-free DB read failed',
+              ),
+            ),
+          ),
+        );
+        addTearDown(cubit.close);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: BlocProvider<WorkoutRecordCubit>.value(
+              value: cubit,
+              child: const Scaffold(
+                body: CustomScrollView(
+                  slivers: [WorkoutRecordHistory(units: Units.metric)],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(AppErrorState), findsOneWidget);
+        final callsBeforeRetry = cubit.getWorkoutRecordsCalls;
+        await tester.tap(
+          find.byKey(const ValueKey('workout-records-history-retry')),
+        );
+        await tester.pump();
+        expect(cubit.getWorkoutRecordsCalls, callsBeforeRetry + 1);
+      },
+    );
+
+    testWidgets(
+      'WorkoutRecordHistory centers empty state with zero spurious scroll',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        final cubit = _FakeWorkoutRecordCubit(
+          WorkoutRecordState.initial().copyWith(isLoadingRecords: false),
+        );
+        addTearDown(cubit.close);
+
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.darkTheme,
+            home: BlocProvider<WorkoutRecordCubit>.value(
+              value: cubit,
+              child: Scaffold(
+                body: CustomScrollView(
+                  controller: controller,
+                  slivers: [
+                    const SliverToBoxAdapter(child: SizedBox(height: 180)),
+                    SliverPadding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      sliver: WorkoutRecordHistory(
+                        units: Units.metric,
+                        scrollController: controller,
+                        bottomClearance: 96,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(controller.position.maxScrollExtent, 0.0);
+        final emptyRect = tester.getRect(find.byType(AppEmptyState));
+        expect(emptyRect.center.dx, closeTo(195.0, 2.0));
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }
