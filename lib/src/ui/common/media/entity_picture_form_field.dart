@@ -404,11 +404,15 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
     );
   }
 
+  void _clearCachedUploadSelection() {
+    _rawPickedBytes = null;
+    _uploadedBytes = null;
+    _existingLocalPicture = null;
+  }
+
   void _clearUploadedPhoto() {
     setState(() {
-      _rawPickedBytes = null;
-      _uploadedBytes = null;
-      _existingLocalPicture = null;
+      _clearCachedUploadSelection();
       _uploadError = null;
       _sourceMode = EntityPictureSourceMode.none;
     });
@@ -473,9 +477,17 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
           onSelectionChanged: isBusy
               ? (_) {}
               : (selected) {
+                  final nextMode = selected.first;
                   setState(() {
-                    _sourceMode = selected.first;
+                    _sourceMode = nextMode;
                     _uploadError = null;
+                    if (nextMode == EntityPictureSourceMode.none ||
+                        (nextMode == EntityPictureSourceMode.url &&
+                            PictureUtils.isValidNetworkUrl(
+                              _urlController.text.trim(),
+                            ))) {
+                      _clearCachedUploadSelection();
+                    }
                   });
                   _emitChanged();
                 },
@@ -491,6 +503,9 @@ class EntityPictureFormFieldState extends State<EntityPictureFormField> {
             labelText: 'Photo URL',
             hintText: widget.urlHintText,
             onChanged: (value) {
+              if (PictureUtils.isValidNetworkUrl(value.trim())) {
+                _clearCachedUploadSelection();
+              }
               _emitChanged();
               _urlPreviewDebounce?.cancel();
               _urlPreviewDebounce = Timer(

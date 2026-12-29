@@ -22,6 +22,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:myfitnesstale/src/data/repositories/core/dtos/picture_dto.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 
@@ -109,6 +111,80 @@ void main() {
         find.text('Please upload a 4:3 photo or select None'),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'clears cached local upload after committing None or valid URL, keeps it across invalid URL',
+    (tester) async {
+      EntityPictureSelection? latest;
+      const staged = PictureDto(
+        storage: PictureStorage.files,
+        uri: 'staged.jpg',
+      );
+
+      Widget buildField() => MaterialApp(
+        theme: ThemeGenerator.lightTheme,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: EntityPictureFormField(
+              initialPicture: staged,
+              onChanged: (selection) => latest = selection,
+            ),
+          ),
+        ),
+      );
+
+      // 1. Invalid URL keeps cached local selection alive.
+      await tester.pumpWidget(buildField());
+      await tester.tap(find.text('URL'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Photo URL'),
+        'https://',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Upload'));
+      await tester.pumpAndSettle();
+      expect(latest?.picture?.uri, 'staged.jpg');
+
+      // 2. Valid URL clears cached local selection.
+      await tester.tap(find.text('URL'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Photo URL'),
+        'https://example.com/a.jpg',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Upload'));
+      await tester.pumpAndSettle();
+      expect(latest?.picture, isNull);
+      expect(latest?.hasUpload, isFalse);
+
+      // 3. Selecting None clears cached local selection.
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeGenerator.lightTheme,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: EntityPictureFormField(
+                key: const ValueKey('none-case'),
+                initialPicture: staged,
+                onChanged: (selection) => latest = selection,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('None'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Upload'));
+      await tester.pumpAndSettle();
+      expect(latest?.picture, isNull);
+      expect(latest?.hasUpload, isFalse);
       expect(tester.takeException(), isNull);
     },
   );
