@@ -12,8 +12,4 @@
   <rect x="44" y="36" width="9" height="5" fill="#FF6B00"/>
   <rect x="11" y="47.5" width="9" height="5" fill="#111111"/>
   <rect x="27.5" y="47.5" width="9" height="5" fill="#111111"/>
-  <line x1="2" y1="2" x2="8" y2="2" stroke="#777777" stroke-width="1.5"/>
-  <line x1="2" y1="2" x2="2" y2="8" stroke="#777777" stroke-width="1.5"/>
-  <line x1="56" y1="62" x2="62" y2="62" stroke="#777777" stroke-width="1.5"/>
-  <line x1="62" y1="56" x2="62" y2="62" stroke="#777777" stroke-width="1.5"/>
 </svg>

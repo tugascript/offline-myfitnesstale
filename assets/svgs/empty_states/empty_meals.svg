@@ -10,8 +10,4 @@
   <rect x="119" y="26" width="10" height="22" stroke="#FF6B00" stroke-width="2"/>
   <line x1="74" y1="50" x2="86" y2="50" stroke="#FF6B00" stroke-width="2"/>
   <line x1="80" y1="44" x2="80" y2="56" stroke="#FF6B00" stroke-width="2"/>
-  <line x1="6" y1="6" x2="16" y2="6" stroke="#777777" stroke-width="1.5"/>
-  <line x1="6" y1="6" x2="6" y2="16" stroke="#777777" stroke-width="1.5"/>
-  <line x1="144" y1="94" x2="154" y2="94" stroke="#777777" stroke-width="1.5"/>
-  <line x1="154" y1="84" x2="154" y2="94" stroke="#777777" stroke-width="1.5"/>
 </svg>

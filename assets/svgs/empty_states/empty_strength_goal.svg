@@ -8,8 +8,4 @@
   <line x1="48" y1="68" x2="60" y2="68" stroke="#777777" stroke-width="1.5"/>
   <line x1="72" y1="54" x2="84" y2="54" stroke="#777777" stroke-width="1.5"/>
   <line x1="96" y1="40" x2="112" y2="40" stroke="#FF6B00" stroke-width="1.5"/>
-  <line x1="8" y1="6" x2="18" y2="6" stroke="#777777" stroke-width="1.5"/>
-  <line x1="8" y1="6" x2="8" y2="16" stroke="#777777" stroke-width="1.5"/>
-  <line x1="142" y1="94" x2="152" y2="94" stroke="#777777" stroke-width="1.5"/>
-  <line x1="152" y1="84" x2="152" y2="94" stroke="#777777" stroke-width="1.5"/>
 </svg>
