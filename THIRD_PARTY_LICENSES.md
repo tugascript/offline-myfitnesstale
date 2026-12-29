@@ -1,6 +1,6 @@
 # Third-Party Licenses & Asset Provenance
 
-All 18 blueprint SVGs under `assets/svgs/` are original GPL-3.0 geometric assets authored in-repo (zero third-party graphics; see `LICENSE`).
+All 18 blueprint SVGs under `assets/svgs/` (`categories/`, `navigation/`, and `empty_states/`) are original GPL-3.0 geometric assets authored in-repo (zero third-party graphics; see `LICENSE`). The remaining 2 SVG files under `assets/svgs/` (`muscles.svg` and `muscles-front-back.svg`) are the pre-existing anatomy diagrams.
 
 | Asset Path | ViewBox | License |
 |---|---|---|

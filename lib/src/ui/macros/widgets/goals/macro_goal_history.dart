@@ -99,39 +99,21 @@ class MacroGoalHistory extends StatelessWidget {
     );
 
     if (!showSkeleton && hasError && history.isEmpty) {
-      return RecordHistorySliverShell(
+      return RecordHistorySliverShell.error(
         headerSliver: headerSliver,
+        title: 'Could not load macro goals history',
+        retryButtonKey: const ValueKey('macro-goal-history-retry'),
+        cardPadding: EdgeInsets.all(sizes.doublePadding),
         bottomClearance: bottomClearance,
-        bodySlivers: [
-          SliverToBoxAdapter(
-            child: AppCard(
-              fullWidth: true,
-              padding: EdgeInsets.all(sizes.doublePadding),
-              child: AppErrorState(
-                title: 'Could not load macro goals history',
-                actionLabel: onRetry != null ? 'Retry' : null,
-                actionIcon: Icons.refresh,
-                actionButtonKey: const ValueKey('macro-goal-history-retry'),
-                onAction: onRetry,
-              ),
-            ),
-          ),
-        ],
+        onRetry: onRetry,
       );
     }
 
     if (!showSkeleton && history.isEmpty) {
-      return RecordHistorySliverShell.empty(
+      return RecordHistorySliverShell.emptyHistory(
         headerSliver: headerSliver,
         fillRemaining: fillRemaining,
         bottomClearance: bottomClearance,
-        child: AppEmptyState.list(
-          message: 'Empty history',
-          scrollable: !fillRemaining,
-          illustration: const AppIllustration.compactEmptyState(
-            assetPath: 'assets/svgs/empty_states/empty_history.svg',
-          ),
-        ),
       );
     }
 

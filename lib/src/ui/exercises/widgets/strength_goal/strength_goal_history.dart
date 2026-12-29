@@ -43,31 +43,19 @@ class StrengthGoalHistory extends StatefulWidget {
   State<StrengthGoalHistory> createState() => _StrengthGoalHistoryState();
 }
 
-class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
+class _StrengthGoalHistoryState extends State<StrengthGoalHistory>
+    with ScrollPaginationMixin {
   @override
-  void initState() {
-    super.initState();
-    widget.scrollController?.addListener(_onScroll);
-  }
+  ScrollController? get paginationScrollController => widget.scrollController;
 
   @override
   void didUpdateWidget(covariant StrengthGoalHistory oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.scrollController != widget.scrollController) {
-      oldWidget.scrollController?.removeListener(_onScroll);
-      widget.scrollController?.addListener(_onScroll);
-    }
+    updatePaginationListener(oldWidget.scrollController);
   }
 
   @override
-  void dispose() {
-    widget.scrollController?.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!isNearScrollBottom(widget.scrollController)) return;
-
+  void onNearScrollBottom() {
     final cubit = context.read<ExerciseRecordCubit>();
     final state = cubit.state;
     final hasMore =
@@ -114,49 +102,29 @@ class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
         if (!state.isGoalsLoading &&
             history.isEmpty &&
             state.goalsError != null) {
-          return RecordHistorySliverShell(
+          return RecordHistorySliverShell.error(
             headerSliver: headerSliver,
+            title: 'Could not load strength goals history',
+            retryButtonKey: const ValueKey('strength-goal-history-retry'),
+            cardPadding: EdgeInsets.all(sizes.doublePadding),
             bottomClearance: widget.bottomClearance,
-            bodySlivers: [
-              SliverToBoxAdapter(
-                child: AppCard(
-                  fullWidth: true,
-                  padding: EdgeInsets.all(sizes.doublePadding),
-                  child: AppErrorState(
-                    title: 'Could not load strength goals history',
-                    actionLabel: 'Retry',
-                    actionIcon: Icons.refresh,
-                    actionButtonKey: const ValueKey(
-                      'strength-goal-history-retry',
-                    ),
-                    onAction: () {
-                      final pagination = state.strengthGoalPagination;
-                      context.read<ExerciseRecordCubit>().getStrengthGoals(
-                        exerciseId: pagination.exerciseId,
-                        skipInProgress: pagination.skipInProgress,
-                        limit: pagination.limit,
-                        offset: 0,
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ],
+            onRetry: () {
+              final pagination = state.strengthGoalPagination;
+              context.read<ExerciseRecordCubit>().getStrengthGoals(
+                exerciseId: pagination.exerciseId,
+                skipInProgress: pagination.skipInProgress,
+                limit: pagination.limit,
+                offset: 0,
+              );
+            },
           );
         }
 
         if (!state.isGoalsLoading && history.isEmpty) {
-          return RecordHistorySliverShell.empty(
+          return RecordHistorySliverShell.emptyHistory(
             headerSliver: headerSliver,
             fillRemaining: widget.fillRemaining,
             bottomClearance: widget.bottomClearance,
-            child: AppEmptyState.list(
-              message: 'Empty history',
-              scrollable: !widget.fillRemaining,
-              illustration: const AppIllustration.compactEmptyState(
-                assetPath: 'assets/svgs/empty_states/empty_history.svg',
-              ),
-            ),
           );
         }
 

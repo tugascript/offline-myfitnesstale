@@ -43,31 +43,19 @@ class CardioGoalHistory extends StatefulWidget {
   State<CardioGoalHistory> createState() => _CardioGoalHistoryState();
 }
 
-class _CardioGoalHistoryState extends State<CardioGoalHistory> {
+class _CardioGoalHistoryState extends State<CardioGoalHistory>
+    with ScrollPaginationMixin {
   @override
-  void initState() {
-    super.initState();
-    widget.scrollController?.addListener(_onScroll);
-  }
+  ScrollController? get paginationScrollController => widget.scrollController;
 
   @override
   void didUpdateWidget(covariant CardioGoalHistory oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.scrollController != widget.scrollController) {
-      oldWidget.scrollController?.removeListener(_onScroll);
-      widget.scrollController?.addListener(_onScroll);
-    }
+    updatePaginationListener(oldWidget.scrollController);
   }
 
   @override
-  void dispose() {
-    widget.scrollController?.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!isNearScrollBottom(widget.scrollController)) return;
-
+  void onNearScrollBottom() {
     final cubit = context.read<ExerciseRecordCubit>();
     final state = cubit.state;
     final hasMore = state.cardioGoals.length < state.cardioGoalPagination.total;
@@ -115,49 +103,29 @@ class _CardioGoalHistoryState extends State<CardioGoalHistory> {
         if (!state.isCardioGoalsLoading &&
             history.isEmpty &&
             state.cardioGoalsError != null) {
-          return RecordHistorySliverShell(
+          return RecordHistorySliverShell.error(
             headerSliver: headerSliver,
+            title: 'Could not load cardio goals history',
+            retryButtonKey: const ValueKey('cardio-goal-history-retry'),
+            cardPadding: EdgeInsets.all(sizes.doublePadding),
             bottomClearance: widget.bottomClearance,
-            bodySlivers: [
-              SliverToBoxAdapter(
-                child: AppCard(
-                  fullWidth: true,
-                  padding: EdgeInsets.all(sizes.doublePadding),
-                  child: AppErrorState(
-                    title: 'Could not load cardio goals history',
-                    actionLabel: 'Retry',
-                    actionIcon: Icons.refresh,
-                    actionButtonKey: const ValueKey(
-                      'cardio-goal-history-retry',
-                    ),
-                    onAction: () {
-                      final pagination = state.cardioGoalPagination;
-                      context.read<ExerciseRecordCubit>().getCardioGoals(
-                        exerciseId: pagination.exerciseId,
-                        skipInProgress: pagination.skipInProgress,
-                        limit: pagination.limit,
-                        offset: 0,
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ],
+            onRetry: () {
+              final pagination = state.cardioGoalPagination;
+              context.read<ExerciseRecordCubit>().getCardioGoals(
+                exerciseId: pagination.exerciseId,
+                skipInProgress: pagination.skipInProgress,
+                limit: pagination.limit,
+                offset: 0,
+              );
+            },
           );
         }
 
         if (!state.isCardioGoalsLoading && history.isEmpty) {
-          return RecordHistorySliverShell.empty(
+          return RecordHistorySliverShell.emptyHistory(
             headerSliver: headerSliver,
             fillRemaining: widget.fillRemaining,
             bottomClearance: widget.bottomClearance,
-            child: AppEmptyState.list(
-              message: 'Empty history',
-              scrollable: !widget.fillRemaining,
-              illustration: const AppIllustration.compactEmptyState(
-                assetPath: 'assets/svgs/empty_states/empty_history.svg',
-              ),
-            ),
           );
         }
 

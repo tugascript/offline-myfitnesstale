@@ -48,9 +48,13 @@ class WorkoutPlanRecordHistory extends StatefulWidget {
       _WorkoutPlanRecordHistoryState();
 }
 
-class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
+class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory>
+    with ScrollPaginationMixin {
   static const int _pageSize = 20;
   DateTimeRange? _dateRange;
+
+  @override
+  ScrollController? get paginationScrollController => widget.scrollController;
 
   @override
   void initState() {
@@ -62,7 +66,6 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
       dateRange,
       preserveNull: cubit.hasRequestedRecordsRange,
     );
-    widget.scrollController?.addListener(_onScroll);
     cubit.getWorkoutPlanRecords(
       workoutPlanId: widget.workoutPlanId,
       dateRange: _dateRange != null
@@ -76,10 +79,7 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
   @override
   void didUpdateWidget(covariant WorkoutPlanRecordHistory oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.scrollController != widget.scrollController) {
-      oldWidget.scrollController?.removeListener(_onScroll);
-      widget.scrollController?.addListener(_onScroll);
-    }
+    updatePaginationListener(oldWidget.scrollController);
     if (oldWidget.workoutPlanId != widget.workoutPlanId) {
       final cubit = context.read<WorkoutPlanRecordCubit>();
       final range = _dateRange;
@@ -94,14 +94,7 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
   }
 
   @override
-  void dispose() {
-    widget.scrollController?.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!isNearScrollBottom(widget.scrollController)) return;
-
+  void onNearScrollBottom() {
     final state = context.read<WorkoutPlanRecordCubit>().state;
     final hasMore = state.planRecords.length < state.pagination.total;
     if (!hasMore || state.isLoadingHistory || state.historyError != null) {
@@ -174,53 +167,32 @@ class _WorkoutPlanRecordHistoryState extends State<WorkoutPlanRecordHistory> {
         if (!state.isLoadingHistory &&
             state.planRecords.isEmpty &&
             state.historyError != null) {
-          return RecordHistorySliverShell(
+          return RecordHistorySliverShell.error(
             headerSliver: headerSliver,
+            title: 'Could not load workout plan history',
+            description: state.historyError!.description,
+            retryButtonKey: const ValueKey('workout-plan-history-retry'),
             bottomClearance: widget.bottomClearance,
-            bodySlivers: [
-              SliverToBoxAdapter(
-                child: AppCard(
-                  fullWidth: true,
-                  child: AppErrorState(
-                    title: 'Could not load workout plan history',
-                    description: state.historyError!.description,
-                    actionLabel: 'Retry',
-                    actionIcon: Icons.refresh,
-                    actionButtonKey: const ValueKey(
-                      'workout-plan-history-retry',
-                    ),
-                    onAction: () {
-                      context
-                          .read<WorkoutPlanRecordCubit>()
-                          .getWorkoutPlanRecords(
-                            workoutPlanId: widget.workoutPlanId,
-                            progressStatus: state.pagination.progressStatus,
-                            dateRange: _dateRange != null
-                                ? (_dateRange!.start, _dateRange!.end)
-                                : null,
-                            limit: _pageSize,
-                            offset: 0,
-                          );
-                    },
-                  ),
-                ),
-              ),
-            ],
+            onRetry: () {
+              context.read<WorkoutPlanRecordCubit>().getWorkoutPlanRecords(
+                workoutPlanId: widget.workoutPlanId,
+                progressStatus: state.pagination.progressStatus,
+                dateRange: _dateRange != null
+                    ? (_dateRange!.start, _dateRange!.end)
+                    : null,
+                limit: _pageSize,
+                offset: 0,
+              );
+            },
           );
         }
 
         if (!state.isLoadingHistory && state.planRecords.isEmpty) {
-          return RecordHistorySliverShell.empty(
+          return RecordHistorySliverShell.emptyHistory(
             headerSliver: headerSliver,
+            message: 'No Plan History',
             fillRemaining: widget.fillRemaining,
             bottomClearance: widget.bottomClearance,
-            child: AppEmptyState.list(
-              message: 'No Plan History',
-              scrollable: !widget.fillRemaining,
-              illustration: const AppIllustration.compactEmptyState(
-                assetPath: 'assets/svgs/empty_states/empty_history.svg',
-              ),
-            ),
           );
         }
 

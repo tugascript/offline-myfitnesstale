@@ -85,27 +85,10 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
               : null,
         );
 
-    Widget buildLoadMoreRetry() => Padding(
-      padding: EdgeInsets.all(sizes.padding),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            loadMoreError!,
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: sizes.fontSize),
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          AppTextButton(
-            key: const ValueKey('workout-plan-history-load-more-retry'),
-            isLoading: false,
-            isDense: true,
-            label: 'Retry',
-            icon: Icons.refresh,
-            onPressed: onRetryLoadMore,
-          ),
-        ],
-      ),
+    Widget buildLoadMoreRetry() => HistoryLoadMoreErrorTile(
+      message: loadMoreError!,
+      retryButtonKey: const ValueKey('workout-plan-history-load-more-retry'),
+      onRetry: onRetryLoadMore!,
     );
 
     if (asSliver) {
