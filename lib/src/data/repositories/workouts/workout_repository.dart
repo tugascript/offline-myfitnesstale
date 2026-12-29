@@ -147,8 +147,9 @@ class WorkoutRepository implements Repository {
     }
   }
 
-  Future<bool> deletePictureIfUnreferenced(String? uri) =>
-      _pictureFileManager.deleteIfUnreferenced(uri);
+  Future<Result<bool, ServiceError<OperationErrorTypes>>>
+  deletePictureIfUnreferenced(String? uri) =>
+      _pictureFileManager.deleteIfUnreferencedResult(uri);
 
   factory WorkoutRepository.create([
     DatabaseHelper? databaseHelper,

@@ -62,10 +62,11 @@ class ExerciseCubit extends Cubit<ExerciseState>
 
   Future<void> deletePictureIfUnreferenced(String? uri) async {
     if (uri == null || uri.trim().isEmpty) return;
-    try {
-      await _exerciseService.deletePictureIfUnreferenced(uri);
-    } catch (e, st) {
-      _logger.warning('deletePictureIfUnreferenced failed for uri=$uri', e, st);
+    final result = await _exerciseService.deletePictureIfUnreferenced(uri);
+    if (result.isErr()) {
+      _logger.warning(
+        'deletePictureIfUnreferenced failed for uri=$uri: ${result.error.description}',
+      );
     }
   }
 
