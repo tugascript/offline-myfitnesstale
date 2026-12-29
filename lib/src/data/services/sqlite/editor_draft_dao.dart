@@ -96,9 +96,16 @@ class EditorDraftDao {
       );
       return rows.firstOrNull?[EditorDraftColumns.payload.value] as String?;
     }
-    final existing = await read(scope, trx);
-    await delete(scope, trx);
-    return existing;
+    if (trx != null) {
+      final existing = await read(scope, trx);
+      await delete(scope, trx);
+      return existing;
+    }
+    return _dao.startTransaction((txn) async {
+      final existing = await read(scope, txn);
+      await delete(scope, txn);
+      return existing;
+    });
   }
 
   Future<void> _writeInExecutor(

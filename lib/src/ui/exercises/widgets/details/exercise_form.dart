@@ -50,6 +50,7 @@ class ExerciseForm extends StatefulWidget {
   final String? initialDescription;
   final String? initialVideoUrl;
   final PictureData? initialPicture;
+  final ValueChanged<bool>? onPictureBusyChanged;
   final MuscleGroup? initialMuscleGroup;
   final Set<Muscle> initialPrimaryMuscles;
   final Set<Muscle> initialSecondaryMuscles;
@@ -82,6 +83,7 @@ class ExerciseForm extends StatefulWidget {
     this.showSubmitButton = true,
     this.onSnapshotChanged,
     this.onUploadedPictureBytes,
+    this.onPictureBusyChanged,
     this.storageService,
     this.pickImageBytes,
     this.editPictureBytes,
@@ -799,23 +801,44 @@ class ExerciseFormState extends State<ExerciseForm> {
               editPictureBytes: widget.editPictureBytes,
               enabled: !widget.isLoading,
               errorText: _pictureError,
+              onBusyChanged: widget.onPictureBusyChanged,
               onChanged: (selection) {
+                var snapshotChanged = false;
                 setState(() {
                   _pictureError = selection.validationError;
-                  if (selection.uploadedBytes != null) {
-                    if (widget.onUploadedPictureBytes != null) {
+                  switch (selection.mode) {
+                    case EntityPictureSourceMode.none:
                       _pendingPictureBytes = null;
-                      widget.onUploadedPictureBytes!(selection.uploadedBytes!);
-                    } else {
-                      _pendingPictureBytes = selection.uploadedBytes;
                       _data.picture = null;
-                    }
-                  } else {
-                    _pendingPictureBytes = null;
-                    _data.picture = selection.picture;
+                      snapshotChanged = true;
+                    case EntityPictureSourceMode.url:
+                      if (selection.isValid && selection.picture != null) {
+                        _pendingPictureBytes = null;
+                        _data.picture = selection.picture;
+                        snapshotChanged = true;
+                      }
+                    case EntityPictureSourceMode.upload:
+                      if (selection.uploadedBytes != null) {
+                        if (widget.onUploadedPictureBytes != null) {
+                          _pendingPictureBytes = null;
+                          widget.onUploadedPictureBytes!(
+                            selection.uploadedBytes!,
+                          );
+                        } else {
+                          _pendingPictureBytes = selection.uploadedBytes;
+                          _data.picture = null;
+                          snapshotChanged = true;
+                        }
+                      } else if (selection.picture != null) {
+                        _pendingPictureBytes = null;
+                        _data.picture = selection.picture;
+                        snapshotChanged = true;
+                      }
                   }
                 });
-                _notifySnapshotChanged();
+                if (snapshotChanged) {
+                  _notifySnapshotChanged();
+                }
               },
             ),
           ),

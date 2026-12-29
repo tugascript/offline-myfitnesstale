@@ -35,6 +35,7 @@ import '../../services/sqlite/editor_draft_dao.dart';
 import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
+import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
 import '../core/picture_file_manager.dart';
@@ -830,37 +831,45 @@ final class WorkoutPlanRepository implements Repository {
     int id,
   ) async {
     _logger.info('Deleting workout plan with id $id');
-    try {
-      final existing = await _workoutPlanDao.selectOne(id);
-      final bool deleted = await _workoutPlanDao.deleteOne(id);
-      if (!deleted) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Workout plan not found',
-          ),
+    final txResult =
+        await runResultTransaction<
+          ({PictureData? picture, String? draftPayload}),
+          SingleErrorTypes
+        >(
+          dao: _workoutPlanDao,
+          logger: _logger,
+          failureType: SingleErrorTypes.operationFailure,
+          failureDescription: 'Failed to delete workout plan',
+          logMessage: 'Failed to delete workout plan with id $id',
+          action: (txn) async {
+            final existing = await _workoutPlanDao.selectOne(id, txn);
+            final bool deleted = await _workoutPlanDao.deleteOne(id, txn);
+            if (!deleted) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Workout plan not found',
+                ),
+              );
+            }
+            final deletedDraftPayload = await _editorDraftDao
+                .deleteReturningPayload('plan:$id', txn);
+            await _editorDraftDao.delete('plan-mode:$id', txn);
+            return ok((
+              picture: existing?.picture,
+              draftPayload: deletedDraftPayload,
+            ));
+          },
         );
-      }
-      final deletedDraftPayload = await _editorDraftDao.deleteReturningPayload(
-        'plan:$id',
-      );
-      await _editorDraftDao.delete('plan-mode:$id');
-      await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
-      await _pictureFileManager.cleanupDraftPayloadPictures(
-        deletedDraftPayload,
-        alreadyCleanedPicture: existing?.picture,
-      );
-      _logger.info('Deleted workout plan with id $id');
-      return ok(null);
-    } catch (e) {
-      _logger.severe('Failed to delete workout plan with id $id', e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to delete workout plan',
-        ),
-      );
-    }
+    if (txResult.isErr()) return err(txResult.error);
+
+    await _pictureFileManager.cleanupReplacedOrDeleted(txResult.value.picture);
+    await _pictureFileManager.cleanupDraftPayloadPictures(
+      txResult.value.draftPayload,
+      alreadyCleanedPicture: txResult.value.picture,
+    );
+    _logger.info('Deleted workout plan with id $id');
+    return ok(null);
   }
 
   static const _duplicatePlanFailure = ServiceError(
