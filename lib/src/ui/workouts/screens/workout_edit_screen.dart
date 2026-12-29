@@ -96,6 +96,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
   bool _upgradedFromBasic = false;
   bool _resumeUpgradedAdvancedDraft = false;
   bool _isEditingHeader = false;
+  bool _isSavingHeader = false;
   bool _isRefreshingEntry = false;
   bool _entryRefreshFailed = false;
   int _entryRefreshToken = 0;
@@ -250,29 +251,40 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     PictureData? picture,
     Uint8List? uploadedPictureBytes,
   }) async {
+    if (_isSavingHeader) return;
     var resolvedPicture = picture;
     if (uploadedPictureBytes != null) {
-      final savedUri = await _workoutCubit.savePictureBytes(
-        uploadedPictureBytes,
-        prefix: 'workout',
-      );
-      if (!mounted) {
-        if (savedUri != null) {
-          unawaited(_workoutCubit.deletePictureIfUnreferenced(savedUri));
+      setState(() => _isSavingHeader = true);
+      String? savedUri;
+      try {
+        savedUri = await _workoutCubit.savePictureBytes(
+          uploadedPictureBytes,
+          prefix: 'workout',
+        );
+        if (!mounted || !_isEditingHeader) {
+          if (savedUri != null) {
+            unawaited(_workoutCubit.deletePictureIfUnreferenced(savedUri));
+          }
+          return;
         }
-        return;
+        if (savedUri == null) {
+          AppSnackBar.showError(context, 'Failed to save workout photo');
+          return;
+        }
+        _stagedPictureUris.add(savedUri);
+        resolvedPicture = PictureData(
+          storage: PictureStorage.files,
+          uri: savedUri,
+        );
+      } finally {
+        if (mounted) {
+          setState(() => _isSavingHeader = false);
+        } else {
+          _isSavingHeader = false;
+        }
       }
-      if (savedUri == null) {
-        AppSnackBar.showError(context, 'Failed to save workout photo');
-        return;
-      }
-      _stagedPictureUris.add(savedUri);
-      resolvedPicture = PictureData(
-        storage: PictureStorage.files,
-        uri: savedUri,
-      );
     }
-    if (!mounted) return;
+    if (!mounted || !_isEditingHeader) return;
     final unchanged = isWorkoutMetadataUnchanged(
       workout,
       name: name,
@@ -358,7 +370,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     if (_isEditingHeader) {
       return WorkoutHeaderEditCard(
         workout: preview,
-        isLoading: isLoading,
+        isLoading: isLoading || _isSavingHeader,
         onCancel: () {
           setState(() {
             _isEditingHeader = false;

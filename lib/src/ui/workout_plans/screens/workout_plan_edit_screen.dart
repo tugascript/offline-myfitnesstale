@@ -56,6 +56,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
   bool _advanced = false;
   bool _requiresAdvanced = false;
   bool _isRefreshingEntry = false;
+  bool _isSavingHeader = false;
   bool _entryRefreshFailed = false;
   int _entryRefreshToken = 0;
   final Set<String> _stagedPictureUris = {};
@@ -165,29 +166,40 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
     PictureData? picture,
     Uint8List? uploadedPictureBytes,
   }) async {
+    if (_isSavingHeader) return;
     var resolvedPicture = picture;
     if (uploadedPictureBytes != null) {
-      final savedUri = await _workoutPlanCubit.savePictureBytes(
-        uploadedPictureBytes,
-        prefix: 'workout_plan',
-      );
-      if (!mounted) {
-        if (savedUri != null) {
-          unawaited(_workoutPlanCubit.deletePictureIfUnreferenced(savedUri));
+      setState(() => _isSavingHeader = true);
+      String? savedUri;
+      try {
+        savedUri = await _workoutPlanCubit.savePictureBytes(
+          uploadedPictureBytes,
+          prefix: 'workout_plan',
+        );
+        if (!mounted || !_isEditingHeader) {
+          if (savedUri != null) {
+            unawaited(_workoutPlanCubit.deletePictureIfUnreferenced(savedUri));
+          }
+          return;
         }
-        return;
+        if (savedUri == null) {
+          AppSnackBar.showError(context, 'Failed to save workout plan photo');
+          return;
+        }
+        _stagedPictureUris.add(savedUri);
+        resolvedPicture = PictureData(
+          storage: PictureStorage.files,
+          uri: savedUri,
+        );
+      } finally {
+        if (mounted) {
+          setState(() => _isSavingHeader = false);
+        } else {
+          _isSavingHeader = false;
+        }
       }
-      if (savedUri == null) {
-        AppSnackBar.showError(context, 'Failed to save workout plan photo');
-        return;
-      }
-      _stagedPictureUris.add(savedUri);
-      resolvedPicture = PictureData(
-        storage: PictureStorage.files,
-        uri: savedUri,
-      );
     }
-    if (!mounted) return;
+    if (!mounted || !_isEditingHeader) return;
     final unchanged = isPlanMetadataUnchanged(
       plan,
       name: name,
@@ -263,7 +275,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
               picture: picture,
               uploadedPictureBytes: uploadedPictureBytes,
             ),
-        isLoading: isLoading,
+        isLoading: isLoading || _isSavingHeader,
       );
     }
 
