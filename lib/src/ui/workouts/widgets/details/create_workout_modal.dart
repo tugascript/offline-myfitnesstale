@@ -58,6 +58,7 @@ class CreateWorkoutDialog extends StatefulWidget {
 
 class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
   int _draftsRefreshKey = 0;
+  bool _isOpening = false;
 
   @override
   Widget build(BuildContext context) {
@@ -72,72 +73,84 @@ class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
       String? draftScope,
       bool autoResume = false,
     }) async {
+      if (_isOpening) return;
+      setState(() => _isOpening = true);
       final router = GoRouter.of(context);
       final cubit = context.read<WorkoutCubit>();
       var resolvedPicture = picture;
       String? newlySavedUri;
-      if (uploadedPictureBytes != null) {
-        newlySavedUri = await cubit.savePictureBytes(
-          uploadedPictureBytes,
-          prefix: 'workout',
+      try {
+        if (uploadedPictureBytes != null) {
+          newlySavedUri = await cubit.savePictureBytes(
+            uploadedPictureBytes,
+            prefix: 'workout',
+          );
+          if (newlySavedUri == null) {
+            if (context.mounted) {
+              AppSnackBar.showError(context, 'Failed to save workout photo');
+            }
+            return;
+          }
+          resolvedPicture = PictureData(
+            storage: PictureStorage.files,
+            uri: newlySavedUri,
+          );
+        }
+        final input = WorkoutInput(
+          name: name,
+          isFavorite: isFavorite,
+          difficulty: difficulty,
+          editorType: editorType,
+          description: Nullable(normalizeOptionalText(description)),
+          picture: Nullable(resolvedPicture),
         );
-        if (newlySavedUri == null) {
-          if (context.mounted) {
-            AppSnackBar.showError(context, 'Failed to save workout photo');
+        if (!context.mounted) {
+          if (newlySavedUri != null) {
+            unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
           }
           return;
         }
-        resolvedPicture = PictureData(
-          storage: PictureStorage.files,
-          uri: newlySavedUri,
+        Units units = Units.metric;
+        if (editorType != EditorType.cardio) {
+          try {
+            units =
+                context.read<ProfileCubit>().state.system?.units ??
+                Units.metric;
+          } on ProviderNotFoundException {
+            units = Units.metric;
+          }
+        }
+        final saved = await Navigator.of(context).push<bool>(
+          MaterialPageRoute(
+            builder: (_) => _UnpublishedWorkoutEditorPage(
+              initialInput: input,
+              units: units,
+              draftScope: draftScope,
+              autoResume: autoResume,
+            ),
+          ),
         );
-      }
-      final input = WorkoutInput(
-        name: name,
-        isFavorite: isFavorite,
-        difficulty: difficulty,
-        editorType: editorType,
-        description: Nullable(normalizeOptionalText(description)),
-        picture: Nullable(resolvedPicture),
-      );
-      if (!context.mounted) {
         if (newlySavedUri != null) {
           unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
         }
-        return;
-      }
-      Units units = Units.metric;
-      if (editorType != EditorType.cardio) {
-        try {
-          units =
-              context.read<ProfileCubit>().state.system?.units ?? Units.metric;
-        } on ProviderNotFoundException {
-          units = Units.metric;
+        if (!context.mounted) return;
+        final id = cubit.state.selectedWorkout?.id;
+        Navigator.of(context).pop();
+        if (saved == true && id != null) router.push('/workouts/$id');
+      } finally {
+        if (mounted) {
+          setState(() => _isOpening = false);
+        } else {
+          _isOpening = false;
         }
       }
-      final saved = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(
-          builder: (_) => _UnpublishedWorkoutEditorPage(
-            initialInput: input,
-            units: units,
-            draftScope: draftScope,
-            autoResume: autoResume,
-          ),
-        ),
-      );
-      if (newlySavedUri != null) {
-        unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
-      }
-      if (!context.mounted) return;
-      final id = cubit.state.selectedWorkout?.id;
-      Navigator.of(context).pop();
-      if (saved == true && id != null) router.push('/workouts/$id');
     }
 
     return BlocBuilder<WorkoutCubit, WorkoutState>(
       buildWhen: (previous, current) => previous.isLoading != current.isLoading,
       builder: (context, state) {
-        final canClose = !state.isLoading;
+        final isBusy = state.isLoading || _isOpening;
+        final canClose = !isBusy;
         return PopScope(
           canPop: canClose,
           child: AppModal(
@@ -181,7 +194,7 @@ class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
                   },
                 ),
                 WorkoutBaseForm(
-                  isLoading: state.isLoading,
+                  isLoading: isBusy,
                   isEditing: false,
                   submitLabel: 'CREATE WORKOUT',
                   initialName: '',
@@ -227,6 +240,7 @@ class _UnpublishedWorkoutEditorPageState
   bool _upgradedFromBasic = false;
   List<SetEditorData> _latestBasicSets = const [];
   List<ComplexSetEditorData>? _upgradedBasicSets;
+  bool _isSavingHeader = false;
   final Set<String> _stagedPictureUris = {};
 
   @override
@@ -275,7 +289,7 @@ class _UnpublishedWorkoutEditorPageState
     if (_isEditingHeader) {
       return WorkoutHeaderEditCard(
         workout: _previewDto,
-        isLoading: isLoading,
+        isLoading: isLoading || _isSavingHeader,
         onCancel: () => setState(() => _isEditingHeader = false),
         onSubmit:
             ({
@@ -287,36 +301,47 @@ class _UnpublishedWorkoutEditorPageState
               PictureData? picture,
               Uint8List? uploadedPictureBytes,
             }) async {
+              if (_isSavingHeader) return;
               var resolvedPicture = picture;
               if (uploadedPictureBytes != null) {
-                final savedUri = await _workoutCubit.savePictureBytes(
-                  uploadedPictureBytes,
-                  prefix: 'workout',
-                );
-                if (!mounted) {
-                  if (savedUri != null) {
-                    unawaited(
-                      _workoutCubit.deletePictureIfUnreferenced(savedUri),
-                    );
+                setState(() => _isSavingHeader = true);
+                String? savedUri;
+                try {
+                  savedUri = await _workoutCubit.savePictureBytes(
+                    uploadedPictureBytes,
+                    prefix: 'workout',
+                  );
+                  if (!mounted || !_isEditingHeader) {
+                    if (savedUri != null) {
+                      unawaited(
+                        _workoutCubit.deletePictureIfUnreferenced(savedUri),
+                      );
+                    }
+                    return;
                   }
-                  return;
-                }
-                if (savedUri == null) {
-                  if (context.mounted) {
-                    AppSnackBar.showError(
-                      context,
-                      'Failed to save workout photo',
-                    );
+                  if (savedUri == null) {
+                    if (context.mounted) {
+                      AppSnackBar.showError(
+                        context,
+                        'Failed to save workout photo',
+                      );
+                    }
+                    return;
                   }
-                  return;
+                  _stagedPictureUris.add(savedUri);
+                  resolvedPicture = PictureData(
+                    storage: PictureStorage.files,
+                    uri: savedUri,
+                  );
+                } finally {
+                  if (mounted) {
+                    setState(() => _isSavingHeader = false);
+                  } else {
+                    _isSavingHeader = false;
+                  }
                 }
-                _stagedPictureUris.add(savedUri);
-                resolvedPicture = PictureData(
-                  storage: PictureStorage.files,
-                  uri: savedUri,
-                );
               }
-              if (!mounted) return;
+              if (!mounted || !_isEditingHeader) return;
               setState(() {
                 if (_input.editorType == EditorType.basic &&
                     editorType == EditorType.advanced) {

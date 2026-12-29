@@ -49,6 +49,7 @@ class CreateWorkoutPlanModal extends StatefulWidget {
 class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
   int _draftsRefreshKey = 0;
   bool _selectedAdvanced = false;
+  bool _isOpening = false;
 
   Future<void> _openEditor({
     required String name,
@@ -62,57 +63,67 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
     bool autoResume = false,
     bool? initialAdvanced,
   }) async {
+    if (_isOpening) return;
+    setState(() => _isOpening = true);
     final router = GoRouter.of(context);
     final cubit = context.read<WorkoutPlanCubit>();
     var resolvedPicture = picture;
     String? newlySavedUri;
-    if (uploadedPictureBytes != null) {
-      newlySavedUri = await cubit.savePictureBytes(
-        uploadedPictureBytes,
-        prefix: 'workout_plan',
+    try {
+      if (uploadedPictureBytes != null) {
+        newlySavedUri = await cubit.savePictureBytes(
+          uploadedPictureBytes,
+          prefix: 'workout_plan',
+        );
+        if (newlySavedUri == null) {
+          if (mounted) {
+            AppSnackBar.showError(context, 'Failed to save workout plan photo');
+          }
+          return;
+        }
+        resolvedPicture = PictureData(
+          storage: PictureStorage.files,
+          uri: newlySavedUri,
+        );
+      }
+      final input = WorkoutPlanInput(
+        name: name,
+        isFavorite: isFavorite,
+        difficulty: difficulty,
+        scheduleType: scheduleType,
+        description: Nullable(normalizePlanOptionalText(description)),
+        picture: Nullable(resolvedPicture),
       );
-      if (newlySavedUri == null) {
-        if (mounted) {
-          AppSnackBar.showError(context, 'Failed to save workout plan photo');
+      if (!mounted) {
+        if (newlySavedUri != null) {
+          unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
         }
         return;
       }
-      resolvedPicture = PictureData(
-        storage: PictureStorage.files,
-        uri: newlySavedUri,
+      final saved = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => _UnpublishedWorkoutPlanEditorPage(
+            initialInput: input,
+            initialAdvanced: initialAdvanced ?? _selectedAdvanced,
+            draftScope: draftScope,
+            autoResume: autoResume,
+          ),
+        ),
       );
-    }
-    final input = WorkoutPlanInput(
-      name: name,
-      isFavorite: isFavorite,
-      difficulty: difficulty,
-      scheduleType: scheduleType,
-      description: Nullable(normalizePlanOptionalText(description)),
-      picture: Nullable(resolvedPicture),
-    );
-    if (!mounted) {
       if (newlySavedUri != null) {
         unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
       }
-      return;
+      if (!mounted) return;
+      final id = cubit.state.selectedWorkoutPlan?.id;
+      Navigator.of(context).pop();
+      if (saved == true && id != null) router.push('/workout-plans/$id');
+    } finally {
+      if (mounted) {
+        setState(() => _isOpening = false);
+      } else {
+        _isOpening = false;
+      }
     }
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => _UnpublishedWorkoutPlanEditorPage(
-          initialInput: input,
-          initialAdvanced: initialAdvanced ?? _selectedAdvanced,
-          draftScope: draftScope,
-          autoResume: autoResume,
-        ),
-      ),
-    );
-    if (newlySavedUri != null) {
-      unawaited(cubit.deletePictureIfUnreferenced(newlySavedUri));
-    }
-    if (!mounted) return;
-    final id = cubit.state.selectedWorkoutPlan?.id;
-    Navigator.of(context).pop();
-    if (saved == true && id != null) router.push('/workout-plans/$id');
   }
 
   @override
@@ -120,7 +131,8 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
     return BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
       buildWhen: (previous, current) => previous.isLoading != current.isLoading,
       builder: (context, state) {
-        final canClose = !state.isLoading;
+        final isBusy = state.isLoading || _isOpening;
+        final canClose = !isBusy;
         return PopScope(
           canPop: canClose,
           child: AppModal(
@@ -167,7 +179,7 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
                   },
                 ),
                 WorkoutPlanBaseForm(
-                  isLoading: state.isLoading,
+                  isLoading: isBusy,
                   submitLabel: 'CREATE WORKOUT PLAN',
                   initialName: '',
                   initialIsFavorite: false,
@@ -215,6 +227,7 @@ class _UnpublishedWorkoutPlanEditorPageState
   bool _requiresAdvanced = false;
   bool _isEditingHeader = false;
   bool _hasBlocks = false;
+  bool _isSavingHeader = false;
   final Set<String> _stagedPictureUris = {};
 
   @override
@@ -269,7 +282,7 @@ class _UnpublishedWorkoutPlanEditorPageState
     if (_isEditingHeader) {
       return WorkoutPlanHeaderEditCard(
         plan: _previewDto,
-        isLoading: isLoading,
+        isLoading: isLoading || _isSavingHeader,
         initialAdvanced: effectiveAdvanced,
         canChangeEditorMode: !_requiresAdvanced,
         onAdvancedSubmitted: (value) => setState(() => _advanced = value),
@@ -284,36 +297,47 @@ class _UnpublishedWorkoutPlanEditorPageState
               PictureData? picture,
               Uint8List? uploadedPictureBytes,
             }) async {
+              if (_isSavingHeader) return;
               var resolvedPicture = picture;
               if (uploadedPictureBytes != null) {
-                final savedUri = await _workoutPlanCubit.savePictureBytes(
-                  uploadedPictureBytes,
-                  prefix: 'workout_plan',
-                );
-                if (!mounted) {
-                  if (savedUri != null) {
-                    unawaited(
-                      _workoutPlanCubit.deletePictureIfUnreferenced(savedUri),
-                    );
+                setState(() => _isSavingHeader = true);
+                String? savedUri;
+                try {
+                  savedUri = await _workoutPlanCubit.savePictureBytes(
+                    uploadedPictureBytes,
+                    prefix: 'workout_plan',
+                  );
+                  if (!mounted || !_isEditingHeader) {
+                    if (savedUri != null) {
+                      unawaited(
+                        _workoutPlanCubit.deletePictureIfUnreferenced(savedUri),
+                      );
+                    }
+                    return;
                   }
-                  return;
-                }
-                if (savedUri == null) {
-                  if (context.mounted) {
-                    AppSnackBar.showError(
-                      context,
-                      'Failed to save workout plan photo',
-                    );
+                  if (savedUri == null) {
+                    if (context.mounted) {
+                      AppSnackBar.showError(
+                        context,
+                        'Failed to save workout plan photo',
+                      );
+                    }
+                    return;
                   }
-                  return;
+                  _stagedPictureUris.add(savedUri);
+                  resolvedPicture = PictureData(
+                    storage: PictureStorage.files,
+                    uri: savedUri,
+                  );
+                } finally {
+                  if (mounted) {
+                    setState(() => _isSavingHeader = false);
+                  } else {
+                    _isSavingHeader = false;
+                  }
                 }
-                _stagedPictureUris.add(savedUri);
-                resolvedPicture = PictureData(
-                  storage: PictureStorage.files,
-                  uri: savedUri,
-                );
               }
-              if (!mounted) return;
+              if (!mounted || !_isEditingHeader) return;
               setState(() {
                 _input = WorkoutPlanInput(
                   name: name,
