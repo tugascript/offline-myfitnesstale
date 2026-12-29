@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <rect x="18" y="12" width="124" height="76" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
+  <rect x="52" y="22" width="56" height="56" stroke="#777777" stroke-width="1.5"/>
+  <rect x="64" y="34" width="32" height="32" stroke="#111111" stroke-width="2"/>
+  <rect x="75" y="45" width="10" height="10" fill="#FF6B00" stroke="#111111" stroke-width="1.5"/>
+  <line x1="80" y1="16" x2="80" y2="38" stroke="#777777" stroke-width="1.5"/>
+  <line x1="80" y1="62" x2="80" y2="84" stroke="#777777" stroke-width="1.5"/>
+  <line x1="40" y1="50" x2="68" y2="50" stroke="#777777" stroke-width="1.5"/>
+  <line x1="92" y1="50" x2="120" y2="50" stroke="#777777" stroke-width="1.5"/>
+  <line x1="104" y1="26" x2="85" y2="45" stroke="#FF6B00" stroke-width="2"/>
+  <polyline points="100,22 108,22 108,30" stroke="#FF6B00" stroke-width="2"/>
+  <line x1="8" y1="6" x2="18" y2="6" stroke="#777777" stroke-width="1.5"/>
+  <line x1="8" y1="6" x2="8" y2="16" stroke="#777777" stroke-width="1.5"/>
+  <line x1="142" y1="94" x2="152" y2="94" stroke="#777777" stroke-width="1.5"/>
+  <line x1="152" y1="84" x2="152" y2="94" stroke="#777777" stroke-width="1.5"/>
+</svg>

@@ -96,6 +96,7 @@ flutter:
     - assets/svgs/muscles-front-back.svg
     - assets/svgs/categories/
     - assets/svgs/empty_states/
+    - assets/svgs/navigation/
     - THIRD_PARTY_LICENSES.md
     - assets/fonts/
     - assets/seeds/
