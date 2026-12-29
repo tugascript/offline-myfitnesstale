@@ -187,27 +187,21 @@ class _SquareMonogramEmblem extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(
-          painter: _CornerTickPainter(color: accentColor),
-          child: Padding(
-            padding: EdgeInsets.all(size * 0.055),
-            child: Container(
-              padding: EdgeInsets.all(sizes.quarterPadding),
-              decoration: BoxDecoration(
-                color: backgroundColor,
-                border: Border.all(color: accentColor, width: size * 0.036),
-              ),
-              child: Center(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    initials,
-                    style: TextStyle(
-                      fontSize: sizes.titleFontSize,
-                      fontWeight: FontWeight.bold,
-                      color: accentColor,
-                    ),
-                  ),
+        child: Container(
+          padding: EdgeInsets.all(sizes.quarterPadding),
+          decoration: BoxDecoration(
+            color: backgroundColor,
+            border: Border.all(color: accentColor, width: size * 0.036),
+          ),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                initials,
+                style: TextStyle(
+                  fontSize: sizes.titleFontSize,
+                  fontWeight: FontWeight.bold,
+                  color: accentColor,
                 ),
               ),
             ),
@@ -216,34 +210,4 @@ class _SquareMonogramEmblem extends StatelessWidget {
       ),
     );
   }
-}
-
-final class _CornerTickPainter extends CustomPainter {
-  final Color color;
-
-  const _CornerTickPainter({required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shortest = size.shortestSide;
-    final tick = shortest * 0.09;
-    final strokeWidth = (shortest * 0.027).clamp(1.0, 3.0);
-    final inset = strokeWidth / 2;
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
-    final path = Path()
-      ..moveTo(inset, inset + tick)
-      ..lineTo(inset, inset)
-      ..lineTo(inset + tick, inset)
-      ..moveTo(size.width - inset - tick, size.height - inset)
-      ..lineTo(size.width - inset, size.height - inset)
-      ..lineTo(size.width - inset, size.height - inset - tick);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_CornerTickPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
