@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/macros/dtos/macro_tracking_dto.dart';
 import '../../../../data/utils/enums.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import './macro_goal_card.dart';
 
@@ -90,16 +91,18 @@ class MacroGoalHistory extends StatelessWidget {
     final history = goals.where((g) => g.id != activeGoalId).toList();
     final showSkeleton =
         isLoading || (!hasLoaded && !hasError && history.isEmpty);
+    final headerSliver = SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: sizes.spacing),
+        child: _buildHeader(sizes),
+      ),
+    );
 
     if (!showSkeleton && hasError && history.isEmpty) {
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: sizes.spacing),
-              child: _buildHeader(sizes),
-            ),
-          ),
+      return RecordHistorySliverShell(
+        headerSliver: headerSliver,
+        bottomClearance: bottomClearance,
+        bodySlivers: [
           SliverToBoxAdapter(
             child: AppCard(
               fullWidth: true,
@@ -113,42 +116,22 @@ class MacroGoalHistory extends StatelessWidget {
               ),
             ),
           ),
-          if (bottomClearance > 0)
-            SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
         ],
       );
     }
 
     if (!showSkeleton && history.isEmpty) {
-      final emptyContent = AppEmptyState.list(
-        message: 'Empty history',
-        scrollable: !fillRemaining,
-        illustration: const AppIllustration.compactEmptyState(
-          assetPath: 'assets/svgs/empty_states/empty_history.svg',
-        ),
-      );
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: sizes.spacing),
-              child: _buildHeader(sizes),
-            ),
+      return RecordHistorySliverShell.empty(
+        headerSliver: headerSliver,
+        fillRemaining: fillRemaining,
+        bottomClearance: bottomClearance,
+        child: AppEmptyState.list(
+          message: 'Empty history',
+          scrollable: !fillRemaining,
+          illustration: const AppIllustration.compactEmptyState(
+            assetPath: 'assets/svgs/empty_states/empty_history.svg',
           ),
-          if (fillRemaining)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Padding(
-                padding: EdgeInsets.only(bottom: bottomClearance),
-                child: emptyContent,
-              ),
-            )
-          else ...[
-            SliverToBoxAdapter(child: emptyContent),
-            if (bottomClearance > 0)
-              SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
-          ],
-        ],
+        ),
       );
     }
 
@@ -193,19 +176,13 @@ class MacroGoalHistory extends StatelessWidget {
       itemCount: itemCount,
       itemBuilder: buildItem,
     );
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: sizes.spacing),
-            child: _buildHeader(sizes),
-          ),
-        ),
+    return RecordHistorySliverShell(
+      headerSliver: headerSliver,
+      bottomClearance: bottomClearance,
+      bodySlivers: [
         showInitialSkeleton
             ? AppSkeleton.sliver(enabled: true, sliver: sliverList)
             : sliverList,
-        if (bottomClearance > 0)
-          SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
       ],
     );
   }

@@ -53,6 +53,8 @@ class WorkoutPlanHistoryScreen extends StatefulWidget {
 }
 
 class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
@@ -67,11 +69,20 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
   }
 
   @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final isSinglePlan = widget.workoutPlanId != null;
 
     return BlocBuilder<WorkoutPlanCubit, WorkoutPlanState>(
+      buildWhen: (previous, current) =>
+          previous.selectedWorkoutPlan != current.selectedWorkoutPlan ||
+          previous.isLoading != current.isLoading,
       builder: (context, workoutPlanState) {
         final selectedWorkoutPlan =
             workoutPlanState.selectedWorkoutPlan?.id == widget.workoutPlanId &&
@@ -89,9 +100,11 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
           isEntity: isSinglePlan,
           scrollable: false,
           body: BlocBuilder<ProfileCubit, ProfileState>(
+            buildWhen: (previous, current) =>
+                previous.system?.units != current.system?.units,
             builder: (context, profileState) {
               final units = profileState.system?.units ?? Units.metric;
-              return BlocConsumer<
+              return BlocListener<
                 WorkoutPlanRecordCubit,
                 WorkoutPlanRecordState
               >(
@@ -102,41 +115,40 @@ class _WorkoutPlanHistoryScreenState extends State<WorkoutPlanHistoryScreen> {
                 listener: (context, state) {
                   AppSnackBar.showError(context, state.error!.description);
                 },
-                builder: (context, state) {
-                  return CustomScrollView(
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          sizes.viewPadding,
-                          sizes.viewPadding,
-                          sizes.viewPadding,
-                          sizes.spacing,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: LatestWorkoutPlanRecord(
-                            units: units,
-                            workoutPlanId: widget.workoutPlanId,
-                            workoutPlanVersion: workoutPlanVersion,
-                          ),
-                        ),
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        sizes.viewPadding,
+                        sizes.viewPadding,
+                        sizes.viewPadding,
+                        sizes.spacing,
                       ),
-                      SliverPadding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: sizes.viewPadding,
-                        ),
-                        sliver: WorkoutPlanRecordHistory(
+                      sliver: SliverToBoxAdapter(
+                        child: LatestWorkoutPlanRecord(
                           units: units,
                           workoutPlanId: widget.workoutPlanId,
                           workoutPlanVersion: workoutPlanVersion,
-                          asSliver: true,
-                          bottomClearance: isSinglePlan
-                              ? sizes.buttonSize * 1.5
-                              : sizes.doubleSpacing,
                         ),
                       ),
-                    ],
-                  );
-                },
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: sizes.viewPadding,
+                      ),
+                      sliver: WorkoutPlanRecordHistory(
+                        units: units,
+                        workoutPlanId: widget.workoutPlanId,
+                        workoutPlanVersion: workoutPlanVersion,
+                        scrollController: _scrollController,
+                        bottomClearance: isSinglePlan
+                            ? sizes.buttonSize * 1.5
+                            : sizes.doubleSpacing,
+                      ),
+                    ),
+                  ],
+                ),
               );
             },
           ),

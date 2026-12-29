@@ -35,6 +35,7 @@ class SingleWorkoutRecordList extends StatelessWidget {
   final WorkoutRecordPagination pagination;
   final ScrollController? scrollController;
   final VoidCallback? onLoadMore;
+  final bool asSliver;
 
   const SingleWorkoutRecordList({
     super.key,
@@ -47,10 +48,56 @@ class SingleWorkoutRecordList extends StatelessWidget {
     required this.pagination,
     this.scrollController,
     this.onLoadMore,
+    this.asSliver = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final emptyState = AppEmptyState.list(
+      message: 'No workout records found',
+      illustration: const AppIllustration.compactEmptyState(
+        assetPath: 'assets/svgs/empty_states/empty_history.svg',
+      ),
+    );
+
+    if (asSliver) {
+      final isInitialLoading = isLoading && workoutRecords.isEmpty;
+      final isLoadingMore = isLoading && workoutRecords.isNotEmpty;
+      if (!isInitialLoading && workoutRecords.isEmpty) {
+        return SliverToBoxAdapter(child: emptyState);
+      }
+      final itemCount = isInitialLoading
+          ? 2
+          : workoutRecords.length + (isLoadingMore ? 1 : 0);
+      return AppSkeleton.sliver(
+        enabled: isInitialLoading,
+        sliver: SliverList.builder(
+          itemCount: itemCount,
+          itemBuilder: (context, index) {
+            if (isInitialLoading || index >= workoutRecords.length) {
+              final card = _SingleWorkoutRecordCard(
+                units: units,
+                workoutRecord: WorkoutRecordDto.empty(),
+                workoutId: workoutId,
+                workoutVersion: workoutVersion,
+                isCardio: isCardio,
+              );
+              return isLoadingMore
+                  ? AppSkeleton(enabled: true, child: card)
+                  : card;
+            }
+            return _SingleWorkoutRecordCard(
+              units: units,
+              workoutRecord: workoutRecords[index],
+              workoutId: workoutId,
+              workoutVersion: workoutVersion,
+              isCardio: isCardio,
+            );
+          },
+        ),
+      );
+    }
+
     return AppPaginatedList<WorkoutRecordDto>(
       items: workoutRecords,
       isLoading: isLoading,
@@ -60,12 +107,7 @@ class SingleWorkoutRecordList extends StatelessWidget {
       controller: scrollController,
       padding: EdgeInsets.zero,
       separatorSpacing: 0,
-      emptyState: AppEmptyState.list(
-        message: 'No workout records found',
-        illustration: const AppIllustration.compactEmptyState(
-          assetPath: 'assets/svgs/empty_states/empty_history.svg',
-        ),
-      ),
+      emptyState: emptyState,
       loadingPlaceholder: AppSkeleton(
         enabled: true,
         child: ListView.builder(

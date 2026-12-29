@@ -52,10 +52,18 @@ class WorkoutHistoryScreen extends StatefulWidget {
 }
 
 class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
     _loadWorkoutIfNeeded();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -84,6 +92,9 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
     final isSingleWorkout = widget.workoutId != null;
 
     return BlocBuilder<WorkoutCubit, WorkoutState>(
+      buildWhen: (previous, current) =>
+          previous.selectedWorkout != current.selectedWorkout ||
+          previous.isLoading != current.isLoading,
       builder: (context, workoutState) {
         final selectedWorkout =
             workoutState.selectedWorkout?.id == widget.workoutId &&
@@ -101,51 +112,54 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
           isEntity: isSingleWorkout,
           scrollable: false,
           body: BlocBuilder<ProfileCubit, ProfileState>(
+            buildWhen: (previous, current) =>
+                previous.system?.units != current.system?.units,
             builder: (context, profileState) {
               final units = profileState.system?.units ?? Units.metric;
-              return BlocConsumer<WorkoutRecordCubit, WorkoutRecordState>(
+              return BlocListener<WorkoutRecordCubit, WorkoutRecordState>(
+                listenWhen: (previous, current) =>
+                    (ModalRoute.of(context)?.isCurrent ?? true) &&
+                    current.error != null &&
+                    current.error != previous.error,
                 listener: (context, state) {
-                  if (state.error != null) {
-                    AppSnackBar.showError(context, state.error!.description);
-                  }
+                  AppSnackBar.showError(context, state.error!.description);
                 },
-                builder: (context, state) {
-                  return CustomScrollView(
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          sizes.viewPadding,
-                          sizes.viewPadding,
-                          sizes.viewPadding,
-                          sizes.spacing,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: LatestWorkoutRecord(
-                            units: units,
-                            workoutId: widget.workoutId,
-                            workoutVersion: workoutVersion,
-                            isCardio: selectedWorkout?.isCardio,
-                          ),
-                        ),
+                child: CustomScrollView(
+                  controller: _scrollController,
+                  slivers: [
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        sizes.viewPadding,
+                        sizes.viewPadding,
+                        sizes.viewPadding,
+                        sizes.spacing,
                       ),
-                      SliverPadding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: sizes.viewPadding,
-                        ),
-                        sliver: WorkoutRecordHistory(
+                      sliver: SliverToBoxAdapter(
+                        child: LatestWorkoutRecord(
                           units: units,
                           workoutId: widget.workoutId,
                           workoutVersion: workoutVersion,
                           isCardio: selectedWorkout?.isCardio,
-                          asSliver: true,
-                          bottomClearance: isSingleWorkout
-                              ? sizes.buttonSize * 1.5
-                              : sizes.doubleSpacing,
                         ),
                       ),
-                    ],
-                  );
-                },
+                    ),
+                    SliverPadding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: sizes.viewPadding,
+                      ),
+                      sliver: WorkoutRecordHistory(
+                        units: units,
+                        workoutId: widget.workoutId,
+                        workoutVersion: workoutVersion,
+                        isCardio: selectedWorkout?.isCardio,
+                        scrollController: _scrollController,
+                        bottomClearance: isSingleWorkout
+                            ? sizes.buttonSize * 1.5
+                            : sizes.doubleSpacing,
+                      ),
+                    ),
+                  ],
+                ),
               );
             },
           ),

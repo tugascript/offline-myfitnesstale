@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/utils/enums.dart';
+import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_record_cubit.dart';
 import '../../view_models/states/exercise_record_state.dart';
@@ -26,13 +27,15 @@ import './strength_goal_history_list.dart';
 
 class StrengthGoalHistory extends StatefulWidget {
   final Units units;
-  final bool asSliver;
+  final ScrollController? scrollController;
+  final bool fillRemaining;
   final double bottomClearance;
 
   const StrengthGoalHistory({
     super.key,
     required this.units,
-    this.asSliver = false,
+    this.scrollController,
+    this.fillRemaining = true,
     this.bottomClearance = 0,
   });
 
@@ -41,37 +44,36 @@ class StrengthGoalHistory extends StatefulWidget {
 }
 
 class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
-  final ScrollController _scrollController = ScrollController();
-
   @override
   void initState() {
     super.initState();
-    _scrollController.addListener(_onScroll);
+    widget.scrollController?.addListener(_onScroll);
+  }
+
+  @override
+  void didUpdateWidget(covariant StrengthGoalHistory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollController != widget.scrollController) {
+      oldWidget.scrollController?.removeListener(_onScroll);
+      widget.scrollController?.addListener(_onScroll);
+    }
   }
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    widget.scrollController?.removeListener(_onScroll);
     super.dispose();
   }
 
   void _onScroll() {
-    if (!_scrollController.hasClients) {
-      return;
-    }
+    if (!isNearScrollBottom(widget.scrollController)) return;
 
     final cubit = context.read<ExerciseRecordCubit>();
     final state = cubit.state;
-    final isNearBottom =
-        _scrollController.offset >=
-        _scrollController.position.maxScrollExtent * 0.9;
     final hasMore =
         state.strengthGoals.length < state.strengthGoalPagination.total;
 
-    if (isNearBottom &&
-        hasMore &&
-        !state.isGoalsLoading &&
-        state.goalsError == null) {
+    if (hasMore && !state.isGoalsLoading && state.goalsError == null) {
       cubit.getStrengthGoals(
         exerciseId: state.strengthGoalPagination.exerciseId,
         skipInProgress: state.strengthGoalPagination.skipInProgress,
@@ -84,166 +86,88 @@ class _StrengthGoalHistoryState extends State<StrengthGoalHistory> {
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final breakPoint = AppBreakPoint.fromContext(context);
-
-    final header = Text(
-      'Goal History',
-      style: TextStyle(
-        fontSize: sizes.titleFontSize,
-        fontWeight: FontWeight.bold,
+    final headerSliver = SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: sizes.spacing),
+        child: Text(
+          'Goal History',
+          style: TextStyle(
+            fontSize: sizes.titleFontSize,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
       ),
     );
 
-    if (widget.asSliver) {
-      return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-        builder: (context, state) {
-          final history = state.strengthGoals
-              .where((g) => g.id != state.activeStrengthGoal?.id)
-              .toList();
+    return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isGoalsLoading != current.isGoalsLoading ||
+          previous.strengthGoals != current.strengthGoals ||
+          previous.activeStrengthGoal != current.activeStrengthGoal ||
+          previous.strengthGoalPagination != current.strengthGoalPagination ||
+          previous.goalsError != current.goalsError,
+      builder: (context, state) {
+        final history = state.strengthGoals
+            .where((g) => g.id != state.activeStrengthGoal?.id)
+            .toList();
 
-          final headerSliver = SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: sizes.spacing),
-              child: header,
-            ),
-          );
-
-          if (!state.isGoalsLoading &&
-              history.isEmpty &&
-              state.goalsError != null) {
-            return SliverMainAxisGroup(
-              slivers: [
-                headerSliver,
-                SliverToBoxAdapter(
-                  child: AppCard(
-                    fullWidth: true,
-                    padding: EdgeInsets.all(sizes.doublePadding),
-                    child: AppErrorState(
-                      title: 'Could not load strength goals history',
-                      actionLabel: 'Retry',
-                      actionIcon: Icons.refresh,
-                      actionButtonKey: const ValueKey(
-                        'strength-goal-history-retry',
-                      ),
-                      onAction: () {
-                        final pagination = state.strengthGoalPagination;
-                        context.read<ExerciseRecordCubit>().getStrengthGoals(
-                          exerciseId: pagination.exerciseId,
-                          skipInProgress: pagination.skipInProgress,
-                          limit: pagination.limit,
-                          offset: 0,
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                if (widget.bottomClearance > 0)
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: widget.bottomClearance),
-                  ),
-              ],
-            );
-          }
-
-          if (!state.isGoalsLoading && history.isEmpty) {
-            return SliverMainAxisGroup(
-              slivers: [
-                headerSliver,
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: widget.bottomClearance),
-                    child: AppEmptyState.list(
-                      message: 'Empty history',
-                      scrollable: false,
-                      illustration: const AppIllustration.compactEmptyState(
-                        assetPath: 'assets/svgs/empty_states/empty_history.svg',
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }
-
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
+        if (!state.isGoalsLoading &&
+            history.isEmpty &&
+            state.goalsError != null) {
+          return RecordHistorySliverShell(
+            headerSliver: headerSliver,
+            bottomClearance: widget.bottomClearance,
+            bodySlivers: [
               SliverToBoxAdapter(
-                child: SizedBox(
-                  height: breakPoint.height / 2,
-                  child: StrengthGoalHistoryList(
-                    units: widget.units,
-                    scrollController: _scrollController,
+                child: AppCard(
+                  fullWidth: true,
+                  padding: EdgeInsets.all(sizes.doublePadding),
+                  child: AppErrorState(
+                    title: 'Could not load strength goals history',
+                    actionLabel: 'Retry',
+                    actionIcon: Icons.refresh,
+                    actionButtonKey: const ValueKey(
+                      'strength-goal-history-retry',
+                    ),
+                    onAction: () {
+                      final pagination = state.strengthGoalPagination;
+                      context.read<ExerciseRecordCubit>().getStrengthGoals(
+                        exerciseId: pagination.exerciseId,
+                        skipInProgress: pagination.skipInProgress,
+                        limit: pagination.limit,
+                        offset: 0,
+                      );
+                    },
                   ),
                 ),
               ),
-              if (widget.bottomClearance > 0)
-                SliverToBoxAdapter(
-                  child: SizedBox(height: widget.bottomClearance),
-                ),
             ],
           );
-        },
-      );
-    }
+        }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        header,
-        SizedBox(height: sizes.spacing),
-        BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
-          builder: (context, state) {
-            final history = state.strengthGoals
-                .where((g) => g.id != state.activeStrengthGoal?.id)
-                .toList();
-
-            if (!state.isGoalsLoading &&
-                history.isEmpty &&
-                state.goalsError != null) {
-              return AppCard(
-                fullWidth: true,
-                padding: EdgeInsets.all(sizes.doublePadding),
-                child: AppErrorState(
-                  title: 'Could not load strength goals history',
-                  actionLabel: 'Retry',
-                  actionIcon: Icons.refresh,
-                  actionButtonKey: const ValueKey(
-                    'strength-goal-history-retry',
-                  ),
-                  onAction: () {
-                    final pagination = state.strengthGoalPagination;
-                    context.read<ExerciseRecordCubit>().getStrengthGoals(
-                      exerciseId: pagination.exerciseId,
-                      skipInProgress: pagination.skipInProgress,
-                      limit: pagination.limit,
-                      offset: 0,
-                    );
-                  },
-                ),
-              );
-            }
-
-            if (!state.isGoalsLoading && history.isEmpty) {
-              return AppEmptyState.list(
-                message: 'Empty history',
-                illustration: const AppIllustration.compactEmptyState(
-                  assetPath: 'assets/svgs/empty_states/empty_history.svg',
-                ),
-              );
-            }
-
-            return SizedBox(
-              height: breakPoint.height / 2,
-              child: StrengthGoalHistoryList(
-                units: widget.units,
-                scrollController: _scrollController,
+        if (!state.isGoalsLoading && history.isEmpty) {
+          return RecordHistorySliverShell.empty(
+            headerSliver: headerSliver,
+            fillRemaining: widget.fillRemaining,
+            bottomClearance: widget.bottomClearance,
+            child: AppEmptyState.list(
+              message: 'Empty history',
+              scrollable: !widget.fillRemaining,
+              illustration: const AppIllustration.compactEmptyState(
+                assetPath: 'assets/svgs/empty_states/empty_history.svg',
               ),
-            );
-          },
-        ),
-      ],
+            ),
+          );
+        }
+
+        return RecordHistorySliverShell(
+          headerSliver: headerSliver,
+          bottomClearance: widget.bottomClearance,
+          bodySlivers: [
+            StrengthGoalHistoryList(units: widget.units, asSliver: true),
+          ],
+        );
+      },
     );
   }
 }

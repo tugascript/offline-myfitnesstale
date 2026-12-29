@@ -35,15 +35,57 @@ bool isNearScrollBottom(
 class RecordHistorySliverShell extends StatelessWidget {
   final Widget headerSliver;
   final List<Widget> bodySlivers;
+  final double bottomClearance;
 
   const RecordHistorySliverShell({
     super.key,
     required this.headerSliver,
     required this.bodySlivers,
+    this.bottomClearance = 0,
   });
+
+  /// Centers an empty-state [child] in remaining viewport when [fillRemaining]
+  /// is `true` (keeping [bottomClearance] inside `SliverFillRemaining` so
+  /// `maxScrollExtent` stays `0.0`), or renders it inline otherwise.
+  factory RecordHistorySliverShell.empty({
+    Key? key,
+    required Widget headerSliver,
+    required Widget child,
+    bool fillRemaining = true,
+    double bottomClearance = 0,
+  }) {
+    if (fillRemaining) {
+      return RecordHistorySliverShell(
+        key: key,
+        headerSliver: headerSliver,
+        bodySlivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: bottomClearance),
+              child: child,
+            ),
+          ),
+        ],
+      );
+    }
+    return RecordHistorySliverShell(
+      key: key,
+      headerSliver: headerSliver,
+      bodySlivers: [SliverToBoxAdapter(child: child)],
+      bottomClearance: bottomClearance,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return SliverMainAxisGroup(slivers: [headerSliver, ...bodySlivers]);
+    return SliverMainAxisGroup(
+      slivers: [
+        headerSliver,
+        ...bodySlivers,
+        if (bottomClearance > 0)
+          SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
+      ],
+    );
   }
 }
