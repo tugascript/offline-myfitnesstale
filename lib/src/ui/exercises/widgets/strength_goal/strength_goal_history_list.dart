@@ -56,12 +56,14 @@ class StrengthGoalHistoryList extends StatelessWidget {
   final bool shrinkWrap;
   final Units? units;
   final ScrollController? scrollController;
+  final bool asSliver;
 
   const StrengthGoalHistoryList({
     super.key,
     this.shrinkWrap = false,
     this.units,
     this.scrollController,
+    this.asSliver = false,
   });
 
   @override
@@ -69,10 +71,17 @@ class StrengthGoalHistoryList extends StatelessWidget {
     final sizes = context.appSizes;
     final effectiveUnits =
         units ??
-        context.watch<ProfileCubit>().state.system?.units ??
+        context.select((ProfileCubit c) => c.state.system?.units) ??
         Units.metric;
 
     return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isGoalsLoading != current.isGoalsLoading ||
+          previous.strengthGoals != current.strengthGoals ||
+          previous.activeStrengthGoal != current.activeStrengthGoal ||
+          previous.strengthGoalPagination != current.strengthGoalPagination ||
+          previous.goalsError != current.goalsError ||
+          previous.isMutating != current.isMutating,
       builder: (context, state) {
         final history = state.strengthGoals
             .where((g) => g.id != state.activeStrengthGoal?.id)
@@ -80,12 +89,13 @@ class StrengthGoalHistoryList extends StatelessWidget {
         final isInitialLoading = state.isGoalsLoading && history.isEmpty;
 
         if (!isInitialLoading && history.isEmpty) {
-          return AppEmptyState.list(
+          final empty = AppEmptyState.list(
             message: 'Empty history',
             illustration: const AppIllustration.compactEmptyState(
               assetPath: 'assets/svgs/empty_states/empty_history.svg',
             ),
           );
+          return asSliver ? SliverToBoxAdapter(child: empty) : empty;
         }
 
         final hasMore =
@@ -100,6 +110,80 @@ class StrengthGoalHistoryList extends StatelessWidget {
             history.isNotEmpty &&
             state.goalsError != null;
         final showFooter = showLoadingMore || showLoadMoreError;
+        final itemCount = isInitialLoading
+            ? 3
+            : history.length + (showFooter ? 1 : 0);
+
+        Widget itemBuilder(BuildContext context, int index) {
+          if (isInitialLoading) {
+            return StrengthGoalHistoryCard(
+              units: effectiveUnits,
+              goal: _skeletonHistoryGoal,
+              isSkeleton: true,
+            );
+          }
+
+          if (index == history.length) {
+            if (showLoadMoreError) {
+              return Padding(
+                padding: EdgeInsets.all(sizes.padding),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.goalsError!.description,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: sizes.fontSize),
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    AppTextButton(
+                      key: const ValueKey(
+                        'strength-goal-history-load-more-retry',
+                      ),
+                      isLoading: false,
+                      isDense: true,
+                      label: 'Retry',
+                      icon: Icons.refresh,
+                      onPressed: () {
+                        final pagination = state.strengthGoalPagination;
+                        context.read<ExerciseRecordCubit>().getStrengthGoals(
+                          exerciseId: pagination.exerciseId,
+                          skipInProgress: pagination.skipInProgress,
+                          limit: pagination.limit,
+                          offset: state.strengthGoals.length,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              );
+            }
+            return AppSkeleton(
+              enabled: true,
+              child: StrengthGoalHistoryCard(
+                units: effectiveUnits,
+                goal: _skeletonHistoryGoal,
+                isSkeleton: true,
+              ),
+            );
+          }
+
+          return StrengthGoalHistoryCard(
+            units: effectiveUnits,
+            goal: history[index],
+            isMutating: state.isMutating,
+          );
+        }
+
+        if (asSliver) {
+          return AppSkeleton.sliver(
+            enabled: isInitialLoading,
+            sliver: SliverList.builder(
+              itemCount: itemCount,
+              itemBuilder: itemBuilder,
+            ),
+          );
+        }
 
         return AppSkeleton(
           enabled: isInitialLoading,
@@ -107,71 +191,8 @@ class StrengthGoalHistoryList extends StatelessWidget {
             controller: scrollController,
             shrinkWrap: shrinkWrap,
             physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-            itemCount: isInitialLoading
-                ? 3
-                : history.length + (showFooter ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (isInitialLoading) {
-                return StrengthGoalHistoryCard(
-                  units: effectiveUnits,
-                  goal: _skeletonHistoryGoal,
-                  isSkeleton: true,
-                );
-              }
-
-              if (index == history.length) {
-                if (showLoadMoreError) {
-                  return Padding(
-                    padding: EdgeInsets.all(sizes.padding),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          state.goalsError!.description,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: sizes.fontSize),
-                        ),
-                        SizedBox(height: sizes.halfSpacing),
-                        AppTextButton(
-                          key: const ValueKey(
-                            'strength-goal-history-load-more-retry',
-                          ),
-                          isLoading: false,
-                          isDense: true,
-                          label: 'Retry',
-                          icon: Icons.refresh,
-                          onPressed: () {
-                            final pagination = state.strengthGoalPagination;
-                            context
-                                .read<ExerciseRecordCubit>()
-                                .getStrengthGoals(
-                                  exerciseId: pagination.exerciseId,
-                                  skipInProgress: pagination.skipInProgress,
-                                  limit: pagination.limit,
-                                  offset: state.strengthGoals.length,
-                                );
-                          },
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                return AppSkeleton(
-                  enabled: true,
-                  child: StrengthGoalHistoryCard(
-                    units: effectiveUnits,
-                    goal: _skeletonHistoryGoal,
-                    isSkeleton: true,
-                  ),
-                );
-              }
-
-              return StrengthGoalHistoryCard(
-                units: effectiveUnits,
-                goal: history[index],
-                isMutating: state.isMutating,
-              );
-            },
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
           ),
         );
       },

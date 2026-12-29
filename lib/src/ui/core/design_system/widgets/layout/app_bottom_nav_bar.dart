@@ -63,7 +63,7 @@ class AppBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (items.isEmpty) {
+    if (items.length < 2) {
       return const SizedBox.shrink();
     }
 
@@ -74,18 +74,35 @@ class AppBottomNavBar extends StatelessWidget {
     final safeIndex = currentIndex.clamp(0, items.length - 1);
 
     Widget buildIndicator(double animatedIndex) {
-      return SizedBox(
-        width: double.infinity,
-        height: sizes.navIndicatorHeight,
-        child: CustomPaint(
-          painter: _NavIndicatorPainter(
-            animatedIndex: animatedIndex,
-            itemCount: items.length,
-            indicatorColor: colors.primaryEmphasis,
-            trackColor: colors.borderSubtle,
-            textDirection: textDirection,
+      return RepaintBoundary(
+        child: SizedBox(
+          width: double.infinity,
+          height: sizes.navIndicatorHeight,
+          child: CustomPaint(
+            painter: _NavIndicatorPainter(
+              animatedIndex: animatedIndex,
+              itemCount: items.length,
+              indicatorColor: colors.primaryEmphasis,
+              trackColor: colors.borderSubtle,
+              textDirection: textDirection,
+            ),
           ),
         ),
+      );
+    }
+
+    Widget buildSvgIcon(
+      String assetPath, {
+      required Color color,
+      required double subtleAlpha,
+    }) {
+      return AppIllustration.emblem(
+        assetPath: assetPath,
+        size: sizes.navIconSize,
+        accentColor: color,
+        primaryStrokeColor: color,
+        subtleStrokeColor: color.withValues(alpha: subtleAlpha),
+        excludeFromSemantics: true,
       );
     }
 
@@ -103,25 +120,17 @@ class AppBottomNavBar extends StatelessWidget {
         BottomNavigationBarItem(
           label: item.label,
           icon: item.svgAssetPath != null
-              ? AppIllustration.emblem(
-                  assetPath: item.svgAssetPath!,
-                  size: sizes.navIconSize,
-                  accentColor: colors.textSubtle,
-                  primaryStrokeColor: colors.textSubtle,
-                  subtleStrokeColor: colors.textSubtle.withValues(alpha: 0.65),
-                  excludeFromSemantics: true,
+              ? buildSvgIcon(
+                  item.svgAssetPath!,
+                  color: colors.textSubtle,
+                  subtleAlpha: 0.65,
                 )
               : Icon(item.icon, size: sizes.navIconSize),
           activeIcon: item.svgAssetPath != null
-              ? AppIllustration.emblem(
-                  assetPath: item.svgAssetPath!,
-                  size: sizes.navIconSize,
-                  accentColor: colors.primaryEmphasis,
-                  primaryStrokeColor: colors.primaryEmphasis,
-                  subtleStrokeColor: colors.primaryEmphasis.withValues(
-                    alpha: 0.75,
-                  ),
-                  excludeFromSemantics: true,
+              ? buildSvgIcon(
+                  item.svgAssetPath!,
+                  color: colors.primaryEmphasis,
+                  subtleAlpha: 0.75,
                 )
               : Icon(item.activeIcon ?? item.icon, size: sizes.navIconSize),
         ),

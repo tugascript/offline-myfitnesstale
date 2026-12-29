@@ -127,24 +127,18 @@ class ExerciseProgressHistory extends StatelessWidget {
             SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
           ];
         } else if (!isLoading && records.isEmpty) {
-          final emptyContent = AppEmptyState.list(
-            message: 'Empty history',
-            scrollable: !fillRemaining,
-            illustration: const AppIllustration.compactEmptyState(
-              assetPath: 'assets/svgs/empty_states/empty_history.svg',
+          return RecordHistorySliverShell.empty(
+            headerSliver: headerSliver,
+            fillRemaining: fillRemaining,
+            bottomClearance: bottomClearance,
+            child: AppEmptyState.list(
+              message: 'Empty history',
+              scrollable: !fillRemaining,
+              illustration: const AppIllustration.compactEmptyState(
+                assetPath: 'assets/svgs/empty_states/empty_history.svg',
+              ),
             ),
           );
-          bodySlivers = fillRemaining
-              ? [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: bottomClearance),
-                      child: emptyContent,
-                    ),
-                  ),
-                ]
-              : [SliverToBoxAdapter(child: emptyContent)];
         } else {
           bodySlivers = [
             SliverList.separated(
@@ -172,14 +166,10 @@ class ExerciseProgressHistory extends StatelessWidget {
           ];
         }
 
-        final isEmpty = !isLoading && records.isEmpty;
         return RecordHistorySliverShell(
           headerSliver: headerSliver,
-          bodySlivers: [
-            ...bodySlivers,
-            if (!(fillRemaining && isEmpty) && bottomClearance > 0)
-              SliverToBoxAdapter(child: SizedBox(height: bottomClearance)),
-          ],
+          bodySlivers: bodySlivers,
+          bottomClearance: bottomClearance,
         );
       },
     );

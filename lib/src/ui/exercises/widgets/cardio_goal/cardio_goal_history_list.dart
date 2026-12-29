@@ -55,12 +55,14 @@ class CardioGoalHistoryList extends StatelessWidget {
   final bool shrinkWrap;
   final Units? units;
   final ScrollController? scrollController;
+  final bool asSliver;
 
   const CardioGoalHistoryList({
     super.key,
     this.shrinkWrap = false,
     this.units,
     this.scrollController,
+    this.asSliver = false,
   });
 
   @override
@@ -68,10 +70,17 @@ class CardioGoalHistoryList extends StatelessWidget {
     final sizes = context.appSizes;
     final effectiveUnits =
         units ??
-        context.watch<ProfileCubit>().state.system?.units ??
+        context.select((ProfileCubit c) => c.state.system?.units) ??
         Units.metric;
 
     return BlocBuilder<ExerciseRecordCubit, ExerciseRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isCardioGoalsLoading != current.isCardioGoalsLoading ||
+          previous.cardioGoals != current.cardioGoals ||
+          previous.activeCardioGoal != current.activeCardioGoal ||
+          previous.cardioGoalPagination != current.cardioGoalPagination ||
+          previous.cardioGoalsError != current.cardioGoalsError ||
+          previous.isMutating != current.isMutating,
       builder: (context, state) {
         final history = state.cardioGoals
             .where((g) => g.id != state.activeCardioGoal?.id)
@@ -79,12 +88,13 @@ class CardioGoalHistoryList extends StatelessWidget {
         final isInitialLoading = state.isCardioGoalsLoading && history.isEmpty;
 
         if (!isInitialLoading && history.isEmpty) {
-          return AppEmptyState.list(
+          final empty = AppEmptyState.list(
             message: 'Empty history',
             illustration: const AppIllustration.compactEmptyState(
               assetPath: 'assets/svgs/empty_states/empty_history.svg',
             ),
           );
+          return asSliver ? SliverToBoxAdapter(child: empty) : empty;
         }
 
         final hasMore =
@@ -99,6 +109,80 @@ class CardioGoalHistoryList extends StatelessWidget {
             history.isNotEmpty &&
             state.cardioGoalsError != null;
         final showFooter = showLoadingMore || showLoadMoreError;
+        final itemCount = isInitialLoading
+            ? 3
+            : history.length + (showFooter ? 1 : 0);
+
+        Widget itemBuilder(BuildContext context, int index) {
+          if (isInitialLoading) {
+            return CardioGoalHistoryCard(
+              units: effectiveUnits,
+              goal: _skeletonHistoryGoal,
+              isSkeleton: true,
+            );
+          }
+
+          if (index == history.length) {
+            if (showLoadMoreError) {
+              return Padding(
+                padding: EdgeInsets.all(sizes.padding),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      state.cardioGoalsError!.description,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: sizes.fontSize),
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    AppTextButton(
+                      key: const ValueKey(
+                        'cardio-goal-history-load-more-retry',
+                      ),
+                      isLoading: false,
+                      isDense: true,
+                      label: 'Retry',
+                      icon: Icons.refresh,
+                      onPressed: () {
+                        final pagination = state.cardioGoalPagination;
+                        context.read<ExerciseRecordCubit>().getCardioGoals(
+                          exerciseId: pagination.exerciseId,
+                          skipInProgress: pagination.skipInProgress,
+                          limit: pagination.limit,
+                          offset: state.cardioGoals.length,
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              );
+            }
+            return AppSkeleton(
+              enabled: true,
+              child: CardioGoalHistoryCard(
+                units: effectiveUnits,
+                goal: _skeletonHistoryGoal,
+                isSkeleton: true,
+              ),
+            );
+          }
+
+          return CardioGoalHistoryCard(
+            units: effectiveUnits,
+            goal: history[index],
+            isMutating: state.isMutating,
+          );
+        }
+
+        if (asSliver) {
+          return AppSkeleton.sliver(
+            enabled: isInitialLoading,
+            sliver: SliverList.builder(
+              itemCount: itemCount,
+              itemBuilder: itemBuilder,
+            ),
+          );
+        }
 
         return AppSkeleton(
           enabled: isInitialLoading,
@@ -106,69 +190,8 @@ class CardioGoalHistoryList extends StatelessWidget {
             controller: scrollController,
             shrinkWrap: shrinkWrap,
             physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-            itemCount: isInitialLoading
-                ? 3
-                : history.length + (showFooter ? 1 : 0),
-            itemBuilder: (context, index) {
-              if (isInitialLoading) {
-                return CardioGoalHistoryCard(
-                  units: effectiveUnits,
-                  goal: _skeletonHistoryGoal,
-                  isSkeleton: true,
-                );
-              }
-
-              if (index == history.length) {
-                if (showLoadMoreError) {
-                  return Padding(
-                    padding: EdgeInsets.all(sizes.padding),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          state.cardioGoalsError!.description,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: sizes.fontSize),
-                        ),
-                        SizedBox(height: sizes.halfSpacing),
-                        AppTextButton(
-                          key: const ValueKey(
-                            'cardio-goal-history-load-more-retry',
-                          ),
-                          isLoading: false,
-                          isDense: true,
-                          label: 'Retry',
-                          icon: Icons.refresh,
-                          onPressed: () {
-                            final pagination = state.cardioGoalPagination;
-                            context.read<ExerciseRecordCubit>().getCardioGoals(
-                              exerciseId: pagination.exerciseId,
-                              skipInProgress: pagination.skipInProgress,
-                              limit: pagination.limit,
-                              offset: state.cardioGoals.length,
-                            );
-                          },
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                return AppSkeleton(
-                  enabled: true,
-                  child: CardioGoalHistoryCard(
-                    units: effectiveUnits,
-                    goal: _skeletonHistoryGoal,
-                    isSkeleton: true,
-                  ),
-                );
-              }
-
-              return CardioGoalHistoryCard(
-                units: effectiveUnits,
-                goal: history[index],
-                isMutating: state.isMutating,
-              );
-            },
+            itemCount: itemCount,
+            itemBuilder: itemBuilder,
           ),
         );
       },

@@ -248,27 +248,21 @@ class _CardioExerciseRecordsHistoryState
             SliverToBoxAdapter(child: AppSkeleton.listPlaceholder()),
           ];
         } else if (!isLoading && records.isEmpty) {
-          final emptyContent = AppEmptyState.list(
-            message: 'No Records in Range',
-            subtitle: 'Try expanding the date range or log a new record.',
-            scrollable: !widget.fillRemaining,
-            illustration: AppIllustration.compactEmptyState(
-              assetPath: _showChart
-                  ? 'assets/svgs/empty_states/empty_chart.svg'
-                  : 'assets/svgs/empty_states/empty_history.svg',
+          return RecordHistorySliverShell.empty(
+            headerSliver: headerSliver,
+            fillRemaining: widget.fillRemaining,
+            bottomClearance: widget.bottomClearance,
+            child: AppEmptyState.list(
+              message: 'No Records in Range',
+              subtitle: 'Try expanding the date range or log a new record.',
+              scrollable: !widget.fillRemaining,
+              illustration: AppIllustration.compactEmptyState(
+                assetPath: _showChart
+                    ? 'assets/svgs/empty_states/empty_chart.svg'
+                    : 'assets/svgs/empty_states/empty_history.svg',
+              ),
             ),
           );
-          bodySlivers = widget.fillRemaining
-              ? [
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Padding(
-                      padding: EdgeInsets.only(bottom: widget.bottomClearance),
-                      child: emptyContent,
-                    ),
-                  ),
-                ]
-              : [SliverToBoxAdapter(child: emptyContent)];
         } else if (_showChart) {
           bodySlivers = [
             SliverToBoxAdapter(
@@ -321,17 +315,10 @@ class _CardioExerciseRecordsHistoryState
           ];
         }
 
-        final isEmpty = !isLoading && records.isEmpty;
         return RecordHistorySliverShell(
           headerSliver: headerSliver,
-          bodySlivers: [
-            ...bodySlivers,
-            if (!(widget.fillRemaining && isEmpty) &&
-                widget.bottomClearance > 0)
-              SliverToBoxAdapter(
-                child: SizedBox(height: widget.bottomClearance),
-              ),
-          ],
+          bodySlivers: bodySlivers,
+          bottomClearance: widget.bottomClearance,
         );
       },
     );

@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/weight/dtos/weight_goal_dto.dart';
 import '../../../../../data/utils/enums.dart';
+import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
 import '../../../../home/view_models/profile_cubit.dart';
 import '../../../../home/view_models/states/profile_state.dart';
@@ -57,6 +58,12 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
     final sizes = context.appSizes;
 
     return BlocBuilder<WeightRecordCubit, WeightRecordState>(
+      buildWhen: (previous, current) =>
+          previous.isLoadingGoals != current.isLoadingGoals ||
+          previous.weightGoals != current.weightGoals ||
+          previous.goalsError != current.goalsError ||
+          previous.goalPagination != current.goalPagination ||
+          previous.isMutating != current.isMutating,
       builder: (context, weightState) {
         final headerSliver = SliverToBoxAdapter(
           child: Padding(
@@ -75,9 +82,10 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
         if (!weightState.isLoadingGoals &&
             weightState.weightGoals.isEmpty &&
             weightState.goalsError != null) {
-          return SliverMainAxisGroup(
-            slivers: [
-              headerSliver,
+          return RecordHistorySliverShell(
+            headerSliver: headerSliver,
+            bottomClearance: widget.bottomClearance,
+            bodySlivers: [
               SliverToBoxAdapter(
                 child: AppCard(
                   fullWidth: true,
@@ -99,10 +107,6 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
                   ),
                 ),
               ),
-              if (widget.bottomClearance > 0)
-                SliverToBoxAdapter(
-                  child: SizedBox(height: widget.bottomClearance),
-                ),
             ],
           );
         }
@@ -116,14 +120,32 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
             weightState.weightGoals.isNotEmpty &&
             weightState.goalsError != null;
 
+        if (!isInitialLoading && weightState.weightGoals.isEmpty) {
+          return RecordHistorySliverShell.empty(
+            headerSliver: headerSliver,
+            fillRemaining: widget.fillRemaining,
+            bottomClearance: widget.bottomClearance,
+            child: AppEmptyState.list(
+              message: 'Empty history',
+              scrollable: !widget.fillRemaining,
+              illustration: const AppIllustration.compactEmptyState(
+                assetPath: 'assets/svgs/empty_states/empty_history.svg',
+              ),
+            ),
+          );
+        }
+
         return BlocBuilder<ProfileCubit, ProfileState>(
+          buildWhen: (previous, current) =>
+              previous.system?.units != current.system?.units,
           builder: (context, profileState) {
             final units = profileState.system?.units ?? Units.metric;
 
             if (isInitialLoading) {
-              return SliverMainAxisGroup(
-                slivers: [
-                  headerSliver,
+              return RecordHistorySliverShell(
+                headerSliver: headerSliver,
+                bottomClearance: widget.bottomClearance,
+                bodySlivers: [
                   SliverToBoxAdapter(
                     child: AppSkeleton(
                       enabled: true,
@@ -140,49 +162,14 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
                       ),
                     ),
                   ),
-                  if (widget.bottomClearance > 0)
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: widget.bottomClearance),
-                    ),
                 ],
               );
             }
 
-            if (weightState.weightGoals.isEmpty) {
-              final emptyContent = AppEmptyState.list(
-                message: 'Empty history',
-                scrollable: !widget.fillRemaining,
-                illustration: const AppIllustration.compactEmptyState(
-                  assetPath: 'assets/svgs/empty_states/empty_history.svg',
-                ),
-              );
-              return SliverMainAxisGroup(
-                slivers: [
-                  headerSliver,
-                  if (widget.fillRemaining)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          bottom: widget.bottomClearance,
-                        ),
-                        child: emptyContent,
-                      ),
-                    )
-                  else ...[
-                    SliverToBoxAdapter(child: emptyContent),
-                    if (widget.bottomClearance > 0)
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: widget.bottomClearance),
-                      ),
-                  ],
-                ],
-              );
-            }
-
-            return SliverMainAxisGroup(
-              slivers: [
-                headerSliver,
+            return RecordHistorySliverShell(
+              headerSliver: headerSliver,
+              bottomClearance: widget.bottomClearance,
+              bodySlivers: [
                 SliverList.separated(
                   itemCount:
                       weightState.weightGoals.length + (isLoadingMore ? 1 : 0),
@@ -230,10 +217,6 @@ class _WeightGoalHistoryState extends State<WeightGoalHistory> {
                         ),
                       ),
                     ),
-                  ),
-                if (widget.bottomClearance > 0)
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: widget.bottomClearance),
                   ),
               ],
             );

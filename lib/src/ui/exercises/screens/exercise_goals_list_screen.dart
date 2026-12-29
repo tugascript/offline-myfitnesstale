@@ -48,6 +48,7 @@ class ExerciseGoalsListScreen extends StatefulWidget {
 }
 
 class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
+  final ScrollController _scrollController = ScrollController();
   late ExerciseType _selectedType;
 
   @override
@@ -55,6 +56,12 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
     super.initState();
     _selectedType = widget.initialType;
     _loadGoalsForType(_selectedType);
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -91,8 +98,13 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
     _loadGoalsForType(nextType);
   }
 
-  void _onTypeChanged(ExerciseType nextType) =>
-      _switchType(nextType, triggerRebuild: true);
+  void _onTypeChanged(ExerciseType nextType) {
+    if (nextType == _selectedType) return;
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    }
+    _switchType(nextType, triggerRebuild: true);
+  }
 
   bool _isErrorForSelectedType(ExerciseRecordState state) {
     final error = state.error;
@@ -125,6 +137,8 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
       title: 'Strength & Cardio Goals',
       scrollable: false,
       body: BlocBuilder<ProfileCubit, ProfileState>(
+        buildWhen: (previous, current) =>
+            previous.system?.units != current.system?.units,
         builder: (context, profileState) {
           final units = profileState.system?.units ?? Units.metric;
 
@@ -140,6 +154,7 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
               }
             },
             child: CustomScrollView(
+              controller: _scrollController,
               slivers: [
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(
@@ -171,12 +186,12 @@ class _ExerciseGoalsListScreenState extends State<ExerciseGoalsListScreen> {
                   sliver: _selectedType == ExerciseType.strength
                       ? StrengthGoalHistory(
                           units: units,
-                          asSliver: true,
+                          scrollController: _scrollController,
                           bottomClearance: sizes.buttonSize * 1.5,
                         )
                       : CardioGoalHistory(
                           units: units,
-                          asSliver: true,
+                          scrollController: _scrollController,
                           bottomClearance: sizes.buttonSize * 1.5,
                         ),
                 ),

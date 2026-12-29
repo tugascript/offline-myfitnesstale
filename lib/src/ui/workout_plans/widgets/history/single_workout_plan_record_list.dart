@@ -37,6 +37,7 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
   final String? loadMoreError;
   final VoidCallback? onRetryLoadMore;
   final ValueChanged<WorkoutPlanRecordDto>? onDeleteRecord;
+  final bool asSliver;
 
   const SingleWorkoutPlanRecordList({
     super.key,
@@ -52,6 +53,7 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
     this.loadMoreError,
     this.onRetryLoadMore,
     this.onDeleteRecord,
+    this.asSliver = false,
   });
 
   @override
@@ -64,39 +66,15 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
         planRecords.isNotEmpty &&
         loadMoreError != null &&
         onRetryLoadMore != null;
+    final emptyState = AppEmptyState.list(
+      message: 'No plan records found',
+      illustration: const AppIllustration.compactEmptyState(
+        assetPath: 'assets/svgs/empty_states/empty_history.svg',
+      ),
+    );
 
-    return AppPaginatedList<WorkoutPlanRecordDto>(
-      items: planRecords,
-      isLoading: isLoading && planRecords.isEmpty,
-      isLoadingMore: showLoadingIndicator,
-      hasMore: hasMore && loadMoreError == null,
-      onLoadMore: onLoadMore,
-      controller: scrollController,
-      padding: EdgeInsets.only(bottom: sizes.spacing * 4),
-      separatorSpacing: sizes.margins,
-      emptyState: AppEmptyState.list(
-        message: 'No plan records found',
-        illustration: const AppIllustration.compactEmptyState(
-          assetPath: 'assets/svgs/empty_states/empty_history.svg',
-        ),
-      ),
-      loadingPlaceholder: AppSkeleton(
-        enabled: true,
-        child: ListView.separated(
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.only(bottom: sizes.spacing * 4),
-          itemCount: 2,
-          separatorBuilder: (_, _) => SizedBox(height: sizes.margins),
-          itemBuilder: (_, _) => _SingleWorkoutPlanRecordCard(
-            units: units,
-            record: WorkoutPlanRecordDto.empty(),
-            workoutPlanId: workoutPlanId,
-            workoutPlanVersion: workoutPlanVersion,
-          ),
-        ),
-      ),
-      itemBuilder: (context, record, index) {
-        final card = _SingleWorkoutPlanRecordCard(
+    Widget buildCard(WorkoutPlanRecordDto record) =>
+        _SingleWorkoutPlanRecordCard(
           units: units,
           record: record,
           workoutPlanId: workoutPlanId,
@@ -107,40 +85,91 @@ class SingleWorkoutPlanRecordList extends StatelessWidget {
               : null,
         );
 
+    Widget buildLoadMoreRetry() => Padding(
+      padding: EdgeInsets.all(sizes.padding),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            loadMoreError!,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: sizes.fontSize),
+          ),
+          SizedBox(height: sizes.halfSpacing),
+          AppTextButton(
+            key: const ValueKey('workout-plan-history-load-more-retry'),
+            isLoading: false,
+            isDense: true,
+            label: 'Retry',
+            icon: Icons.refresh,
+            onPressed: onRetryLoadMore,
+          ),
+        ],
+      ),
+    );
+
+    if (asSliver) {
+      final isInitialLoading = isLoading && planRecords.isEmpty;
+      if (!isInitialLoading && planRecords.isEmpty) {
+        return SliverToBoxAdapter(child: emptyState);
+      }
+      final hasFooter = showLoadingIndicator || showLoadMoreError;
+      final itemCount = isInitialLoading
+          ? 2
+          : planRecords.length + (hasFooter ? 1 : 0);
+      return AppSkeleton.sliver(
+        enabled: isInitialLoading,
+        sliver: SliverList.separated(
+          itemCount: itemCount,
+          separatorBuilder: (_, _) => SizedBox(height: sizes.margins),
+          itemBuilder: (context, index) {
+            if (isInitialLoading) {
+              return buildCard(WorkoutPlanRecordDto.empty());
+            }
+            if (index == planRecords.length) {
+              if (showLoadMoreError) {
+                return buildLoadMoreRetry();
+              }
+              return AppSkeleton(
+                enabled: true,
+                child: buildCard(WorkoutPlanRecordDto.empty()),
+              );
+            }
+            return buildCard(planRecords[index]);
+          },
+        ),
+      );
+    }
+
+    return AppPaginatedList<WorkoutPlanRecordDto>(
+      items: planRecords,
+      isLoading: isLoading && planRecords.isEmpty,
+      isLoadingMore: showLoadingIndicator,
+      hasMore: hasMore && loadMoreError == null,
+      onLoadMore: onLoadMore,
+      controller: scrollController,
+      padding: EdgeInsets.only(bottom: sizes.spacing * 4),
+      separatorSpacing: sizes.margins,
+      emptyState: emptyState,
+      loadingPlaceholder: AppSkeleton(
+        enabled: true,
+        child: ListView.separated(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.only(bottom: sizes.spacing * 4),
+          itemCount: 2,
+          separatorBuilder: (_, _) => SizedBox(height: sizes.margins),
+          itemBuilder: (_, _) => buildCard(WorkoutPlanRecordDto.empty()),
+        ),
+      ),
+      itemBuilder: (context, record, index) {
+        final card = buildCard(record);
         if (showLoadMoreError && index == planRecords.length - 1) {
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              card,
-              Padding(
-                padding: EdgeInsets.all(sizes.padding),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      loadMoreError!,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: sizes.fontSize),
-                    ),
-                    SizedBox(height: sizes.halfSpacing),
-                    AppTextButton(
-                      key: const ValueKey(
-                        'workout-plan-history-load-more-retry',
-                      ),
-                      isLoading: false,
-                      isDense: true,
-                      label: 'Retry',
-                      icon: Icons.refresh,
-                      onPressed: onRetryLoadMore,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            children: [card, buildLoadMoreRetry()],
           );
         }
-
         return card;
       },
     );
