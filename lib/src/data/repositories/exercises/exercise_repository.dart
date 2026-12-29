@@ -1253,37 +1253,45 @@ final class ExerciseRepository implements Repository {
   ) async {
     _logger.info("Deleting exercise with id: $id");
 
-    try {
-      final existing = await _exerciseDao.selectOne(id);
-      final bool deleted = await _exerciseDao.deleteOne(id);
-      if (!deleted) {
-        return err(
-          const ServiceError(
-            type: SingleErrorTypes.notFound,
-            description: 'Exercise not found',
-          ),
-        );
-      }
+    final txResult =
+        await runResultTransaction<
+          ({PictureData? picture, String? draftPayload}),
+          SingleErrorTypes
+        >(
+          dao: _exerciseDao,
+          logger: _logger,
+          failureType: SingleErrorTypes.operationFailure,
+          failureDescription: 'Failed to delete exercise',
+          logMessage: 'Failed to delete exercise with id: $id',
+          action: (txn) async {
+            final existing = await _exerciseDao.selectOne(id, txn);
+            final bool deleted = await _exerciseDao.deleteOne(id, txn);
+            if (!deleted) {
+              return err(
+                const ServiceError(
+                  type: SingleErrorTypes.notFound,
+                  description: 'Exercise not found',
+                ),
+              );
+            }
 
-      final deletedDraftPayload = await _editorDraftDao.deleteReturningPayload(
-        'exercise:edit:$id',
-      );
-      await _pictureFileManager.cleanupReplacedOrDeleted(existing?.picture);
-      await _pictureFileManager.cleanupDraftPayloadPictures(
-        deletedDraftPayload,
-        alreadyCleanedPicture: existing?.picture,
-      );
-      _logger.info("Exercise with id: $id deleted successfully");
-      return ok(null);
-    } catch (e) {
-      _logger.severe("Failed to delete exercise with id: $id", e);
-      return err(
-        const ServiceError(
-          type: SingleErrorTypes.operationFailure,
-          description: 'Failed to delete exercise',
-        ),
-      );
-    }
+            final deletedDraftPayload = await _editorDraftDao
+                .deleteReturningPayload('exercise:edit:$id', txn);
+            return ok((
+              picture: existing?.picture,
+              draftPayload: deletedDraftPayload,
+            ));
+          },
+        );
+    if (txResult.isErr()) return err(txResult.error);
+
+    await _pictureFileManager.cleanupReplacedOrDeleted(txResult.value.picture);
+    await _pictureFileManager.cleanupDraftPayloadPictures(
+      txResult.value.draftPayload,
+      alreadyCleanedPicture: txResult.value.picture,
+    );
+    _logger.info("Exercise with id: $id deleted successfully");
+    return ok(null);
   }
 
   Future<Result<PaginatedDto<EquipmentDto>, ServiceError<OperationErrorTypes>>>

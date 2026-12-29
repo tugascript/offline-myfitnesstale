@@ -89,6 +89,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   bool _pendingEditPop = false;
   ExerciseDto? _loadedExercise;
   bool _isLoadingEntity = false;
+  bool _isPictureFieldBusy = false;
   int _stagingPictureCount = 0;
   final Set<String> _stagedPictureUris = {};
 
@@ -271,7 +272,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
   }
 
   Future<bool> _triggerSave() async {
-    if (_stagingPictureCount > 0) return false;
+    if (_stagingPictureCount > 0 || _isPictureFieldBusy) return false;
     final formState = _formKey.currentState;
     if (formState == null) return false;
 
@@ -554,7 +555,10 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
           );
         }
         final isBusy =
-            _isSubmitting || _stagingPictureCount > 0 || state.isLoading;
+            _isSubmitting ||
+            _stagingPictureCount > 0 ||
+            _isPictureFieldBusy ||
+            state.isLoading;
 
         return DraftFormScaffold(
           title: widget.isNew ? 'Create Exercise' : 'Edit Exercise',
@@ -595,6 +599,10 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
             initialPicture: _currentSnapshot.picture,
             onUploadedPictureBytes: (bytes) =>
                 unawaited(_stageUploadedPicture(bytes)),
+            onPictureBusyChanged: (busy) {
+              if (!mounted || _isPictureFieldBusy == busy) return;
+              setState(() => _isPictureFieldBusy = busy);
+            },
             initialMuscleGroup: _currentSnapshot.muscleGroup,
             initialPrimaryMuscles: _currentSnapshot.primaryMuscles,
             initialSecondaryMuscles: _currentSnapshot.secondaryMuscles,

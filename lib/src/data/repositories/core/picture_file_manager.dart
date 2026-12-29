@@ -43,35 +43,15 @@ import '../../utils/json_data.dart';
 final class PictureFileManager {
   static final Logger _logger = Logger('PictureFileManager');
 
-  static final String _refQuery =
-      'SELECT 0 AS is_draft, ${EquipmentColumns.picture.value} AS raw '
-      'FROM ${Equipment.table} '
-      'WHERE ${EquipmentColumns.picture.value} IS NOT NULL '
-      "AND ${EquipmentColumns.picture.value} LIKE ? ESCAPE '\\' "
-      'UNION ALL '
-      'SELECT 0, ${ExerciseColumns.picture.value} '
-      'FROM ${Exercise.table} '
-      'WHERE ${ExerciseColumns.picture.value} IS NOT NULL '
-      "AND ${ExerciseColumns.picture.value} LIKE ? ESCAPE '\\' "
-      'UNION ALL '
-      'SELECT 0, ${ExerciseRecordColumns.picture.value} '
-      'FROM ${ExerciseRecord.table} '
-      'WHERE ${ExerciseRecordColumns.picture.value} IS NOT NULL '
-      "AND ${ExerciseRecordColumns.picture.value} LIKE ? ESCAPE '\\' "
-      'UNION ALL '
-      'SELECT 0, ${WorkoutColumns.picture.value} '
-      'FROM ${Workout.table} '
-      'WHERE ${WorkoutColumns.picture.value} IS NOT NULL '
-      "AND ${WorkoutColumns.picture.value} LIKE ? ESCAPE '\\' "
-      'UNION ALL '
-      'SELECT 0, ${WorkoutPlanColumns.picture.value} '
-      'FROM ${WorkoutPlan.table} '
-      'WHERE ${WorkoutPlanColumns.picture.value} IS NOT NULL '
-      "AND ${WorkoutPlanColumns.picture.value} LIKE ? ESCAPE '\\' "
-      'UNION ALL '
-      'SELECT 1, ${EditorDraftColumns.payload.value} '
-      'FROM ${EditorDraft.table} '
-      "WHERE ${EditorDraftColumns.payload.value} LIKE ? ESCAPE '\\'";
+  static const int _scanBatchSize = 250;
+
+  static final List<({String table, String column})> _pictureTables = [
+    (table: Equipment.table, column: EquipmentColumns.picture.value),
+    (table: Exercise.table, column: ExerciseColumns.picture.value),
+    (table: ExerciseRecord.table, column: ExerciseRecordColumns.picture.value),
+    (table: Workout.table, column: WorkoutColumns.picture.value),
+    (table: WorkoutPlan.table, column: WorkoutPlanColumns.picture.value),
+  ];
 
   final DatabaseHelper _databaseHelper;
   final LocalFileStorageService _storageService;
@@ -81,11 +61,6 @@ final class PictureFileManager {
     LocalFileStorageService? storageService,
   }) : _databaseHelper = databaseHelper ?? DatabaseHelper(),
        _storageService = storageService ?? LocalFileStorageService.create();
-
-  static String _escapeLike(String value) => value
-      .replaceAll(r'\', r'\\')
-      .replaceAll('%', r'\%')
-      .replaceAll('_', r'\_');
 
   String? _normalizeWithRoot(String uri, String? picturesRoot) {
     final trimmed = uri.trim();
@@ -162,15 +137,57 @@ final class PictureFileManager {
     if (normalizedTarget == null) return 0;
 
     final executor = db ?? await _databaseHelper.db;
-    final pattern = '%${_escapeLike(normalizedTarget)}%';
-    final rows = await executor.rawQuery(_refQuery, List.filled(6, pattern));
     var count = 0;
 
-    for (final row in rows) {
-      final raw = row['raw'];
-      if (raw is! String || raw.trim().isEmpty) continue;
-      final isDraft = row['is_draft'] == 1;
-      if (isDraft) {
+    for (final entry in _pictureTables) {
+      var offset = 0;
+      while (true) {
+        final rows = await executor.query(
+          entry.table,
+          columns: [entry.column],
+          where: '${entry.column} IS NOT NULL',
+          limit: _scanBatchSize,
+          offset: offset,
+        );
+        if (rows.isEmpty) break;
+        for (final row in rows) {
+          final raw = row[entry.column];
+          if (raw is! String || raw.trim().isEmpty) continue;
+          try {
+            final picture = PictureData.fromJson(raw);
+            if (picture.storage != PictureStorage.files) continue;
+            final root = p.isAbsolute(picture.uri.trim())
+                ? await resolveRoot()
+                : null;
+            if (_normalizeWithRoot(picture.uri, root) == normalizedTarget) {
+              count++;
+              if (stopAt != null && count >= stopAt) {
+                return count;
+              }
+            }
+          } catch (e) {
+            _logger.warning(
+              'Ignoring corrupt picture JSON in ${entry.table}: $e',
+            );
+          }
+        }
+        if (rows.length < _scanBatchSize) break;
+        offset += rows.length;
+      }
+    }
+
+    var draftOffset = 0;
+    while (true) {
+      final draftRows = await executor.query(
+        EditorDraft.table,
+        columns: [EditorDraftColumns.payload.value],
+        limit: _scanBatchSize,
+        offset: draftOffset,
+      );
+      if (draftRows.isEmpty) break;
+      for (final row in draftRows) {
+        final raw = row[EditorDraftColumns.payload.value];
+        if (raw is! String || raw.trim().isEmpty) continue;
         final uris = extractLocalPictureUrisFromJson(raw);
         for (final draftUri in uris) {
           final root = p.isAbsolute(draftUri.trim())
@@ -183,23 +200,9 @@ final class PictureFileManager {
             }
           }
         }
-      } else {
-        try {
-          final picture = PictureData.fromJson(raw);
-          if (picture.storage != PictureStorage.files) continue;
-          final root = p.isAbsolute(picture.uri.trim())
-              ? await resolveRoot()
-              : null;
-          if (_normalizeWithRoot(picture.uri, root) == normalizedTarget) {
-            count++;
-            if (stopAt != null && count >= stopAt) {
-              return count;
-            }
-          }
-        } catch (e) {
-          _logger.warning('Ignoring corrupt picture JSON in row: $e');
-        }
       }
+      if (draftRows.length < _scanBatchSize) break;
+      draftOffset += draftRows.length;
     }
 
     return count;
@@ -274,8 +277,6 @@ final class PictureFileManager {
   /// Extracts all local `PictureData` URIs found anywhere inside a JSON
   /// payload string (used for `editor_drafts` protection & discard cleanup).
   static List<String> extractLocalPictureUrisFromJson(String payload) {
-    // Cheap guard: a local picture always serializes the quoted "files" value.
-    if (!payload.contains('"${PictureStorage.files.value}"')) return const [];
     try {
       final decoded = jsonDecode(payload);
       final uris = <String>[];

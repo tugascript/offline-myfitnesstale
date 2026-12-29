@@ -624,6 +624,88 @@ void main() {
   );
 
   testWidgets(
+    'ExerciseForm preserves saved photo when switching to Upload or typing invalid URL, and clears on None',
+    (tester) async {
+      const savedUrl = PictureData(
+        storage: PictureStorage.network,
+        uri: 'https://example.com/bench.jpg',
+      );
+      ExerciseDraftSnapshot? latestSnapshot;
+      PictureData? submittedPicture;
+      final existing = _strengthExercise(
+        id: 57,
+        name: 'Bench URL',
+      ).copyWith(picture: Nullable(PictureDto.fromModel(savedUrl)));
+      final exerciseCubit = _FakeExerciseCubit(selectedExercise: existing);
+      addTearDown(exerciseCubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<ExerciseCubit>.value(
+          value: exerciseCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ExerciseForm(
+                  isLoading: false,
+                  submitLabel: 'SAVE',
+                  initialName: existing.name,
+                  initialDescription: existing.description,
+                  initialPicture: savedUrl,
+                  initialMuscleGroup: MuscleGroup.push,
+                  initialPrimaryMuscles: const {Muscle.chest},
+                  initialEquipmentIds: const {},
+                  initialDifficulty: Difficulty.intermediate,
+                  initialIsFavorite: false,
+                  onSnapshotChanged: (snap) => latestSnapshot = snap,
+                  onSubmit:
+                      ({
+                        required name,
+                        required description,
+                        required videoUrl,
+                        picture,
+                        uploadedPictureBytes,
+                        required details,
+                        required equipmentIds,
+                        required difficulty,
+                        required isFavorite,
+                      }) {
+                        submittedPicture = picture;
+                      },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Enter incomplete URL -> last valid savedUrl must remain intact.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Photo URL'),
+        'https://',
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(latestSnapshot, isNull);
+
+      // Switch to Upload without picking a file -> savedUrl must remain intact.
+      await tester.tap(find.text('Upload'));
+      await tester.pumpAndSettle();
+      expect(latestSnapshot, isNull);
+
+      // Explicit None clears the picture.
+      await tester.tap(find.text('None'));
+      await tester.pumpAndSettle();
+      expect(latestSnapshot?.picture, isNull);
+
+      final formState = tester.state<ExerciseFormState>(
+        find.byType(ExerciseForm),
+      );
+      expect(formState.submit(), isTrue);
+      expect(submittedPicture, isNull);
+    },
+  );
+
+  testWidgets(
     'CreateEquipmentModal and EditEquipmentModal guard dirty close and show inline AppCallout on error',
     (tester) async {
       final cubit = _FakeExerciseCubit()..shouldFail = true;
