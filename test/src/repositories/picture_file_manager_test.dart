@@ -803,6 +803,83 @@ void main() {
       expect(await manager.deleteIfUnreferenced(draftUri), isTrue);
       expect(await draftFile.exists(), isFalse);
     });
+
+    for (final owner in [0, -1, 251]) {
+      test(
+        'retains shared photo owned by signed equipment ID $owner',
+        () async {
+          final db = await testDb.db;
+          final uri = await saveFakePhoto('signed_owner');
+          final file = (await storage.resolvePictureFile(uri))!;
+          final positive = await exerciseRepo.createEquipment(
+            EquipmentInput(
+              name: 'Temporary positive owner',
+              rarity: EquipmentRarity.common,
+              isFavorite: false,
+              picture: Nullable(
+                PictureData(storage: PictureStorage.files, uri: uri),
+              ),
+            ),
+          );
+          expect(positive.isOk(), isTrue);
+          final id = positive.value.id;
+          final source = (await db.query(
+            Equipment.table,
+            where: 'id = ?',
+            whereArgs: [id],
+          )).single;
+          final importedJson = Equipment.fromMap(source).toJson();
+          importedJson['id'] = owner;
+          importedJson['name'] = 'Restored owner $owner';
+          await db.insert(
+            Equipment.table,
+            Equipment.fromJson(importedJson).toMap(),
+          );
+
+          expect((await exerciseRepo.deleteEquipment(id)).isOk(), isTrue);
+          final kept = (await db.query(
+            Equipment.table,
+            where: 'id = ?',
+            whereArgs: [owner],
+          )).single;
+          expect(Equipment.fromMap(kept).picture?.uri, uri);
+          expect(await manager.countLocalPictureReferences(uri), 1);
+          expect(await file.exists(), isTrue);
+
+          expect((await exerciseRepo.deleteEquipment(owner)).isOk(), isTrue);
+          expect(await file.exists(), isFalse);
+        },
+      );
+    }
+
+    for (final owner in [0, -1]) {
+      test('retains shared photo owned by signed draft ID $owner', () async {
+        final db = await testDb.db;
+        final uri = await saveFakePhoto('signed_draft_owner');
+        final file = (await storage.resolvePictureFile(uri))!;
+        await db.insert(EditorDraft.table, {
+          EditorDraftColumns.id.value: owner,
+          EditorDraftColumns.scope.value: 'exercise:new:signed_$owner',
+          EditorDraftColumns.payload.value: jsonEncode({
+            'picture': {'storage': 'files', 'uri': uri},
+          }),
+          EditorDraftColumns.createdAt.value: 1700000000,
+          EditorDraftColumns.updatedAt.value: 1700000000,
+        });
+
+        expect(await manager.countLocalPictureReferences(uri), 1);
+        expect(await manager.deleteIfUnreferenced(uri), isFalse);
+        expect(await file.exists(), isTrue);
+
+        await db.delete(
+          EditorDraft.table,
+          where: '${EditorDraftColumns.id.value} = ?',
+          whereArgs: [owner],
+        );
+        expect(await manager.deleteIfUnreferenced(uri), isTrue);
+        expect(await file.exists(), isFalse);
+      });
+    }
   });
 }
 

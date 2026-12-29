@@ -195,13 +195,15 @@ final class PictureFileManager {
     var count = 0;
 
     for (final entry in _pictureTables) {
-      var lastId = 0;
+      int? lastId;
       while (true) {
         final rows = await executor.query(
           entry.table,
           columns: [entry.idColumn, entry.column],
-          where: '${entry.idColumn} > ? AND ${entry.column} IS NOT NULL',
-          whereArgs: [lastId],
+          where: lastId == null
+              ? '${entry.column} IS NOT NULL'
+              : '${entry.idColumn} > ? AND ${entry.column} IS NOT NULL',
+          whereArgs: lastId == null ? null : [lastId],
           orderBy: '${entry.idColumn} ASC',
           limit: _scanBatchSize,
         );
@@ -234,7 +236,7 @@ final class PictureFileManager {
       }
     }
 
-    var lastDraftId = 0;
+    int? lastDraftId;
     while (true) {
       final draftRows = await executor.query(
         EditorDraft.table,
@@ -242,8 +244,10 @@ final class PictureFileManager {
           EditorDraftColumns.id.value,
           EditorDraftColumns.payload.value,
         ],
-        where: '${EditorDraftColumns.id.value} > ?',
-        whereArgs: [lastDraftId],
+        where: lastDraftId == null
+            ? null
+            : '${EditorDraftColumns.id.value} > ?',
+        whereArgs: lastDraftId == null ? null : [lastDraftId],
         orderBy: '${EditorDraftColumns.id.value} ASC',
         limit: _scanBatchSize,
       );
