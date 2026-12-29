@@ -207,8 +207,9 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppSegmentedGauge` — sharp horizontal segmented progress gauge painted via `CustomPaint` (`AppCarousel.getDryLayout`-safe), unclamped non-negative `value` with `overfillColor` + border cue (WCAG 1.4.1), bypasses tween when `MediaQuery.disableAnimationsOf(context)` is `true`, `Skeleton.replace`, and `Semantics(container: true)`.
 - `AppStackedRatioBar` & `AppRatioSegment` — sharp proportional horizontal strip painted via `CustomPaint` with value-equatable tweening, optional `animate` flag (disable on static list cards), neutral all-zero track, `Semantics(container: true)`, `Skeleton.replace`, and optional wrapping legend.
 - `ThemedSvgLoader` — `SvgAssetLoader` using a value-equal `ColorMapper` storing only primitive `Color` fields to remap `#FF6B00`, `#111111`, `#777777`, and `#E5E5E5` while preserving alpha and isolating `flutter_svg` cache keys per theme/accent.
-- `AppIllustration` (`emblem` / `emptyState`) — renders theme-adapted blueprint SVGs via `ThemedSvgLoader` with `Skeleton.replace` and zero internal `Column`s. **Constraint:** SVGs rendered via `AppIllustration` may only use the 4 placeholder hex token colors mapped by `ThemedSvgLoader` (`#FF6B00`, `#111111`, `#777777`, `#E5E5E5`).
+- `AppIllustration` (`emblem` / `emptyState` / `compactEmptyState`) — renders theme-adapted blueprint SVGs via `ThemedSvgLoader` with `Skeleton.replace` and zero internal `Column`s. Supports optional `primaryStrokeColor` / `subtleStrokeColor` overrides (compact empty states default to subdued `colors.textSubtle`). **Constraint:** SVGs rendered via `AppIllustration` may only use the 4 placeholder hex token colors mapped by `ThemedSvgLoader` (`#FF6B00`, `#111111`, `#777777`, `#E5E5E5`).
 - `AppThumbnailFrame` — square container (`BorderRadius.zero`, `1px` `colors.borderSubtle`, `colors.surfaceVariant` backing, default `sizes.thumbnailSize`, compacting to `sizes.compactThumbnailSize` when `compact: true` or text scale >= 1.5x) for leading list-card photos.
+- `AppBottomNavBar` & `AppBottomNavItem` (`widgets/layout/`) — wraps Flutter's `BottomNavigationBar` (`fixed`, `elevation: 0`, `barKey` forwarded directly to the inner bar) with a sharp RTL-aware top active indicator bar (`TweenAnimationBuilder` bypassed when `MediaQuery.disableAnimationsOf(context)` is `true`) and 2-state blueprint SVGs.
 - `AppCarousel` — natural-height horizontal paging carousel with underline tab indicators.
 - `AppPaginatedList<T>` & `AppPaginatedGrid<T>` — infinite-scroll views with skeleton loading, empty state, and loading footer.
 - `AppLineChart<T>` — time-series `fl_chart` wrapper with `AppLineChartPoint<T>`, axis formatting, and point-tap callbacks.
@@ -219,7 +220,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppConfirmationDialog` + `showAppConfirmationDialog` — unified confirmation modal (standard or `isDestructive: true`).
 - `AppBottomSheet` + `showAppBottomSheet<T>` — sharp safe-area bottom sheet constrained to 85% viewport height.
 - `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next).
-- `AppEmptyState` & `AppEmptyState.list` — card or inline scrollable empty state (supports optional `illustration:` taking precedence over `emoji` and `icon`).
+- `AppEmptyState` & `AppEmptyState.list` — card or inline empty state (`illustration:` → `icon:`; `AppEmptyState.list` accepts `subtitle:` and `scrollable: false` for `SliverFillRemaining`).
 - `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen` — standardized error blocks and full-screen fallbacks.
 - `AppSkeleton` — `Skeletonizer` wrapper + `sliver()` (square `TextBoneBorderRadius(BorderRadius.zero)`), `listPlaceholder()`, and `detailPlaceholder()`.
 
@@ -257,7 +258,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 
 ### Using the Guard Escape Hatch
 
-If a genuinely custom widget needs a banned Material widget (for example, a determinate circular countdown timer ring in `ActiveRestTimer`, or the root `BottomNavigationBar` `Scaffold` in `MainNavigationScreen`), annotate the exact line or the line immediately above it with a non-empty reason:
+If a genuinely custom widget needs a banned Material widget (for example, a determinate circular countdown timer ring in `ActiveRestTimer`, or the root navigation `Scaffold` in `MainNavigationScreen`), annotate the exact line or the line immediately above it with a non-empty reason:
 
 ```dart
 // design-system-allow: determinate countdown timer ring
