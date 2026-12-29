@@ -1,15 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linecap="square" stroke-linejoin="miter">
-  <rect x="7" y="10" width="50" height="46" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
-  <rect x="7" y="10" width="50" height="12" fill="#111111"/>
-  <line x1="19" y1="6" x2="19" y2="14" stroke="#FF6B00" stroke-width="3"/>
-  <line x1="45" y1="6" x2="45" y2="14" stroke="#FF6B00" stroke-width="3"/>
-  <line x1="8.75" y1="32.75" x2="55.25" y2="32.75" stroke="#777777" stroke-width="1.5"/>
-  <line x1="8.75" y1="44.25" x2="55.25" y2="44.25" stroke="#777777" stroke-width="1.5"/>
-  <line x1="23.75" y1="22.75" x2="23.75" y2="54.25" stroke="#777777" stroke-width="1.5"/>
-  <line x1="40.25" y1="22.75" x2="40.25" y2="54.25" stroke="#777777" stroke-width="1.5"/>
-  <rect x="11" y="24.5" width="9" height="5" fill="#FF6B00"/>
-  <rect x="27.5" y="24.5" width="9" height="5" fill="#FF6B00"/>
-  <rect x="44" y="36" width="9" height="5" fill="#FF6B00"/>
-  <rect x="11" y="47.5" width="9" height="5" fill="#111111"/>
-  <rect x="27.5" y="47.5" width="9" height="5" fill="#111111"/>
+  <rect x="6" y="10" width="52" height="48" fill="#E5E5E5" stroke="#111111" stroke-width="2"/>
+  <rect x="6" y="10" width="52" height="12" fill="#111111"/>
+  <line x1="18" y1="6" x2="18" y2="14" stroke="#FF6B00" stroke-width="3"/>
+  <line x1="46" y1="6" x2="46" y2="14" stroke="#FF6B00" stroke-width="3"/>
+  <line x1="7.75" y1="33.7" x2="56.25" y2="33.7" stroke="#777777" stroke-width="1.5"/>
+  <line x1="7.75" y1="45.3" x2="56.25" y2="45.3" stroke="#777777" stroke-width="1.5"/>
+  <line x1="23.7" y1="22.75" x2="23.7" y2="56.25" stroke="#777777" stroke-width="1.5"/>
+  <line x1="40.3" y1="22.75" x2="40.3" y2="56.25" stroke="#777777" stroke-width="1.5"/>
+  <rect x="10.8" y="25.3" width="9" height="5" fill="#FF6B00"/>
+  <rect x="27.5" y="25.3" width="9" height="5" fill="#FF6B00"/>
+  <rect x="44.2" y="37" width="9" height="5" fill="#FF6B00"/>
+  <rect x="10.8" y="48.7" width="9" height="5" fill="#111111"/>
+  <rect x="27.5" y="48.7" width="9" height="5" fill="#111111"/>
 </svg>
