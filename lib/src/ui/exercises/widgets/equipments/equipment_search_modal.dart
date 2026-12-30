@@ -70,6 +70,21 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
   late final Set<int> _selectedIds = {...widget.initialSelectedIds};
   final Map<int, String> _locallyCreatedNames = {};
   bool _isOpeningCreateModal = false;
+  Map<int, String>? _cachedCatalogSource;
+  bool? _cachedIsLoaded;
+  int _cachedLocalVersion = 0;
+  int _localVersion = 0;
+  String? _cachedQuery;
+  List<({MapEntry<int, String> entry, String lowerName})> _cachedSortedEntries =
+      const [];
+  List<MapEntry<int, String>> _cachedFilteredEntries = const [];
+
+  Widget _buildCreateEquipmentButton() => AppOutlinedButton(
+    key: const ValueKey('equipment-search-modal-create-btn'),
+    label: 'Create Equipment',
+    icon: Icons.add,
+    onPressed: _isOpeningCreateModal ? null : _openCreateEquipment,
+  );
 
   @override
   void initState() {
@@ -147,15 +162,6 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
       }
     }
   }
-
-  Map<int, String>? _cachedCatalogSource;
-  bool? _cachedIsLoaded;
-  int _cachedLocalVersion = 0;
-  int _localVersion = 0;
-  String? _cachedQuery;
-  List<({MapEntry<int, String> entry, String lowerName})> _cachedSortedEntries =
-      const [];
-  List<MapEntry<int, String>> _cachedFilteredEntries = const [];
 
   void _ensureSortedCatalog(Map<int, String> knownMap, bool isLoaded) {
     if (identical(_cachedCatalogSource, knownMap) &&
@@ -274,14 +280,7 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
           mainBody = AppEmptyState.list(
             entityName: 'equipment',
             message: 'No equipment yet.',
-            actions: [
-              AppOutlinedButton(
-                key: const ValueKey('equipment-search-modal-create-btn'),
-                label: 'Create Equipment',
-                icon: Icons.add,
-                onPressed: _isOpeningCreateModal ? null : _openCreateEquipment,
-              ),
-            ],
+            actions: [_buildCreateEquipmentButton()],
           );
         } else if (filtered.isEmpty) {
           mainBody = AppEmptyState.list(
@@ -298,14 +297,7 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
                     icon: Icons.clear,
                     onPressed: _clearSearch,
                   ),
-                  AppOutlinedButton(
-                    key: const ValueKey('equipment-search-modal-create-btn'),
-                    label: 'Create Equipment',
-                    icon: Icons.add,
-                    onPressed: _isOpeningCreateModal
-                        ? null
-                        : _openCreateEquipment,
-                  ),
+                  _buildCreateEquipmentButton(),
                 ],
               ),
             ],

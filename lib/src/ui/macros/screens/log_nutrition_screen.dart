@@ -57,6 +57,9 @@ class LogNutritionScreen extends StatefulWidget {
 
 class _LogNutritionScreenState extends State<LogNutritionScreen>
     with SingleTickerProviderStateMixin {
+  static const double _tabBarIndicatorWeight = 2.0;
+  static const double _tabBarDividerHeight = 1.0;
+  static const double _minPinHeightMultiplier = 2.5;
   static final DateFormat _dateFormat = DateFormat('EEE, MMM d, yyyy');
   static final DateFormat _timeFormat = DateFormat('HH:mm');
 
@@ -330,9 +333,11 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
               final colors = context.appColors;
               final tabHeight = _tabBarHeight(context);
               // TabBar preferredSize.height adds default indicatorWeight (2.0).
-              final tabBarTotalHeight = tabHeight + 2.0 + 1.0;
+              final tabBarTotalHeight =
+                  tabHeight + _tabBarIndicatorWeight + _tabBarDividerHeight;
               final canPinTabs =
-                  constraints.maxHeight >= tabBarTotalHeight * 2.5;
+                  constraints.maxHeight >=
+                  tabBarTotalHeight * _minPinHeightMultiplier;
 
               return NestedScrollView(
                 headerSliverBuilder: (headerContext, _) => [
@@ -353,11 +358,6 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
                         tabHeight: tabHeight,
                         controller: _tabController,
                         isSubmitting: _isSubmitting,
-                        surfaceColor: colors.surface,
-                        primaryColor: colors.primary,
-                        textSubtleColor: colors.textSubtle,
-                        fontSize: sizes.fontSize,
-                        quarterSpacing: sizes.quarterSpacing,
                       ),
                     ),
                   ),
@@ -431,22 +431,12 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
   final double tabHeight;
   final TabController controller;
   final bool isSubmitting;
-  final Color surfaceColor;
-  final Color primaryColor;
-  final Color textSubtleColor;
-  final double fontSize;
-  final double quarterSpacing;
 
   const _PinnedTabBarDelegate({
     required this.height,
     required this.tabHeight,
     required this.controller,
     required this.isSubmitting,
-    required this.surfaceColor,
-    required this.primaryColor,
-    required this.textSubtleColor,
-    required this.fontSize,
-    required this.quarterSpacing,
   });
 
   @override
@@ -461,8 +451,11 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+
     return Material(
-      color: surfaceColor,
+      color: colors.surface,
       child: IgnorePointer(
         ignoring: isSubmitting,
         child: Column(
@@ -473,24 +466,26 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
                 isScrollable: false,
                 tabAlignment: TabAlignment.fill,
                 padding: EdgeInsets.zero,
-                labelColor: primaryColor,
-                unselectedLabelColor: textSubtleColor,
-                labelPadding: EdgeInsets.symmetric(horizontal: quarterSpacing),
+                labelColor: colors.primary,
+                unselectedLabelColor: colors.textSubtle,
+                labelPadding: EdgeInsets.symmetric(
+                  horizontal: sizes.quarterSpacing,
+                ),
                 labelStyle: TextStyle(
-                  fontSize: fontSize,
+                  fontSize: sizes.fontSize,
                   fontWeight: FontWeight.bold,
                   height: 1,
                 ),
                 unselectedLabelStyle: TextStyle(
-                  fontSize: fontSize,
+                  fontSize: sizes.fontSize,
                   fontWeight: FontWeight.w500,
                   height: 1,
                 ),
                 indicatorSize: TabBarIndicatorSize.tab,
                 indicator: UnderlineTabIndicator(
                   borderSide: BorderSide(
-                    color: primaryColor,
-                    width: quarterSpacing,
+                    color: colors.primary,
+                    width: sizes.quarterSpacing,
                   ),
                   borderRadius: BorderRadius.zero,
                   insets: EdgeInsets.zero,
@@ -517,12 +512,7 @@ class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
     return height != oldDelegate.height ||
         tabHeight != oldDelegate.tabHeight ||
         controller != oldDelegate.controller ||
-        isSubmitting != oldDelegate.isSubmitting ||
-        surfaceColor != oldDelegate.surfaceColor ||
-        primaryColor != oldDelegate.primaryColor ||
-        textSubtleColor != oldDelegate.textSubtleColor ||
-        fontSize != oldDelegate.fontSize ||
-        quarterSpacing != oldDelegate.quarterSpacing;
+        isSubmitting != oldDelegate.isSubmitting;
   }
 }
 
