@@ -1189,11 +1189,22 @@ abstract final class WorkoutPlanScheduleUtils {
         todayCell != null &&
         effective.currentWeekNum == calendarWeekNum &&
         effective.relativeDayIndex == calendarDayNum;
+    final todayDay = byDay[calendarDayNum];
+    final hasCurrentDayBannerWorkout =
+        isCalendarToday &&
+        todayCell.state == WorkoutPlanDayCadenceState.completed &&
+        todayDay != null &&
+        _hasUnresolvedBannerWorkoutOnDay(
+          day: todayDay,
+          weekNum: calendarWeekNum,
+          record: record,
+        );
     final isBannerForCalendarToday =
         isCalendarToday &&
         todayCell.state != WorkoutPlanDayCadenceState.rest &&
-        todayCell.state != WorkoutPlanDayCadenceState.completed &&
-        todayCell.state != WorkoutPlanDayCadenceState.empty;
+        todayCell.state != WorkoutPlanDayCadenceState.empty &&
+        (todayCell.state != WorkoutPlanDayCadenceState.completed ||
+            hasCurrentDayBannerWorkout);
 
     return WorkoutPlanWeekCadence(
       weekNum: displayedWeekNum,
@@ -1201,6 +1212,31 @@ abstract final class WorkoutPlanScheduleUtils {
       isCalendarToday: isCalendarToday,
       isBannerForCalendarToday: isBannerForCalendarToday,
     );
+  }
+
+  static bool _hasUnresolvedBannerWorkoutOnDay({
+    required WorkoutPlanDayDto day,
+    required int weekNum,
+    required WorkoutPlanRecordDto? record,
+  }) {
+    if (day.isRestDay) return false;
+    final planWorkouts = day.planWorkouts;
+    if (planWorkouts == null || planWorkouts.isEmpty) return false;
+    final resolvedPositions = <int>{};
+    if (record != null) {
+      for (final weekRecord in record.weeks) {
+        if (weekRecord.week != weekNum) continue;
+        for (final dayRecord in weekRecord.days) {
+          if (dayRecord.day != day.day) continue;
+          for (final workoutRecord in dayRecord.workouts) {
+            if (workoutRecord.status.isResolved) {
+              resolvedPositions.add(workoutRecord.position);
+            }
+          }
+        }
+      }
+    }
+    return planWorkouts.any((pw) => !resolvedPositions.contains(pw.position));
   }
 
   static WorkoutPlanDayCadenceState _classifyCadenceDay({
