@@ -33,6 +33,7 @@ import '../../services/sqlite/database_helper.dart';
 import '../../services/sqlite/editor_draft_dao.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
+import '../../utils/isolate_mapper.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
@@ -417,6 +418,7 @@ final class RecipeRepository implements Repository {
         where: where.where,
         whereArgs: where.args,
         orderBy: [RecipeColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kFlatModelIsolateThreshold,
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (List<Recipe> recipes, int total) = pageResult.value;

@@ -35,6 +35,7 @@ import '../../services/sqlite/editor_draft_dao.dart';
 import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
+import '../../utils/isolate_mapper.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
@@ -167,8 +168,9 @@ final class WorkoutPlanRepository implements Repository {
     if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final WhereBuilder query = WhereBuilder();
 
-    if (name != null && name.isNotEmpty) {
-      query.and(WorkoutPlanColumns.name.like, '%$name%');
+    final trimmedName = name?.trim();
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      query.and(WorkoutPlanColumns.name.like, '%$trimmedName%');
     }
 
     if (difficulty != null) {
@@ -191,6 +193,7 @@ final class WorkoutPlanRepository implements Repository {
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutPlanColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kFlatModelIsolateThreshold,
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (List<WorkoutPlan> plans, int total) = pageResult.value;

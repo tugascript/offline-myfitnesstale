@@ -41,6 +41,7 @@ import '../../services/sqlite/editor_draft_dao.dart';
 import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
+import '../../utils/isolate_mapper.dart';
 import '../../utils/exercise_details.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
@@ -236,8 +237,9 @@ class WorkoutRepository implements Repository {
     if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     final WhereBuilder query = WhereBuilder();
 
-    if (name != null && name.isNotEmpty) {
-      query.and(WorkoutColumns.name.like, '%$name%');
+    final trimmedName = name?.trim();
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      query.and(WorkoutColumns.name.like, '%$trimmedName%');
     }
 
     if (type == ExerciseType.cardio) {
@@ -270,6 +272,7 @@ class WorkoutRepository implements Repository {
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kJsonModelIsolateThreshold,
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (workouts, total) = pageResult.value;
@@ -304,8 +307,9 @@ class WorkoutRepository implements Repository {
     _logger.info('Getting all workouts');
     final WhereBuilder query = WhereBuilder();
 
-    if (name.isNotEmpty) {
-      query.and(WorkoutColumns.name.like, '%$name%');
+    final trimmedName = name.trim();
+    if (trimmedName.isNotEmpty) {
+      query.and(WorkoutColumns.name.like, '%$trimmedName%');
     }
 
     if (type == ExerciseType.cardio) {
@@ -327,6 +331,7 @@ class WorkoutRepository implements Repository {
         where: query.where,
         whereArgs: query.args,
         orderBy: [WorkoutColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kJsonModelIsolateThreshold,
       );
       _logger.info('Got ${workouts.length} workouts');
       return ok(
