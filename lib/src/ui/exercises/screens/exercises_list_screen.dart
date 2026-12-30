@@ -46,7 +46,10 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
   @override
   void initState() {
     super.initState();
-    final pagination = context.read<ExerciseCubit>().state.exercisePagination;
+    final pagination = context
+        .read<ExerciseCubit>()
+        .state
+        .effectiveExercisesQuery;
     _draft = _SharedSearchDraft(
       name: pagination.name,
       difficulty: pagination.difficulty,
@@ -55,16 +58,17 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
       createdBy: pagination.createdBy,
     );
     _loadInitialData();
-    _scrollController.addListener(_onScroll);
   }
 
-  Future<void> _loadInitialData() async {
+  void _loadInitialData() {
     final cubit = context.read<ExerciseCubit>();
-    await cubit.getSelectionEquipments();
-    if (!mounted) return;
-    if (cubit.state.exercises.isEmpty) {
-      final pagination = cubit.state.exercisePagination;
-      await cubit.getExercises(
+    if (!cubit.state.isLoadingEquipmentsSelection) {
+      cubit.getSelectionEquipments();
+    }
+    if (cubit.state.exercises.isEmpty &&
+        cubit.state.pendingExercisesQuery == null) {
+      final pagination = cubit.state.effectiveExercisesQuery;
+      cubit.getExercises(
         name: pagination.name,
         type: pagination.type,
         difficulty: pagination.difficulty,
@@ -88,7 +92,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
 
   void _loadMore() {
     final cubit = context.read<ExerciseCubit>();
-    if (!cubit.state.isLoading &&
+    if (cubit.state.pendingExercisesQuery == null &&
         cubit.state.exercisePagination.total > cubit.state.exercises.length) {
       final pagination = cubit.state.exercisePagination;
       cubit.getExercises(
@@ -105,19 +109,6 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
         limit: 20,
       );
     }
-  }
-
-  void _onScroll() {
-    if (_isBottom) {
-      _loadMore();
-    }
-  }
-
-  bool get _isBottom {
-    if (!_scrollController.hasClients) return false;
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final currentScroll = _scrollController.offset;
-    return currentScroll >= (maxScroll * 0.9);
   }
 
   void _updateDraft({
@@ -146,6 +137,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
       limit: 20,
       offset: 0,
     );
+    _scrollController.resetToTop();
   }
 
   Future<void> _openCreate({
@@ -184,6 +176,14 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<ExerciseCubit, ExerciseState>(
+          buildWhen: (previous, current) =>
+              previous.exercises != current.exercises ||
+              previous.exercisePagination != current.exercisePagination ||
+              previous.activeExercisesQuery != current.activeExercisesQuery ||
+              previous.pendingExercisesQuery != current.pendingExercisesQuery ||
+              previous.pendingExercisesLoadKind !=
+                  current.pendingExercisesLoadKind ||
+              previous.equipmentSelection != current.equipmentSelection,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -197,10 +197,13 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
           builder: (context, state) {
             final pagination = state.exercisePagination;
             final pendingQuery = state.pendingExercisesQuery;
+            final effectiveQuery = state.effectiveExercisesQuery;
             final activeType = pendingQuery?.type ?? pagination.type;
             final isCardio = activeType == ExerciseType.cardio;
-            final isReloading =
-                pendingQuery != null && pendingQuery.offset == 0;
+            final isCrossTab = state.isCrossTabExercisesReload;
+            final isLoadingInitial = state.isLoadingExercisesInitial;
+            final isRefreshing = state.isRefreshingExercises && !isCrossTab;
+            final isLoadingMore = state.isLoadingMoreExercises;
 
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
@@ -219,18 +222,18 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                 ExerciseTypeToggle(
                   key: const ValueKey('exercise-search-type-toggle'),
                   selectedType: activeType,
-                  enabled: !state.isLoading,
+                  enabled: true,
                   onChanged: _onTypeChanged,
                 ),
                 SizedBox(height: sizes.inputSpacing),
                 if (isCardio)
                   CardioExerciseSearchForm(
                     key: const ValueKey('cardio-exercise-search-form'),
-                    isLoading: state.isLoading,
+                    isLoading: false,
                     initialName: _draft.name,
                     initialDifficulty: _draft.difficulty,
-                    initialCardioBaseMode: pagination.cardioBaseMode,
-                    initialCardioUnitType: pagination.cardioUnitType,
+                    initialCardioBaseMode: effectiveQuery.cardioBaseMode,
+                    initialCardioUnitType: effectiveQuery.cardioUnitType,
                     initialEquipmentId: _draft.equipmentId,
                     equipmentSelection: state.equipmentSelection,
                     initialIsFavorite: _draft.isFavorite,
@@ -266,16 +269,17 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                             limit: 20,
                             offset: 0,
                           );
+                          _scrollController.resetToTop();
                         },
                   )
                 else
                   CommonEntitySearchForm(
                     key: const ValueKey('strength-exercise-search-form'),
                     nameLabel: "Exercise",
-                    isLoading: state.isLoading,
+                    isLoading: false,
                     initialName: _draft.name,
                     initialDifficulty: _draft.difficulty,
-                    initialMuscleGroup: pagination.muscleGroup,
+                    initialMuscleGroup: effectiveQuery.muscleGroup,
                     initialEquipmentId: _draft.equipmentId,
                     equipmentSelection: state.equipmentSelection,
                     initialIsFavorite: _draft.isFavorite,
@@ -310,18 +314,26 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                             limit: 20,
                             offset: 0,
                           );
+                          _scrollController.resetToTop();
                         },
                   ),
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
-                  child: ExercisesList(
-                    isLoading: state.isLoading,
-                    isReloading: isReloading,
-                    skeletonType: activeType,
-                    exercises: state.exercises,
-                    scrollController: _scrollController,
-                    hasMore: pagination.total > state.exercises.length,
-                    onLoadMore: _loadMore,
+                  child: LiveSearchResultsFrame(
+                    key: const ValueKey('exercises-search-results-frame'),
+                    isRefreshing: isRefreshing,
+                    hasItems: state.exercises.isNotEmpty,
+                    child: ExercisesList(
+                      isLoading: isLoadingInitial,
+                      isReloading: isCrossTab,
+                      isRefreshing: isRefreshing,
+                      isLoadingMore: isLoadingMore,
+                      skeletonType: activeType,
+                      exercises: state.exercises,
+                      scrollController: _scrollController,
+                      hasMore: pagination.total > state.exercises.length,
+                      onLoadMore: _loadMore,
+                    ),
                   ),
                 ),
               ],

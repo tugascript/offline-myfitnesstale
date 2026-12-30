@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/utils/enums.dart';
+import '../../common/common.dart';
 import '../../core/design_system/design_system.dart';
 import '../view_models/exercise_cubit.dart';
 import '../view_models/states/exercise_state.dart';
@@ -36,12 +37,15 @@ class EquipmentsListScreen extends StatefulWidget {
 }
 
 class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
     final cubit = context.read<ExerciseCubit>();
-    if (cubit.state.equipments.isEmpty) {
-      final pagination = cubit.state.equipmentPagination;
+    if (cubit.state.equipments.isEmpty &&
+        cubit.state.pendingEquipmentsQuery == null) {
+      final pagination = cubit.state.effectiveEquipmentsQuery;
       cubit.getEquipments(
         name: pagination.name,
         rarity: pagination.rarity,
@@ -53,9 +57,15 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   void _loadMore() {
     final cubit = context.read<ExerciseCubit>();
-    if (cubit.state.isLoading ||
+    if (cubit.state.pendingEquipmentsQuery != null ||
         cubit.state.equipmentPagination.total <=
             cubit.state.equipments.length) {
       return;
@@ -81,26 +91,35 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<ExerciseCubit, ExerciseState>(
+          buildWhen: (previous, current) =>
+              previous.equipments != current.equipments ||
+              previous.equipmentPagination != current.equipmentPagination ||
+              previous.activeEquipmentsQuery != current.activeEquipmentsQuery ||
+              previous.pendingEquipmentsQuery !=
+                  current.pendingEquipmentsQuery ||
+              previous.pendingEquipmentsLoadKind !=
+                  current.pendingEquipmentsLoadKind,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
               current.error != null,
           listener: (context, state) {
-            if (state.isLoading || state.error == null) {
+            if (state.error == null) {
               return;
             }
             AppSnackBar.showError(context, state.error!.description);
           },
           builder: (context, state) {
+            final effectiveQuery = state.effectiveEquipmentsQuery;
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 EquipmentsSearchForm(
-                  isLoading: state.isLoading,
-                  initialName: state.equipmentPagination.name,
-                  initialRarity: state.equipmentPagination.rarity,
-                  initialIsFavorite: state.equipmentPagination.isFavorite,
-                  initialCreatedBy: state.equipmentPagination.createdBy,
+                  isLoading: false,
+                  initialName: effectiveQuery.name,
+                  initialRarity: effectiveQuery.rarity,
+                  initialIsFavorite: effectiveQuery.isFavorite,
+                  initialCreatedBy: effectiveQuery.createdBy,
                   onSubmit:
                       ({
                         required String name,
@@ -116,17 +135,26 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
                           limit: 50,
                           offset: 0,
                         );
+                        _scrollController.resetToTop();
                       },
                 ),
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
-                  child: EquipmentsGrid(
-                    isLoading: state.isLoading,
-                    hasMore:
-                        state.equipmentPagination.total >
-                        state.equipments.length,
-                    onLoadMore: _loadMore,
-                    equipments: state.equipments,
+                  child: LiveSearchResultsFrame(
+                    key: const ValueKey('equipments-search-results-frame'),
+                    isRefreshing: state.isRefreshingEquipments,
+                    hasItems: state.equipments.isNotEmpty,
+                    child: EquipmentsGrid(
+                      isLoading: state.isLoadingEquipmentsInitial,
+                      isRefreshing: state.isRefreshingEquipments,
+                      isLoadingMore: state.isLoadingMoreEquipments,
+                      hasMore:
+                          state.equipmentPagination.total >
+                          state.equipments.length,
+                      onLoadMore: _loadMore,
+                      equipments: state.equipments,
+                      scrollController: _scrollController,
+                    ),
                   ),
                 ),
               ],

@@ -19,6 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
 import '../controls/favorite_checkbox.dart';
+import 'live_search_form_mixin.dart';
 
 class SearchFavoriteForm extends StatefulWidget {
   final String nameLabel;
@@ -41,112 +42,66 @@ class SearchFavoriteForm extends StatefulWidget {
   State<SearchFavoriteForm> createState() => _SearchFavoriteFormState();
 }
 
-class _SearchFavoriteFormState extends State<SearchFavoriteForm> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  late String _name;
+class _SearchFavoriteFormState extends State<SearchFavoriteForm>
+    with LiveSearchFormMixin<SearchFavoriteForm> {
   late bool _isFavorite;
+
+  @override
+  String searchSignature() => '${searchName.trim()}|$_isFavorite';
+
+  @override
+  void dispatchSearchSubmit() {
+    widget.onSubmit(name: searchName, isFavorite: _isFavorite);
+  }
 
   @override
   void initState() {
     super.initState();
-    _name = widget.initialName;
     _isFavorite = widget.initialIsFavorite;
-    _nameController.text = _name;
+    initLiveSearch(widget.initialName);
   }
 
   @override
   void didUpdateWidget(SearchFavoriteForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialName != widget.initialName &&
-        widget.initialName != _name) {
-      _name = widget.initialName;
-      _nameController.text = widget.initialName;
-    }
+    var changed = syncSearchName(oldWidget.initialName, widget.initialName);
     if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
         widget.initialIsFavorite != _isFavorite) {
       _isFavorite = widget.initialIsFavorite;
+      changed = true;
     }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
-  }
-
-  void _clearFilters() {
-    if (widget.isLoading) return;
-    setState(() => _isFavorite = false);
-    _submit();
+    if (changed) {
+      resetSubmittedSignature(searchSignature());
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return Form(
-      key: _formKey,
-      child: Column(
-        children: [
-          Row(
+    return Column(
+      children: [
+        buildLiveSearchField(hintText: 'Search ${widget.nameLabel}...'),
+        SizedBox(height: sizes.halfSpacing),
+        AppCollapsibleFilters(
+          toggleKey: const ValueKey('search-favorite-filters-toggle'),
+          initiallyExpanded: _isFavorite,
+          activeFilterCount: _isFavorite ? 1 : 0,
+          onClearAll: () => applyFilterChange(() => _isFavorite = false),
+          child: Row(
             children: [
-              Expanded(
-                child: AppTextFormField(
-                  isLoading: widget.isLoading,
-                  controller: _nameController,
-                  hintText: 'Search ${widget.nameLabel}...',
-                  showClearButton: _name.isNotEmpty,
-                  onClear: () {
-                    setState(() => _name = '');
-                    _nameController.clear();
-                  },
-                  onChanged: (value) {
-                    final wasEmpty = _name.isEmpty;
-                    _name = value;
-                    if (wasEmpty != value.isEmpty) {
-                      setState(() {});
-                    }
-                  },
-                  onSaved: (value) {
-                    if (value != null) _name = value;
-                  },
-                  onFieldSubmitted: (_) => _submit(),
-                  prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
-                ),
+              FavoriteCheckbox(
+                value: _isFavorite,
+                tooltip: _isFavorite
+                    ? 'Show all ${widget.nameLabel}'
+                    : 'Filter favorite ${widget.nameLabel}',
+                onChanged: (value) =>
+                    applyFilterChange(() => _isFavorite = value),
               ),
-              SizedBox(width: sizes.halfSpacing),
-              AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
             ],
           ),
-          SizedBox(height: sizes.halfSpacing),
-          AppCollapsibleFilters(
-            toggleKey: const ValueKey('search-favorite-filters-toggle'),
-            initiallyExpanded: _isFavorite,
-            activeFilterCount: _isFavorite ? 1 : 0,
-            onClearAll: _clearFilters,
-            child: Row(
-              children: [
-                FavoriteCheckbox(
-                  value: _isFavorite,
-                  tooltip: _isFavorite
-                      ? 'Show all ${widget.nameLabel}'
-                      : 'Filter favorite ${widget.nameLabel}',
-                  onChanged: (value) => setState(() => _isFavorite = value),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
-  }
-
-  void _submit() {
-    if (widget.isLoading || !_formKey.currentState!.validate()) {
-      return;
-    }
-    _formKey.currentState!.save();
-    widget.onSubmit(name: _name, isFavorite: _isFavorite);
   }
 }

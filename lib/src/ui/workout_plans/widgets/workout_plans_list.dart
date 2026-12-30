@@ -39,12 +39,14 @@ void _noopTap() {}
 
 class WorkoutPlansList extends StatelessWidget {
   final bool isLoading;
+  final bool isLoadingMore;
   final List<WorkoutPlanDto> workoutPlans;
   final ScrollController? scrollController;
 
   const WorkoutPlansList({
     super.key,
     required this.isLoading,
+    this.isLoadingMore = false,
     required this.workoutPlans,
     this.scrollController,
   });
@@ -63,7 +65,7 @@ class WorkoutPlansList extends StatelessWidget {
         controller: scrollController,
         itemCount: isInitialLoading
             ? 3
-            : workoutPlans.length + (isLoading ? 1 : 0),
+            : workoutPlans.length + (isLoadingMore ? 1 : 0),
         itemBuilder: (context, index) {
           if (isInitialLoading) {
             return const WorkoutPlanCard(

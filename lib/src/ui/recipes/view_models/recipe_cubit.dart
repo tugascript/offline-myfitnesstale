@@ -107,10 +107,15 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
     final requestId = state.recipesRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
     final offset = refresh ? 0 : query.offset;
+    final loadKind = (!refresh && offset > 0)
+        ? ListLoadKind.append
+        : ListLoadKind.replace;
     emit(
       (afterWrite ?? state).copyWith(
         recipesRequestId: requestId,
         pendingRecipesQuery: Nullable(query),
+        pendingRecipesLoadKind: Nullable(loadKind),
+        activeRecipesQuery: Nullable(query),
         error: silent ? null : const Nullable(null),
       ),
     );
@@ -127,7 +132,12 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
       final error = result.error;
       _logger.warning('Failed to get recipes', error);
       if (silent) {
-        emit(state.copyWith(pendingRecipesQuery: const Nullable(null)));
+        emit(
+          state.copyWith(
+            pendingRecipesQuery: const Nullable(null),
+            pendingRecipesLoadKind: const Nullable(null),
+          ),
+        );
         return;
       }
       emit(
@@ -136,6 +146,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
             ErrorState(type: error.type.name, description: error.description),
           ),
           pendingRecipesQuery: const Nullable(null),
+          pendingRecipesLoadKind: const Nullable(null),
           recipes: refresh ? const [] : null,
           recipePagination: refresh
               ? state.recipePagination.copyWith(total: 0, offset: 0)
@@ -154,6 +165,7 @@ class RecipeCubit extends Cubit<RecipeState> with FavoriteRequestSerializer {
           total: page.total,
         ),
         pendingRecipesQuery: const Nullable(null),
+        pendingRecipesLoadKind: const Nullable(null),
         error: silent ? null : const Nullable(null),
       ),
     );

@@ -113,10 +113,15 @@ class ExerciseCubit extends Cubit<ExerciseState>
     final requestId = state.exercisesRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
     final offset = refresh ? 0 : query.offset;
+    final loadKind = (!refresh && offset > 0)
+        ? ListLoadKind.append
+        : ListLoadKind.replace;
     emit(
       (afterWrite ?? state).copyWith(
         exercisesRequestId: requestId,
         pendingExercisesQuery: Nullable(query),
+        pendingExercisesLoadKind: Nullable(loadKind),
+        activeExercisesQuery: Nullable(query),
         error: silent ? null : const Nullable(null),
       ),
     );
@@ -140,7 +145,12 @@ class ExerciseCubit extends Cubit<ExerciseState>
       final error = result.error;
       _logger.warning('Failed to get exercises, error: $error');
       if (silent) {
-        emit(state.copyWith(pendingExercisesQuery: const Nullable(null)));
+        emit(
+          state.copyWith(
+            pendingExercisesQuery: const Nullable(null),
+            pendingExercisesLoadKind: const Nullable(null),
+          ),
+        );
         return;
       }
       switch (error.type) {
@@ -155,6 +165,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
                 ),
               ),
               pendingExercisesQuery: const Nullable(null),
+              pendingExercisesLoadKind: const Nullable(null),
               exercises: refresh ? const [] : null,
               exercisePagination: refresh
                   ? state.exercisePagination.copyWith(total: 0, offset: 0)
@@ -174,6 +185,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
           total: page.total,
         ),
         pendingExercisesQuery: const Nullable(null),
+        pendingExercisesLoadKind: const Nullable(null),
         error: silent ? null : const Nullable(null),
       ),
     );
@@ -500,7 +512,25 @@ class ExerciseCubit extends Cubit<ExerciseState>
   }) async {
     _logger.info('getEquipments: fetching equipments');
     final requestId = state.equipmentsRequestId + 1;
-    emit(state.copyWith(equipmentsRequestId: requestId, isLoading: true));
+    final query = EquipmentPagination(
+      name: name ?? '',
+      rarity: rarity,
+      isFavorite: isFavorite,
+      createdBy: createdBy,
+      limit: limit,
+      offset: offset,
+      total: state.equipmentPagination.total,
+    );
+    final loadKind = offset > 0 ? ListLoadKind.append : ListLoadKind.replace;
+    emit(
+      state.copyWith(
+        equipmentsRequestId: requestId,
+        pendingEquipmentsQuery: Nullable(query),
+        pendingEquipmentsLoadKind: Nullable(loadKind),
+        activeEquipmentsQuery: Nullable(query),
+        error: const Nullable(null),
+      ),
+    );
 
     final result = await _exerciseService.getEquipments(
       name: name,
@@ -523,7 +553,8 @@ class ExerciseCubit extends Cubit<ExerciseState>
               description: "Failed to fetch equipments",
             ),
           ),
-          isLoading: false,
+          pendingEquipmentsQuery: const Nullable(null),
+          pendingEquipmentsLoadKind: const Nullable(null),
         ),
       );
       return;
@@ -535,16 +566,13 @@ class ExerciseCubit extends Cubit<ExerciseState>
         equipments: offset > 0
             ? [...state.equipments, ...paginatedData.data]
             : paginatedData.data,
-        equipmentPagination: state.equipmentPagination.copyWith(
-          name: name ?? '',
-          rarity: Nullable(rarity),
-          isFavorite: isFavorite,
-          createdBy: Nullable(createdBy),
+        equipmentPagination: query.copyWith(
           limit: paginatedData.limit,
           offset: paginatedData.offset,
           total: paginatedData.total,
         ),
-        isLoading: false,
+        pendingEquipmentsQuery: const Nullable(null),
+        pendingEquipmentsLoadKind: const Nullable(null),
         error: const Nullable(null),
       ),
     );
@@ -630,7 +658,6 @@ class ExerciseCubit extends Cubit<ExerciseState>
     CreatedBy createdBy = CreatedBy.user,
   ]) async {
     _logger.info('createEquipment: creating equipment');
-    final initialEquipmentsRequestId = state.equipmentsRequestId;
     emit(state.copyWith(isLoading: true));
 
     final result = await _exerciseService.createEquipment(input, createdBy);
@@ -655,15 +682,26 @@ class ExerciseCubit extends Cubit<ExerciseState>
       }
     }
 
-    final pagination = state.equipmentPagination;
+    final pagination =
+        state.pendingEquipmentsQuery ?? state.equipmentPagination;
+    final refreshRequestId = state.equipmentsRequestId + 1;
+    emit(
+      state.copyWith(
+        equipmentsRequestId: refreshRequestId,
+        pendingEquipmentsQuery: const Nullable(null),
+        pendingEquipmentsLoadKind: const Nullable(null),
+      ),
+    );
+    final reloadLimit = max(pagination.limit, state.equipments.length);
     final equipmentsResult = await _exerciseService.getEquipments(
       name: pagination.name,
       rarity: pagination.rarity,
       isFavorite: pagination.isFavorite,
       createdBy: pagination.createdBy,
-      limit: pagination.limit,
+      limit: reloadLimit,
       offset: 0,
     );
+    if (isClosed) return true;
     if (equipmentsResult.isErr()) {
       _logger.warning(
         "Failed to refresh equipments after create, error: ${equipmentsResult.error}",
@@ -681,8 +719,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
     }
 
     final paginatedData = equipmentsResult.value;
-    final equipmentsCurrent =
-        state.equipmentsRequestId == initialEquipmentsRequestId;
+    final equipmentsCurrent = state.equipmentsRequestId == refreshRequestId;
     _logger.info('Equipment created successfully');
     emit(
       state.copyWith(
@@ -749,7 +786,8 @@ class ExerciseCubit extends Cubit<ExerciseState>
     }
 
     if (isClosed) return true;
-    final pagination = state.equipmentPagination;
+    final pagination =
+        state.pendingEquipmentsQuery ?? state.equipmentPagination;
     final wasInPage = state.equipments.any((e) => e.id == id);
     final nextTotal = wasInPage && pagination.total > 0
         ? pagination.total - 1
@@ -758,6 +796,9 @@ class ExerciseCubit extends Cubit<ExerciseState>
     emit(
       state.copyWith(
         isLoading: false,
+        equipmentsRequestId: state.equipmentsRequestId + 1,
+        pendingEquipmentsQuery: const Nullable(null),
+        pendingEquipmentsLoadKind: const Nullable(null),
         equipments: state.equipments.where((e) => e.id != id).toList(),
         selectedEquipment: state.selectedEquipment?.equipment.id == id
             ? const Nullable(null)
@@ -820,23 +861,47 @@ class ExerciseCubit extends Cubit<ExerciseState>
       final updatedEquipment = result.value;
       if (isClosed) return;
       final selected = state.selectedEquipment;
-      final pagination = state.equipmentPagination;
+      final pagination =
+          state.pendingEquipmentsQuery ?? state.equipmentPagination;
+      final refreshRequestId = state.equipmentsRequestId + 1;
+      emit(
+        state.copyWith(
+          equipmentsRequestId: refreshRequestId,
+          pendingEquipmentsQuery: const Nullable(null),
+          pendingEquipmentsLoadKind: const Nullable(null),
+        ),
+      );
       List<EquipmentDto>? refreshedEquipments;
       EquipmentPagination? refreshedPagination;
 
       if (pagination.isFavorite) {
+        final reloadLimit = max(pagination.limit, state.equipments.length);
         final equipmentsResult = await _exerciseService.getEquipments(
           name: pagination.name,
           rarity: pagination.rarity,
           isFavorite: pagination.isFavorite,
           createdBy: pagination.createdBy,
-          limit: pagination.limit,
+          limit: reloadLimit,
           offset: 0,
         );
         if (isClosed) return;
+        final isCurrent = state.equipmentsRequestId == refreshRequestId;
+        if (!isCurrent) {
+          emit(
+            state.copyWith(
+              selectedEquipment: selected?.equipment.id == id
+                  ? Nullable(selected!.copyWith(equipment: updatedEquipment))
+                  : null,
+              isLoading: false,
+              error: const Nullable(null),
+            ),
+          );
+          return;
+        }
         if (equipmentsResult.isOk()) {
           refreshedEquipments = equipmentsResult.value.data;
           refreshedPagination = pagination.copyWith(
+            limit: pagination.limit,
             offset: 0,
             total: equipmentsResult.value.total,
           );
@@ -882,7 +947,6 @@ class ExerciseCubit extends Cubit<ExerciseState>
 
   Future<bool> updateEquipment(int id, EquipmentInput input) async {
     _logger.info('updateEquipment: updating equipment');
-    final initialEquipmentsRequestId = state.equipmentsRequestId;
     emit(state.copyWith(isLoading: true));
 
     final result = await _exerciseService.updateEquipment(id, input);
@@ -929,15 +993,26 @@ class ExerciseCubit extends Cubit<ExerciseState>
       );
     }
 
-    final pagination = state.equipmentPagination;
+    final pagination =
+        state.pendingEquipmentsQuery ?? state.equipmentPagination;
+    final refreshRequestId = state.equipmentsRequestId + 1;
+    emit(
+      state.copyWith(
+        equipmentsRequestId: refreshRequestId,
+        pendingEquipmentsQuery: const Nullable(null),
+        pendingEquipmentsLoadKind: const Nullable(null),
+      ),
+    );
+    final reloadLimit = max(pagination.limit, state.equipments.length);
     final equipmentsResult = await _exerciseService.getEquipments(
       name: pagination.name,
       rarity: pagination.rarity,
       isFavorite: pagination.isFavorite,
       createdBy: pagination.createdBy,
-      limit: pagination.limit,
+      limit: reloadLimit,
       offset: 0,
     );
+    if (isClosed) return true;
     if (equipmentsResult.isErr()) {
       _logger.warning(
         "Failed to refresh equipments after update, error: ${equipmentsResult.error}",
@@ -966,8 +1041,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
     }
 
     final paginatedData = equipmentsResult.value;
-    final equipmentsCurrent =
-        state.equipmentsRequestId == initialEquipmentsRequestId;
+    final equipmentsCurrent = state.equipmentsRequestId == refreshRequestId;
     _logger.info('Equipment updated successfully');
     emit(
       state.copyWith(
@@ -999,7 +1073,7 @@ class ExerciseCubit extends Cubit<ExerciseState>
   }
 
   Future<bool> getSelectionEquipments() async {
-    emit(state.copyWith(isLoading: true));
+    emit(state.copyWith(isLoadingEquipmentsSelection: true));
     final equipmentsResult = await _exerciseService.getAllEquipments();
     if (isClosed) return false;
     if (equipmentsResult.isErr()) {
@@ -1013,14 +1087,14 @@ class ExerciseCubit extends Cubit<ExerciseState>
               description: "Failed to get equipments",
             ),
           ),
-          isLoading: false,
+          isLoadingEquipmentsSelection: false,
         ),
       );
       return false;
     }
     emit(
       state.copyWith(
-        isLoading: false,
+        isLoadingEquipmentsSelection: false,
         equipmentSelection: equipmentsResult.value.fold<Map<int, String>>({}, (
           previousValue,
           element,
@@ -1054,7 +1128,8 @@ class ExerciseCubit extends Cubit<ExerciseState>
       createdBy: pagination.createdBy,
     );
     if (isClosed) return;
-    final eqPagination = state.equipmentPagination;
+    final eqPagination =
+        state.pendingEquipmentsQuery ?? state.equipmentPagination;
     await getEquipments(
       name: eqPagination.name,
       rarity: eqPagination.rarity,
@@ -1079,7 +1154,11 @@ class ExerciseCubit extends Cubit<ExerciseState>
   }) async {
     final requestId = state.selectionExercisesRequestId + 1;
     emit(
-      state.copyWith(selectionExercisesRequestId: requestId, isLoading: true),
+      state.copyWith(
+        selectionExercisesRequestId: requestId,
+        isSelectionLoading: true,
+        error: const Nullable(null),
+      ),
     );
     final exercisesResult = await _exerciseService.getAllExercises(
       type: type,
@@ -1101,14 +1180,15 @@ class ExerciseCubit extends Cubit<ExerciseState>
               description: "Failed to get exercises",
             ),
           ),
-          isLoading: false,
+          isSelectionLoading: false,
         ),
       );
       return;
     }
     emit(
       state.copyWith(
-        isLoading: false,
+        isSelectionLoading: false,
+        lastCompletedSelectionRequestId: requestId,
         exerciseSelection: exercisesResult.value,
         error: const Nullable(null),
       ),

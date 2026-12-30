@@ -22,6 +22,7 @@ import '../../../data/utils/enums.dart';
 import '../../core/design_system/design_system.dart';
 import '../controls/created_by_checkbox.dart';
 import '../controls/favorite_checkbox.dart';
+import 'live_search_form_mixin.dart';
 
 /// Shared multi-filter search form for exercises, workouts, and workout plans.
 /// Replaces `BaseCommonSearchForm`.
@@ -78,10 +79,8 @@ class CommonEntitySearchForm extends StatefulWidget {
   State<CommonEntitySearchForm> createState() => _CommonEntitySearchFormState();
 }
 
-class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  late String _name;
+class _CommonEntitySearchFormState extends State<CommonEntitySearchForm>
+    with LiveSearchFormMixin<CommonEntitySearchForm> {
   Difficulty? _difficulty;
   MuscleGroup? _muscleGroup;
   int? _equipmentId;
@@ -89,56 +88,79 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
   CreatedBy? _createdBy;
 
   @override
+  String searchSignature() =>
+      '${searchName.trim()}|${_difficulty?.name}|${widget.showMuscleGroup ? _muscleGroup?.name : ''}|$_equipmentId|$_isFavourite|${_createdBy?.name}';
+
+  @override
+  void dispatchSearchSubmit() {
+    widget.onSubmit(
+      name: searchName,
+      difficulty: _difficulty,
+      muscleGroup: widget.showMuscleGroup ? _muscleGroup : null,
+      equipmentId: _equipmentId,
+      isFavourite: _isFavourite,
+      createdBy: _createdBy,
+    );
+  }
+
+  @override
   void initState() {
     super.initState();
-    _name = widget.initialName;
     _difficulty = widget.initialDifficulty;
-    _muscleGroup = widget.initialMuscleGroup;
+    _muscleGroup = widget.showMuscleGroup ? widget.initialMuscleGroup : null;
     _equipmentId = widget.initialEquipmentId;
     _isFavourite = widget.initialIsFavorite;
     _createdBy = widget.initialCreatedBy;
-    _nameController.text = _name;
+    initLiveSearch(widget.initialName);
   }
 
   @override
   void didUpdateWidget(CommonEntitySearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialName != widget.initialName &&
-        widget.initialName != _name) {
-      _name = widget.initialName;
-      _nameController.text = widget.initialName;
-    }
+    var changed = syncSearchName(oldWidget.initialName, widget.initialName);
     if (oldWidget.initialDifficulty != widget.initialDifficulty &&
         widget.initialDifficulty != _difficulty) {
       _difficulty = widget.initialDifficulty;
+      changed = true;
     }
-    if (oldWidget.initialMuscleGroup != widget.initialMuscleGroup &&
+    if (oldWidget.showMuscleGroup && !widget.showMuscleGroup) {
+      searchDebouncer.cancel();
+      _muscleGroup = null;
+      resetSubmittedSignature(searchSignature());
+    } else if (!oldWidget.showMuscleGroup && widget.showMuscleGroup) {
+      searchDebouncer.cancel();
+      _muscleGroup = widget.initialMuscleGroup;
+      resetSubmittedSignature(searchSignature());
+    } else if (oldWidget.initialMuscleGroup != widget.initialMuscleGroup &&
         widget.initialMuscleGroup != _muscleGroup) {
       _muscleGroup = widget.initialMuscleGroup;
+      changed = true;
     }
     if (oldWidget.initialEquipmentId != widget.initialEquipmentId &&
         widget.initialEquipmentId != _equipmentId) {
       _equipmentId = widget.initialEquipmentId;
+      changed = true;
     }
     if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
         widget.initialIsFavorite != _isFavourite) {
       _isFavourite = widget.initialIsFavorite;
+      changed = true;
     }
     if (oldWidget.initialCreatedBy != widget.initialCreatedBy &&
         widget.initialCreatedBy != _createdBy) {
       _createdBy = widget.initialCreatedBy;
+      changed = true;
     }
     if (widget.equipmentSelection != null &&
+        widget.equipmentSelection!.isNotEmpty &&
         _equipmentId != null &&
         !widget.equipmentSelection!.containsKey(_equipmentId)) {
       _equipmentId = null;
+      changed = true;
     }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
+    if (changed) {
+      resetSubmittedSignature(searchSignature());
+    }
   }
 
   int get _activeFilterCount {
@@ -151,70 +173,67 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
     return count;
   }
 
-  void _clearFilters() {
-    if (widget.isLoading) return;
-    setState(() {
-      _isFavourite = false;
-      _createdBy = null;
-      _difficulty = null;
-      _muscleGroup = null;
-      _equipmentId = null;
-    });
-    _notifySharedFiltersChanged();
-    _submit();
+  void _notifySharedFiltersChanged() {
+    widget.onSharedFiltersChanged?.call(
+      name: searchName,
+      difficulty: _difficulty,
+      equipmentId: _equipmentId,
+      isFavourite: _isFavourite,
+      createdBy: _createdBy,
+    );
   }
 
   Widget _buildFavoriteCheckbox() => FavoriteCheckbox(
     value: _isFavourite,
-    onChanged: (value) {
-      setState(() => _isFavourite = value);
-      _notifySharedFiltersChanged();
-    },
+    onChanged: (value) => applyFilterChange(
+      () => _isFavourite = value,
+      afterSetState: _notifySharedFiltersChanged,
+    ),
   );
 
   Widget _buildCreatedByCheckbox() => CreatedByCheckbox(
     value: _createdBy,
-    onChanged: (value) {
-      setState(() => _createdBy = value);
-      _notifySharedFiltersChanged();
-    },
+    onChanged: (value) => applyFilterChange(
+      () => _createdBy = value,
+      afterSetState: _notifySharedFiltersChanged,
+    ),
   );
 
   Widget _buildDifficultyDropdown(AppSizes sizes) => AppDropdown<Difficulty>(
-    isLoading: widget.isLoading,
+    isLoading: false,
     value: _difficulty,
     emptyLabel: 'All Difficulties',
     items: Difficulty.values,
     labelBuilder: EnumDisplayNames.getDifficultyDisplayName,
-    onChanged: (value) {
-      setState(() => _difficulty = value);
-      _notifySharedFiltersChanged();
-    },
+    onChanged: (value) => applyFilterChange(
+      () => _difficulty = value,
+      afterSetState: _notifySharedFiltersChanged,
+    ),
     prefixIcon: Icon(Icons.bolt, size: sizes.bodyIconSize),
   );
 
   Widget _buildMuscleGroupDropdown(AppSizes sizes) => AppDropdown<MuscleGroup>(
-    isLoading: widget.isLoading,
+    isLoading: false,
     value: _muscleGroup,
     emptyLabel: 'All Muscle Groups',
     items: MuscleGroup.values,
     labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
-    onChanged: (value) => setState(() => _muscleGroup = value),
+    onChanged: (value) => applyFilterChange(() => _muscleGroup = value),
     prefixIcon: Icon(Icons.accessibility_new, size: sizes.bodyIconSize),
   );
 
   Widget _buildEquipmentDropdown(AppSizes sizes) => AppDropdown<int>(
-    isLoading: widget.isLoading,
+    isLoading: false,
     value: widget.equipmentSelection!.containsKey(_equipmentId)
         ? _equipmentId
         : null,
     emptyLabel: 'All Equipment',
     items: widget.equipmentSelection!.keys.toList(),
     labelBuilder: (id) => widget.equipmentSelection![id]!,
-    onChanged: (value) {
-      setState(() => _equipmentId = value);
-      _notifySharedFiltersChanged();
-    },
+    onChanged: (value) => applyFilterChange(
+      () => _equipmentId = value,
+      afterSetState: _notifySharedFiltersChanged,
+    ),
     prefixIcon: Icon(Icons.build_outlined, size: sizes.bodyIconSize),
   );
 
@@ -222,159 +241,87 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    final searchField = AppTextFormField(
-      isLoading: widget.isLoading,
-      controller: _nameController,
+    final searchField = buildLiveSearchField(
       hintText: 'Search ${widget.nameLabel}...',
-      showClearButton: _name.isNotEmpty,
-      onClear: () {
-        setState(() => _name = '');
-        _nameController.clear();
-        _notifySharedFiltersChanged();
-      },
-      onChanged: (value) {
-        final wasEmpty = _name.isEmpty;
-        _name = value;
-        if (wasEmpty != value.isEmpty) {
-          setState(() {});
-        }
-        _notifySharedFiltersChanged();
-      },
-      onSaved: (value) {
-        if (value != null) {
-          _name = value;
-        }
-      },
-      onFieldSubmitted: (_) => _submit(),
-      prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
+      onNameChanged: (_) => _notifySharedFiltersChanged(),
     );
 
     if (widget.collapsibleFilters) {
-      return Form(
-        key: _formKey,
-        child: Column(
-          children: [
-            Row(
+      return Column(
+        children: [
+          searchField,
+          SizedBox(height: sizes.halfSpacing),
+          AppCollapsibleFilters(
+            toggleKey: const ValueKey('common-search-filters-toggle'),
+            initiallyExpanded: _activeFilterCount > 0,
+            activeFilterCount: _activeFilterCount,
+            onClearAll: () => applyFilterChange(() {
+              _isFavourite = false;
+              _createdBy = null;
+              _difficulty = null;
+              _muscleGroup = null;
+              _equipmentId = null;
+            }, afterSetState: _notifySharedFiltersChanged),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(child: searchField),
-                SizedBox(width: sizes.halfSpacing),
-                AppSearchButton(
-                  isLoading: widget.isLoading,
-                  onPressed: _submit,
+                Row(
+                  children: [
+                    _buildFavoriteCheckbox(),
+                    if (widget.showCreatedBy) ...[
+                      SizedBox(width: sizes.halfSpacing),
+                      _buildCreatedByCheckbox(),
+                    ],
+                    SizedBox(width: sizes.halfSpacing),
+                    Expanded(child: _buildDifficultyDropdown(sizes)),
+                  ],
                 ),
-              ],
-            ),
-            SizedBox(height: sizes.halfSpacing),
-            AppCollapsibleFilters(
-              toggleKey: const ValueKey('common-search-filters-toggle'),
-              initiallyExpanded: _activeFilterCount > 0,
-              activeFilterCount: _activeFilterCount,
-              onClearAll: _clearFilters,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+                if (widget.showMuscleGroup ||
+                    widget.equipmentSelection != null) ...[
+                  SizedBox(height: sizes.halfSpacing),
                   Row(
                     children: [
-                      _buildFavoriteCheckbox(),
-                      if (widget.showCreatedBy) ...[
+                      if (widget.showMuscleGroup)
+                        Expanded(child: _buildMuscleGroupDropdown(sizes)),
+                      if (widget.showMuscleGroup &&
+                          widget.equipmentSelection != null)
                         SizedBox(width: sizes.halfSpacing),
-                        _buildCreatedByCheckbox(),
-                      ],
-                      SizedBox(width: sizes.halfSpacing),
-                      Expanded(child: _buildDifficultyDropdown(sizes)),
+                      if (widget.equipmentSelection != null)
+                        Expanded(child: _buildEquipmentDropdown(sizes)),
                     ],
                   ),
-                  if (widget.showMuscleGroup ||
-                      widget.equipmentSelection != null) ...[
-                    SizedBox(height: sizes.halfSpacing),
-                    Row(
-                      children: [
-                        if (widget.showMuscleGroup)
-                          Expanded(child: _buildMuscleGroupDropdown(sizes)),
-                        if (widget.showMuscleGroup &&
-                            widget.equipmentSelection != null)
-                          SizedBox(width: sizes.halfSpacing),
-                        if (widget.equipmentSelection != null)
-                          Expanded(child: _buildEquipmentDropdown(sizes)),
-                      ],
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
-    return Form(
-      key: _formKey,
-      child: Column(
-        children: [
-          searchField,
-          SizedBox(height: sizes.spacing),
-          Row(
-            children: [
-              _buildFavoriteCheckbox(),
-              if (widget.showCreatedBy) ...[
-                SizedBox(width: sizes.halfSpacing),
-                _buildCreatedByCheckbox(),
-              ],
+    return Column(
+      children: [
+        searchField,
+        SizedBox(height: sizes.spacing),
+        Row(
+          children: [
+            _buildFavoriteCheckbox(),
+            if (widget.showCreatedBy) ...[
               SizedBox(width: sizes.halfSpacing),
-              Expanded(child: _buildDifficultyDropdown(sizes)),
-              if (widget.showMuscleGroup) ...[
-                SizedBox(width: sizes.halfSpacing),
-                Expanded(child: _buildMuscleGroupDropdown(sizes)),
-              ],
-              if (widget.equipmentSelection == null) ...[
-                SizedBox(width: sizes.halfSpacing),
-                AppSearchButton(
-                  isLoading: widget.isLoading,
-                  onPressed: _submit,
-                ),
-              ],
+              _buildCreatedByCheckbox(),
             ],
-          ),
-          if (widget.equipmentSelection != null) ...[
-            SizedBox(height: sizes.spacing),
-            Row(
-              children: [
-                Expanded(child: _buildEquipmentDropdown(sizes)),
-                SizedBox(width: sizes.halfSpacing),
-                AppSearchButton(
-                  isLoading: widget.isLoading,
-                  onPressed: _submit,
-                ),
-              ],
-            ),
+            SizedBox(width: sizes.halfSpacing),
+            Expanded(child: _buildDifficultyDropdown(sizes)),
+            if (widget.showMuscleGroup) ...[
+              SizedBox(width: sizes.halfSpacing),
+              Expanded(child: _buildMuscleGroupDropdown(sizes)),
+            ],
           ],
+        ),
+        if (widget.equipmentSelection != null) ...[
+          SizedBox(height: sizes.spacing),
+          _buildEquipmentDropdown(sizes),
         ],
-      ),
-    );
-  }
-
-  void _notifySharedFiltersChanged() {
-    widget.onSharedFiltersChanged?.call(
-      name: _name,
-      difficulty: _difficulty,
-      equipmentId: _equipmentId,
-      isFavourite: _isFavourite,
-      createdBy: _createdBy,
-    );
-  }
-
-  void _submit() {
-    if (widget.isLoading || !_formKey.currentState!.validate()) {
-      return;
-    }
-    _formKey.currentState!.save();
-    widget.onSubmit(
-      name: _name,
-      difficulty: _difficulty,
-      muscleGroup: _muscleGroup,
-      equipmentId: _equipmentId,
-      isFavourite: _isFavourite,
-      createdBy: _createdBy,
+      ],
     );
   }
 }

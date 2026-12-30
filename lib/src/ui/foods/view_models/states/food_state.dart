@@ -68,15 +68,28 @@ final class FoodState extends Equatable {
   final List<FoodDto> foods;
   final FoodDto? selectedFood;
   final FoodPagination foodPagination;
+  final FoodPagination? activeFoodsQuery;
   final FoodPagination? pendingFoodsQuery;
+  final ListLoadKind? pendingFoodsLoadKind;
   final bool _isLoading;
 
   bool get isLoading => _isLoading || pendingFoodsQuery != null;
+  bool get isLoadingFoodsInitial => pendingFoodsQuery != null && foods.isEmpty;
+  bool get isRefreshingFoods =>
+      pendingFoodsQuery != null &&
+      pendingFoodsLoadKind == ListLoadKind.replace &&
+      foods.isNotEmpty;
+  bool get isLoadingMoreFoods =>
+      pendingFoodsQuery != null && pendingFoodsLoadKind == ListLoadKind.append;
+  FoodPagination get effectiveFoodsQuery =>
+      activeFoodsQuery ?? pendingFoodsQuery ?? foodPagination;
   final ErrorState? error;
 
   const FoodState({
     this.foodsRequestId = 0,
     this.pendingFoodsQuery,
+    this.pendingFoodsLoadKind,
+    this.activeFoodsQuery,
     this.foods = const [],
     this.selectedFood,
     this.foodPagination = const FoodPagination(),
@@ -91,18 +104,26 @@ final class FoodState extends Equatable {
     List<FoodDto>? foods,
     Nullable<FoodDto>? selectedFood,
     FoodPagination? foodPagination,
+    Nullable<FoodPagination>? activeFoodsQuery,
     bool? isLoading,
     Nullable<FoodPagination>? pendingFoodsQuery,
+    Nullable<ListLoadKind>? pendingFoodsLoadKind,
     Nullable<ErrorState>? error,
   }) => FoodState(
     foodsRequestId: foodsRequestId ?? this.foodsRequestId,
     foods: foods ?? this.foods,
     selectedFood: selectedFood != null ? selectedFood.value : this.selectedFood,
     foodPagination: foodPagination ?? this.foodPagination,
+    activeFoodsQuery: activeFoodsQuery != null
+        ? activeFoodsQuery.value
+        : this.activeFoodsQuery,
     isLoading: isLoading ?? _isLoading,
     pendingFoodsQuery: pendingFoodsQuery != null
         ? pendingFoodsQuery.value
         : this.pendingFoodsQuery,
+    pendingFoodsLoadKind: pendingFoodsLoadKind != null
+        ? pendingFoodsLoadKind.value
+        : this.pendingFoodsLoadKind,
     error: error != null ? error.value : this.error,
   );
 
@@ -112,8 +133,10 @@ final class FoodState extends Equatable {
     foods,
     selectedFood,
     foodPagination,
+    activeFoodsQuery,
     _isLoading,
     pendingFoodsQuery,
+    pendingFoodsLoadKind,
     error,
   ];
 }

@@ -43,7 +43,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   void initState() {
     super.initState();
     final cubit = context.read<WorkoutCubit>();
-    final pagination = cubit.state.pagination;
+    final pagination = cubit.state.effectiveWorkoutsQuery;
     _draft = _SharedWorkoutSearchDraft(
       name: pagination.name,
       difficulty: pagination.difficulty,
@@ -51,7 +51,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
       createdBy: pagination.createdBy,
     );
 
-    if (cubit.state.workouts.isEmpty) {
+    if (cubit.state.workouts.isEmpty &&
+        cubit.state.pendingWorkoutsQuery == null) {
       cubit.getWorkouts(
         name: pagination.name,
         difficulty: pagination.difficulty,
@@ -76,7 +77,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
   void _onScroll() {
     if (_isBottom) {
       final cubit = context.read<WorkoutCubit>();
-      if (!cubit.state.isLoading &&
+      if (cubit.state.pendingWorkoutsQuery == null &&
           cubit.state.pagination.total > cubit.state.workouts.length) {
         final pagination = cubit.state.pagination;
         cubit.getWorkouts(
@@ -125,6 +126,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
       limit: 20,
       offset: 0,
     );
+    _scrollController.resetToTop();
   }
 
   @override
@@ -137,6 +139,13 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<WorkoutCubit, WorkoutState>(
+          buildWhen: (previous, current) =>
+              previous.workouts != current.workouts ||
+              previous.pagination != current.pagination ||
+              previous.activeWorkoutsQuery != current.activeWorkoutsQuery ||
+              previous.pendingWorkoutsQuery != current.pendingWorkoutsQuery ||
+              previous.pendingWorkoutsLoadKind !=
+                  current.pendingWorkoutsLoadKind,
           listenWhen: (previous, current) =>
               (route?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -150,10 +159,13 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
           builder: (context, state) {
             final pagination = state.pagination;
             final pendingQuery = state.pendingWorkoutsQuery;
+            final effectiveQuery = state.effectiveWorkoutsQuery;
             final activeType = pendingQuery?.type ?? pagination.type;
             final isCardio = activeType == ExerciseType.cardio;
-            final isReloading =
-                pendingQuery != null && pendingQuery.offset == 0;
+            final isCrossTab = state.isCrossTabWorkoutsReload;
+            final isLoadingInitial = state.isLoadingWorkoutsInitial;
+            final isRefreshing = state.isRefreshingWorkouts && !isCrossTab;
+            final isLoadingMore = state.isLoadingMoreWorkouts;
 
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
@@ -161,21 +173,18 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                 ExerciseTypeToggle(
                   key: const ValueKey('workout-search-type-toggle'),
                   selectedType: activeType,
-                  enabled: !state.isLoading,
+                  enabled: true,
                   onChanged: _onTypeChanged,
                 ),
                 SizedBox(height: sizes.inputSpacing),
                 CommonEntitySearchForm(
-                  key: ValueKey('workout-search-form-${activeType.value}'),
-                  isLoading: state.isLoading,
+                  isLoading: false,
                   nameLabel: "Workouts",
                   initialName: _draft.name,
                   initialDifficulty: _draft.difficulty,
                   initialMuscleGroup: isCardio
                       ? null
-                      : (pendingQuery != null
-                            ? pendingQuery.muscleGroup
-                            : pagination.muscleGroup),
+                      : effectiveQuery.muscleGroup,
                   initialIsFavorite: _draft.isFavorite,
                   initialCreatedBy: _draft.createdBy,
                   showMuscleGroup: !isCardio,
@@ -207,17 +216,24 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                           isFavorite: isFavourite,
                           createdBy: createdBy,
                         );
+                        _scrollController.resetToTop();
                       },
                 ),
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
-                  child: WorkoutsList(
-                    isLoading: state.isLoading,
-                    isReloading: isReloading,
-                    skeletonType: activeType,
-                    workouts: state.workouts,
-                    pagination: state.pagination,
-                    scrollController: _scrollController,
+                  child: LiveSearchResultsFrame(
+                    key: const ValueKey('workouts-search-results-frame'),
+                    isRefreshing: isRefreshing,
+                    hasItems: state.workouts.isNotEmpty,
+                    child: WorkoutsList(
+                      isLoading: isLoadingInitial,
+                      isReloading: isCrossTab,
+                      isLoadingMore: isLoadingMore,
+                      skeletonType: activeType,
+                      workouts: state.workouts,
+                      pagination: state.pagination,
+                      scrollController: _scrollController,
+                    ),
                   ),
                 ),
               ],

@@ -87,17 +87,32 @@ final class WorkoutPlanState extends Equatable {
   final int plansRequestId;
   final List<WorkoutPlanDto> workoutPlans;
   final WorkoutPlanPagination pagination;
+  final WorkoutPlanPagination? activeWorkoutPlansQuery;
   final WorkoutPlanDto? selectedWorkoutPlan;
   final WorkoutPlanPagination? pendingWorkoutPlansQuery;
+  final ListLoadKind? pendingWorkoutPlansLoadKind;
   final bool _isLoading;
 
   bool get isLoading => _isLoading || pendingWorkoutPlansQuery != null;
   bool get isDetailLoading => _isLoading;
+  bool get isLoadingPlansInitial =>
+      pendingWorkoutPlansQuery != null && workoutPlans.isEmpty;
+  bool get isRefreshingPlans =>
+      pendingWorkoutPlansQuery != null &&
+      pendingWorkoutPlansLoadKind == ListLoadKind.replace &&
+      workoutPlans.isNotEmpty;
+  bool get isLoadingMorePlans =>
+      pendingWorkoutPlansQuery != null &&
+      pendingWorkoutPlansLoadKind == ListLoadKind.append;
+  WorkoutPlanPagination get effectivePlansQuery =>
+      activeWorkoutPlansQuery ?? pendingWorkoutPlansQuery ?? pagination;
   final ErrorState? error;
 
   const WorkoutPlanState({
     this.plansRequestId = 0,
     this.pendingWorkoutPlansQuery,
+    this.pendingWorkoutPlansLoadKind,
+    this.activeWorkoutPlansQuery,
     required this.workoutPlans,
     required this.pagination,
     this.selectedWorkoutPlan,
@@ -117,15 +132,20 @@ final class WorkoutPlanState extends Equatable {
     int? plansRequestId,
     List<WorkoutPlanDto>? workoutPlans,
     WorkoutPlanPagination? pagination,
+    Nullable<WorkoutPlanPagination>? activeWorkoutPlansQuery,
     Nullable<WorkoutPlanDto>? selectedWorkoutPlan,
     bool? isLoading,
     Nullable<WorkoutPlanPagination>? pendingWorkoutPlansQuery,
+    Nullable<ListLoadKind>? pendingWorkoutPlansLoadKind,
     Nullable<ErrorState>? error,
   }) {
     return WorkoutPlanState(
       plansRequestId: plansRequestId ?? this.plansRequestId,
       workoutPlans: workoutPlans ?? this.workoutPlans,
       pagination: pagination ?? this.pagination,
+      activeWorkoutPlansQuery: activeWorkoutPlansQuery != null
+          ? activeWorkoutPlansQuery.value
+          : this.activeWorkoutPlansQuery,
       selectedWorkoutPlan: selectedWorkoutPlan != null
           ? selectedWorkoutPlan.value
           : this.selectedWorkoutPlan,
@@ -133,6 +153,9 @@ final class WorkoutPlanState extends Equatable {
       pendingWorkoutPlansQuery: pendingWorkoutPlansQuery != null
           ? pendingWorkoutPlansQuery.value
           : this.pendingWorkoutPlansQuery,
+      pendingWorkoutPlansLoadKind: pendingWorkoutPlansLoadKind != null
+          ? pendingWorkoutPlansLoadKind.value
+          : this.pendingWorkoutPlansLoadKind,
       error: error != null ? error.value : this.error,
     );
   }
@@ -142,9 +165,11 @@ final class WorkoutPlanState extends Equatable {
     plansRequestId,
     workoutPlans,
     pagination,
+    activeWorkoutPlansQuery,
     selectedWorkoutPlan,
     _isLoading,
     pendingWorkoutPlansQuery,
+    pendingWorkoutPlansLoadKind,
     error,
   ];
 }

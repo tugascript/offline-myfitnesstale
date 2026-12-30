@@ -75,6 +75,9 @@ export 'muscles/muscles_wrap.dart';
 
 export 'search/common_entity_search_form.dart';
 export 'search/entity_search_modal.dart';
+export 'search/live_search_field.dart';
+export 'search/live_search_form_mixin.dart';
+export 'search/live_search_results_frame.dart';
 export 'search/modal_search_card.dart';
 export 'search/modal_search_entity_name.dart';
 export 'search/modal_search_form.dart';
@@ -83,6 +86,7 @@ export 'search/search_favorite_form.dart';
 export 'utils/created_by_presentation.dart';
 export 'utils/macro_colors.dart';
 export 'utils/progress_status_presentation.dart';
+export 'utils/scroll_controller_extensions.dart';
 export 'utils/weight_goal_phase_presentation.dart';
 
 export 'visuals/cardio_svg_resolver.dart';

@@ -35,6 +35,7 @@ void _noopTap() {}
 
 class EquipmentsGrid extends StatelessWidget {
   final bool isLoading;
+  final bool isRefreshing;
   final bool isLoadingMore;
   final bool hasMore;
   final VoidCallback? onLoadMore;
@@ -44,6 +45,7 @@ class EquipmentsGrid extends StatelessWidget {
   const EquipmentsGrid({
     super.key,
     required this.isLoading,
+    this.isRefreshing = false,
     this.isLoadingMore = false,
     this.hasMore = false,
     this.onLoadMore,
@@ -61,7 +63,8 @@ class EquipmentsGrid extends StatelessWidget {
       separatorSpacing: sizes.halfSpacing,
       controller: scrollController,
       isLoading: isLoading && equipments.isEmpty,
-      isLoadingMore: isLoadingMore || (isLoading && equipments.isNotEmpty),
+      isRefreshing: isRefreshing,
+      isLoadingMore: isLoadingMore && equipments.isNotEmpty,
       hasMore: hasMore,
       onLoadMore: onLoadMore,
       emptyState: AppEmptyState.list(entityName: 'equipment'),

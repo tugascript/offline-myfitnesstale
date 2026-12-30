@@ -42,12 +42,14 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
     final cubit = context.read<WorkoutPlanCubit>();
     final cubitState = cubit.state;
 
-    if (cubitState.workoutPlans.isEmpty) {
+    if (cubitState.workoutPlans.isEmpty &&
+        cubitState.pendingWorkoutPlansQuery == null) {
+      final query = cubitState.effectivePlansQuery;
       cubit.getWorkoutPlans(
-        name: cubitState.pagination.name,
-        difficulty: cubitState.pagination.difficulty,
-        isFavorite: cubitState.pagination.isFavorite,
-        createdBy: cubitState.pagination.createdBy,
+        name: query.name,
+        difficulty: query.difficulty,
+        isFavorite: query.isFavorite,
+        createdBy: query.createdBy,
         limit: 20,
         offset: 0,
       );
@@ -65,7 +67,7 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
   void _onScroll() {
     if (_isBottom) {
       final cubit = context.read<WorkoutPlanCubit>();
-      if (!cubit.state.isLoading &&
+      if (cubit.state.pendingWorkoutPlansQuery == null &&
           cubit.state.pagination.total > cubit.state.workoutPlans.length) {
         final pagination = cubit.state.pagination;
         cubit.getWorkoutPlans(
@@ -95,6 +97,19 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<WorkoutPlanCubit, WorkoutPlanState>(
+          buildWhen: (previous, current) =>
+              previous.workoutPlans != current.workoutPlans ||
+              previous.pagination != current.pagination ||
+              previous.activeWorkoutPlansQuery !=
+                  current.activeWorkoutPlansQuery ||
+              previous.pendingWorkoutPlansQuery !=
+                  current.pendingWorkoutPlansQuery ||
+              previous.pendingWorkoutPlansLoadKind !=
+                  current.pendingWorkoutPlansLoadKind,
+          listenWhen: (previous, current) =>
+              (ModalRoute.of(context)?.isCurrent ?? true) &&
+              previous.error != current.error &&
+              current.error != null,
           listener: (context, state) {
             if (state.error != null) {
               AppSnackBar.showError(
@@ -104,16 +119,17 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
             }
           },
           builder: (context, state) {
+            final effectiveQuery = state.effectivePlansQuery;
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
                 CommonEntitySearchForm(
                   nameLabel: 'Plans',
-                  isLoading: state.isLoading,
-                  initialName: state.pagination.name,
-                  initialDifficulty: state.pagination.difficulty,
-                  initialIsFavorite: state.pagination.isFavorite,
-                  initialCreatedBy: state.pagination.createdBy,
+                  isLoading: false,
+                  initialName: effectiveQuery.name,
+                  initialDifficulty: effectiveQuery.difficulty,
+                  initialIsFavorite: effectiveQuery.isFavorite,
+                  initialCreatedBy: effectiveQuery.createdBy,
                   showMuscleGroup: false,
                   showCreatedBy: true,
                   onSubmit:
@@ -133,14 +149,21 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
                           limit: 20,
                           offset: 0,
                         );
+                        _scrollController.resetToTop();
                       },
                 ),
                 SizedBox(height: sizes.inputSpacing),
                 Expanded(
-                  child: WorkoutPlansList(
-                    isLoading: state.isLoading,
-                    workoutPlans: state.workoutPlans,
-                    scrollController: _scrollController,
+                  child: LiveSearchResultsFrame(
+                    key: const ValueKey('workout-plans-search-results-frame'),
+                    isRefreshing: state.isRefreshingPlans,
+                    hasItems: state.workoutPlans.isNotEmpty,
+                    child: WorkoutPlansList(
+                      isLoading: state.isLoadingPlansInitial,
+                      isLoadingMore: state.isLoadingMorePlans,
+                      workoutPlans: state.workoutPlans,
+                      scrollController: _scrollController,
+                    ),
                   ),
                 ),
               ],

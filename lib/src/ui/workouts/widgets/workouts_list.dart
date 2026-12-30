@@ -59,6 +59,7 @@ void _noopTap() {}
 class WorkoutsList extends StatelessWidget {
   final bool isLoading;
   final bool isReloading;
+  final bool isLoadingMore;
   final ExerciseType skeletonType;
   final List<WorkoutDto> workouts;
   final WorkoutPagination pagination;
@@ -68,6 +69,7 @@ class WorkoutsList extends StatelessWidget {
     super.key,
     required this.isLoading,
     this.isReloading = false,
+    this.isLoadingMore = false,
     this.skeletonType = ExerciseType.strength,
     required this.workouts,
     required this.pagination,
@@ -77,6 +79,7 @@ class WorkoutsList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showSkeletonList = isReloading || (isLoading && workouts.isEmpty);
+    final showAppendFooter = isLoadingMore;
 
     if (!showSkeletonList && workouts.isEmpty) {
       return AppEmptyState.list(entityName: 'workouts');
@@ -88,7 +91,9 @@ class WorkoutsList extends StatelessWidget {
 
     final listView = ListView.builder(
       controller: scrollController,
-      itemCount: showSkeletonList ? 3 : workouts.length + (isLoading ? 1 : 0),
+      itemCount: showSkeletonList
+          ? 3
+          : workouts.length + (showAppendFooter ? 1 : 0),
       itemBuilder: (context, index) {
         if (showSkeletonList) {
           return WorkoutCard(workout: skeletonWorkout, onTap: _noopTap);

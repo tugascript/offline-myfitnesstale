@@ -74,7 +74,7 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
       expect(find.text('Search Equipment...'), findsOneWidget);
       expect(find.byType(AppCollapsibleFilters), findsOneWidget);
-      expect(find.byType(AppSearchButton), findsOneWidget);
+      expect(find.byType(LiveSearchField), findsOneWidget);
       // Expand collapsible filters drawer to inspect controls.
       await tester.tap(find.byKey(const ValueKey('equipment-filters-toggle')));
       await tester.pumpAndSettle();
@@ -154,9 +154,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField), 'Barbell');
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byType(AppSearchButton));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(submittedName, 'Barbell');
@@ -173,8 +171,6 @@ void main() {
     await tester.tap(find.text('All Rarities').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.clear));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(AppSearchButton));
     await tester.pumpAndSettle();
 
     expect(submittedName, '');
@@ -276,8 +272,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CreatedByCheckbox));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(AppSearchButton));
-    await tester.pump();
     expect(submittedFavorite, isTrue);
     expect(submittedCreatedBy, CreatedBy.user);
     expect(tester.takeException(), isNull);

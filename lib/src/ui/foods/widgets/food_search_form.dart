@@ -49,170 +49,101 @@ class FoodSearchForm extends StatefulWidget {
   State<FoodSearchForm> createState() => _FoodSearchFormState();
 }
 
-class _FoodSearchFormState extends State<FoodSearchForm> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  late final _FormData _data;
+class _FoodSearchFormState extends State<FoodSearchForm>
+    with LiveSearchFormMixin<FoodSearchForm> {
+  FoodCategory? _category;
+  late bool _isFavorite;
+
+  @override
+  String searchSignature() =>
+      '${searchName.trim()}|${_category?.name}|$_isFavorite';
+
+  @override
+  void dispatchSearchSubmit() {
+    widget.onSubmit(
+      name: searchName,
+      category: _category,
+      isFavorite: _isFavorite,
+    );
+  }
 
   @override
   void initState() {
     super.initState();
-    _data = _FormData(
-      name: widget.initialName,
-      category: widget.initialCategory,
-      isFavorite: widget.initialIsFavorite,
-    );
-    _nameController.text = widget.initialName;
+    _category = widget.initialCategory;
+    _isFavorite = widget.initialIsFavorite;
+    initLiveSearch(widget.initialName);
   }
 
   @override
   void didUpdateWidget(FoodSearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialName != widget.initialName &&
-        widget.initialName != _data.name) {
-      _data.name = widget.initialName;
-      _nameController.text = widget.initialName;
-    }
+    var changed = syncSearchName(oldWidget.initialName, widget.initialName);
     if (oldWidget.initialCategory != widget.initialCategory &&
-        widget.initialCategory != _data.category) {
-      _data.category = widget.initialCategory;
+        widget.initialCategory != _category) {
+      _category = widget.initialCategory;
+      changed = true;
     }
     if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
-        widget.initialIsFavorite != _data.isFavorite) {
-      _data.isFavorite = widget.initialIsFavorite;
+        widget.initialIsFavorite != _isFavorite) {
+      _isFavorite = widget.initialIsFavorite;
+      changed = true;
     }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
+    if (changed) {
+      resetSubmittedSignature(searchSignature());
+    }
   }
 
   int get _activeFilterCount =>
-      (_data.isFavorite ? 1 : 0) + (_data.category != null ? 1 : 0);
-
-  void _clearSecondaryFilters() {
-    if (widget.isLoading) return;
-    setState(() {
-      _data.category = null;
-      _data.isFavorite = false;
-    });
-    _submit();
-  }
+      (_isFavorite ? 1 : 0) + (_category != null ? 1 : 0);
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return Form(
-      key: _formKey,
-      child: Column(
-        children: [
-          Row(
+    return Column(
+      children: [
+        buildLiveSearchField(
+          inputKey: const ValueKey('foods-search-input'),
+          hintText: 'Search ${widget.nameLabel}...',
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        AppCollapsibleFilters(
+          toggleKey: const ValueKey('foods-filters-toggle'),
+          initiallyExpanded: _activeFilterCount > 0,
+          activeFilterCount: _activeFilterCount,
+          onClearAll: () => applyFilterChange(() {
+            _category = null;
+            _isFavorite = false;
+          }),
+          child: Row(
             children: [
-              Expanded(
-                child: AppTextFormField(
-                  key: const ValueKey('foods-search-input'),
-                  isLoading: widget.isLoading,
-                  controller: _nameController,
-                  hintText: 'Search ${widget.nameLabel}...',
-                  showClearButton: _data.name.isNotEmpty,
-                  onClear: () {
-                    setState(() {
-                      _data.name = '';
-                    });
-                    _nameController.clear();
-                  },
-                  onChanged: (value) {
-                    setState(() {
-                      _data.name = value;
-                    });
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      setState(() {
-                        _data.name = value;
-                      });
-                    }
-                  },
-                  onFieldSubmitted: (_) => _submit(),
-                  prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
-                ),
+              FavoriteCheckbox(
+                key: const ValueKey('foods-filter-favorites'),
+                value: _isFavorite,
+                tooltip: _isFavorite
+                    ? 'Show all ${widget.nameLabel}'
+                    : 'Filter favorite ${widget.nameLabel}',
+                onChanged: (value) =>
+                    applyFilterChange(() => _isFavorite = value),
               ),
               SizedBox(width: sizes.halfSpacing),
-              AppSearchButton(
-                key: const ValueKey('foods-search-button'),
-                isLoading: widget.isLoading,
-                onPressed: _submit,
+              Expanded(
+                child: AppDropdown<FoodCategory>(
+                  key: const ValueKey('foods-filter-category'),
+                  isLoading: false,
+                  value: _category,
+                  emptyLabel: 'All Categories',
+                  items: FoodCategory.values,
+                  labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
+                  onChanged: (value) =>
+                      applyFilterChange(() => _category = value),
+                ),
               ),
             ],
           ),
-          SizedBox(height: sizes.halfSpacing),
-          AppCollapsibleFilters(
-            toggleKey: const ValueKey('foods-filters-toggle'),
-            initiallyExpanded: _activeFilterCount > 0,
-            activeFilterCount: _activeFilterCount,
-            onClearAll: _clearSecondaryFilters,
-            child: Row(
-              children: [
-                FavoriteCheckbox(
-                  key: const ValueKey('foods-filter-favorites'),
-                  value: _data.isFavorite,
-                  tooltip: _data.isFavorite
-                      ? 'Show all ${widget.nameLabel}'
-                      : 'Filter favorite ${widget.nameLabel}',
-                  onChanged: (value) {
-                    setState(() {
-                      _data.isFavorite = value;
-                    });
-                  },
-                ),
-                SizedBox(width: sizes.halfSpacing),
-                Expanded(
-                  child: AppDropdown<FoodCategory>(
-                    key: const ValueKey('foods-filter-category'),
-                    isLoading: widget.isLoading,
-                    value: _data.category,
-                    emptyLabel: 'All Categories',
-                    items: FoodCategory.values,
-                    labelBuilder: EnumDisplayNames.getFoodCategoryDisplayName,
-                    onChanged: (value) {
-                      setState(() {
-                        _data.category = value;
-                      });
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
-
-  void _submit() {
-    if (widget.isLoading || !_formKey.currentState!.validate()) {
-      return;
-    }
-    _formKey.currentState!.save();
-    widget.onSubmit(
-      name: _data.name,
-      category: _data.category,
-      isFavorite: _data.isFavorite,
-    );
-  }
-}
-
-final class _FormData {
-  String name;
-  FoodCategory? category;
-  bool isFavorite;
-
-  _FormData({
-    required this.name,
-    required this.category,
-    required this.isFavorite,
-  });
 }

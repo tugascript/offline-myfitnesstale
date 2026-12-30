@@ -39,23 +39,47 @@ class RecipesScreen extends StatefulWidget {
 }
 
 class _RecipesScreenState extends State<RecipesScreen> {
+  final ScrollController _scrollController = ScrollController();
   int _draftListKey = 0;
 
   @override
   void initState() {
     super.initState();
-    _loadRecipes(reset: true);
+    _loadInitial();
   }
 
-  void _loadRecipes({bool reset = false}) {
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _loadInitial() {
     final cubit = context.read<RecipeCubit>();
-    final currentCount = reset ? 0 : cubit.state.recipes.length;
-    cubit.getRecipes(
-      search: cubit.state.recipePagination.search,
-      isFavorite: cubit.state.recipePagination.isFavorite,
-      offset: currentCount,
-      limit: 30,
-    );
+    if (cubit.state.recipes.isEmpty &&
+        cubit.state.pendingRecipesQuery == null) {
+      final query = cubit.state.effectiveRecipesQuery;
+      cubit.getRecipes(
+        search: query.search,
+        isFavorite: query.isFavorite,
+        offset: 0,
+        limit: 30,
+      );
+    }
+  }
+
+  void _loadMore() {
+    final cubit = context.read<RecipeCubit>();
+    if (cubit.state.pendingRecipesQuery == null &&
+        cubit.state.recipePagination.total > cubit.state.recipes.length) {
+      final pagination = cubit.state.recipePagination;
+      cubit.getRecipes(
+        search: pagination.search,
+        isFavorite: pagination.isFavorite,
+        offset: cubit.state.recipes.length,
+        limit: 30,
+      );
+    }
   }
 
   Future<void> _openCreateRecipe({String? draftScope}) async {
@@ -93,6 +117,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<RecipeCubit, RecipeState>(
+          buildWhen: (previous, current) =>
+              previous.recipes != current.recipes ||
+              previous.recipePagination != current.recipePagination ||
+              previous.activeRecipesQuery != current.activeRecipesQuery ||
+              previous.pendingRecipesQuery != current.pendingRecipesQuery ||
+              previous.pendingRecipesLoadKind != current.pendingRecipesLoadKind,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -103,6 +133,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
             }
           },
           builder: (context, state) {
+            final effectiveQuery = state.effectiveRecipesQuery;
             return Column(
               children: [
                 UnpublishedEditors(
@@ -112,46 +143,54 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 ),
                 SearchFavoriteForm(
                   nameLabel: 'recipes',
-                  isLoading: state.isLoading,
-                  initialName: state.recipePagination.search ?? '',
-                  initialIsFavorite: state.recipePagination.isFavorite,
+                  isLoading: false,
+                  initialName: effectiveQuery.search ?? '',
+                  initialIsFavorite: effectiveQuery.isFavorite,
                   onSubmit: ({required String name, required bool isFavorite}) {
                     context.read<RecipeCubit>().getRecipes(
-                      search: name.trim().isEmpty ? null : name.trim(),
+                      search: name.isEmpty ? null : name,
                       isFavorite: isFavorite,
                       limit: 30,
                       offset: 0,
                     );
+                    _scrollController.resetToTop();
                   },
                 ),
                 SizedBox(height: sizes.spacing),
                 Expanded(
-                  child: AppPaginatedList<RecipeDto>(
-                    items: state.recipes,
-                    isLoading: state.isLoading,
-                    isLoadingMore: state.isLoading && state.recipes.isNotEmpty,
-                    hasMore:
-                        state.recipePagination.total > state.recipes.length,
-                    onLoadMore: _loadRecipes,
-                    padding: EdgeInsets.zero,
-                    separatorSpacing: sizes.halfSpacing,
-                    emptyState: AppEmptyState.list(
-                      message: 'No recipes found.',
+                  child: LiveSearchResultsFrame(
+                    key: const ValueKey('recipes-search-results-frame'),
+                    isRefreshing: state.isRefreshingRecipes,
+                    hasItems: state.recipes.isNotEmpty,
+                    child: AppPaginatedList<RecipeDto>(
+                      controller: _scrollController,
+                      items: state.recipes,
+                      isLoading: state.isLoadingRecipesInitial,
+                      isRefreshing: state.isRefreshingRecipes,
+                      isLoadingMore: state.isLoadingMoreRecipes,
+                      hasMore:
+                          state.recipePagination.total > state.recipes.length,
+                      onLoadMore: _loadMore,
+                      padding: EdgeInsets.zero,
+                      separatorSpacing: sizes.halfSpacing,
+                      emptyState: AppEmptyState.list(
+                        message: 'No recipes found.',
+                      ),
+                      itemBuilder: (context, recipe, index) {
+                        return RecipeListItemWidget(
+                          key: ValueKey('recipe-item-${recipe.id}'),
+                          recipe: recipe,
+                          onTap: () {
+                            context.push(
+                              Routes.recipeDetails.name.replaceFirst(
+                                ':id',
+                                recipe.id.toString(),
+                              ),
+                            );
+                          },
+                        );
+                      },
                     ),
-                    itemBuilder: (context, recipe, index) {
-                      return RecipeListItemWidget(
-                        key: ValueKey('recipe-item-${recipe.id}'),
-                        recipe: recipe,
-                        onTap: () {
-                          context.push(
-                            Routes.recipeDetails.name.replaceFirst(
-                              ':id',
-                              recipe.id.toString(),
-                            ),
-                          );
-                        },
-                      );
-                    },
                   ),
                 ),
               ],

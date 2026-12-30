@@ -30,7 +30,6 @@ import 'package:myfitnesstale/src/data/repositories/exercises/inputs/equipment_i
 import 'package:myfitnesstale/src/data/services/storage/local_file_storage_service.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
-import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipment_details_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/equipments_list_screen.dart';
@@ -628,17 +627,13 @@ void main() {
       await tester.pump();
       await tester.tap(find.byType(CreatedByCheckbox));
       await tester.pump();
-      await tester.tap(find.byType(AppSearchButton));
-      await tester.pump();
 
-      expect(cubit.getEquipmentsCalls, [
-        (
-          name: 'Bar',
-          rarity: null,
-          isFavorite: true,
-          createdBy: CreatedBy.user,
-        ),
-      ]);
+      expect(cubit.getEquipmentsCalls.last, (
+        name: 'Bar',
+        rarity: null,
+        isFavorite: true,
+        createdBy: CreatedBy.user,
+      ));
     },
   );
 }
