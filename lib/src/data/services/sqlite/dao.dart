@@ -43,6 +43,11 @@ final class Dao<T extends Model> {
 
   DatabaseHelper get databaseHelper => _databaseHelper;
 
+  /// Queries rows matching the optional filters.
+  ///
+  /// When [isolateDecodeThreshold] is provided, this DAO's `fromMap` callback
+  /// must be a top-level or static non-capturing function safe to send to
+  /// `Isolate.run`.
   Future<List<T>> selectMany({
     String? where,
     List<Object?>? whereArgs,
