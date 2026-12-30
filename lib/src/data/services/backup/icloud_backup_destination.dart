@@ -18,6 +18,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:logging/logging.dart';
 
 import '../../utils/enums.dart';
 import 'backup_destination.dart';
@@ -84,6 +85,7 @@ final class MethodChannelICloudBackupClient implements ICloudBackupClient {
 }
 
 final class ICloudBackupDestination implements BackupDestination {
+  static final Logger _logger = Logger('ICloudBackupDestination');
   static const String iCloudFolderLabel = 'iCloud Drive • My Fitness Tale';
 
   final ICloudBackupClient _client;
@@ -123,7 +125,8 @@ final class ICloudBackupDestination implements BackupDestination {
   Future<bool> isAvailable({String? destinationUri}) async {
     try {
       return await _client.isAvailable();
-    } on PlatformException {
+    } on PlatformException catch (e, st) {
+      _logger.warning('Failed to check iCloud backup availability', e, st);
       return false;
     } on MissingPluginException {
       return false;

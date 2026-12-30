@@ -143,6 +143,15 @@ final class OnboardingRepository implements Repository {
   Future<Result<OnboardingDto, ServiceError<OperationErrorTypes>>> onboard(
     OnboardingInput input,
   ) async {
+    final Stopwatch? stopwatch = _logger.isLoggable(Level.INFO)
+        ? (Stopwatch()..start())
+        : null;
+    _logger.info(
+      () =>
+          'Starting onboarding: units=${input.units.value} theme=${input.theme.value} '
+          'notificationsOn=${input.notificationsOn} '
+          'seedPacks=${input.seedPacks.map((p) => p.value).join(',')}',
+    );
     try {
       final existingSystem = await _profileService.selectSystem();
       final alreadyCompleted =
@@ -199,6 +208,14 @@ final class OnboardingRepository implements Repository {
         _seedRepository.clearAssetCacheIfIdle();
       }
       if (result.isOk()) {
+        if (stopwatch != null) {
+          stopwatch.stop();
+          _logger.info(
+            reusedExisting
+                ? 'Onboarding already completed; reused existing state in ${stopwatch.elapsedMilliseconds}ms'
+                : 'Completed onboarding in ${stopwatch.elapsedMilliseconds}ms',
+          );
+        }
         final onboarding = result.value;
         final reminders = onboarding.remindersConfig;
         final syncResult = await _profileService.syncReminders(reminders);

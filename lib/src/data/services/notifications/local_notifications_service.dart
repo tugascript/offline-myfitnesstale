@@ -334,7 +334,7 @@ final class LocalNotificationsService {
       config.weightRecordsReminderTime,
     );
 
-    final operations = <Future<void> Function()>[
+    final operations = <Future<_ReminderSyncAction> Function()>[
       () => _syncReminder(
         id: workoutsReminderId,
         enabled: config.workoutsOn,
@@ -370,11 +370,21 @@ final class LocalNotificationsService {
       ),
     ];
 
+    var scheduledCount = 0;
+    var preservedCount = 0;
+    var cancelledCount = 0;
     Object? firstError;
     StackTrace? firstStackTrace;
     for (final operation in operations) {
       try {
-        await operation();
+        switch (await operation()) {
+          case _ReminderSyncAction.scheduled:
+            scheduledCount++;
+          case _ReminderSyncAction.preserved:
+            preservedCount++;
+          case _ReminderSyncAction.cancelled:
+            cancelledCount++;
+        }
       } catch (error, stackTrace) {
         firstError ??= error;
         firstStackTrace ??= stackTrace;
@@ -383,6 +393,12 @@ final class LocalNotificationsService {
     if (firstError != null) {
       Error.throwWithStackTrace(firstError, firstStackTrace!);
     }
+    _logger.info(
+      () =>
+          'Synced local reminders: timezone=$timezoneName '
+          'scheduled=$scheduledCount preserved=$preservedCount '
+          'cancelled=$cancelledCount',
+    );
   }
 
   static String _dailyPayload(
@@ -398,7 +414,7 @@ final class LocalNotificationsService {
   ) =>
       '$basePayload|$timezoneName|${schedule.dayOfWeek.name}|${schedule.timeOfDay}';
 
-  Future<void> _syncReminder({
+  Future<_ReminderSyncAction> _syncReminder({
     required int id,
     required bool enabled,
     required String title,
@@ -408,25 +424,36 @@ final class LocalNotificationsService {
     required String payload,
     PendingNotificationRequest? preserveIfMatching,
   }) async {
-    if (enabled) {
-      if (preserveIfMatching != null &&
-          preserveIfMatching.payload == payload &&
-          preserveIfMatching.title == title &&
-          preserveIfMatching.body == body) {
-        return;
+    try {
+      if (enabled) {
+        if (preserveIfMatching != null &&
+            preserveIfMatching.payload == payload &&
+            preserveIfMatching.title == title &&
+            preserveIfMatching.body == body) {
+          return _ReminderSyncAction.preserved;
+        }
+        await _client.zonedSchedule(
+          id: id,
+          title: title,
+          body: body,
+          scheduledDate: scheduledDate,
+          notificationDetails: _reminderNotificationDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          matchDateTimeComponents: matchDateTimeComponents,
+          payload: payload,
+        );
+        return _ReminderSyncAction.scheduled;
+      } else {
+        await _client.cancel(id: id);
+        return _ReminderSyncAction.cancelled;
       }
-      await _client.zonedSchedule(
-        id: id,
-        title: title,
-        body: body,
-        scheduledDate: scheduledDate,
-        notificationDetails: _reminderNotificationDetails,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-        matchDateTimeComponents: matchDateTimeComponents,
-        payload: payload,
+    } catch (error, stackTrace) {
+      _logger.warning(
+        () => 'Failed to sync reminder id=$id',
+        error,
+        stackTrace,
       );
-    } else {
-      await _client.cancel(id: id);
+      rethrow;
     }
   }
 
@@ -462,6 +489,11 @@ final class LocalNotificationsService {
       try {
         await _client.cancel(id: id);
       } catch (error, stackTrace) {
+        _logger.warning(
+          () => 'Failed to cancel reminder id=$id',
+          error,
+          stackTrace,
+        );
         firstError ??= error;
         firstStackTrace ??= stackTrace;
       }
@@ -543,3 +575,5 @@ final class LocalNotificationsService {
     );
   }
 }
+
+enum _ReminderSyncAction { scheduled, preserved, cancelled }

@@ -18,6 +18,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
 import '../../repositories/backup/dtos/remote_backup_file_dto.dart';
@@ -102,6 +103,8 @@ Future<List<Map<String, dynamic>>> invokeChannelMapList(
   ];
 }
 
+final Logger _backupDestinationLogger = Logger('BackupDestination');
+
 Future<T> guardPlatformCall<T>(
   Future<T> Function() action, {
   required BackupErrorCode Function(String? code) mapCode,
@@ -109,11 +112,14 @@ Future<T> guardPlatformCall<T>(
 }) async {
   try {
     return await action();
-  } on PlatformException catch (e) {
-    throw BackupDestinationException(
-      mapCode(e.code),
-      e.message ?? fallbackMessage,
+  } on PlatformException catch (e, st) {
+    final mapped = mapCode(e.code);
+    _backupDestinationLogger.warning(
+      'Platform backup call failed: platformCode=${e.code} mappedCode=${mapped.name}',
+      e,
+      st,
     );
+    throw BackupDestinationException(mapped, e.message ?? fallbackMessage);
   }
 }
 

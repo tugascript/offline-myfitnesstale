@@ -109,13 +109,20 @@ final class ScheduledBackupCoordinator {
   BackupDestination requireDestination(BackupProvider provider) =>
       _requireDestination(provider);
 
+  void _logDestinationError(BackupDestinationException e, StackTrace st) {
+    if (_logger.isLoggable(Level.WARNING)) {
+      _logger.warning('Backup destination error: code=${e.code.name}', e, st);
+    }
+  }
+
   Future<Result<T, ServiceError<BackupErrorCode>>> _guardDestination<T>(
     String failureDescription,
     Future<Result<T, ServiceError<BackupErrorCode>>> Function() fn,
   ) async {
     try {
       return await fn();
-    } on BackupDestinationException catch (e) {
+    } on BackupDestinationException catch (e, st) {
+      _logDestinationError(e, st);
       return err(ServiceError(type: e.code, description: e.message));
     } catch (e, st) {
       _logger.severe(failureDescription, e, st);
@@ -173,27 +180,36 @@ final class ScheduledBackupCoordinator {
     var acquiredLock = false;
     BackupConfig? resolvedConfig;
     int? resolvedNow;
+    final entryPoint = isBackground
+        ? 'background'
+        : (forceImmediate ? 'manual' : 'foreground');
+    final Stopwatch? stopwatch = _logger.isLoggable(Level.INFO)
+        ? (Stopwatch()..start())
+        : null;
+    _logger.info(() => 'Scheduled backup started: entryPoint=$entryPoint');
+
+    Result<ScheduledBackupRunResult, ServiceError<BackupErrorCode>> skip(
+      ScheduledBackupRunOutcome outcome,
+    ) {
+      _logger.info(
+        () =>
+            'Scheduled backup skipped: entryPoint=$entryPoint outcome=${outcome.name}',
+      );
+      return ok(ScheduledBackupRunResult(outcome: outcome));
+    }
 
     try {
       if (!forceImmediate && !nativeLockAlreadyHeld) {
         final quickConfig = await _configStore.selectConfigModel();
         if (quickConfig == null || !quickConfig.backupsOn) {
-          return ok(
-            const ScheduledBackupRunResult(
-              outcome: ScheduledBackupRunOutcome.disabled,
-            ),
-          );
+          return skip(ScheduledBackupRunOutcome.disabled);
         }
       }
 
       if (!nativeLockAlreadyHeld) {
         acquiredLock = await _schedulerService.tryAcquireExecutionLock();
         if (!acquiredLock) {
-          return ok(
-            const ScheduledBackupRunResult(
-              outcome: ScheduledBackupRunOutcome.alreadyRunning,
-            ),
-          );
+          return skip(ScheduledBackupRunOutcome.alreadyRunning);
         }
       }
 
@@ -216,6 +232,9 @@ final class ScheduledBackupCoordinator {
       final int now;
       switch (eligibility) {
         case _EligibilityStop(:final result):
+          if (result.isOk()) {
+            return skip(result.value.outcome);
+          }
           return result;
         case _EligibilityProceed(config: final c, now: final n):
           config = c;
@@ -251,12 +270,22 @@ final class ScheduledBackupCoordinator {
       );
 
       try {
-        return await _uploadAndFinalizeScheduledBackup(
+        final uploadResult = await _uploadAndFinalizeScheduledBackup(
           config: config,
           staged: staged,
           now: now,
           passkeyId: passkeyId,
         );
+        if (uploadResult.isOk() && stopwatch != null) {
+          stopwatch.stop();
+          _logger.info(
+            'Scheduled backup completed: entryPoint=$entryPoint '
+            'provider=${config.provider.value} encrypted=${config.encrypted} '
+            'sizeBytes=${uploadResult.value.record?.sizeBytes} '
+            'durationMs=${stopwatch.elapsedMilliseconds}',
+          );
+        }
+        return uploadResult;
       } finally {
         await _fileStorageService.deleteFileQuietly(
           staged.file,
@@ -554,7 +583,8 @@ final class ScheduledBackupCoordinator {
           record: BackupRecordDto.fromModel(completedModel),
         ),
       );
-    } on BackupDestinationException catch (e) {
+    } on BackupDestinationException catch (e, st) {
+      _logDestinationError(e, st);
       if (!completedPersisted) {
         await _markBackupRunFailed(
           runModel: insertedRun,
@@ -606,6 +636,11 @@ final class ScheduledBackupCoordinator {
         if (row.provider == config.provider) {
           reapedOrphanForCurrentProvider = true;
         }
+        _logger.warning(
+          () =>
+              'Reaping stale in-progress backup run: id=${row.id} '
+              'provider=${row.provider.value} ageSeconds=${now - row.startedAt}',
+        );
         await _backupDao.update(
           row.copyWith(
             status: BackupRunStatus.failed,
@@ -690,6 +725,12 @@ final class ScheduledBackupCoordinator {
           if (newlyUploadedFileId == null || stale.id != newlyUploadedFileId)
             stale.id,
       ];
+      if (staleIds.isNotEmpty) {
+        _logger.info(
+          () =>
+              'Pruning ${staleIds.length} old scheduled backup(s) for provider=${destination.provider.value}',
+        );
+      }
       await destination.deleteBackups(
         remoteFileIds: staleIds,
         destinationUri: destinationUri,
@@ -771,7 +812,8 @@ final class ScheduledBackupCoordinator {
           format: format,
         ),
       );
-    } on BackupDestinationException catch (e) {
+    } on BackupDestinationException catch (e, st) {
+      _logDestinationError(e, st);
       return err(ServiceError(type: e.code, description: e.message));
     } on BackupImportValidationException catch (e) {
       return err(

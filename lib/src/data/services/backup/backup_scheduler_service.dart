@@ -141,18 +141,35 @@ final class BackupSchedulerService {
       return;
     }
     final requiresNetwork = config.provider.isCloudProvider;
+    final intervalHours = config.schedule.interval.inHours;
+    final requiresUnmetered = requiresNetwork && config.wifiOnly;
     try {
       await _client.syncSchedule(
         enabled: true,
-        intervalHours: config.schedule.interval.inHours,
+        intervalHours: intervalHours,
         earliestBeginSeconds:
             earliestBeginSecondsOverride ?? config.schedule.intervalSeconds,
         requiresNetwork: requiresNetwork,
-        requiresUnmetered: requiresNetwork && config.wifiOnly,
+        requiresUnmetered: requiresUnmetered,
         lastCompletedAt: lastCompletedAt,
+      );
+      _logger.info(
+        () =>
+            'Synced backup schedule: provider=${config.provider.value} '
+            'intervalHours=$intervalHours '
+            'requiresNetwork=$requiresNetwork '
+            'requiresUnmetered=$requiresUnmetered',
       );
     } on MissingPluginException {
       // Ignore in test environments.
+    } catch (e, st) {
+      _logger.warning(
+        () =>
+            'Failed to sync backup schedule: provider=${config.provider.value}',
+        e,
+        st,
+      );
+      rethrow;
     }
   }
 

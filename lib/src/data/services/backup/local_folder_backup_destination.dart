@@ -18,6 +18,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:logging/logging.dart';
 
 import '../../utils/enums.dart';
 import '../secure_storage/secure_storage_service.dart';
@@ -100,6 +101,7 @@ final class MethodChannelLocalFolderBackupClient
 }
 
 final class LocalFolderBackupDestination implements BackupDestination {
+  static final Logger _logger = Logger('LocalFolderBackupDestination');
   static const String iosBookmarkUri = 'ios_bookmark';
   static const String _stagedIosBookmarkPrefix = 'ios_bookmark_staged:';
 
@@ -225,8 +227,9 @@ final class LocalFolderBackupDestination implements BackupDestination {
     if (destinationUri != null && destinationUri.isNotEmpty) {
       try {
         await _client.releaseFolder(folderRef: destinationUri);
-      } catch (_) {
+      } catch (e, st) {
         // Best-effort SAF grant release.
+        _logger.warning('Failed to release local backup folder grant', e, st);
       }
     }
   }
@@ -261,7 +264,12 @@ final class LocalFolderBackupDestination implements BackupDestination {
     if (ref == null || ref.isEmpty) return false;
     try {
       return await _client.isFolderAccessible(folderRef: ref);
-    } on PlatformException {
+    } on PlatformException catch (e, st) {
+      _logger.warning(
+        'Failed to check local backup folder accessibility',
+        e,
+        st,
+      );
       return false;
     } on MissingPluginException {
       return false;
@@ -340,8 +348,13 @@ final class LocalFolderBackupDestination implements BackupDestination {
     if (folderRef == null || folderRef.isEmpty) return;
     try {
       await _client.deleteFiles(folderRef: folderRef, fileRefs: remoteFileIds);
-    } on PlatformException {
+    } on PlatformException catch (e, st) {
       // Retention cleanup failure should not fail an already-succeeded backup.
+      _logger.warning(
+        'Failed to delete ${remoteFileIds.length} old local backup(s)',
+        e,
+        st,
+      );
     }
   }
 
@@ -354,8 +367,9 @@ final class LocalFolderBackupDestination implements BackupDestination {
         final current = await secureStorageService.readLocalFolderBookmark();
         if (current != expectedBookmark) return;
         await secureStorageService.writeLocalFolderBookmark(rawBookmark);
-      } catch (_) {
+      } catch (e, st) {
         // Bookmark refresh is best-effort and must not fail a completed write.
+        _logger.warning('Failed to persist refreshed folder bookmark', e, st);
       }
     }
   }
