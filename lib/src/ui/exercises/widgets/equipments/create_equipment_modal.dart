@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
 import '../../../../data/repositories/exercises/inputs/equipment_input.dart';
 import '../../../../data/services/storage/local_file_storage_service.dart';
 import '../../../../data/utils/enums.dart';
@@ -32,12 +33,14 @@ class CreateEquipmentModal extends StatefulWidget {
   final LocalFileStorageService? storageService;
   final EquipmentImagePicker? pickImageBytes;
   final EquipmentPictureEditor? editPictureBytes;
+  final bool selectOnCreate;
 
   const CreateEquipmentModal({
     super.key,
     this.storageService,
     this.pickImageBytes,
     this.editPictureBytes,
+    this.selectOnCreate = true,
   });
 
   @override
@@ -115,15 +118,22 @@ class _CreateEquipmentModalState extends State<CreateEquipmentModal> {
                     );
                   }
 
-                  final created = await cubit.createEquipment(
-                    EquipmentInput(
-                      name: name,
-                      rarity: rarity,
-                      picture: Nullable(resolvedPicture),
-                    ),
+                  final input = EquipmentInput(
+                    name: name,
+                    rarity: rarity,
+                    picture: Nullable(resolvedPicture),
                   );
+                  EquipmentDto? createdDto;
+                  bool succeeded;
 
-                  if (!created) {
+                  if (widget.selectOnCreate) {
+                    succeeded = await cubit.createEquipment(input);
+                  } else {
+                    createdDto = await cubit.createEquipmentInline(input);
+                    succeeded = createdDto != null;
+                  }
+
+                  if (!succeeded) {
                     if (newlySavedUri != null) {
                       await resolvedStorage.deletePicture(newlySavedUri);
                     }
@@ -138,7 +148,11 @@ class _CreateEquipmentModalState extends State<CreateEquipmentModal> {
                   }
 
                   if (context.mounted) {
-                    Navigator.of(context).pop();
+                    if (widget.selectOnCreate) {
+                      Navigator.of(context).pop();
+                    } else {
+                      Navigator.of(context).pop<EquipmentDto?>(createdDto);
+                    }
                   }
                 },
           ),

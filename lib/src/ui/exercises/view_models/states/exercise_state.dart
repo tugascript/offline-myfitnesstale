@@ -235,6 +235,10 @@ final class ExerciseState extends Equatable {
   final EquipmentPagination? pendingEquipmentsQuery;
   final ListLoadKind? pendingEquipmentsLoadKind;
   final bool isLoadingEquipmentsSelection;
+  final bool hasLoadedEquipmentSelection;
+  final bool equipmentSelectionLoadFailed;
+  final int equipmentSelectionRequestId;
+  final int equipmentSelectionMutationVersion;
   final bool isSelectionLoading;
   final bool _isLoading;
 
@@ -292,6 +296,10 @@ final class ExerciseState extends Equatable {
     this.selectionExercisesRequestId = 0,
     this.lastCompletedSelectionRequestId = 0,
     this.isLoadingEquipmentsSelection = false,
+    this.hasLoadedEquipmentSelection = false,
+    this.equipmentSelectionLoadFailed = false,
+    this.equipmentSelectionRequestId = 0,
+    this.equipmentSelectionMutationVersion = 0,
     this.isSelectionLoading = false,
     required this.exercises,
     required this.exercisePagination,
@@ -328,6 +336,10 @@ final class ExerciseState extends Equatable {
     Nullable<ExerciseDto>? selectedExercise,
     bool? isLoading,
     bool? isLoadingEquipmentsSelection,
+    bool? hasLoadedEquipmentSelection,
+    bool? equipmentSelectionLoadFailed,
+    int? equipmentSelectionRequestId,
+    int? equipmentSelectionMutationVersion,
     bool? isSelectionLoading,
     Nullable<ExercisePagination>? pendingExercisesQuery,
     Nullable<ListLoadKind>? pendingExercisesLoadKind,
@@ -351,6 +363,15 @@ final class ExerciseState extends Equatable {
           this.lastCompletedSelectionRequestId,
       isLoadingEquipmentsSelection:
           isLoadingEquipmentsSelection ?? this.isLoadingEquipmentsSelection,
+      hasLoadedEquipmentSelection:
+          hasLoadedEquipmentSelection ?? this.hasLoadedEquipmentSelection,
+      equipmentSelectionLoadFailed:
+          equipmentSelectionLoadFailed ?? this.equipmentSelectionLoadFailed,
+      equipmentSelectionRequestId:
+          equipmentSelectionRequestId ?? this.equipmentSelectionRequestId,
+      equipmentSelectionMutationVersion:
+          equipmentSelectionMutationVersion ??
+          this.equipmentSelectionMutationVersion,
       isSelectionLoading: isSelectionLoading ?? this.isSelectionLoading,
       exerciseSelection: exerciseSelection ?? this.exerciseSelection,
       exercises: exercises ?? this.exercises,
@@ -394,6 +415,10 @@ final class ExerciseState extends Equatable {
     selectionExercisesRequestId,
     lastCompletedSelectionRequestId,
     isLoadingEquipmentsSelection,
+    hasLoadedEquipmentSelection,
+    equipmentSelectionLoadFailed,
+    equipmentSelectionRequestId,
+    equipmentSelectionMutationVersion,
     isSelectionLoading,
     _isLoading,
     pendingExercisesQuery,

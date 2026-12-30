@@ -607,6 +607,9 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
             initialPrimaryMuscles: _currentSnapshot.primaryMuscles,
             initialSecondaryMuscles: _currentSnapshot.secondaryMuscles,
             initialEquipmentIds: _currentSnapshot.equipmentIds,
+            initialEquipmentNames: {
+              for (final e in exercise?.equipments ?? const []) e.id: e.name,
+            },
             initialDifficulty: _currentSnapshot.difficulty,
             initialWeightProgress: _currentSnapshot.weightProgress,
             initialCardioBaseMode: _currentSnapshot.cardioBaseMode,
