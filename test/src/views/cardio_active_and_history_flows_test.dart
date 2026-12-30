@@ -1885,7 +1885,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Tap Start Date -> date picker opens without assertion error
-        await tester.tap(find.widgetWithText(TextFormField, 'Start Date'));
+        await tester.tap(find.widgetWithText(AppDatePickerField, 'Start Date'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(DatePickerDialog), findsOneWidget);
@@ -1893,7 +1893,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Tap End Date -> date picker opens without assertion error
-        await tester.tap(find.widgetWithText(TextFormField, 'End Date'));
+        await tester.tap(find.widgetWithText(AppDatePickerField, 'End Date'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.byType(DatePickerDialog), findsOneWidget);

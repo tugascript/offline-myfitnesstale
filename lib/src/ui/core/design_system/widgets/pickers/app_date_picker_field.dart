@@ -17,8 +17,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../tokens/build_context_tokens.dart';
-import '../inputs/app_text_form_field.dart';
+import 'picker_field_frame.dart';
 
 class AppDatePickerField extends StatelessWidget {
   final String labelText;
@@ -52,21 +51,18 @@ class AppDatePickerField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-
-    return AppTextFormField(
-      key: controller == null ? ValueKey('$labelText:$displayValue') : null,
+    return PickerFieldFrame(
       controller: controller,
-      initialValue: controller == null ? displayValue : null,
+      displayValue: displayValue,
       labelText: labelText,
-      readOnly: true,
       enabled: enabled,
       isLoading: isLoading,
       filled: filled,
-      prefixIcon: Icon(prefixIcon, size: sizes.iconSm),
+      prefixIcon: prefixIcon,
       validator: validator,
-      onTap: enabled && !isLoading && onDateSelected != null
-          ? () async {
+      onTap: onDateSelected == null
+          ? null
+          : () async {
               final picked = await showDatePicker(
                 context: context,
                 initialDate: initialDate,
@@ -77,8 +73,7 @@ class AppDatePickerField extends StatelessWidget {
               if (picked != null) {
                 onDateSelected!(picked);
               }
-            }
-          : null,
+            },
     );
   }
 }

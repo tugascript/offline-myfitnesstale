@@ -64,6 +64,7 @@ class _ActiveWorkoutPlanScheduleCardState
   late final ScrollController _carouselController = ScrollController();
   double _lastWidth = 0;
   bool _initializedScroll = false;
+  bool _mountNeighborWeeks = false;
 
   late ({int currentWeekNum, int relativeDayIndex}) _cachedEffectiveProgress;
   Map<int, List<WorkoutPlanDayDto>> _cachedProjectedDaysByWeek = const {};
@@ -166,6 +167,11 @@ class _ActiveWorkoutPlanScheduleCardState
       _selectedWeek,
     );
     _rebuildProgressAndProjectionCache();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_mountNeighborWeeks) {
+        setState(() => _mountNeighborWeeks = true);
+      }
+    });
   }
 
   @override
@@ -521,9 +527,12 @@ class _ActiveWorkoutPlanScheduleCardState
                         SizedBox(
                           width: width,
                           child:
-                              (currentGroup.startWeek + i - _selectedWeek)
-                                      .abs() <=
-                                  1
+                              (_mountNeighborWeeks
+                                  ? (currentGroup.startWeek + i - _selectedWeek)
+                                            .abs() <=
+                                        1
+                                  : (currentGroup.startWeek + i) ==
+                                        _selectedWeek)
                               ? IgnorePointer(
                                   ignoring:
                                       currentGroup.startWeek + i !=

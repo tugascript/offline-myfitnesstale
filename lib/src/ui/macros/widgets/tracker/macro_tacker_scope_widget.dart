@@ -70,7 +70,6 @@ class MacroTackerScopeWidget extends StatelessWidget {
       child: PageView(
         key: const ValueKey('macro-tracker-scope-pager'),
         controller: pageController,
-        allowImplicitScrolling: true,
         onPageChanged: (index) => onScopeChanged(TrackerScope.values[index]),
         children: [
           _KeepAliveScopePage(
