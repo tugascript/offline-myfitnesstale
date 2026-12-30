@@ -34,11 +34,15 @@ import 'log_nutrition_search_list.dart';
 class LogFoodSearchTab extends StatefulWidget {
   final ValueChanged<FoodDto> onFoodSelected;
   final bool enabled;
+  final SliverOverlapAbsorberHandle? overlapHandle;
+  final Key? scrollStorageKey;
 
   const LogFoodSearchTab({
     super.key,
     required this.onFoodSelected,
     this.enabled = true,
+    this.overlapHandle,
+    this.scrollStorageKey,
   });
 
   @override
@@ -89,6 +93,8 @@ class _LogFoodSearchTabState extends State<LogFoodSearchTab> {
         createButtonKey: const ValueKey('log-food-create-btn'),
         hasActiveFilters: _isFavorite || _selectedCategory != null,
         filterReloadVersion: _filterVersion,
+        overlapHandle: widget.overlapHandle,
+        scrollStorageKey: widget.scrollStorageKey,
         onCreateNew: _openCreateFood,
         fetchPage: (search, limit, offset) async {
           final result = await context.read<FoodCubit>().searchFoodsPage(
