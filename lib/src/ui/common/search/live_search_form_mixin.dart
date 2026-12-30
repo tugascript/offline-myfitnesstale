@@ -41,6 +41,10 @@ mixin LiveSearchFormMixin<T extends StatefulWidget> on State<T> {
     _lastSubmittedSignature = searchSignature();
   }
 
+  /// Syncs [searchNameController] when the parent's initial name changes.
+  ///
+  /// Callers should call `resetSubmittedSignature(searchSignature())` after
+  /// syncing all other filter fields so the stored signature stays complete.
   bool syncSearchName(String oldInitialName, String newInitialName) {
     if (oldInitialName != newInitialName && newInitialName != searchName) {
       searchDebouncer.cancel();
