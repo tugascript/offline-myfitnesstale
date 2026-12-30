@@ -93,6 +93,10 @@ Never branch on `theme.brightness == Brightness.dark ? Colors.grey[...] : ...` o
 | `accentPurple` | `purple.shade700` | `purple.shade300` | Calorie cycling badges and accents |
 | `accentTeal` | `teal.shade800` | `teal.shade300` | Cardio/statistics accents |
 | `accentOrange` | `#B34700` | `orange.shade300` | Intermediate/maintain accents |
+| `musclePrimary` | `#B5431C` | `#FF8A5B` | Primary target muscle highlight on compact anatomy thumbnails |
+| `muscleSecondary` | `#E8925E` | `#C8643B` | Secondary target muscle highlight on compact anatomy thumbnails |
+| `muscleNeutral` | `#D9D9D9` | `#3A3A3A` | Unhighlighted muscles on compact anatomy thumbnails |
+| `muscleOutline` | `#6E6E6E` | `#7A7A7A` | Body silhouette strokes on compact anatomy thumbnails |
 | `accentDeepOrange` | `deepOrange.shade900` | `deepOrange.shade300` | Intermediate-advanced accents |
 | `accentLightGreen` | `lightGreen.shade900` | `lightGreen.shade300` | Beginner-intermediate accents |
 | `accentAmber` | `#8C6200` | `amber.shade300` | Hypertrophy/amber accents |
@@ -143,9 +147,11 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Status badge or tag chip (`Chip` / `FilterChip`) | `AppBadge` / `AppChip` | `design_system.dart` |
 | Key/value or stacked stat display | `AppMetricTile(layout: inline \| stacked)` / `AppDetailNumber` | `design_system.dart` |
 | Linear progress bar (`LinearProgressIndicator`) | `AppLinearProgressBar` (or `AppSegmentedGauge` for hero gauges) | `design_system.dart` |
-| Theme-adapted blueprint SVG (`SvgPicture.asset`) | `AppIllustration.emblem` / `AppIllustration.emptyState` (backed by `ThemedSvgLoader`) | `design_system.dart` |
-| Square thumbnail frame for list-card leading images | `AppThumbnailFrame(size:, child:)` (default `sizes.thumbnailSize`, compacting to `sizes.compactThumbnailSize` when `compact: true` or text scale >= 1.5x) | `design_system.dart` |
+| Theme-adapted blueprint SVG (`SvgPicture.asset`) | `AppIllustration.emblem` / `AppIllustration.emptyState` / `AppIllustration.compactEmptyState` (backed by `ThemedSvgLoader`) | `design_system.dart` |
+| Square thumbnail frame for list-card leading images | `AppThumbnailFrame(size:, backgroundColor:, borderColor:, child:)` (default `sizes.thumbnailSize`, compacting to `sizes.compactThumbnailSize` when `compact: true` or text scale >= 1.5x; `AppThumbnailFrame.resolveInnerSize(...)` computes exact child SVG sizes without `LayoutBuilder`) | `design_system.dart` |
+| Read-only 7-day cadence strip | `AppCadenceGrid(cells:)` + `AppCadenceCell` + `AppCadenceCellState` | `design_system.dart` |
 | Segmented gauge / stacked ratio bar | `AppSegmentedGauge`, `AppStackedRatioBar` | `design_system.dart` |
+| Domain list-card fallback thumbnails | `ExerciseVisualThumbnail`, `WorkoutVisualThumbnail`, `EquipmentVisualThumbnail`, `WorkoutPlanVisualThumbnail`, `FoodCategoryThumbnail`, `RecipeVisualThumbnail`, `MiniMusclesThumbnail` | `common.dart` |
 | Macro nutrient colors & P/C/F calorie-weighted strip | `MacroColors`, `MacroRatioStrip` | `common.dart` |
 | Horizontal paged carousel | `AppCarousel` | `design_system.dart` |
 | Infinite-scroll list / grid | `AppPaginatedList<T>` / `AppPaginatedGrid<T>` | `design_system.dart` |
@@ -208,7 +214,8 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppStackedRatioBar` & `AppRatioSegment` — sharp proportional horizontal strip painted via `CustomPaint` with value-equatable tweening, optional `animate` flag (disable on static list cards), neutral all-zero track, `Semantics(container: true)`, `Skeleton.replace`, and optional wrapping legend.
 - `ThemedSvgLoader` — `SvgAssetLoader` using a value-equal `ColorMapper` storing only primitive `Color` fields to remap `#FF6B00`, `#111111`, `#777777`, and `#E5E5E5` while preserving alpha and isolating `flutter_svg` cache keys per theme/accent.
 - `AppIllustration` (`emblem` / `emptyState` / `compactEmptyState`) — renders theme-adapted blueprint SVGs via `ThemedSvgLoader` with `Skeleton.replace` and zero internal `Column`s. Supports optional `primaryStrokeColor` / `subtleStrokeColor` overrides (compact empty states default to subdued `colors.textSubtle`). **Constraint:** SVGs rendered via `AppIllustration` may only use the 4 placeholder hex token colors mapped by `ThemedSvgLoader` (`#FF6B00`, `#111111`, `#777777`, `#E5E5E5`).
-- `AppThumbnailFrame` — square container (`BorderRadius.zero`, `1px` `colors.borderSubtle`, `colors.surfaceVariant` backing, default `sizes.thumbnailSize`, compacting to `sizes.compactThumbnailSize` when `compact: true` or text scale >= 1.5x) for leading list-card photos.
+- `AppThumbnailFrame` — square container (`BorderRadius.zero`, `1px` `colors.border` default, `colors.surfaceVariant` default backing, optional `backgroundColor`/`borderColor`, default `sizes.thumbnailSize`, compacting to `sizes.compactThumbnailSize` when `compact: true` or text scale >= 1.5x) for leading list-card photos and SVG fallbacks. Exposes static `resolveSize(...)` and `resolveInnerSize(...)`.
+- `AppCadenceGrid` & `AppCadenceCell` — read-only sharp geometric cadence strip (`completed`, `missed`, `scheduled` solid square, `optional` hollow square, `rest`, `empty` vector dash; orthogonal `isToday` bold `colors.primaryEmphasis` outer border and label). Avoids `LayoutBuilder` (`AppCarousel.getDryLayout`-safe), uses per-cell `Skeleton.replace` and `Semantics(container: true)`.
 - `AppBottomNavBar` & `AppBottomNavItem` (`widgets/layout/`) — wraps Flutter's `BottomNavigationBar` (`fixed`, `elevation: 0`, `barKey` forwarded directly to the inner bar) with a sharp RTL-aware top active indicator bar (`TweenAnimationBuilder` bypassed when `MediaQuery.disableAnimationsOf(context)` is `true`) and 2-state blueprint SVGs.
 - `AppCarousel` — natural-height horizontal paging carousel with underline tab indicators.
 - `AppPaginatedList<T>` & `AppPaginatedGrid<T>` — infinite-scroll views with skeleton loading, empty state, and loading footer.
@@ -220,7 +227,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppConfirmationDialog` + `showAppConfirmationDialog` — unified confirmation modal (standard or `isDestructive: true`).
 - `AppBottomSheet` + `showAppBottomSheet<T>` — sharp safe-area bottom sheet constrained to 85% viewport height.
 - `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next).
-- `AppEmptyState` & `AppEmptyState.list` — card or inline empty state (`illustration:` → `icon:`; `AppEmptyState.list` accepts `subtitle:` and `scrollable: false` for `SliverFillRemaining`).
+- `AppEmptyState` & `AppEmptyState.list` — card or inline empty state (`illustration:` → `icon:`; `AppEmptyState.list` defaults to `assets/svgs/empty_states/empty_search.svg` when neither `illustration` nor `icon` is provided, and accepts `subtitle:` and `scrollable: false` for `SliverFillRemaining`).
 - `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen` — standardized error blocks and full-screen fallbacks.
 - `AppSkeleton` — `Skeletonizer` wrapper + `sliver()` (square `TextBoneBorderRadius(BorderRadius.zero)`), `listPlaceholder()`, and `detailPlaceholder()`.
 
@@ -243,7 +250,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture` (supports `showBorder`, `compactFallback`, `cacheHeight`, `allowNetwork`, and `AppPicture.hasValidPicture`), `EntityPictureFormField` (shared None / URL / Upload+4:3 Crop picker with `keyPrefix`), `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
 - **Presentation Mappers (`utils/`)**: `CreatedByPresentation`, `ProgressStatusPresentation`, `WeightGoalPhasePresentation`, `MacroColors` (Protein: `info`, Carbs: `accentTeal`, Fat: `accentPurple`).
-- **Visuals (`visuals/`)**: `MacroRatioStrip` (calorie-weighted `4P + 4C + 9F` ratio bar built on `AppStackedRatioBar` and `MacroColors`).
+- **Visuals (`visuals/`)**: `MacroRatioStrip` (calorie-weighted `4P + 4C + 9F` ratio bar built on `AppStackedRatioBar` and `MacroColors`), `MiniMusclesThumbnail` (compact legend-free `muscles-front-back.svg` using `AppColorsExtension` `musclePrimary`/`muscleSecondary`/`muscleNeutral`/`muscleOutline` tokens; `framed: false` for `EntityThumbnail.errorFallback`), `CardioSvgResolver`, `EquipmentSvgResolver`, `ExerciseVisualThumbnail`, `WorkoutVisualThumbnail`, `EquipmentVisualThumbnail`, `WorkoutPlanVisualThumbnail`, `FoodCategoryThumbnail`, `RecipeVisualThumbnail`.
 
 ---
 
