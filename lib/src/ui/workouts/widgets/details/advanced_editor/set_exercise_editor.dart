@@ -46,6 +46,7 @@ class SetExerciseEditor extends StatelessWidget {
   onAlternativeExercisesChanged;
   final ValueChanged<List<ExerciseTargetEditorData>>? onTargetsChanged;
   final bool lockExercise;
+  final bool padded;
 
   const SetExerciseEditor({
     super.key,
@@ -54,6 +55,7 @@ class SetExerciseEditor extends StatelessWidget {
     this.units = Units.metric,
     required this.isLoading,
     this.lockExercise = false,
+    this.padded = true,
     this.onExerciseChanged,
     this.onMinRepsChanged,
     this.onMaxRepsChanged,
@@ -71,77 +73,81 @@ class SetExerciseEditor extends StatelessWidget {
     final sizes = context.appSizes;
     final difficulty = exerciseData.difficulty;
 
-    return Material(
-      color: theme.colorScheme.surface,
-      child: Padding(
-        padding: EdgeInsets.all(sizes.padding),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            RepsInput(
-              initialMinReps: exerciseData.minReps,
-              initialMaxReps: exerciseData.maxReps,
-              minRepsOnChanged: onMinRepsChanged,
-              maxRepsOnChanged: onMaxRepsChanged,
-              toMaxReps: exerciseData.toMaxReps,
-              onToMaxRepsChanged: onToMaxRepsChanged,
-              onRepsChanged: onRepsChanged,
-            ),
-            if (!lockExercise) ...[
-              SizedBox(height: sizes.halfSpacing),
-              ExerciseSelectionButton(
-                exerciseName: exerciseData.exerciseName,
-                onPressed: () {
-                  if (onExerciseChanged == null) {
-                    return;
-                  }
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RepsInput(
+          initialMinReps: exerciseData.minReps,
+          initialMaxReps: exerciseData.maxReps,
+          minRepsOnChanged: onMinRepsChanged,
+          maxRepsOnChanged: onMaxRepsChanged,
+          toMaxReps: exerciseData.toMaxReps,
+          onToMaxRepsChanged: onToMaxRepsChanged,
+          onRepsChanged: onRepsChanged,
+        ),
+        if (!lockExercise) ...[
+          SizedBox(height: sizes.halfSpacing),
+          ExerciseSelectionButton(
+            exerciseName: exerciseData.exerciseName,
+            onPressed: () {
+              if (onExerciseChanged == null) {
+                return;
+              }
 
-                  showAppModal<void>(
-                    context: context,
-                    builder: (dialogContext) {
-                      return SetExerciseSearchModal(
-                        isLoading: isLoading,
-                        onExerciseSelected: (exercise) {
-                          onExerciseChanged!(exercise);
-                          Navigator.of(dialogContext).pop();
-                        },
-                      );
+              showAppModal<void>(
+                context: context,
+                builder: (dialogContext) {
+                  return SetExerciseSearchModal(
+                    isLoading: isLoading,
+                    onExerciseSelected: (exercise) {
+                      onExerciseChanged!(exercise);
+                      Navigator.of(dialogContext).pop();
                     },
                   );
                 },
-              ),
-            ],
-            SizedBox(height: sizes.halfSpacing),
-            _DifficultyInput(
-              difficulty: difficulty,
-              onDifficultyValueChanged: onDifficultyValueChanged,
-              isLoading: isLoading,
-              onDifficultyTypeChanged: onDifficultyTypeChanged,
-            ),
-            if (exerciseData.exerciseId != null) ...[
-              if (!lockExercise) ...[
-                SizedBox(height: sizes.halfSpacing),
-                AlternativeExercisesInput(
-                  exerciseData: exerciseData,
-                  isLoading: isLoading,
-                  onAlternativesChanged: onAlternativeExercisesChanged,
-                ),
-              ],
-              SizedBox(height: sizes.halfSpacing),
-              ExerciseTargetsInput(
-                targets: exerciseData.targets,
-                maxAllowedSets: maxAllowedSets,
-                minReps: exerciseData.minReps > 0 ? exerciseData.minReps : 1,
-                maxReps: exerciseData.maxReps,
-                toMaxReps: exerciseData.toMaxReps,
-                units: units,
-                isLoading: isLoading,
-                onChanged: onTargetsChanged,
-              ),
-            ],
-          ],
+              );
+            },
+          ),
+        ],
+        SizedBox(height: sizes.halfSpacing),
+        _DifficultyInput(
+          difficulty: difficulty,
+          onDifficultyValueChanged: onDifficultyValueChanged,
+          isLoading: isLoading,
+          onDifficultyTypeChanged: onDifficultyTypeChanged,
         ),
-      ),
+        if (exerciseData.exerciseId != null) ...[
+          if (!lockExercise) ...[
+            SizedBox(height: sizes.halfSpacing),
+            AlternativeExercisesInput(
+              exerciseData: exerciseData,
+              isLoading: isLoading,
+              onAlternativesChanged: onAlternativeExercisesChanged,
+            ),
+          ],
+          SizedBox(height: sizes.halfSpacing),
+          ExerciseTargetsInput(
+            targets: exerciseData.targets,
+            maxAllowedSets: maxAllowedSets,
+            minReps: exerciseData.minReps > 0 ? exerciseData.minReps : 1,
+            maxReps: exerciseData.maxReps,
+            toMaxReps: exerciseData.toMaxReps,
+            units: units,
+            isLoading: isLoading,
+            onChanged: onTargetsChanged,
+          ),
+        ],
+      ],
+    );
+
+    if (!padded) {
+      return column;
+    }
+
+    return Material(
+      color: theme.colorScheme.surface,
+      child: Padding(padding: EdgeInsets.all(sizes.padding), child: column),
     );
   }
 }

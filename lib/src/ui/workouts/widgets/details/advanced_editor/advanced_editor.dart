@@ -277,6 +277,62 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     WorkoutSetType.circuit => 'Up to 10 exercises in a timed/rep loop',
   };
 
+  Future<ComplexSetEditorData?> _openGroupEditor({
+    required ComplexSetEditorData initial,
+    required bool isNew,
+    required bool isLoading,
+  }) async {
+    var pageInitial = initial;
+    var initialDirty = false;
+
+    if (initial.setType == WorkoutSetType.standard) {
+      ComplexSetEditorData? promoted;
+      final sheetResult = await openEditorForm<ComplexSetEditorData>(
+        context,
+        title: EnumDisplayNames.getSetTypeDisplayName(initial.setType),
+        initialValue: initial,
+        style: EditorFormStyle.sheet,
+        isNew: isNew,
+        builder: (sheetContext, draft, replace) => AdvancedSetEditor(
+          setData: draft,
+          units: widget.units,
+          isLoading: isLoading,
+          wrapInCard: false,
+          onChanged: replace,
+          onPromoteToPage: (nextSet) {
+            if (promoted != null ||
+                !sheetContext.mounted ||
+                ModalRoute.of(sheetContext)?.isCurrent != true) {
+              return;
+            }
+            promoted = nextSet;
+            Navigator.of(sheetContext).pop();
+          },
+        ),
+      );
+      if (promoted == null) return sheetResult;
+      if (!mounted) return null;
+      pageInitial = promoted!;
+      initialDirty = true;
+    }
+
+    return openEditorForm<ComplexSetEditorData>(
+      context,
+      title: EnumDisplayNames.getSetTypeDisplayName(pageInitial.setType),
+      initialValue: pageInitial,
+      style: EditorFormStyle.page,
+      isNew: isNew,
+      initialDirty: initialDirty,
+      builder: (_, draft, replace) => AdvancedSetEditor(
+        setData: draft,
+        units: widget.units,
+        isLoading: isLoading,
+        wrapInCard: true,
+        onChanged: replace,
+      ),
+    );
+  }
+
   Future<void> _addGroup() async {
     final type = await showEditorChoiceModal<WorkoutSetType>(
       context,
@@ -307,18 +363,10 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       exercises: [],
     );
 
-    final result = await openEditorForm<ComplexSetEditorData>(
-      context,
-      title: EnumDisplayNames.getSetTypeDisplayName(type),
-      initialValue: initial,
-      style: EditorFormStyle.page,
+    final result = await _openGroupEditor(
+      initial: initial,
       isNew: true,
-      builder: (_, draft, replace) => AdvancedSetEditor(
-        setData: draft,
-        units: widget.units,
-        isLoading: false,
-        onChanged: replace,
-      ),
+      isLoading: false,
     );
     if (mounted && result != null) {
       mutateRows(() => _rows.add(result));
@@ -378,23 +426,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       },
       itemBuilder: (context, index, row) {
         final setData = row.value;
-        Widget form(
-          BuildContext _,
-          ComplexSetEditorData currentSet,
-          ValueChanged<ComplexSetEditorData> replace,
-        ) {
-          return AdvancedSetEditor(
-            setData: currentSet,
-            units: widget.units,
-            isLoading: isBusy,
-            onChanged: replace,
-          );
-        }
-
-        void commit(ComplexSetEditorData updated) {
-          _rows.updateRow(row, updated);
-        }
-
         final title = EnumDisplayNames.getSetTypeDisplayName(setData.setType);
         return EditorItem<ComplexSetEditorData>(
           key: _rows.keyIfFirstInvalid(setData),
@@ -404,10 +435,16 @@ class _AdvancedEditorState extends State<AdvancedEditor>
               : null,
           title: title,
           summary: _formatGroupSummary(setData),
-          style: EditorFormStyle.page,
-          copy: () => setData.copy(),
-          form: form,
-          commit: commit,
+          onTap: (_) async {
+            final updated = await _openGroupEditor(
+              initial: setData.copy(),
+              isNew: false,
+              isLoading: isBusy,
+            );
+            if (updated != null && mounted) {
+              _rows.updateRow(row, updated);
+            }
+          },
         );
       },
     );
