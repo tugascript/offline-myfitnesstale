@@ -63,7 +63,7 @@ class _EditEquipmentModalState extends State<EditEquipmentModal> {
 
         return AppGuardedModal(
           title: 'Edit Equipment',
-          icon: Icons.build_outlined,
+          icon: Icons.fitness_center,
           isBusy: isBusy,
           isDirty: _isDirty,
           errorMessage: _errorMessage,

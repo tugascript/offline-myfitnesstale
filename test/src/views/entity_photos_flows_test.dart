@@ -283,8 +283,12 @@ void main() {
         await tester.runAsync(() => GoogleFonts.pendingFonts());
         await tester.pump();
 
-        // 4 local thumbnails rendered; network equipment card must NOT show a frame.
-        expect(find.byType(AppThumbnailFrame), findsNWidgets(4));
+        // 4 local thumbnails (EntityThumbnail) + 1 network-only equipment card
+        // falling back to its blueprint SVG frame (5 AppThumbnailFrames total,
+        // zero network image loads).
+        expect(find.byType(EntityThumbnail), findsNWidgets(4));
+        expect(find.byType(AppThumbnailFrame), findsNWidgets(5));
+        expect(find.byType(AppIllustration), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
 

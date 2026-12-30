@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,19 +23,40 @@ import 'package:myfitnesstale/src/data/repositories/foods/dtos/food_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/profile_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/profile/dtos/system_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_day_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
+import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 import 'package:myfitnesstale/src/ui/foods/widgets/food_list_item_widget.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/active/active_plan_widget.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/active/empty_active_plan.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/active/empty_macro_goal.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/profile_header.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/quick_actions_widget.dart';
 import 'package:myfitnesstale/src/ui/recipes/widgets/recipe_list_item_widget.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/view_models/states/workout_plan_record_state.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/active/active_plan_progress_summary.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/workout_plan_card.dart';
+import 'package:myfitnesstale/src/utils/nullable.dart';
+
+class _FakeWorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState>
+    implements WorkoutPlanRecordCubit {
+  _FakeWorkoutPlanRecordCubit(super.initialState);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -136,7 +158,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(AppIllustration), findsNWidgets(6));
+      expect(find.byType(AppIllustration), findsNWidgets(9));
       expect(find.byIcon(Icons.snooze), findsNothing);
       expect(find.byType(CircleAvatar), findsNothing);
       expect(find.text('🏋️‍♂️R'), findsOneWidget);
@@ -180,5 +202,214 @@ void main() {
       expect(find.byType(AppLinearProgressBar), findsNothing);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  testWidgets(
+    'AppEmptyState.list defaults to empty_search.svg and respects icon/illustration overrides',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                AppEmptyState.list(entityName: 'items'),
+                AppEmptyState.list(
+                  message: 'Custom icon',
+                  icon: Icons.filter_list,
+                ),
+                AppEmptyState.list(
+                  message: 'Custom SVG',
+                  illustration: const AppIllustration.compactEmptyState(
+                    assetPath: 'assets/svgs/empty_states/empty_meals.svg',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AppIllustration), findsNWidgets(2));
+      expect(find.byIcon(Icons.filter_list), findsOneWidget);
+      expect(find.byIcon(Icons.search_off), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final (name, theme) in [
+    ('light', ThemeGenerator.lightTheme),
+    ('dark', ThemeGenerator.darkTheme),
+  ]) {
+    testWidgets(
+      'ActivePlanWidget renders cadence grid + WorkoutVisualThumbnail inside AppCarousel ($name, real 320px/200%)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final now = DateTime.now();
+        final activeWorkout = const WorkoutDto(
+          id: 1,
+          name: 'Upper Body Strength',
+          muscleGroups: {MuscleGroup.push},
+          muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+          difficulty: Difficulty.intermediate,
+          version: 1,
+          isFavorite: false,
+          totalSets: 9,
+          totalReps: 72,
+          editorType: EditorType.basic,
+          createdBy: CreatedBy.system,
+        );
+        final activePlan = plan.copyWith(
+          weeks: Nullable([
+            WorkoutPlanWeekDto(
+              id: 1,
+              planVersion: 1,
+              startWeek: 1,
+              endWeek: 1,
+              totalDays: 2,
+              totalWorkouts: 2,
+              scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+              days: [
+                WorkoutPlanDayDto(
+                  id: 1,
+                  planVersion: 1,
+                  day: 1,
+                  isRestDay: false,
+                  totalWorkouts: 1,
+                  planWorkouts: [
+                    WorkoutPlanWorkoutDto(
+                      id: 1,
+                      planVersion: 1,
+                      position: 0,
+                      workoutId: 1,
+                      workout: activeWorkout,
+                    ),
+                  ],
+                ),
+                WorkoutPlanDayDto(
+                  id: 2,
+                  planVersion: 1,
+                  day: 2,
+                  isRestDay: false,
+                  totalWorkouts: 1,
+                  planWorkouts: [
+                    WorkoutPlanWorkoutDto(
+                      id: 2,
+                      planVersion: 1,
+                      position: 0,
+                      workoutId: 1,
+                      workout: activeWorkout,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ]),
+        );
+        final record = WorkoutPlanRecordDto(
+          id: 1,
+          workoutPlanId: 1,
+          workoutPlanVersion: 1,
+          currentWeek: 1,
+          currentDay: 1,
+          currentWorkoutPosition: 0,
+          startedAt: now,
+          status: ProgressStatus.inProgress,
+          weeks: [
+            WorkoutPlanWeekRecordDto(
+              id: 1,
+              workoutPlanRecordId: 1,
+              workoutPlanWeekId: 1,
+              week: 1,
+              status: ProgressStatus.inProgress,
+              days: [
+                WorkoutPlanDayRecordDto(
+                  id: 1,
+                  workoutPlanRecordId: 1,
+                  workoutPlanWeekRecordId: 1,
+                  workoutPlanDayId: 1,
+                  week: 1,
+                  day: 1,
+                  currentWorkoutPosition: 0,
+                  status: ProgressStatus.completed,
+                  completedAt: now,
+                  workouts: [
+                    WorkoutPlanWorkoutRecordDto(
+                      id: 1,
+                      workoutPlanRecordId: 1,
+                      workoutPlanWeekRecordId: 1,
+                      workoutPlanDayRecordId: 1,
+                      workoutPlanWorkoutId: 1,
+                      workoutRecordId: 1,
+                      position: 0,
+                      startedAt: now,
+                      status: ProgressStatus.completed,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+
+        final cubit = _FakeWorkoutPlanRecordCubit(
+          WorkoutPlanRecordState.initial().copyWith(
+            currentPlanRecord: CurrentWorkoutPlanRecordState(
+              currentPlanRecord: record,
+              workoutPlan: activePlan,
+              todaysWorkouts: [activeWorkout],
+              currentWeek: 1,
+              currentDay: 1,
+              workoutIndex: 0,
+              completedWorkouts: 1,
+              totalWorkouts: 2,
+            ),
+          ),
+        );
+        addTearDown(cubit.close);
+
+        await tester.pumpWidget(
+          BlocProvider<WorkoutPlanRecordCubit>.value(
+            value: cubit,
+            child: MaterialApp(
+              theme: theme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: AppCarousel(
+                    labels: const ['Workout', 'Macros'],
+                    children: const [
+                      ActivePlanWidget(showTitle: false),
+                      EmptyMacroGoal(showTitle: false),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Week 1'), findsOneWidget);
+        expect(find.byType(AppCadenceGrid), findsOneWidget);
+        expect(find.byType(WorkoutVisualThumbnail), findsOneWidget);
+        expect(find.text('Next Workout'), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Week 1 Day 2, up next, scheduled'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }

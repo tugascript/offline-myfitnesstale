@@ -52,10 +52,7 @@ class WorkoutPlansList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!isLoading && workoutPlans.isEmpty) {
-      return AppEmptyState.list(
-        message: 'No workout plans found',
-        icon: Icons.calendar_today,
-      );
+      return AppEmptyState.list(message: 'No workout plans found');
     }
 
     final isInitialLoading = isLoading && workoutPlans.isEmpty;

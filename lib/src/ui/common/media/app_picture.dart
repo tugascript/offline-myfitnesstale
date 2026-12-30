@@ -37,6 +37,7 @@ class AppPicture extends StatefulWidget {
   final int? cacheWidth;
   final int? cacheHeight;
   final bool allowNetwork;
+  final WidgetBuilder? errorFallbackBuilder;
 
   const AppPicture({
     super.key,
@@ -49,6 +50,7 @@ class AppPicture extends StatefulWidget {
     this.cacheWidth,
     this.cacheHeight,
     this.allowNetwork = true,
+    this.errorFallbackBuilder,
   }) : memoryBytes = null;
 
   const AppPicture.memory({
@@ -61,6 +63,7 @@ class AppPicture extends StatefulWidget {
     this.cacheWidth,
     this.cacheHeight,
     this.allowNetwork = true,
+    this.errorFallbackBuilder,
   }) : picture = null,
        storageService = null;
 
@@ -133,15 +136,14 @@ class _AppPictureState extends State<AppPicture> {
 
     return AspectRatio(
       aspectRatio: widget.aspectRatio,
-      child: Container(
-        clipBehavior: Clip.antiAlias,
+      child: DecoratedBox(
         decoration: BoxDecoration(
           color: colors.surfaceVariant,
           border: widget.showBorder
               ? Border.all(color: theme.colorScheme.outlineVariant, width: 0.75)
               : null,
         ),
-        child: _buildImageContent(context),
+        child: ClipRect(child: _buildImageContent(context)),
       ),
     );
   }
@@ -301,6 +303,11 @@ class _AppPictureState extends State<AppPicture> {
   }
 
   Widget _buildFallback(BuildContext context, IconData icon, String message) {
+    final fallbackBuilder = widget.errorFallbackBuilder;
+    if (fallbackBuilder != null) {
+      return fallbackBuilder(context);
+    }
+
     final sizes = context.appSizes;
     final colors = context.appColors;
 

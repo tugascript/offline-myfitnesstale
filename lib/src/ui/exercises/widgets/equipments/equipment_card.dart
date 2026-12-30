@@ -37,9 +37,6 @@ class EquipmentCard extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    final picture = equipment.picture;
-    final showThumbnail = AppPicture.hasOfflinePicture(picture);
-
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -79,17 +76,13 @@ class EquipmentCard extends StatelessWidget {
     return AppCard.listItem(
       onTap: onTap,
       children: [
-        if (showThumbnail)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              EntityThumbnail(picture: picture!),
-              SizedBox(width: sizes.spacing),
-              Expanded(child: content),
-            ],
-          )
-        else
-          content,
+        Row(
+          children: [
+            EquipmentVisualThumbnail(equipment: equipment),
+            SizedBox(width: sizes.spacing),
+            Expanded(child: content),
+          ],
+        ),
       ],
     );
   }
