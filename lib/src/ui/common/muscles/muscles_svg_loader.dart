@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +28,9 @@ class MusclesSvgLoader extends SvgAssetLoader {
   static const String frontBackAssetPath = 'assets/svgs/muscles-front-back.svg';
   static const Color defaultPrimaryColor = kPrimaryOrange900;
   static const Color defaultSecondaryColor = kPrimaryOrange200;
+
+  static final Expando<Map<String, Future<ByteData>>> _rawBytesCache =
+      Expando<Map<String, Future<ByteData>>>('MusclesSvgRawBytesCache');
 
   static const Map<Muscle, Set<String>> muscleToSvgRegionIds = {
     Muscle.chest: {'chest'},
@@ -100,6 +104,8 @@ class MusclesSvgLoader extends SvgAssetLoader {
   final int secondaryMask;
   final Color primaryColor;
   final Color secondaryColor;
+  final Color? neutralMuscleColor;
+  final Color? outlineColor;
 
   MusclesSvgLoader._({
     required this.muscles,
@@ -107,6 +113,8 @@ class MusclesSvgLoader extends SvgAssetLoader {
     required this.secondaryMask,
     required this.primaryColor,
     required this.secondaryColor,
+    this.neutralMuscleColor,
+    this.outlineColor,
     required String assetName,
     super.assetBundle,
     super.packageName,
@@ -117,6 +125,8 @@ class MusclesSvgLoader extends SvgAssetLoader {
            secondaryMask: secondaryMask,
            primaryColor: primaryColor,
            secondaryColor: secondaryColor,
+           neutralMuscleColor: neutralMuscleColor,
+           outlineColor: outlineColor,
          ),
        );
 
@@ -124,6 +134,8 @@ class MusclesSvgLoader extends SvgAssetLoader {
     required TargetMuscles muscles,
     Color primaryColor = defaultPrimaryColor,
     Color secondaryColor = defaultSecondaryColor,
+    Color? neutralMuscleColor,
+    Color? outlineColor,
     String assetName = defaultAssetPath,
     AssetBundle? assetBundle,
     String? packageName,
@@ -136,10 +148,31 @@ class MusclesSvgLoader extends SvgAssetLoader {
       secondaryMask: secondaryMask,
       primaryColor: primaryColor,
       secondaryColor: secondaryColor,
+      neutralMuscleColor: neutralMuscleColor,
+      outlineColor: outlineColor,
       assetName: assetName,
       assetBundle: assetBundle,
       packageName: packageName,
     );
+  }
+
+  @override
+  Future<ByteData?> prepareMessage(BuildContext? context) {
+    final bundle =
+        assetBundle ??
+        (context != null ? DefaultAssetBundle.of(context) : rootBundle);
+    final key = packageName == null
+        ? assetName
+        : 'packages/$packageName/$assetName';
+    final bundleCache = _rawBytesCache[bundle] ??= <String, Future<ByteData>>{};
+    return bundleCache.putIfAbsent(key, () {
+      final future = bundle.load(key);
+      future.catchError((Object _) {
+        bundleCache.remove(key);
+        return ByteData(0);
+      });
+      return future;
+    });
   }
 }
 
@@ -149,12 +182,16 @@ final class _MusclesColorMapper extends ColorMapper {
   final int secondaryMask;
   final Color primaryColor;
   final Color secondaryColor;
+  final Color? neutralMuscleColor;
+  final Color? outlineColor;
 
   const _MusclesColorMapper({
     required this.primaryMask,
     required this.secondaryMask,
     required this.primaryColor,
     required this.secondaryColor,
+    this.neutralMuscleColor,
+    this.outlineColor,
   });
 
   @override
@@ -164,12 +201,19 @@ final class _MusclesColorMapper extends ColorMapper {
     String attributeName,
     Color color,
   ) {
-    if (attributeName != 'fill' || id == null) return color;
+    if (id == null) {
+      if (outlineColor != null &&
+          (attributeName == 'stroke' || attributeName == 'fill')) {
+        return outlineColor!;
+      }
+      return color;
+    }
+    if (attributeName != 'fill') return color;
     final bit = MusclesSvgLoader._regionBitById[id];
     if (bit == null) return color;
     if ((primaryMask & bit) != 0) return primaryColor;
     if ((secondaryMask & bit) != 0) return secondaryColor;
-    return color;
+    return neutralMuscleColor ?? color;
   }
 
   @override
@@ -178,9 +222,17 @@ final class _MusclesColorMapper extends ColorMapper {
       other.primaryMask == primaryMask &&
       other.secondaryMask == secondaryMask &&
       other.primaryColor == primaryColor &&
-      other.secondaryColor == secondaryColor;
+      other.secondaryColor == secondaryColor &&
+      other.neutralMuscleColor == neutralMuscleColor &&
+      other.outlineColor == outlineColor;
 
   @override
-  int get hashCode =>
-      Object.hash(primaryMask, secondaryMask, primaryColor, secondaryColor);
+  int get hashCode => Object.hash(
+    primaryMask,
+    secondaryMask,
+    primaryColor,
+    secondaryColor,
+    neutralMuscleColor,
+    outlineColor,
+  );
 }

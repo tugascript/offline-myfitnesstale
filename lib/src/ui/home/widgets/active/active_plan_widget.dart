@@ -19,6 +19,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../workout_plans/view_models/states/workout_plan_record_state.dart';
@@ -36,6 +37,8 @@ class ActivePlanWidget extends StatelessWidget {
     final sizes = context.appSizes;
 
     return BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+      buildWhen: (previous, current) =>
+          previous.currentPlanRecord != current.currentPlanRecord,
       builder: (context, state) {
         final appColors = context.appColors;
         final currentPlanRecord = state.currentPlanRecord;
@@ -45,6 +48,10 @@ class ActivePlanWidget extends StatelessWidget {
         }
 
         final plan = currentPlanRecord.workoutPlan!;
+        final cadence = WorkoutPlanScheduleUtils.resolveWeekCadence(
+          weeks: plan.weeks,
+          record: currentPlanRecord.currentPlanRecord,
+        );
         final rawProgress = currentPlanRecord.totalWorkouts == 0
             ? 0.0
             : currentPlanRecord.completedWorkouts /
@@ -130,6 +137,28 @@ class ActivePlanWidget extends StatelessWidget {
                       ),
                     ],
                   ),
+                  if (cadence != null) ...[
+                    SizedBox(height: sizes.spacing),
+                    Text(
+                      'Week ${cadence.weekNum}',
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        fontWeight: FontWeight.w600,
+                        color: appColors.textSubtle,
+                      ),
+                    ),
+                    SizedBox(height: sizes.quarterSpacing),
+                    AppCadenceGrid(
+                      cells: [
+                        for (final day in cadence.days)
+                          _toCadenceCell(
+                            weekNum: cadence.weekNum,
+                            day: day,
+                            isCalendarToday: cadence.isCalendarToday,
+                          ),
+                      ],
+                    ),
+                  ],
                   if (currentPlanRecord.todaysWorkouts.isNotEmpty) ...[
                     SizedBox(height: sizes.spacing),
                     Container(
@@ -145,22 +174,8 @@ class ActivePlanWidget extends StatelessWidget {
                       ),
                       child: Row(
                         children: [
-                          Builder(
-                            builder: (context) {
-                              final todayWorkout =
-                                  currentPlanRecord.todaysWorkouts.first;
-                              final picture = todayWorkout.picture;
-                              if (AppPicture.hasOfflinePicture(picture)) {
-                                return EntityThumbnail(picture: picture!);
-                              }
-                              return Icon(
-                                todayWorkout.isCardio
-                                    ? Icons.directions_run
-                                    : Icons.fitness_center,
-                                color: appColors.primaryEmphasis,
-                                size: sizes.fontSize * 2,
-                              );
-                            },
+                          WorkoutVisualThumbnail(
+                            workout: currentPlanRecord.todaysWorkouts.first,
                           ),
                           SizedBox(width: sizes.spacing),
                           Expanded(
@@ -168,10 +183,13 @@ class ActivePlanWidget extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  "Today's Workout",
+                                  (cadence == null ||
+                                          cadence.isBannerForCalendarToday)
+                                      ? "Today's Workout"
+                                      : 'Next Workout',
                                   style: TextStyle(
                                     fontSize: sizes.smallFontSize,
-                                    color: appColors.textSubtle,
+                                    color: appColors.textMuted,
                                   ),
                                 ),
                                 Text(
@@ -225,6 +243,45 @@ class ActivePlanWidget extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  static AppCadenceCell _toCadenceCell({
+    required int weekNum,
+    required WorkoutPlanDayCadence day,
+    required bool isCalendarToday,
+  }) {
+    final (cellState, stateText) = switch (day.state) {
+      WorkoutPlanDayCadenceState.completed => (
+        AppCadenceCellState.completed,
+        'completed',
+      ),
+      WorkoutPlanDayCadenceState.missed => (
+        AppCadenceCellState.missed,
+        'missed',
+      ),
+      WorkoutPlanDayCadenceState.scheduled => (
+        AppCadenceCellState.scheduled,
+        'scheduled',
+      ),
+      WorkoutPlanDayCadenceState.optional => (
+        AppCadenceCellState.optional,
+        'optional',
+      ),
+      WorkoutPlanDayCadenceState.rest => (AppCadenceCellState.rest, 'rest day'),
+      WorkoutPlanDayCadenceState.empty => (
+        AppCadenceCellState.empty,
+        'not scheduled',
+      ),
+    };
+    final dayRole = day.isToday
+        ? (isCalendarToday ? 'today, ' : 'up next, ')
+        : '';
+    return AppCadenceCell(
+      label: 'D${day.dayNum}',
+      state: cellState,
+      isToday: day.isToday,
+      semanticsLabel: 'Week $weekNum Day ${day.dayNum}, $dayRole$stateText',
     );
   }
 }

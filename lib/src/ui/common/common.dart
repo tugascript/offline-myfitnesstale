@@ -85,4 +85,13 @@ export 'utils/macro_colors.dart';
 export 'utils/progress_status_presentation.dart';
 export 'utils/weight_goal_phase_presentation.dart';
 
+export 'visuals/cardio_svg_resolver.dart';
+export 'visuals/equipment_svg_resolver.dart';
+export 'visuals/equipment_visual_thumbnail.dart';
+export 'visuals/exercise_visual_thumbnail.dart';
+export 'visuals/food_category_thumbnail.dart';
 export 'visuals/macro_ratio_strip.dart';
+export 'visuals/mini_muscles_thumbnail.dart';
+export 'visuals/recipe_visual_thumbnail.dart';
+export 'visuals/workout_plan_visual_thumbnail.dart';
+export 'visuals/workout_visual_thumbnail.dart';

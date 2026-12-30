@@ -40,32 +40,46 @@ class FoodListItemWidget extends StatelessWidget {
     return AppCard.listItem(
       onTap: onTap,
       children: [
-        Text(
-          food.name,
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-          overflow: TextOverflow.ellipsis,
-        ),
-        SizedBox(height: sizes.halfSpacing),
-        Text.rich(
-          TextSpan(
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.textSubtle,
-            ),
-            children: [
-              TextSpan(text: '${food.caloriesBase} kcal • '),
-              ...MacroColors.summarySpans(
-                colors,
-                protein: food.proteinBase,
-                carbs: food.carbsBase,
-                fat: food.fatBase,
+        Row(
+          children: [
+            FoodCategoryThumbnail(category: food.category),
+            SizedBox(width: sizes.spacing),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    food.name,
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                  Text.rich(
+                    TextSpan(
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        color: colors.textSubtle,
+                      ),
+                      children: [
+                        TextSpan(text: '${food.caloriesBase} kcal • '),
+                        ...MacroColors.summarySpans(
+                          colors,
+                          protein: food.proteinBase,
+                          carbs: food.carbsBase,
+                          fat: food.fatBase,
+                        ),
+                        if (food.brand != null)
+                          TextSpan(text: ' • ${food.brand}'),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              if (food.brand != null) TextSpan(text: ' • ${food.brand}'),
-            ],
-          ),
+            ),
+          ],
         ),
         SizedBox(height: sizes.halfSpacing),
         MacroRatioStrip(

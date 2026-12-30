@@ -320,7 +320,7 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm> {
                       });
                       _notifySharedFiltersChanged();
                     },
-                    prefixIcon: Icon(Icons.build_outlined, size: iconSize),
+                    prefixIcon: Icon(Icons.fitness_center, size: iconSize),
                   ),
                 ],
               ],

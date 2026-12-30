@@ -39,31 +39,46 @@ class RecipeListItemWidget extends StatelessWidget {
     return AppCard.listItem(
       onTap: onTap,
       children: [
-        Text(
-          recipe.name,
-          style: TextStyle(
-            fontSize: sizes.subtitleFontSize,
-            fontWeight: FontWeight.bold,
-          ),
-          overflow: TextOverflow.ellipsis,
-        ),
-        SizedBox(height: sizes.halfSpacing),
-        Text.rich(
-          TextSpan(
-            style: TextStyle(
-              fontSize: sizes.smallFontSize,
-              color: colors.textSubtle,
-            ),
-            children: [
-              TextSpan(text: 'Serving: ${recipe.servingCalories} kcal • '),
-              ...MacroColors.summarySpans(
-                colors,
-                protein: recipe.servingProtein,
-                carbs: recipe.servingCarbs,
-                fat: recipe.servingFat,
+        Row(
+          children: [
+            const RecipeVisualThumbnail(),
+            SizedBox(width: sizes.spacing),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    recipe.name,
+                    style: TextStyle(
+                      fontSize: sizes.subtitleFontSize,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  SizedBox(height: sizes.halfSpacing),
+                  Text.rich(
+                    TextSpan(
+                      style: TextStyle(
+                        fontSize: sizes.smallFontSize,
+                        color: colors.textSubtle,
+                      ),
+                      children: [
+                        TextSpan(
+                          text: 'Serving: ${recipe.servingCalories} kcal • ',
+                        ),
+                        ...MacroColors.summarySpans(
+                          colors,
+                          protein: recipe.servingProtein,
+                          carbs: recipe.servingCarbs,
+                          fat: recipe.servingFat,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
         SizedBox(height: sizes.halfSpacing),
         MacroRatioStrip(

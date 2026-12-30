@@ -108,7 +108,9 @@ class _NutritionTimelineWidgetState extends State<NutritionTimelineWidget> {
         ),
         if (!_showAllHours && visibleHours.isEmpty)
           AppEmptyState.list(
-            icon: Icons.restaurant_menu,
+            illustration: const AppIllustration.compactEmptyState(
+              assetPath: 'assets/svgs/empty_states/empty_meals.svg',
+            ),
             message: 'No meals logged for this day',
           )
         else

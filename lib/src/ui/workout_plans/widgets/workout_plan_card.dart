@@ -33,31 +33,24 @@ class WorkoutPlanCard extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    final picture = plan.picture;
-    final showThumbnail = AppPicture.hasOfflinePicture(picture);
-
-    final header = Text(
-      plan.name,
-      style: TextStyle(
-        fontSize: sizes.subtitleFontSize,
-        fontWeight: FontWeight.bold,
-      ),
-    );
-
     return AppCard.listItem(
       onTap: onTap,
       children: [
-        if (showThumbnail)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              EntityThumbnail(picture: picture!),
-              SizedBox(width: sizes.spacing),
-              Expanded(child: header),
-            ],
-          )
-        else
-          header,
+        Row(
+          children: [
+            WorkoutPlanVisualThumbnail(plan: plan),
+            SizedBox(width: sizes.spacing),
+            Expanded(
+              child: Text(
+                plan.name,
+                style: TextStyle(
+                  fontSize: sizes.subtitleFontSize,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
         SizedBox(height: sizes.spacing),
         Padding(
           padding: EdgeInsets.only(right: sizes.padding),

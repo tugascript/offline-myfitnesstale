@@ -26,18 +26,18 @@ import 'app_picture.dart';
 class EntityThumbnail extends StatelessWidget {
   final PictureDto picture;
   final int cacheHeight;
+  final WidgetBuilder? errorFallbackBuilder;
 
   const EntityThumbnail({
     super.key,
     required this.picture,
     this.cacheHeight = 160,
+    this.errorFallbackBuilder,
   });
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
     return AppThumbnailFrame(
-      size: sizes.compactThumbnailSize,
       child: AppPicture(
         picture: picture,
         aspectRatio: 1.0,
@@ -45,6 +45,7 @@ class EntityThumbnail extends StatelessWidget {
         compactFallback: true,
         cacheHeight: cacheHeight,
         allowNetwork: false,
+        errorFallbackBuilder: errorFallbackBuilder,
       ),
     );
   }
