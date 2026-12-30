@@ -43,6 +43,7 @@ import '../foods/food_repository.dart';
 import '../profile/inputs/profile_input.dart';
 import '../profile/inputs/reminders_config_input.dart';
 import '../profile/inputs/system_input.dart';
+import '../seeds/dtos/seed_pack_status_dto.dart';
 import '../profile/profile_repository.dart';
 import '../recipes/recipe_repository.dart';
 import '../seeds/seed_repository.dart';
@@ -148,38 +149,54 @@ final class OnboardingRepository implements Repository {
           existingSystem.isOk() &&
           existingSystem.value.initialSetup == SetUpStatus.completed;
       SeedPreloadedBundles? preloadedBundles;
-      if (!alreadyCompleted && input.seedPacks.isNotEmpty) {
-        final preloadResult = await _seedRepository.preloadBundles(
-          input.seedPacks,
-        );
-        if (preloadResult.isErr()) {
+      Map<SeedPack, int>? latestVersionByPack;
+      var reusedExisting = false;
+      final Result<OnboardingDto, ServiceError<OperationErrorTypes>> result;
+      try {
+        final versionsResult = await _seedRepository.resolveAllPackVersions();
+        if (versionsResult.isOk()) {
+          latestVersionByPack = versionsResult.value;
+        } else if (!alreadyCompleted) {
           return err(
             _stageError(
               _OnboardingFailure(
                 _initialSeedStage(input.seedPacks),
-                preloadResult.error.description,
+                versionsResult.error.description,
               ),
               StackTrace.current,
             ),
           );
         }
-        preloadedBundles = preloadResult.value;
-      }
-      var reusedExisting = false;
-      final Result<OnboardingDto, ServiceError<OperationErrorTypes>> result;
-      try {
+
+        if (!alreadyCompleted && input.seedPacks.isNotEmpty) {
+          final preloadResult = await _seedRepository.preloadBundles(
+            input.seedPacks,
+          );
+          if (preloadResult.isErr()) {
+            return err(
+              _stageError(
+                _OnboardingFailure(
+                  _initialSeedStage(input.seedPacks),
+                  preloadResult.error.description,
+                ),
+                StackTrace.current,
+              ),
+            );
+          }
+          preloadedBundles = preloadResult.value;
+        }
+
         result = await _systemDao.startTransaction((transaction) async {
           return _onboard(
             transaction,
             input,
             preloadedBundles: preloadedBundles,
+            latestVersionByPack: latestVersionByPack,
             onReusedExisting: () => reusedExisting = true,
           );
         });
       } finally {
-        if (preloadedBundles != null) {
-          _seedRepository.clearAssetCacheIfIdle();
-        }
+        _seedRepository.clearAssetCacheIfIdle();
       }
       if (result.isOk()) {
         final onboarding = result.value;
@@ -220,10 +237,14 @@ final class OnboardingRepository implements Repository {
     Transaction transaction,
     OnboardingInput input, {
     required SeedPreloadedBundles? preloadedBundles,
+    required Map<SeedPack, int>? latestVersionByPack,
     required void Function() onReusedExisting,
   }) async {
     try {
-      final existing = await _resolveExistingOrRejectIncomplete(transaction);
+      final existing = await _resolveExistingOrRejectIncomplete(
+        transaction,
+        latestVersionByPack: latestVersionByPack,
+      );
       if (existing.isErr()) return err(existing.error);
       if (existing.value case final existingDto?) {
         onReusedExisting();
@@ -274,6 +295,7 @@ final class OnboardingRepository implements Repository {
         transaction: transaction,
         assumeEmpty: true,
         preloadedBundles: preloadedBundles,
+        latestVersionByPack: latestVersionByPack,
         beforePack: (pack) {
           activeSeedStage = _stageForPack(pack);
         },
@@ -325,7 +347,10 @@ final class OnboardingRepository implements Repository {
   }
 
   Future<Result<OnboardingDto?, ServiceError<OperationErrorTypes>>>
-  _resolveExistingOrRejectIncomplete(Transaction transaction) async {
+  _resolveExistingOrRejectIncomplete(
+    Transaction transaction, {
+    required Map<SeedPack, int>? latestVersionByPack,
+  }) async {
     try {
       final systemResult = await _profileService.selectSystem(transaction);
       if (systemResult.isOk()) {
@@ -349,23 +374,30 @@ final class OnboardingRepository implements Repository {
           );
         }
 
-        final statusesResult = await _seedRepository.getSeedPackStatuses(
-          transaction,
-        );
-        if (statusesResult.isErr()) {
-          _logger.warning(
-            'Failed to load seed pack statuses for existing onboarding snapshot',
-            statusesResult.error,
+        final List<SeedPackStatusDto> seedPackStatuses;
+        if (latestVersionByPack == null) {
+          seedPackStatuses = const [];
+        } else {
+          final statusesResult = await _seedRepository.getSeedPackStatuses(
+            transaction: transaction,
+            latestVersionByPack: latestVersionByPack,
           );
+          if (statusesResult.isErr()) {
+            _logger.warning(
+              'Failed to load seed pack statuses for existing onboarding snapshot',
+              statusesResult.error,
+            );
+          }
+          seedPackStatuses = statusesResult.isOk()
+              ? statusesResult.value
+              : const [];
         }
         return ok(
           OnboardingDto(
             profile: profileResult.value,
             system: systemResult.value,
             remindersConfig: remindersResult.value,
-            seedPackStatuses: statusesResult.isOk()
-                ? statusesResult.value
-                : const [],
+            seedPackStatuses: seedPackStatuses,
           ),
         );
       }

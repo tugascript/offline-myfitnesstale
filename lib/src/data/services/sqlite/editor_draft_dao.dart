@@ -86,8 +86,8 @@ class EditorDraftDao {
     String scope, [
     Transaction? trx,
   ]) async {
+    final DatabaseExecutor executor = trx ?? await _databaseHelper.db;
     if (_databaseHelper.supportsInsertReturning) {
-      final DatabaseExecutor executor = trx ?? await _databaseHelper.db;
       final rows = await executor.rawQuery(
         'DELETE FROM ${EditorDraft.table} '
         'WHERE ${EditorDraftColumns.scope.value} = ? '
@@ -96,16 +96,13 @@ class EditorDraftDao {
       );
       return rows.firstOrNull?[EditorDraftColumns.payload.value] as String?;
     }
-    if (trx != null) {
-      final existing = await read(scope, trx);
-      await delete(scope, trx);
-      return existing;
-    }
-    return _dao.startTransaction((txn) async {
+    Future<String?> fallback(Transaction txn) async {
       final existing = await read(scope, txn);
       await delete(scope, txn);
       return existing;
-    });
+    }
+
+    return trx != null ? fallback(trx) : _dao.startTransaction(fallback);
   }
 
   Future<void> _writeInExecutor(

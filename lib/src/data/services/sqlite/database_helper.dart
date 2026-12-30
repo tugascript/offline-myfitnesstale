@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -82,12 +83,21 @@ const int _databaseVersion = 1;
 const String _initialSchemaMigrationName = "initial_schema";
 const List<DatabaseMigration> _defaultMigrations = [];
 
+final class _ActiveTransactionToken {
+  final DatabaseHelper helper;
+  bool isActive = true;
+
+  _ActiveTransactionToken(this.helper);
+}
+
 final class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._();
+  static final Object _activeTxZoneKey = Object();
 
   factory DatabaseHelper() => _instance;
   static Database? _db;
   static Future<Database>? _initFuture;
+  Set<_ActiveTransactionToken>? _activeTokens;
   String _databaseName = _productionDatabaseName;
   int _targetVersion = _databaseVersion;
   bool _supportsUpsert = false;
@@ -102,6 +112,73 @@ final class DatabaseHelper {
   bool get supportsWindowFunctions => _supportsWindowFunctions;
   bool get supportsInsertReturning => _supportsInsertReturning;
 
+  bool isManagedDatabase(Database candidate) => identical(candidate, _db);
+
+  bool get _isInActiveTransaction {
+    final token = Zone.current[_activeTxZoneKey];
+    return token is _ActiveTransactionToken &&
+        token.isActive &&
+        identical(token.helper, this);
+  }
+
+  void assertNotInActiveTransaction() {
+    assert(() {
+      if (_isInActiveTransaction) {
+        throw StateError(
+          'SQLite deadlock prevented: database operation attempted without trx '
+          'inside an active transaction.',
+        );
+      }
+      return true;
+    }());
+  }
+
+  Future<R> runWithActiveTransactionZone<R>(Future<R> Function() body) =>
+      _runInTransactionZone(body, allowReentry: false);
+
+  Future<R> runWithActiveTransactionZoneIfNeeded<R>(
+    Future<R> Function() body,
+  ) => _runInTransactionZone(body, allowReentry: true);
+
+  Future<R> _runInTransactionZone<R>(
+    Future<R> Function() body, {
+    required bool allowReentry,
+  }) {
+    var assertsEnabled = false;
+    assert(() {
+      assertsEnabled = true;
+      return true;
+    }());
+    if (!assertsEnabled) return body();
+    if (allowReentry && _isInActiveTransaction) return body();
+    return _runWithActiveTransactionZoneDebug(body);
+  }
+
+  Future<R> _runWithActiveTransactionZoneDebug<R>(
+    Future<R> Function() body,
+  ) async {
+    assertNotInActiveTransaction();
+    final token = _ActiveTransactionToken(this);
+    (_activeTokens ??= {}).add(token);
+    try {
+      return await runZoned(body, zoneValues: {_activeTxZoneKey: token});
+    } finally {
+      token.isActive = false;
+      _activeTokens?.remove(token);
+    }
+  }
+
+  void _clearActiveTokens() {
+    final tokens = _activeTokens;
+    if (tokens != null) {
+      for (final token in tokens) {
+        token.isActive = false;
+      }
+      tokens.clear();
+      _activeTokens = null;
+    }
+  }
+
   void disableInsertReturning() {
     _supportsInsertReturning = false;
   }
@@ -114,6 +191,11 @@ final class DatabaseHelper {
   @visibleForTesting
   void disableWindowFunctionsForTesting() {
     _supportsWindowFunctions = false;
+  }
+
+  @visibleForTesting
+  void disableUpsertForTesting() {
+    _supportsUpsert = false;
   }
 
   static String? _scalarString(List<Map<String, Object?>> rows) {
@@ -138,6 +220,7 @@ final class DatabaseHelper {
   }
 
   Future<Database> get db {
+    assertNotInActiveTransaction();
     if (_db != null) {
       return Future.value(_db!);
     }
@@ -267,16 +350,18 @@ final class DatabaseHelper {
       }
 
       var copied = false;
-      await database.transaction((txn) async {
-        // Hold a transaction on the database connection to serialize writers
-        // while verifying no WAL frames were appended before copying.
-        await txn.rawQuery('SELECT 1');
-        if (await walFile.exists() && await walFile.length() > 0) {
-          return;
-        }
-        await File(database.path).copy(destinationFile.path);
-        copied = true;
-      });
+      await database.transaction(
+        (txn) => runWithActiveTransactionZone(() async {
+          // Hold a transaction on the database connection to serialize writers
+          // while verifying no WAL frames were appended before copying.
+          await txn.rawQuery('SELECT 1');
+          if (await walFile.exists() && await walFile.length() > 0) {
+            return;
+          }
+          await File(database.path).copy(destinationFile.path);
+          copied = true;
+        }),
+      );
 
       if (copied) {
         final copyDb = await openDatabase(
@@ -338,30 +423,35 @@ final class DatabaseHelper {
   }
 
   Future<void> resetForTesting({bool resetMigrations = true}) async {
-    final pendingInit = _initFuture;
-    if (pendingInit != null) {
-      try {
-        await pendingInit;
-      } catch (_) {}
-      _initFuture = null;
-    }
-
-    if (resetMigrations) {
-      _targetVersion = _databaseVersion;
-      _registeredMigrations = _defaultMigrations;
-      _onCreateExtraStepForTesting = null;
-    }
-
-    _resetCapabilities();
-    if (_db == null) {
-      return;
-    }
-
+    assertNotInActiveTransaction();
     try {
-      await _db!.close();
-    } finally {
-      _db = null;
+      final pendingInit = _initFuture;
+      if (pendingInit != null) {
+        try {
+          await pendingInit;
+        } catch (_) {}
+        _initFuture = null;
+      }
+
+      if (resetMigrations) {
+        _targetVersion = _databaseVersion;
+        _registeredMigrations = _defaultMigrations;
+        _onCreateExtraStepForTesting = null;
+      }
+
       _resetCapabilities();
+      if (_db == null) {
+        return;
+      }
+
+      try {
+        await _db!.close();
+      } finally {
+        _db = null;
+        _resetCapabilities();
+      }
+    } finally {
+      _clearActiveTokens();
     }
   }
 
@@ -616,28 +706,30 @@ final class DatabaseHelper {
     final int startedAt = DateUtilities.getNowUtcUnix();
 
     try {
-      await db.transaction((txn) async {
-        for (final query in createQueries) {
-          await _executeStatements(txn, query);
-        }
+      await db.transaction(
+        (txn) => runWithActiveTransactionZone(() async {
+          for (final query in createQueries) {
+            await _executeStatements(txn, query);
+          }
 
-        if (_onCreateExtraStepForTesting != null) {
-          await _onCreateExtraStepForTesting!(txn);
-        }
+          if (_onCreateExtraStepForTesting != null) {
+            await _onCreateExtraStepForTesting!(txn);
+          }
 
-        final int finishedAt = DateUtilities.getNowUtcUnix();
-        final appliedMigration = Migration(
-          version: version,
-          name: _initialSchemaMigrationName,
-          status: MigrationStatus.applied,
-          direction: MigrationDirection.up,
-          appliedAt: finishedAt,
-          createdAt: startedAt,
-          updatedAt: finishedAt,
-        );
-        await txn.insert(Migration.table, appliedMigration.toMap());
-        await txn.execute('PRAGMA user_version = $version');
-      });
+          final int finishedAt = DateUtilities.getNowUtcUnix();
+          final appliedMigration = Migration(
+            version: version,
+            name: _initialSchemaMigrationName,
+            status: MigrationStatus.applied,
+            direction: MigrationDirection.up,
+            appliedAt: finishedAt,
+            createdAt: startedAt,
+            updatedAt: finishedAt,
+          );
+          await txn.insert(Migration.table, appliedMigration.toMap());
+          await txn.execute('PRAGMA user_version = $version');
+        }),
+      );
     } catch (error, stackTrace) {
       await _recordMigrationFailure(
         db: db,
@@ -661,22 +753,24 @@ final class DatabaseHelper {
       final int startedAt = DateUtilities.getNowUtcUnix();
 
       try {
-        await db.transaction((txn) async {
-          await migration.up(txn);
+        await db.transaction(
+          (txn) => runWithActiveTransactionZone(() async {
+            await migration.up(txn);
 
-          final int finishedAt = DateUtilities.getNowUtcUnix();
-          final appliedMigration = Migration(
-            version: migration.version,
-            name: migration.name,
-            status: MigrationStatus.applied,
-            direction: MigrationDirection.up,
-            appliedAt: finishedAt,
-            createdAt: startedAt,
-            updatedAt: finishedAt,
-          );
-          await txn.insert(Migration.table, appliedMigration.toMap());
-          await txn.execute('PRAGMA user_version = ${migration.version}');
-        });
+            final int finishedAt = DateUtilities.getNowUtcUnix();
+            final appliedMigration = Migration(
+              version: migration.version,
+              name: migration.name,
+              status: MigrationStatus.applied,
+              direction: MigrationDirection.up,
+              appliedAt: finishedAt,
+              createdAt: startedAt,
+              updatedAt: finishedAt,
+            );
+            await txn.insert(Migration.table, appliedMigration.toMap());
+            await txn.execute('PRAGMA user_version = ${migration.version}');
+          }),
+        );
       } catch (error, stackTrace) {
         await _recordMigrationFailure(
           db: db,
@@ -709,22 +803,24 @@ final class DatabaseHelper {
       final int startedAt = DateUtilities.getNowUtcUnix();
 
       try {
-        await db.transaction((txn) async {
-          await migration.down(txn);
+        await db.transaction(
+          (txn) => runWithActiveTransactionZone(() async {
+            await migration.down(txn);
 
-          final int finishedAt = DateUtilities.getNowUtcUnix();
-          final rolledBackMigration = Migration(
-            version: migration.version,
-            name: migration.name,
-            status: MigrationStatus.rolledBack,
-            direction: MigrationDirection.down,
-            rolledBackAt: finishedAt,
-            createdAt: startedAt,
-            updatedAt: finishedAt,
-          );
-          await txn.insert(Migration.table, rolledBackMigration.toMap());
-          await txn.execute('PRAGMA user_version = ${migration.version - 1}');
-        });
+            final int finishedAt = DateUtilities.getNowUtcUnix();
+            final rolledBackMigration = Migration(
+              version: migration.version,
+              name: migration.name,
+              status: MigrationStatus.rolledBack,
+              direction: MigrationDirection.down,
+              rolledBackAt: finishedAt,
+              createdAt: startedAt,
+              updatedAt: finishedAt,
+            );
+            await txn.insert(Migration.table, rolledBackMigration.toMap());
+            await txn.execute('PRAGMA user_version = ${migration.version - 1}');
+          }),
+        );
       } catch (error, stackTrace) {
         await _recordMigrationFailure(
           db: db,
