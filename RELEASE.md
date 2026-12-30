@@ -34,7 +34,12 @@ To regenerate launcher icons and light/dark splash assets from `assets/icons/ico
 3. In Google Cloud Console:
    - Register Android OAuth client for `com.kiwiscript.myfitnesstale` with the **release** (and Play App Signing) SHA-1 fingerprint.
    - Enable the Google Drive API (`drive.appdata` / `drive.file` scopes).
-4. Build the release App Bundle:
+4. Verify R8 minification & resource shrinking locally before signing:
+   ```sh
+   flutter build apk --release -PallowDebugReleaseSigning=true
+   ```
+   Confirm notifications, YouTube exercise video playback, encrypted backups, and Google Drive sign-in still work on the R8-minified build.
+5. Build the release App Bundle:
    ```sh
    flutter build appbundle --release
    ```
@@ -50,12 +55,18 @@ To regenerate launcher icons and light/dark splash assets from `assets/icons/ico
 3. Verify `ios/Runner/Info.plist` UTType identifiers:
    - `com.kiwiscript.myfitnesstale.emftbackup`
    - `com.kiwiscript.myfitnesstale.umftbackup`
-4. Verify no alpha channel on App Store icon:
+4. Verify the Privacy Manifest (`ios/Runner/PrivacyInfo.xcprivacy`):
+   ```sh
+   plutil -lint ios/Runner/PrivacyInfo.xcprivacy
+   ```
+   In Xcode, confirm `PrivacyInfo.xcprivacy` appears under **Runner → Build Phases → Copy Bundle Resources**.
+5. **Apple Export Compliance:** `ITSAppUsesNonExemptEncryption` is intentionally omitted from `ios/Runner/Info.plist`. When uploading to App Store Connect / TestFlight, complete the export-compliance questionnaire accurately for standard HTTPS plus `sodium` XChaCha20-Poly1305 encrypted backups (noting publicly available GPLv3 open-source crypto under EAR § 742.15(b) and checking French encryption import/distribution rules if distributing in France).
+6. Verify no alpha channel on App Store icon:
    ```sh
    sips -g hasAlpha ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png
    # must output: hasAlpha: no
    ```
-5. Build the release archive / IPA:
+7. Build the release archive / IPA:
    ```sh
    flutter build ipa --release
    ```
@@ -66,7 +77,8 @@ To regenerate launcher icons and light/dark splash assets from `assets/icons/ico
 - [ ] Privacy policy URL pointing to `PRIVACY.md`.
 - [ ] Screenshots (Light & Dark modes) for phone and tablet sizes.
 - [ ] Play Data Safety form / Apple App Privacy labels (No data collected by developer).
-- [ ] GPLv3 license attribution (`LICENSE`).
+- [ ] Enable GitHub Private Vulnerability Reporting in repository settings (and activate `security@myfitnesstale.com` once the website/domain is live).
+- [ ] GPLv3 license attribution (`LICENSE` and `APPLE_APP_STORE_EXCEPTION.md`).
 
 ## 5. Physical-Device Smoke Matrix
 

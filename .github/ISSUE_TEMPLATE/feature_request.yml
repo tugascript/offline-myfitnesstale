@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest an improvement for My Fitness Tale
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the user need or workflow friction.
+    validations:
+      required: true
+  - type: textarea
+    id: local_first
+    attributes:
+      label: How does it fit a local-first fitness tracker?
+      description: Core flows should work offline without an account or backend.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution or UX sketch

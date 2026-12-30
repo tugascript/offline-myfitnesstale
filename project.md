@@ -1,7 +1,7 @@
 # My Fitness Tale: Delivery Plan
 
 Entity model and file structure last aligned with the code and
-[README.md](README.md) on 5 December 2026. For the
+[README.md](README.md) on 31 December 2026. For the
 code-grounded implementation snapshot, see [PROJECT_STATE.md](PROJECT_STATE.md).
 
 ## Product objective
@@ -34,9 +34,10 @@ preservation and release readiness:
 
 #### P2 — Complete local backup and restore
 
-The version 1 database registers 47 tables (`migrations` plus 46 domain/backup/draft
-tables in the create schema), including `backup_configs`, `backup_passkeys`, and
-`backups` (with `ON DELETE SET NULL` references to preserve history).
+The version 1 database registers **49 tables** (`migrations` plus 48
+domain/backup/draft/seed tables in the create schema), including `backup_configs`,
+`backup_passkeys`, and `backups` (with `ON DELETE SET NULL` references to
+preserve history).
 `data/services/backup/` provides `BackupCrypto` (passkey hashing/verification and key
 derivation), destination adapters (`GoogleDriveBackupDestination`, `ICloudBackupDestination`,
 `LocalFolderBackupDestination`), `BackupSchedulerService`, and `backup_background_entrypoint.dart`.
@@ -50,7 +51,7 @@ Local **encrypted `.emftbackup`**, **compressed `.umftbackup`**, **plain `.json`
 and `BackupCubit`:
 
 - all SQLite models and `JsonData` helpers implement `toJson()` / `fromJson()`;
-- exports read `latest_migration_data` and all 42 user/app domain tables atomically inside
+- exports read `latest_migration_data` and all 44 exported user/app tables atomically inside
   one SQLite transaction and encode in a worker isolate (GZIP level 3 for `.emftbackup` and
   `.umftbackup`);
 - `exportDatabaseSnapshot()` produces a standalone `.db` snapshot via
@@ -79,30 +80,35 @@ Acceptance criteria for backup and restore before release:
 
 #### P2 — Release configuration & hardening
 
-- [x] replace placeholder Android/iOS identifiers with `com.kiwiscript.myfitnesstale`, set display name `My Fitness Tale`, pin `pubspec.yaml` dependencies, and bump to `0.1.0+1`;
+- [x] replace placeholder Android/iOS identifiers with `com.kiwiscript.myfitnesstale`, set display name `My Fitness Tale`, pin `pubspec.yaml` dependencies, and target `0.1.0+1` for the first public beta (without gamification, AI trainer, or watch companion apps);
 - [x] add Android `key.properties` / CI env-var release signing config (`android/key.properties.example`, fail-closed unless `-PallowDebugReleaseSigning=true`);
-- [x] add local zero-telemetry sanitized crash-log capture (`LocalCrashLogService` + Profile export/clear);
+- [x] add explicit Android R8/ProGuard release minification and resource shrinking (`android/app/proguard-rules.pro`);
+- [x] add iOS Privacy Manifest (`ios/Runner/PrivacyInfo.xcprivacy`) wired into Xcode resources;
+- [x] add local zero-telemetry sanitized crash-log capture (`LocalCrashLogService` + Profile export/clear) and `DatabaseHelper`/migration/observability logging;
+- [x] add in-app **About** section in Settings (version, GPLv3 notice, offline Privacy summary modal, and Open-Source Licenses page);
 - [x] add accessibility `Semantics` summaries on charts/muscle diagrams + semantics guideline tests;
-- [x] document privacy/data-retention ([PRIVACY.md](PRIVACY.md)), backup format ([docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md)), and release process ([RELEASE.md](RELEASE.md));
+- [x] add UX hardening: live debounced search with off-main-thread decoding, 50 blueprint SVGs & Home 7-day cadence grid, SQLite active-transaction Zone guards, and `UX_GUIDELINES.md`;
+- [x] document privacy/data-retention ([PRIVACY.md](PRIVACY.md)), backup format ([docs/BACKUP_FORMAT.md](docs/BACKUP_FORMAT.md)), release process ([RELEASE.md](RELEASE.md)), security policy ([SECURITY.md](SECURITY.md)), changelog ([CHANGELOG.md](CHANGELOG.md)), and GitHub issue templates;
 - [x] add GitHub Actions CI (`.github/workflows/ci.yml`) for formatting, analysis, host tests, and Android debug APK build;
 - [ ] complete production signing keys, store assets, and the 10-item physical-device smoke matrix on real Android and iOS devices (see [RELEASE.md](RELEASE.md)).
 
 #### Additional Phase 2 features
 
 1. **Completed:** Actionable analytics — smoothed **Weight Trendline (EWMA) + weekly rate of change** on `WeightRecordsScreen`, and dedicated **Training Analytics** (`/workouts/analytics`) with 4W/8W/12W tonnage/sets charts and weekly muscle-group heatmap.
-2. **Remaining:** Design and implement the privacy-preserving **local AI trainer** with explicit model, hardware, safety, and update constraints.
 
 ### Phase 3: extend the product ecosystem
 
-These are separate products, not requirements for the first mobile release:
+These are separate products or optional paid add-ons, not requirements for the
+first mobile release:
 
-1. an Apple Watch and Wear OS workout companion;
-2. an identity and developer-log service;
-3. optional encrypted backup and cross-device sync;
-4. subscription verification and AI model distribution services.
+1. an Apple Watch and Wear OS workout companion (free);
+2. a privacy-preserving **local-first AI personal trainer** (optional paid app subscription);
+3. an identity and developer-log service;
+4. optional encrypted backup and cross-device sync (optional paid subscription);
+5. subscription verification and AI model distribution services.
 
-Cloud fitness-data sync should remain optional so the core experience stays
-local-first.
+Cloud fitness-data sync should remain optional so core offline tracking stays
+local-first and free.
 
 ## Decisions already made
 
@@ -115,8 +121,9 @@ optional and must not silently weaken local ownership.
 ### Pre-release database policy
 
 The current development schema is version 1 and the app has not been released.
-SQLite table models live under `lib/src/data/models/sqlite`, with seed/onboarding
-constants in `lib/src/data/models/constants`. `DatabaseHelper` in
+SQLite table models live under `lib/src/data/models/sqlite`, with bundled JSON
+seed data in `assets/seeds/` and typed parsers in `lib/src/data/models/seeds/`.
+`DatabaseHelper` in
 `lib/src/data/services/sqlite/` registers the tables and enables foreign keys.
 Backup, exercise-subtype, and cardio tables were added without a version bump or
 upgrade migration; older development databases need explicit reset/recreation.
