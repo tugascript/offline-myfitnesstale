@@ -248,7 +248,11 @@ void main() {
     final reqIdBeforeWildcard = cubit.state.workoutsRequestId;
     final dup3 = await cubit.duplicateWorkout(sourceId);
     expect(dup3.value, isNotNull);
-    await pumpEventQueue();
+    if (!cubit.state.workouts.any((w) => w.id == dup3.value!.id)) {
+      await cubit.stream.firstWhere(
+        (s) => !s.isLoading && s.workouts.any((w) => w.id == dup3.value!.id),
+      );
+    }
     expect(cubit.state.workoutsRequestId, greaterThan(reqIdBeforeWildcard));
 
     // Silent background refresh fails: outcome succeeds, error stays null, existing list preserved
@@ -263,7 +267,14 @@ void main() {
     });
     final dup4 = await cubit.duplicateWorkout(sourceId);
     expect(dup4.value, isNotNull);
-    await pumpEventQueue();
+    if (cubit.state.workoutsRequestId <= reqIdBeforeFail ||
+        cubit.state.pendingWorkoutsQuery != null) {
+      await cubit.stream.firstWhere(
+        (s) =>
+            s.workoutsRequestId > reqIdBeforeFail &&
+            s.pendingWorkoutsQuery == null,
+      );
+    }
     expect(cubit.state.workoutsRequestId, greaterThan(reqIdBeforeFail));
     expect(cubit.state.error, isNull);
     expect(cubit.state.workouts, hasLength(countBeforeFail));
@@ -300,7 +311,12 @@ void main() {
     final reqIdBeforeWildcard = cubit.state.plansRequestId;
     final dup3 = await cubit.duplicateWorkoutPlan(sourceId);
     expect(dup3.value, isNotNull);
-    await pumpEventQueue();
+    if (!cubit.state.workoutPlans.any((p) => p.id == dup3.value!.id)) {
+      await cubit.stream.firstWhere(
+        (s) =>
+            !s.isLoading && s.workoutPlans.any((p) => p.id == dup3.value!.id),
+      );
+    }
     expect(cubit.state.plansRequestId, greaterThan(reqIdBeforeWildcard));
 
     final countBeforeFail = cubit.state.workoutPlans.length;
@@ -314,7 +330,14 @@ void main() {
     });
     final dup4 = await cubit.duplicateWorkoutPlan(sourceId);
     expect(dup4.value, isNotNull);
-    await pumpEventQueue();
+    if (cubit.state.plansRequestId <= reqIdBeforeFail ||
+        cubit.state.pendingWorkoutPlansQuery != null) {
+      await cubit.stream.firstWhere(
+        (s) =>
+            s.plansRequestId > reqIdBeforeFail &&
+            s.pendingWorkoutPlansQuery == null,
+      );
+    }
     expect(cubit.state.plansRequestId, greaterThan(reqIdBeforeFail));
     expect(cubit.state.error, isNull);
     expect(cubit.state.workoutPlans, hasLength(countBeforeFail));
