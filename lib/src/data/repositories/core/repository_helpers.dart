@@ -104,6 +104,7 @@ fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
   List<Object?>? whereArgs,
   List<String>? orderBy,
   Transaction? trx,
+  int? isolateDecodeThreshold,
 }) async {
   try {
     if (pagination == null) {
@@ -112,6 +113,7 @@ fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
         whereArgs: whereArgs,
         orderBy: orderBy,
         trx: trx,
+        isolateDecodeThreshold: isolateDecodeThreshold,
       );
       return ok((rows, rows.length));
     }
@@ -132,6 +134,7 @@ fetchPaginatedWithTotal<T extends Model, E extends ErrorTypes>({
       whereArgs: whereArgs,
       orderBy: orderBy,
       trx: trx,
+      isolateDecodeThreshold: isolateDecodeThreshold,
     );
     if (rows.length < pagination.limit &&
         (pagination.offset == 0 || rows.isNotEmpty)) {
@@ -157,6 +160,7 @@ selectManyInChunks<T extends Model, E extends ErrorTypes>({
   required Iterable<Object> values,
   List<String>? orderBy,
   Transaction? trx,
+  int? isolateDecodeThreshold,
 }) async {
   try {
     final valueList = values.toSet().toList();
@@ -175,6 +179,7 @@ selectManyInChunks<T extends Model, E extends ErrorTypes>({
         whereArgs: chunk,
         orderBy: orderBy,
         trx: trx,
+        isolateDecodeThreshold: isolateDecodeThreshold,
       );
       results.addAll(rows);
     }
@@ -237,7 +242,9 @@ runInTransactionOrSavepoint<T, E extends ErrorTypes>({
   await transaction.execute('SAVEPOINT $sp');
   final Result<T, ServiceError<E>> result;
   try {
-    result = await action(transaction);
+    result = await dao.databaseHelper.runWithActiveTransactionZoneIfNeeded(
+      () => action(transaction),
+    );
   } catch (_) {
     await _rollbackAndReleaseSavepoint(transaction, sp);
     rethrow;

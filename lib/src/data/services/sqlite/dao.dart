@@ -22,6 +22,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../../utils/result.dart';
 import '../../models/sqlite/model.dart';
+import '../../utils/isolate_mapper.dart';
 import '../common.dart';
 import './database_helper.dart';
 
@@ -49,10 +50,11 @@ final class Dao<T extends Model> {
     int? limit,
     int? offset,
     Transaction? trx,
+    int? isolateDecodeThreshold,
   }) async {
     _logger.info(() => "selectMany: $where, $whereArgs, $orderBy");
     final DatabaseExecutor db = trx ?? await _databaseHelper.db;
-    final List<Map<String, dynamic>> maps = await db.query(
+    final List<Map<String, Object?>> maps = await db.query(
       _tableName,
       where: where,
       whereArgs: whereArgs,
@@ -64,6 +66,13 @@ final class Dao<T extends Model> {
     );
 
     _logger.info(() => "selectMany: ${maps.length}");
+    if (isolateDecodeThreshold != null) {
+      return decodeRowsInIsolate(
+        maps,
+        _fromMap,
+        threshold: isolateDecodeThreshold,
+      );
+    }
     return maps.map((map) => _fromMap(map)).toList();
   }
 
@@ -496,17 +505,21 @@ final class Dao<T extends Model> {
     bool? exclusive,
   }) async {
     _logger.info(() => "startTransaction");
+    _databaseHelper.assertNotInActiveTransaction();
     final db = await _databaseHelper.db;
     // Keep the connection and callback in their owning isolate. Sqflite
     // dispatches database work to its background executor.
     try {
-      return await db.transaction<R>((txn) async {
-        final result = await action(txn);
-        if (result is Result && result.isErr()) {
-          throw _TransactionRollbackException(result);
-        }
-        return result;
-      }, exclusive: exclusive);
+      return await db.transaction<R>(
+        (txn) => _databaseHelper.runWithActiveTransactionZone(() async {
+          final result = await action(txn);
+          if (result is Result && result.isErr()) {
+            throw _TransactionRollbackException(result);
+          }
+          return result;
+        }),
+        exclusive: exclusive,
+      );
     } on _TransactionRollbackException catch (e) {
       return e.result as R;
     }

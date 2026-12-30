@@ -106,15 +106,18 @@ final class PictureFileManager {
     return p.relative(normalized, from: picturesRoot);
   }
 
-  Future<String?> _getPicturesRoot() async {
+  Future<({String? root, bool failed})> _getPicturesRootResult() async {
     try {
       final picturesDir = await _storageService.getPicturesDirectory();
-      return p.normalize(p.absolute(picturesDir.path));
+      return (root: p.normalize(p.absolute(picturesDir.path)), failed: false);
     } catch (e, st) {
       _logger.warning('Failed to resolve pictures directory root', e, st);
-      return null;
+      return (root: null, failed: true);
     }
   }
+
+  Future<String?> _getPicturesRoot() async =>
+      (await _getPicturesRootResult()).root;
 
   /// Canonicalizes a managed local picture URI to its relative basename when
   /// possible so bare filenames and managed absolute paths compare equal.
@@ -140,52 +143,57 @@ final class PictureFileManager {
     String uri, {
     DatabaseExecutor? db,
     int? stopAt,
+    String? preResolvedTarget,
+    String? preResolvedRoot,
+    bool rootPreResolved = false,
+    bool failOnUnresolvedAbsoluteRef = false,
   }) async {
     final trimmed = uri.trim();
-    if (trimmed.isEmpty) return 0;
+    if (trimmed.isEmpty && preResolvedTarget == null) return 0;
 
-    String? picturesRoot;
-    var rootResolved = false;
+    String? picturesRoot = preResolvedRoot;
+    var rootResolved = rootPreResolved;
+    var rootFailed = false;
     Future<String?> resolveRoot() async {
       if (!rootResolved) {
-        picturesRoot = await _getPicturesRoot();
+        final result = await _getPicturesRootResult();
+        picturesRoot = result.root;
+        rootFailed = result.failed;
         rootResolved = true;
+      }
+      if (rootFailed && failOnUnresolvedAbsoluteRef) {
+        throw StateError(
+          'Pictures directory unavailable while verifying absolute references',
+        );
       }
       return picturesRoot;
     }
 
-    final normalizedTarget = p.isAbsolute(trimmed)
-        ? _normalizeWithRoot(trimmed, await resolveRoot())
-        : _normalizeWithRoot(trimmed, null);
+    final normalizedTarget =
+        preResolvedTarget ??
+        (p.isAbsolute(trimmed)
+            ? _normalizeWithRoot(trimmed, await resolveRoot())
+            : _normalizeWithRoot(trimmed, null));
     if (normalizedTarget == null) return 0;
 
-    if (db == null) {
-      final database = await _databaseHelper.db;
-      return database.transaction(
-        (txn) => _scanReferences(
-          txn,
-          normalizedTarget: normalizedTarget,
-          resolveRoot: resolveRoot,
-          stopAt: stopAt,
-        ),
-      );
-    }
-    if (db is Database) {
-      return db.transaction(
-        (txn) => _scanReferences(
-          txn,
-          normalizedTarget: normalizedTarget,
-          resolveRoot: resolveRoot,
-          stopAt: stopAt,
-        ),
-      );
-    }
-    return _scanReferences(
-      db,
+    Future<int> scan(DatabaseExecutor executor) => _scanReferences(
+      executor,
       normalizedTarget: normalizedTarget,
       resolveRoot: resolveRoot,
       stopAt: stopAt,
     );
+
+    if (db != null && db is! Database) {
+      return scan(db);
+    }
+    final Database database = (db as Database?) ?? await _databaseHelper.db;
+    if (_databaseHelper.isManagedDatabase(database)) {
+      _databaseHelper.assertNotInActiveTransaction();
+      return database.transaction(
+        (txn) => _databaseHelper.runWithActiveTransactionZone(() => scan(txn)),
+      );
+    }
+    return database.transaction(scan);
   }
 
   Future<int> _scanReferences(
@@ -213,22 +221,24 @@ final class PictureFileManager {
         for (final row in rows) {
           final raw = row[entry.column];
           if (raw is! String || raw.trim().isEmpty) continue;
+          final PictureData picture;
           try {
-            final picture = PictureData.fromJson(raw);
-            if (picture.storage != PictureStorage.files) continue;
-            final root = p.isAbsolute(picture.uri.trim())
-                ? await resolveRoot()
-                : null;
-            if (_normalizeWithRoot(picture.uri, root) == normalizedTarget) {
-              count++;
-              if (stopAt != null && count >= stopAt) {
-                return count;
-              }
-            }
+            picture = PictureData.fromJson(raw);
           } catch (e) {
             _logger.warning(
               'Ignoring corrupt picture JSON in ${entry.table}: $e',
             );
+            continue;
+          }
+          if (picture.storage != PictureStorage.files) continue;
+          final root = p.isAbsolute(picture.uri.trim())
+              ? await resolveRoot()
+              : null;
+          if (_normalizeWithRoot(picture.uri, root) == normalizedTarget) {
+            count++;
+            if (stopAt != null && count >= stopAt) {
+              return count;
+            }
           }
         }
         if (rows.length < _scanBatchSize) break;
@@ -284,10 +294,37 @@ final class PictureFileManager {
   Future<Result<bool, ServiceError<OperationErrorTypes>>>
   deleteIfUnreferencedResult(String? uri, {DatabaseExecutor? db}) async {
     if (uri == null || uri.trim().isEmpty) return ok(false);
+    if (db == null ||
+        (db is Database && _databaseHelper.isManagedDatabase(db))) {
+      _databaseHelper.assertNotInActiveTransaction();
+    }
     try {
-      final normalized = await normalizeLocalUri(uri);
+      final trimmed = uri.trim();
+      final isAbsolute = p.isAbsolute(trimmed);
+      String? picturesRoot;
+      if (isAbsolute) {
+        final rootResult = await _getPicturesRootResult();
+        if (rootResult.failed) {
+          return err(
+            const ServiceError(
+              type: OperationErrorTypes.operationFailure,
+              description: 'Failed to delete picture',
+            ),
+          );
+        }
+        picturesRoot = rootResult.root;
+      }
+      final normalized = _normalizeWithRoot(trimmed, picturesRoot);
       if (normalized == null) return ok(false);
-      final refs = await _countReferences(uri, db: db, stopAt: 1);
+      final refs = await _countReferences(
+        trimmed,
+        db: db,
+        stopAt: 1,
+        preResolvedTarget: normalized,
+        preResolvedRoot: picturesRoot,
+        rootPreResolved: isAbsolute,
+        failOnUnresolvedAbsoluteRef: true,
+      );
       if (refs > 0) return ok(false);
       final deleted = await _storageService.deletePicture(
         uri,

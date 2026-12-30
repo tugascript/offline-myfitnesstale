@@ -140,14 +140,41 @@ final class SeedRepository implements Repository {
     );
   }
 
+  Future<Result<Map<SeedPack, int>, ServiceError<OperationErrorTypes>>>
+  resolveAllPackVersions() async {
+    final versions = <SeedPack, int>{};
+    try {
+      for (final pack in SeedPack.installOrder) {
+        versions[pack] = await _assetLoader.getPackVersion(pack);
+      }
+      return ok(versions);
+    } catch (error, stackTrace) {
+      _logger.severe('Failed to resolve seed pack versions', error, stackTrace);
+      if (_activeInstalls == 0) {
+        _assetLoader.clearCache();
+      }
+      return err(
+        const ServiceError(
+          type: OperationErrorTypes.operationFailure,
+          description: 'Failed to load starter data pack status.',
+        ),
+      );
+    }
+  }
+
   Future<Result<List<SeedPackStatusDto>, ServiceError<OperationErrorTypes>>>
-  getSeedPackStatuses([Transaction? transaction]) async {
+  getSeedPackStatuses({
+    Transaction? transaction,
+    Map<SeedPack, int>? latestVersionByPack,
+  }) async {
     try {
       final rows = await _seedPackDao.selectMany(trx: transaction);
       final byPack = <SeedPack, SeedPackRecord>{
         for (final row in rows) row.packKey: row,
       };
-      return ok(await _buildStatuses(byPack));
+      return ok(
+        await _buildStatuses(byPack, latestVersionByPack: latestVersionByPack),
+      );
     } catch (error, stackTrace) {
       _logger.severe('Failed to load seed pack statuses', error, stackTrace);
       return err(
@@ -167,6 +194,7 @@ final class SeedRepository implements Repository {
     Transaction? transaction,
     bool assumeEmpty = false,
     SeedPreloadedBundles? preloadedBundles,
+    Map<SeedPack, int>? latestVersionByPack,
     SeedPackCallback? beforePack,
     SeedPackCallback? afterPack,
   }) async {
@@ -174,6 +202,22 @@ final class SeedRepository implements Repository {
     _activeInstalls++;
 
     try {
+      final hasAllVersions =
+          latestVersionByPack != null &&
+          SeedPack.installOrder.every(latestVersionByPack.containsKey);
+      final Map<SeedPack, int> resolvedLatestVersions;
+      if (hasAllVersions) {
+        resolvedLatestVersions = Map<SeedPack, int>.of(latestVersionByPack);
+      } else if (transaction == null) {
+        final versionsResult = await resolveAllPackVersions();
+        if (versionsResult.isErr()) return err(versionsResult.error);
+        resolvedLatestVersions = versionsResult.value;
+      } else {
+        resolvedLatestVersions = latestVersionByPack != null
+            ? Map<SeedPack, int>.of(latestVersionByPack)
+            : <SeedPack, int>{};
+      }
+
       final precheckedRows = assumeEmpty
           ? const <SeedPackRecord>[]
           : await _seedPackDao.selectMany(trx: transaction);
@@ -181,18 +225,24 @@ final class SeedRepository implements Repository {
         for (final row in precheckedRows) row.packKey: row,
       };
       final pendingPacks = <SeedPack>{};
-      final latestVersionByPack = <SeedPack, int>{};
       for (final pack in SeedPack.installOrder) {
         if (!packsToInstall.contains(pack)) continue;
-        final latestVersion = await _assetLoader.getPackVersion(pack);
-        latestVersionByPack[pack] = latestVersion;
+        final latestVersion =
+            resolvedLatestVersions[pack] ??
+            await _assetLoader.getPackVersion(pack);
+        resolvedLatestVersions[pack] = latestVersion;
         final existing = precheckedByPack[pack];
         if (existing == null || existing.version < latestVersion) {
           pendingPacks.add(pack);
         }
       }
       if (pendingPacks.isEmpty) {
-        return ok(await _buildStatuses(precheckedByPack));
+        return ok(
+          await _buildStatuses(
+            precheckedByPack,
+            latestVersionByPack: resolvedLatestVersions,
+          ),
+        );
       }
 
       // Use caller-provided preloaded bundles when available (e.g. Onboarding),
@@ -231,8 +281,9 @@ final class SeedRepository implements Repository {
             if (!packsToInstall.contains(pack)) continue;
 
             final latestVersion =
-                latestVersionByPack[pack] ??
+                resolvedLatestVersions[pack] ??
                 await _assetLoader.getPackVersion(pack);
+            resolvedLatestVersions[pack] = latestVersion;
             final existing = installedByPack[pack];
             if (existing != null && existing.version >= latestVersion) {
               continue;
@@ -362,7 +413,12 @@ final class SeedRepository implements Repository {
             }
           }
 
-          return ok(await _buildStatuses(installedByPack));
+          return ok(
+            await _buildStatuses(
+              installedByPack,
+              latestVersionByPack: resolvedLatestVersions,
+            ),
+          );
         } on SeedPackCallbackException {
           rethrow;
         } catch (error, stackTrace) {
@@ -473,11 +529,13 @@ final class SeedRepository implements Repository {
   }
 
   Future<List<SeedPackStatusDto>> _buildStatuses(
-    Map<SeedPack, SeedPackRecord> byPack,
-  ) async {
+    Map<SeedPack, SeedPackRecord> byPack, {
+    Map<SeedPack, int>? latestVersionByPack,
+  }) async {
     final statuses = <SeedPackStatusDto>[];
     for (final pack in SeedPack.installOrder) {
-      final latestVersion = await _assetLoader.getPackVersion(pack);
+      final latestVersion =
+          latestVersionByPack?[pack] ?? await _assetLoader.getPackVersion(pack);
       final record = byPack[pack];
       statuses.add(
         SeedPackStatusDto(

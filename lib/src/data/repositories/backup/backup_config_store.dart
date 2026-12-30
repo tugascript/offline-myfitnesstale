@@ -455,9 +455,11 @@ final class BackupConfigStore {
             savedModel = target;
           }
 
-          // Perform secure storage, bookmark commit, and scheduler sync inside
-          // the transaction, with rollback in the outer catch so even a SQLite
-          // COMMIT failure reverts external state.
+          // Intentional in-process transaction + best-effort compensating
+          // rollback on thrown error (not power-loss crash atomicity): keeps
+          // SQLite writes serialized with secure storage, bookmark commit, and
+          // scheduler sync so a thrown failure reverts external state in the
+          // outer catch block.
           externalStateMutated = true;
           if (!input.backupsOn || !input.encrypted) {
             passkeyMutated = true;
