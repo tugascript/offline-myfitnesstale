@@ -39,6 +39,7 @@ import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/backup_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/crash_logs_cubit.dart';
 import 'package:myfitnesstale/src/ui/home/view_models/profile_cubit.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/profile/about_section.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/app_settings_config.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/backup_settings_config.dart';
 import 'package:myfitnesstale/src/ui/home/widgets/profile/crash_logs_section.dart';
@@ -443,6 +444,7 @@ void main() {
         expect(find.byType(BackupSettingsConfig), findsNothing);
         expect(find.byType(DataExport), findsNothing);
         expect(find.byType(CrashLogsSection), findsNothing);
+        expect(find.byType(AboutSection), findsNothing);
 
         // Frame 1: +RemindersSettingsConfig.
         await tester.pump();
@@ -451,6 +453,7 @@ void main() {
         expect(find.byType(BackupSettingsConfig), findsNothing);
         expect(find.byType(DataExport), findsNothing);
         expect(find.byType(CrashLogsSection), findsNothing);
+        expect(find.byType(AboutSection), findsNothing);
 
         // Frame 2: +SeedPacksSettingsConfig.
         await tester.pump();
@@ -458,17 +461,20 @@ void main() {
         expect(find.byType(BackupSettingsConfig), findsNothing);
         expect(find.byType(DataExport), findsNothing);
         expect(find.byType(CrashLogsSection), findsNothing);
+        expect(find.byType(AboutSection), findsNothing);
 
         // Frame 3: +BackupSettingsConfig.
         await tester.pump();
         expect(find.byType(BackupSettingsConfig), findsOneWidget);
         expect(find.byType(DataExport), findsNothing);
         expect(find.byType(CrashLogsSection), findsNothing);
+        expect(find.byType(AboutSection), findsNothing);
 
-        // Frame 4: +DataExport and CrashLogsSection.
+        // Frame 4: +DataExport, CrashLogsSection, and AboutSection.
         await tester.pump();
         expect(find.byType(DataExport), findsOneWidget);
         expect(find.byType(CrashLogsSection), findsOneWidget);
+        expect(find.byType(AboutSection), findsOneWidget);
       },
     );
   });

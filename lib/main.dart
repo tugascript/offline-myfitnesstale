@@ -47,8 +47,32 @@ Future<void> _initializeLocalNotifications(
 
 void _registerBundledLicenses() {
   LicenseRegistry.addLicense(() async* {
-    final text = await rootBundle.loadString('THIRD_PARTY_LICENSES.md');
-    yield LicenseEntryWithLineBreaks(const ['myfitnesstale_assets'], text);
+    final [
+      gplText,
+      exceptionText,
+      thirdPartyText,
+      majorMonoOfl,
+      robotoMonoOfl,
+    ] = await Future.wait([
+      rootBundle.loadString('LICENSE', cache: false),
+      rootBundle.loadString('APPLE_APP_STORE_EXCEPTION.md', cache: false),
+      rootBundle.loadString('THIRD_PARTY_LICENSES.md', cache: false),
+      rootBundle.loadString(
+        'assets/fonts/OFL-MajorMonoDisplay.txt',
+        cache: false,
+      ),
+      rootBundle.loadString('assets/fonts/OFL-RobotoMono.txt', cache: false),
+    ]);
+    yield LicenseEntryWithLineBreaks(const [
+      'myfitnesstale',
+    ], '$gplText\n\n---\n\n$exceptionText');
+    yield LicenseEntryWithLineBreaks(const [
+      'myfitnesstale_assets',
+    ], thirdPartyText);
+    yield LicenseEntryWithLineBreaks(const [
+      'Major Mono Display',
+    ], majorMonoOfl);
+    yield LicenseEntryWithLineBreaks(const ['Roboto Mono'], robotoMonoOfl);
   });
 }
 
