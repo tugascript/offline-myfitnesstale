@@ -71,6 +71,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
   void _loadMore() {
     final cubit = context.read<RecipeCubit>();
     if (cubit.state.pendingRecipesQuery == null &&
+        !cubit.state.isRecipesStale &&
         cubit.state.recipePagination.total > cubit.state.recipes.length) {
       final pagination = cubit.state.recipePagination;
       cubit.getRecipes(
@@ -80,6 +81,18 @@ class _RecipesScreenState extends State<RecipesScreen> {
         limit: 30,
       );
     }
+  }
+
+  void _retrySearch() {
+    final cubit = context.read<RecipeCubit>();
+    final query = cubit.state.effectiveRecipesQuery;
+    cubit.getRecipes(
+      search: (query.search ?? '').isEmpty ? null : query.search,
+      isFavorite: query.isFavorite,
+      limit: 30,
+      offset: 0,
+    );
+    _scrollController.resetToTop();
   }
 
   Future<void> _openCreateRecipe({String? draftScope}) async {
@@ -122,7 +135,9 @@ class _RecipesScreenState extends State<RecipesScreen> {
               previous.recipePagination != current.recipePagination ||
               previous.activeRecipesQuery != current.activeRecipesQuery ||
               previous.pendingRecipesQuery != current.pendingRecipesQuery ||
-              previous.pendingRecipesLoadKind != current.pendingRecipesLoadKind,
+              previous.pendingRecipesLoadKind !=
+                  current.pendingRecipesLoadKind ||
+              previous.isRecipesStale != current.isRecipesStale,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -161,7 +176,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   child: LiveSearchResultsFrame(
                     key: const ValueKey('recipes-search-results-frame'),
                     isRefreshing: state.isRefreshingRecipes,
+                    isStale: state.isRecipesStale,
                     hasItems: state.recipes.isNotEmpty,
+                    onRetry: _retrySearch,
+                    retryButtonKey: const ValueKey('recipes-search-retry'),
                     child: AppPaginatedList<RecipeDto>(
                       controller: _scrollController,
                       items: state.recipes,
@@ -169,6 +187,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                       isRefreshing: state.isRefreshingRecipes,
                       isLoadingMore: state.isLoadingMoreRecipes,
                       hasMore:
+                          !state.isRecipesStale &&
                           state.recipePagination.total > state.recipes.length,
                       onLoadMore: _loadMore,
                       padding: EdgeInsets.zero,

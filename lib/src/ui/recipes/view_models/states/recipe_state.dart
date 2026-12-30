@@ -54,6 +54,10 @@ final class RecipePagination extends Equatable {
     );
   }
 
+  bool matchesFilters(RecipePagination other) =>
+      (search ?? '').trim() == (other.search ?? '').trim() &&
+      isFavorite == other.isFavorite;
+
   @override
   List<Object?> get props => [search, isFavorite, total, limit, offset];
 }
@@ -80,6 +84,10 @@ final class RecipeState extends Equatable {
       pendingRecipesLoadKind == ListLoadKind.append;
   RecipePagination get effectiveRecipesQuery =>
       activeRecipesQuery ?? pendingRecipesQuery ?? recipePagination;
+  bool get isRecipesStale =>
+      pendingRecipesQuery == null &&
+      recipes.isNotEmpty &&
+      !recipePagination.matchesFilters(effectiveRecipesQuery);
   final ErrorState? error;
 
   const RecipeState({

@@ -71,6 +71,12 @@ final class WorkoutPlanPagination extends Equatable {
     );
   }
 
+  bool matchesFilters(WorkoutPlanPagination other) =>
+      name.trim() == other.name.trim() &&
+      difficulty == other.difficulty &&
+      isFavorite == other.isFavorite &&
+      createdBy == other.createdBy;
+
   @override
   List<Object?> get props => [
     name,
@@ -106,6 +112,10 @@ final class WorkoutPlanState extends Equatable {
       pendingWorkoutPlansLoadKind == ListLoadKind.append;
   WorkoutPlanPagination get effectivePlansQuery =>
       activeWorkoutPlansQuery ?? pendingWorkoutPlansQuery ?? pagination;
+  bool get isPlansStale =>
+      pendingWorkoutPlansQuery == null &&
+      workoutPlans.isNotEmpty &&
+      !pagination.matchesFilters(effectivePlansQuery);
   final ErrorState? error;
 
   const WorkoutPlanState({

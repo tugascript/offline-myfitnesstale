@@ -71,6 +71,7 @@ class _FoodsScreenState extends State<FoodsScreen> {
   void _loadMore() {
     final cubit = context.read<FoodCubit>();
     if (cubit.state.pendingFoodsQuery == null &&
+        !cubit.state.isFoodsStale &&
         cubit.state.foodPagination.total > cubit.state.foods.length) {
       final pagination = cubit.state.foodPagination;
       cubit.getFoods(
@@ -81,6 +82,19 @@ class _FoodsScreenState extends State<FoodsScreen> {
         limit: 30,
       );
     }
+  }
+
+  void _retrySearch() {
+    final cubit = context.read<FoodCubit>();
+    final query = cubit.state.effectiveFoodsQuery;
+    cubit.getFoods(
+      search: query.name.isEmpty ? null : query.name,
+      category: query.category,
+      isFavorite: query.isFavorite,
+      limit: 30,
+      offset: 0,
+    );
+    _scrollController.resetToTop();
   }
 
   Future<void> _openCreateFood({String? draftScope}) async {
@@ -123,7 +137,8 @@ class _FoodsScreenState extends State<FoodsScreen> {
               previous.foodPagination != current.foodPagination ||
               previous.activeFoodsQuery != current.activeFoodsQuery ||
               previous.pendingFoodsQuery != current.pendingFoodsQuery ||
-              previous.pendingFoodsLoadKind != current.pendingFoodsLoadKind,
+              previous.pendingFoodsLoadKind != current.pendingFoodsLoadKind ||
+              previous.isFoodsStale != current.isFoodsStale,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -172,14 +187,19 @@ class _FoodsScreenState extends State<FoodsScreen> {
                   child: LiveSearchResultsFrame(
                     key: const ValueKey('foods-search-results-frame'),
                     isRefreshing: state.isRefreshingFoods,
+                    isStale: state.isFoodsStale,
                     hasItems: state.foods.isNotEmpty,
+                    onRetry: _retrySearch,
+                    retryButtonKey: const ValueKey('foods-search-retry'),
                     child: AppPaginatedList<FoodDto>(
                       controller: _scrollController,
                       items: state.foods,
                       isLoading: state.isLoadingFoodsInitial,
                       isRefreshing: state.isRefreshingFoods,
                       isLoadingMore: state.isLoadingMoreFoods,
-                      hasMore: state.foodPagination.total > state.foods.length,
+                      hasMore:
+                          !state.isFoodsStale &&
+                          state.foodPagination.total > state.foods.length,
                       onLoadMore: _loadMore,
                       padding: EdgeInsets.zero,
                       separatorSpacing: sizes.halfSpacing,

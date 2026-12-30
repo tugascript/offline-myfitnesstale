@@ -66,6 +66,7 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
   void _loadMore() {
     final cubit = context.read<ExerciseCubit>();
     if (cubit.state.pendingEquipmentsQuery != null ||
+        cubit.state.isEquipmentsStale ||
         cubit.state.equipmentPagination.total <=
             cubit.state.equipments.length) {
       return;
@@ -79,6 +80,20 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
       offset: cubit.state.equipments.length,
       limit: 50,
     );
+  }
+
+  void _retrySearch() {
+    final cubit = context.read<ExerciseCubit>();
+    final query = cubit.state.effectiveEquipmentsQuery;
+    cubit.getEquipments(
+      name: query.name,
+      rarity: query.rarity,
+      isFavorite: query.isFavorite,
+      createdBy: query.createdBy,
+      limit: 50,
+      offset: 0,
+    );
+    _scrollController.resetToTop();
   }
 
   @override
@@ -98,7 +113,8 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
               previous.pendingEquipmentsQuery !=
                   current.pendingEquipmentsQuery ||
               previous.pendingEquipmentsLoadKind !=
-                  current.pendingEquipmentsLoadKind,
+                  current.pendingEquipmentsLoadKind ||
+              previous.isEquipmentsStale != current.isEquipmentsStale,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -143,14 +159,18 @@ class _EquipmentsListScreenState extends State<EquipmentsListScreen> {
                   child: LiveSearchResultsFrame(
                     key: const ValueKey('equipments-search-results-frame'),
                     isRefreshing: state.isRefreshingEquipments,
+                    isStale: state.isEquipmentsStale,
                     hasItems: state.equipments.isNotEmpty,
+                    onRetry: _retrySearch,
+                    retryButtonKey: const ValueKey('equipments-search-retry'),
                     child: EquipmentsGrid(
                       isLoading: state.isLoadingEquipmentsInitial,
                       isRefreshing: state.isRefreshingEquipments,
                       isLoadingMore: state.isLoadingMoreEquipments,
                       hasMore:
+                          !state.isEquipmentsStale &&
                           state.equipmentPagination.total >
-                          state.equipments.length,
+                              state.equipments.length,
                       onLoadMore: _loadMore,
                       equipments: state.equipments,
                       scrollController: _scrollController,

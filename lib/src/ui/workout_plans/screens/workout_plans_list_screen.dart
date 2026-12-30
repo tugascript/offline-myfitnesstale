@@ -68,6 +68,7 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
     if (_isBottom) {
       final cubit = context.read<WorkoutPlanCubit>();
       if (cubit.state.pendingWorkoutPlansQuery == null &&
+          !cubit.state.isPlansStale &&
           cubit.state.pagination.total > cubit.state.workoutPlans.length) {
         final pagination = cubit.state.pagination;
         cubit.getWorkoutPlans(
@@ -79,6 +80,20 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
         );
       }
     }
+  }
+
+  void _retrySearch() {
+    final cubit = context.read<WorkoutPlanCubit>();
+    final query = cubit.state.effectivePlansQuery;
+    cubit.getWorkoutPlans(
+      name: query.name,
+      difficulty: query.difficulty,
+      isFavorite: query.isFavorite,
+      createdBy: query.createdBy,
+      limit: 20,
+      offset: 0,
+    );
+    _scrollController.resetToTop();
   }
 
   bool get _isBottom {
@@ -105,7 +120,8 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
               previous.pendingWorkoutPlansQuery !=
                   current.pendingWorkoutPlansQuery ||
               previous.pendingWorkoutPlansLoadKind !=
-                  current.pendingWorkoutPlansLoadKind,
+                  current.pendingWorkoutPlansLoadKind ||
+              previous.isPlansStale != current.isPlansStale,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -157,7 +173,12 @@ class _WorkoutPlanListScreenState extends State<WorkoutPlanListScreen> {
                   child: LiveSearchResultsFrame(
                     key: const ValueKey('workout-plans-search-results-frame'),
                     isRefreshing: state.isRefreshingPlans,
+                    isStale: state.isPlansStale,
                     hasItems: state.workoutPlans.isNotEmpty,
+                    onRetry: _retrySearch,
+                    retryButtonKey: const ValueKey(
+                      'workout-plans-search-retry',
+                    ),
                     child: WorkoutPlansList(
                       isLoading: state.isLoadingPlansInitial,
                       isLoadingMore: state.isLoadingMorePlans,
