@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import '../display/app_illustration.dart';
 import '../surfaces/app_card.dart';
 
 enum AppEmptyStateVariant { card, inline }
@@ -63,12 +64,19 @@ class AppEmptyState extends StatelessWidget {
     bool scrollable = true,
     List<Widget> actions = const [],
   }) {
+    final resolvedIllustration =
+        illustration ??
+        (icon == null
+            ? const AppIllustration.compactEmptyState(
+                assetPath: 'assets/svgs/empty_states/empty_search.svg',
+              )
+            : null);
     return AppEmptyState(
       key: key,
       title: message ?? 'No ${entityName ?? 'items'} found',
       subtitle: subtitle,
-      illustration: illustration,
-      icon: illustration == null ? (icon ?? Icons.search_off) : null,
+      illustration: resolvedIllustration,
+      icon: resolvedIllustration == null ? icon : null,
       height: height,
       scrollable: scrollable,
       actions: actions,

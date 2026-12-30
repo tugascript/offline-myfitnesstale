@@ -70,6 +70,10 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
   final Color accentDeepOrange;
   final Color accentLightGreen;
   final Color accentAmber;
+  final Color musclePrimary;
+  final Color muscleSecondary;
+  final Color muscleNeutral;
+  final Color muscleOutline;
   final Color scrim;
 
   const AppColorsExtension({
@@ -100,6 +104,10 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     required this.accentDeepOrange,
     required this.accentLightGreen,
     required this.accentAmber,
+    required this.musclePrimary,
+    required this.muscleSecondary,
+    required this.muscleNeutral,
+    required this.muscleOutline,
     required this.scrim,
   });
 
@@ -131,6 +139,10 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     accentDeepOrange: Colors.deepOrange.shade900,
     accentLightGreen: Colors.lightGreen.shade900,
     accentAmber: const Color(0xFF8C6200),
+    musclePrimary: const Color(0xFFB5431C),
+    muscleSecondary: const Color(0xFFE8925E),
+    muscleNeutral: const Color(0xFFD9D9D9),
+    muscleOutline: const Color(0xFF6E6E6E),
     scrim: Colors.black,
   );
 
@@ -162,6 +174,10 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     accentDeepOrange: Colors.deepOrange.shade300,
     accentLightGreen: Colors.lightGreen.shade300,
     accentAmber: Colors.amber.shade300,
+    musclePrimary: const Color(0xFFFF8A5B),
+    muscleSecondary: const Color(0xFFC8643B),
+    muscleNeutral: const Color(0xFF3A3A3A),
+    muscleOutline: const Color(0xFF7A7A7A),
     scrim: Colors.black,
   );
 
@@ -197,6 +213,10 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
     Color? accentDeepOrange,
     Color? accentLightGreen,
     Color? accentAmber,
+    Color? musclePrimary,
+    Color? muscleSecondary,
+    Color? muscleNeutral,
+    Color? muscleOutline,
     Color? scrim,
   }) {
     return AppColorsExtension(
@@ -227,6 +247,10 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
       accentDeepOrange: accentDeepOrange ?? this.accentDeepOrange,
       accentLightGreen: accentLightGreen ?? this.accentLightGreen,
       accentAmber: accentAmber ?? this.accentAmber,
+      musclePrimary: musclePrimary ?? this.musclePrimary,
+      muscleSecondary: muscleSecondary ?? this.muscleSecondary,
+      muscleNeutral: muscleNeutral ?? this.muscleNeutral,
+      muscleOutline: muscleOutline ?? this.muscleOutline,
       scrim: scrim ?? this.scrim,
     );
   }
@@ -276,6 +300,15 @@ final class AppColorsExtension extends ThemeExtension<AppColorsExtension> {
           Color.lerp(accentLightGreen, other.accentLightGreen, t) ??
           accentLightGreen,
       accentAmber: Color.lerp(accentAmber, other.accentAmber, t) ?? accentAmber,
+      musclePrimary:
+          Color.lerp(musclePrimary, other.musclePrimary, t) ?? musclePrimary,
+      muscleSecondary:
+          Color.lerp(muscleSecondary, other.muscleSecondary, t) ??
+          muscleSecondary,
+      muscleNeutral:
+          Color.lerp(muscleNeutral, other.muscleNeutral, t) ?? muscleNeutral,
+      muscleOutline:
+          Color.lerp(muscleOutline, other.muscleOutline, t) ?? muscleOutline,
       scrim: Color.lerp(scrim, other.scrim, t) ?? scrim,
     );
   }

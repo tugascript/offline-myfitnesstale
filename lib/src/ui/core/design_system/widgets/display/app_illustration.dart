@@ -38,6 +38,7 @@ class AppIllustration extends StatelessWidget {
   final Color? subtleStrokeColor;
   final String? semanticsLabel;
   final bool excludeFromSemantics;
+  final bool enableSkeletonReplace;
   final _IllustrationVariant _variant;
 
   const AppIllustration.emblem({
@@ -49,6 +50,7 @@ class AppIllustration extends StatelessWidget {
     this.subtleStrokeColor,
     this.semanticsLabel,
     this.excludeFromSemantics = false,
+    this.enableSkeletonReplace = true,
   }) : width = size,
        height = size,
        _variant = _IllustrationVariant.emblem;
@@ -63,6 +65,7 @@ class AppIllustration extends StatelessWidget {
     this.subtleStrokeColor,
     this.semanticsLabel,
     this.excludeFromSemantics = false,
+    this.enableSkeletonReplace = true,
   }) : _variant = _IllustrationVariant.emptyState;
 
   const AppIllustration.compactEmptyState({
@@ -75,6 +78,7 @@ class AppIllustration extends StatelessWidget {
     this.subtleStrokeColor,
     this.semanticsLabel,
     this.excludeFromSemantics = false,
+    this.enableSkeletonReplace = true,
   }) : _variant = _IllustrationVariant.compactEmptyState;
 
   @override
@@ -139,6 +143,8 @@ class AppIllustration extends StatelessWidget {
         return buildPlaceholder();
       },
     );
+
+    if (!enableSkeletonReplace) return svg;
 
     return Skeleton.replace(
       width: resolvedWidth,

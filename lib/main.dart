@@ -19,6 +19,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,6 +64,7 @@ void _registerBundledLicenses() {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  svg.cache.maximumSize = 256;
   _registerBundledLicenses();
 
   final crashLogService = LocalCrashLogService.create();

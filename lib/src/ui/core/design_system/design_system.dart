@@ -33,6 +33,7 @@ export 'widgets/buttons/app_segmented_button.dart';
 export 'widgets/buttons/app_text_button.dart';
 
 export 'widgets/display/app_badge.dart';
+export 'widgets/display/app_cadence_grid.dart';
 export 'widgets/display/app_carousel.dart';
 export 'widgets/display/app_chart_legend_item.dart';
 export 'widgets/display/app_chip.dart';
