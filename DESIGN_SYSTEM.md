@@ -9,6 +9,7 @@ This document is the single source of truth for **both humans and AI agents** bu
 > 3. **Never** prop-drill layout sizes or `ThemeData`. Resolve tokens inside `build()` via `context.appSizes`, `context.appColors`, `context.appBarTokens`, and `context.appTheme`.
 > 4. **Keep all surfaces square** (`BeveledRectangleBorder` / `BorderRadius.zero`). Never use `BorderRadius.circular(...)`.
 > 5. Enforcement is automated: `test/src/architecture/design_system_guard_test.dart` runs in `flutter test` and fails on layer or primitive violations unless annotated with `// design-system-allow: <reason>`.
+> 6. For interaction patterns, live debounced search, latency budgets, and loading/stale/empty/error states, see [UX_GUIDELINES.md](UX_GUIDELINES.md).
 
 ---
 
@@ -199,7 +200,8 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppCheckboxTile` — sharp `CheckboxListTile`.
 - `AppCollapsibleFilters` — square toggleable `"Filters (N)"` container with active-count badge and optional `"Clear"` button for secondary search controls.
 - `AppDynamicListInput<T>` — reorderable add/remove list input. Supply `duplicate` for an item menu with copy, delete and accessible movement. Use `confirmDelete` for destructive actions and `showAdd: false` when the scaffold provides a persistent add action.
-- `AppSearchButton` — search icon button with inline loading state.
+- `LiveSearchField` (`common.dart`) — debounced-ready search input wrapping `AppTextFormField` in `ValueListenableBuilder<TextEditingValue>` (zero parent rebuilds on keystroke, `TextInputAction.search`, instant Clear).
+- `LiveSearchResultsFrame` (`common.dart`) — stable `Stack` overlay showing a top indeterminate `AppLinearProgressBar` and dimmed `0.55` `IgnorePointer` over existing items during same-tab live search refreshes.
 - `AppSelectionButton` — outlined entity-picker trigger field.
 - `AppNumberWheel`, `AppWheelPickerSheet` / `showAppWheelPicker`, `AppWheelPickerField` — 1..N column Cupertino wheel picker bottom sheets & form fields (320px/200% scale safe).
 - `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar` — localized date/time/range pickers.

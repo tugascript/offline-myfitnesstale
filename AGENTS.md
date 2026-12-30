@@ -42,7 +42,7 @@ Follow a strict MVVM flow aligned with the Flutter app architecture guide:
     - Never interacts directly with `sqflite` or raw database models.
     - Has a pagination state inside each type of entity state.
 - **Screen & Widget (`lib/src/ui/<feature>/`)**:
-    - UI follows a 3-layer split (see [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) — **mandatory reading before creating or editing UI**):
+    - UI follows a 3-layer split (see [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) and [UX_GUIDELINES.md](UX_GUIDELINES.md) — **mandatory reading before creating or editing UI**):
         - **Design System (`lib/src/ui/core/design_system/`)**: 100% domain-agnostic tokens (`context.appColors`, `context.appSizes`, `context.appBarTokens`, `context.appTheme`) and `App*` UI primitives exported via `lib/src/ui/core/design_system/design_system.dart`.
         - **Common Domain UI (`lib/src/ui/common/`)**: Shared fitness-domain widgets and multi-feature shells (`MusclesCarousel`, domain badges, `LatestRecordCard`, `ActiveGoalCard`, `RecordHistorySection`, `EntitySearchModal`, media viewers) exported via `lib/src/ui/common/common.dart`.
         - **Feature UI (`lib/src/ui/<feature>/`)**: `screens/` (`*_screen.dart` / `*Screen`), `widgets/`, and `view_models/`.
@@ -176,6 +176,7 @@ git diff --check
 ## Project References and Documentation
 
 - `DESIGN_SYSTEM.md` — Design system tokens, 3-layer UI rules, component catalog, and "Need X → Use Y" matrix for humans and AI agents.
+- `UX_GUIDELINES.md` — Mobile UX best practices, live search & debouncing standards, loading/stale/empty/error states, and agent pre-ship checklist.
 - `README.md` — Product overview, architecture orientation, setup, and directory layout (see
   [How the app is organized](./README.md#how-the-app-is-organized)).
 - `PROJECT_STATE.md` — Code-grounded capabilities, invariants, known gaps, and test evidence. Update this file whenever
