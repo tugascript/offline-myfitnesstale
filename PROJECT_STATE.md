@@ -42,6 +42,16 @@ Repository facts at this review:
 - GitHub Actions CI configured in `.github/workflows/ci.yml` (format, analyze, host tests, Android debug APK build);
 - no backend implementation in the current working tree.
 
+## First Public Beta Release Readiness (`tugascript/first-release-readiness`)
+
+Closed the remaining in-repo technical, legal, and documentation gaps for the `0.1.0+1` public beta (`com.kiwiscript.myfitnesstale`) with zero SQLite schema changes and zero new dependencies:
+
+- **iOS Privacy Manifest**: Added `ios/Runner/PrivacyInfo.xcprivacy` declaring `NSPrivacyTracking = false`, zero collected data types, `NSPrivacyAccessedAPICategoryUserDefaults` (`CA92.1`), and `NSPrivacyAccessedAPICategoryFileTimestamp` (`C617.1`, `DDA9.1`, `3B52.1`), wired into `ios/Runner.xcodeproj/project.pbxproj` (`PBXFileReference`, `PBXBuildFile`, `Runner` group, `PBXResourcesBuildPhase`). `ITSAppUsesNonExemptEncryption` remains intentionally unset pending App Store Connect export-compliance confirmation (documented in `RELEASE.md`).
+- **Android R8 / ProGuard**: Added tight `android/app/proguard-rules.pro` (`ScheduledBackupWorker` constructor + `youtube_player_android.pigeon.**` JNI companion classes) and explicitly enabled `isMinifyEnabled = true` and `isShrinkResources = true` in `android/app/build.gradle.kts` (`buildTypes.release`) while preserving the fail-closed release signing guard.
+- **In-app About & Legal UI**: Added `AboutSection` (`lib/src/ui/home/widgets/profile/about_section.dart`) mounted inside `SettingsConfig` at `_mountedStage >= 4`, displaying version (`LocalCrashLogService.appVersion`), GPLv3 / zero-telemetry notice, selectable Corresponding Source URL, an offline **Privacy & Data** modal (`AppModal`), and **Open-source licenses** (`showLicensePage`). Bundled `LICENSE`, GPLv3 Section 7 `APPLE_APP_STORE_EXCEPTION.md`, `THIRD_PARTY_LICENSES.md`, and font OFL texts (`Major Mono Display`, `Roboto Mono`) loaded concurrently with `cache: false` in `LicenseRegistry`.
+- **Public repo docs & templates**: Simplified `README.md` for human readers with Free vs Paid phases and an expanded Mermaid ER diagram; reconciled `project.md`, `CONTRIBUTING.md`, and `RELEASE.md`; added `SECURITY.md`, `CHANGELOG.md`, and `.github/ISSUE_TEMPLATE/{config,bug_report,feature_request}.yml`.
+- **Tests**: Added `test/src/views/about_section_test.dart`, `test/src/architecture/release_readiness_guard_test.dart`, and updated `test/src/ui/home/main_navigation_first_tap_perf_test.dart` for Frame 4 `AboutSection` staging.
+
 ## Database, Migration, & Local Observability Logging (`tugascript/database-and-observability-logging`)
 
 Improved local-only diagnostic visibility across SQLite migrations, database lifecycle, background backups, notifications, seeds, and onboarding with zero third-party telemetry, zero PII/secrets in logs, and zero SQLite schema changes:
