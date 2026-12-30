@@ -1148,7 +1148,10 @@ class ExerciseCubit extends Cubit<ExerciseState>
     return true;
   }
 
-  Future<bool> getSelectionEquipments() async {
+  Future<bool> getSelectionEquipments() =>
+      _loadSelectionEquipments(retriesRemaining: 1);
+
+  Future<bool> _loadSelectionEquipments({required int retriesRemaining}) async {
     final requestId = state.equipmentSelectionRequestId + 1;
     final startMutationVersion = state.equipmentSelectionMutationVersion;
     emit(
@@ -1163,8 +1166,9 @@ class ExerciseCubit extends Cubit<ExerciseState>
     if (isClosed || requestId != state.equipmentSelectionRequestId) {
       return false;
     }
-    if (state.equipmentSelectionMutationVersion != startMutationVersion) {
-      return getSelectionEquipments();
+    if (state.equipmentSelectionMutationVersion != startMutationVersion &&
+        retriesRemaining > 0) {
+      return _loadSelectionEquipments(retriesRemaining: retriesRemaining - 1);
     }
     if (equipmentsResult.isErr()) {
       final error = equipmentsResult.error;

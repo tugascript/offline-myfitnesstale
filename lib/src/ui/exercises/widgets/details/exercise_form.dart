@@ -181,7 +181,14 @@ class ExerciseFormState extends State<ExerciseForm> {
     super.initState();
     Future.microtask(() {
       if (!mounted) return;
-      _syncEquipmentCatalogLoad();
+      final state = context.read<ExerciseCubit>().state;
+      if (state.hasLoadedEquipmentSelection &&
+          !state.equipmentSelectionLoadFailed) {
+        return;
+      }
+      if (!state.isLoadingEquipmentsSelection) {
+        _syncEquipmentCatalogLoad();
+      }
     });
     final initialMuscleGroup = widget.initialMuscleGroup;
     _data = _FormData(
@@ -340,8 +347,6 @@ class ExerciseFormState extends State<ExerciseForm> {
       ..._locallyCreatedEquipments,
     };
   }
-
-  Future<void> _retryLoadEquipments() => _syncEquipmentCatalogLoad();
 
   Future<void> _openEquipmentSearchModal() async {
     final result = await showAppModal<Set<int>?>(
@@ -1080,7 +1085,7 @@ class ExerciseFormState extends State<ExerciseForm> {
                                       widget.isLoading ||
                                           state.isLoadingEquipmentsSelection
                                       ? null
-                                      : _retryLoadEquipments,
+                                      : _syncEquipmentCatalogLoad,
                                 ),
                               ),
                               SizedBox(height: sizes.halfSpacing),

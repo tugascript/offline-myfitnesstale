@@ -84,6 +84,8 @@ class LogNutritionSearchList<T> extends StatefulWidget {
 class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
     with AutomaticKeepAliveClientMixin {
   static const _pageSize = 20;
+  static const double _loadMoreThreshold = 200;
+  static const double _staleOpacity = 0.55;
 
   final TextEditingController _searchController = TextEditingController();
   final Debouncer _debouncer = Debouncer();
@@ -202,12 +204,6 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
     });
   }
 
-  Future<void> _handleCreateNew() async {
-    await widget.onCreateNew(context);
-    // Parent BlocListener bumps filterReloadVersion when an item is actually
-    // saved, avoiding a duplicate reload on create and a wasted query on cancel.
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -247,7 +243,11 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
             notification is! OverscrollNotification) {
           return false;
         }
-        if (_error == null && notification.metrics.extentAfter <= 200) {
+        if (_error == null &&
+            !_isLoading &&
+            !_isLoadingMore &&
+            _items.length < _total &&
+            notification.metrics.extentAfter <= _loadMoreThreshold) {
           _loadPage(reset: false);
         }
         return false;
@@ -365,7 +365,7 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
                     key: widget.createButtonKey,
                     label: widget.createButtonLabel,
                     icon: Icons.add,
-                    onPressed: _handleCreateNew,
+                    onPressed: () => widget.onCreateNew(context),
                   ),
                 ],
               ),
@@ -381,7 +381,7 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
               sliver: SliverIgnorePointer(
                 ignoring: _isStaleResults,
                 sliver: SliverOpacity(
-                  opacity: _isStaleResults ? 0.55 : 1.0,
+                  opacity: _isStaleResults ? _staleOpacity : 1.0,
                   sliver: SliverList.separated(
                     itemCount: _items.length,
                     separatorBuilder: (_, _) => SizedBox(height: sizes.spacing),
