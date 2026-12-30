@@ -27,20 +27,10 @@ import './my_app.dart';
 import './src/data/services/diagnostics/local_crash_log_service.dart';
 import './src/data/services/notifications/local_notifications_service.dart';
 import './src/data/services/sqlite/database_helper.dart';
+import './src/utils/log_formatting.dart';
 
 export './src/data/services/backup/backup_background_entrypoint.dart'
     show runScheduledBackupEntrypoint;
-
-Future<void> _initializeDatabase() async {
-  try {
-    Logger('Database').info('Initializing database...');
-    await DatabaseHelper().initialize();
-    Logger('Database').info('Database initialized successfully');
-  } catch (e) {
-    Logger('Database').severe('Failed to initialize database: $e');
-    rethrow;
-  }
-}
 
 Future<void> _initializeLocalNotifications(
   LocalNotificationsService service,
@@ -95,14 +85,12 @@ void main() async {
   Logger.root.level = kDebugMode ? Level.ALL : Level.OFF;
   if (kDebugMode) {
     Logger.root.onRecord.listen((record) {
-      debugPrint(
-        '${record.level.name}: ${record.time}: ${record.loggerName}: ${record.message}',
-      );
+      debugPrint(formatLogRecord(record));
     });
   }
 
   await Future.wait<void>([
-    _initializeDatabase(),
+    DatabaseHelper().initialize(),
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
