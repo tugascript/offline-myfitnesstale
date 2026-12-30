@@ -42,6 +42,15 @@ Repository facts at this review:
 - GitHub Actions CI configured in `.github/workflows/ci.yml` (format, analyze, host tests, Android debug APK build);
 - no backend implementation in the current working tree.
 
+## Library Fallback Visuals, `empty_search.svg`, & Home 7-Day Cadence Grid (`tugascript/library-visuals-and-cadence`)
+
+Completed the deferred functional visual layer with zero SQLite schema changes and zero new dependencies:
+
+- **50 original GPL-3.0 blueprint SVGs**: Added 32 new assets under `assets/svgs/` (`empty_states/empty_search.svg`, 6 `cardio/`, 14 `equipment/`, 11 `nutrition/`), all `< 4 KB`, square-capped, miter-joined, corner-tick-free, with no `#E5E5E5` fills on thumbnail categories, registered in `pubspec.yaml` and `THIRD_PARTY_LICENSES.md`. Restyled `assets/svgs/muscles-front-back.svg` to sharp angular polygonal anatomy (`stroke-width="5"`, preserving all 19 leaf `<path id="$id" fill="#454545" .../>` elements). Set `svg.cache.maximumSize = 256` at startup in `lib/main.dart`.
+- **Design-system primitives**: Added `musclePrimary`/`muscleSecondary`/`muscleNeutral`/`muscleOutline` to `AppColorsExtension`; added `backgroundColor`, `borderColor` (default `colors.border`), `resolveSize`, and `resolveInnerSize` to `AppThumbnailFrame`; added read-only `AppCadenceGrid` (`AppCarousel.getDryLayout`-safe, per-cell `Skeleton.replace`, `Semantics(container: true)`, shape-distinct `scheduled`/`optional` cells, vector-dash `empty` cell); defaulted `AppEmptyState.list` to `assets/svgs/empty_states/empty_search.svg` when neither `illustration` nor `icon` is passed.
+- **Common domain visuals (`lib/src/ui/common/visuals/`)**: Added `MiniMusclesThumbnail`, `CardioSvgResolver`, `EquipmentSvgResolver` (0 generic fallbacks across all 52 seeded equipment items and 7 seeded cardio exercises), `ExerciseVisualThumbnail`, `WorkoutVisualThumbnail`, `EquipmentVisualThumbnail`, `WorkoutPlanVisualThumbnail`, `FoodCategoryThumbnail` (exhaustive across all 14 `FoodCategory` values), and `RecipeVisualThumbnail`. Added optional frameless `errorFallback` to `AppPicture` / `EntityThumbnail` and optional `neutralMuscleColor` / `outlineColor` to `MusclesSvgLoader`.
+- **Library cards & Home `ActivePlanWidget`**: Wired leading visual thumbnails across all 6 library cards (`ExerciseCard`, `EquipmentCard`, `WorkoutCard`, `WorkoutPlanCard`, `FoodListItemWidget`, `RecipeListItemWidget`). Added single-index `WorkoutPlanScheduleUtils.resolveWeekCadence(..., {DateTime? now})` and rendered `Week N` + `AppCadenceGrid` + `WorkoutVisualThumbnail` + accurate `"Today's Workout"` vs `"Next Workout"` labeling on Home's `ActivePlanWidget`. Cleaned up explicit empty-state icons on `WorkoutPlansList` and `NutritionTimelineWidget`.
+
 ## Entity Photos & Reference-Counted Picture Lifecycle (`tugascript/entity-photos`)
 
 Wired optional user-attached photos (`PictureDto` / `PictureData`) end-to-end with zero SQLite schema changes and zero new dependencies:
