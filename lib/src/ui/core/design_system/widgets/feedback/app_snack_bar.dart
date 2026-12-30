@@ -40,7 +40,7 @@ sealed class AppSnackBar {
     AppSnackBarTone tone = AppSnackBarTone.info,
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
-    bool showCloseIcon = false,
+    bool showCloseIcon = true,
     bool? persist,
   }) {
     final backgroundColor = switch (tone) {
@@ -81,7 +81,7 @@ sealed class AppSnackBar {
     AppSnackBarTone tone = AppSnackBarTone.info,
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
-    bool showCloseIcon = false,
+    bool showCloseIcon = true,
     bool? persist,
   }) {
     if (messenger == null || !messenger.mounted) return;
@@ -107,7 +107,7 @@ sealed class AppSnackBar {
     AppSnackBarTone tone = AppSnackBarTone.info,
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
-    bool showCloseIcon = false,
+    bool showCloseIcon = true,
     bool? persist,
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -132,7 +132,7 @@ sealed class AppSnackBar {
     String message, {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
-    bool showCloseIcon = false,
+    bool showCloseIcon = true,
     bool? persist,
   }) {
     show(
@@ -151,7 +151,7 @@ sealed class AppSnackBar {
     String message, {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
-    bool showCloseIcon = false,
+    bool showCloseIcon = true,
     bool? persist,
   }) {
     show(
@@ -170,7 +170,7 @@ sealed class AppSnackBar {
     String message, {
     Duration duration = const Duration(seconds: 4),
     SnackBarAction? action,
-    bool showCloseIcon = false,
+    bool showCloseIcon = true,
     bool? persist,
   }) {
     show(
@@ -194,7 +194,7 @@ sealed class AppSnackBar {
         String message, {
         Duration duration = const Duration(seconds: 4),
         SnackBarAction? action,
-        bool showCloseIcon = false,
+        bool showCloseIcon = true,
         bool? persist,
       }) {};
     }
@@ -203,7 +203,7 @@ sealed class AppSnackBar {
       String message, {
       Duration duration = const Duration(seconds: 4),
       SnackBarAction? action,
-      bool showCloseIcon = false,
+      bool showCloseIcon = true,
       bool? persist,
     }) {
       if (!messenger.mounted) return;

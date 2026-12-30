@@ -228,7 +228,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppGuardedModal` — `AppModal` wrapper that guards accidental close/back-navigation while `isBusy` or `isDirty` (prompting to discard unsaved changes) and renders an optional top-level `errorMessage` callout.
 - `AppConfirmationDialog` + `showAppConfirmationDialog` — unified confirmation modal (standard or `isDestructive: true`).
 - `AppBottomSheet` + `showAppBottomSheet<T>` — sharp safe-area bottom sheet constrained to 85% viewport height.
-- `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next).
+- `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next; displays a dismiss `X` close icon button by default via `showCloseIcon: true`, overridable with `showCloseIcon: false`, while preserving drag-down dismissal).
 - `AppEmptyState` & `AppEmptyState.list` — card or inline empty state (`illustration:` → `icon:`; `AppEmptyState.list` defaults to `assets/svgs/empty_states/empty_search.svg` when neither `illustration` nor `icon` is provided, and accepts `subtitle:` and `scrollable: false` for `SliverFillRemaining`).
 - `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen` — standardized error blocks and full-screen fallbacks.
 - `AppSkeleton` — `Skeletonizer` wrapper + `sliver()` (square `TextBoneBorderRadius(BorderRadius.zero)`), `listPlaceholder()`, and `detailPlaceholder()`.

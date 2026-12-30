@@ -157,7 +157,6 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
       colors,
       'Logged $itemName',
       tone: AppSnackBarTone.success,
-      showCloseIcon: true,
       persist: false,
       action: SnackBarAction(
         label: 'Finish',
