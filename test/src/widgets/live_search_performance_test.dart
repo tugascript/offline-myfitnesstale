@@ -381,4 +381,110 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'FoodSearchForm ignores echoed initialName so newer keystrokes and debounce survive',
+    (tester) async {
+      final submitted = <String>[];
+      Widget buildForm({required String initialName}) => MaterialApp(
+        home: Scaffold(
+          body: FoodSearchForm(
+            isLoading: false,
+            initialName: initialName,
+            initialCategory: null,
+            initialIsFavorite: false,
+            onSubmit:
+                ({
+                  required String name,
+                  required FoodCategory? category,
+                  required bool isFavorite,
+                }) {
+                  submitted.add(name);
+                },
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildForm(initialName: ''));
+      await tester.pump();
+
+      final input = find.byKey(const ValueKey('foods-search-input'));
+      await tester.enterText(input, 'oat');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(submitted, ['oat']);
+
+      // User types another character before the echoed rebuild arrives.
+      await tester.enterText(input, 'oats');
+      await tester.pump(const Duration(milliseconds: 50));
+
+      // Echoed rebuild from the first submit ('oat') arrives.
+      await tester.pumpWidget(buildForm(initialName: 'oat'));
+      await tester.pump();
+
+      final text = tester
+          .widget<TextFormField>(find.byType(TextFormField))
+          .controller!
+          .text;
+      expect(text, 'oats');
+
+      // Pending debounce for 'oats' must still fire.
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(submitted, ['oat', 'oats']);
+    },
+  );
+
+  testWidgets(
+    'FoodSearchForm ignores echoed initialCategory so a second filter change is not reverted',
+    (tester) async {
+      final submitted = <FoodCategory?>[];
+      Widget buildForm({required FoodCategory? initialCategory}) => MaterialApp(
+        home: Scaffold(
+          body: FoodSearchForm(
+            isLoading: false,
+            initialName: '',
+            initialCategory: initialCategory,
+            initialIsFavorite: false,
+            onSubmit:
+                ({
+                  required String name,
+                  required FoodCategory? category,
+                  required bool isFavorite,
+                }) {
+                  submitted.add(category);
+                },
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(buildForm(initialCategory: null));
+      await tester.pump();
+
+      await tester.tap(find.byKey(const ValueKey('foods-filters-toggle')));
+      await tester.pumpAndSettle();
+
+      // First filter change.
+      await tester.tap(find.byKey(const ValueKey('foods-filter-category')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meat and Poultry').last);
+      await tester.pumpAndSettle();
+      expect(submitted, [FoodCategory.meatAndPoultry]);
+
+      // Second filter change before rebuild from the first arrives.
+      await tester.tap(find.byKey(const ValueKey('foods-filter-category')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fruits').last);
+      await tester.pumpAndSettle();
+      expect(submitted, [FoodCategory.meatAndPoultry, FoodCategory.fruits]);
+
+      // Echoed rebuild from the first submit arrives.
+      await tester.pumpWidget(
+        buildForm(initialCategory: FoodCategory.meatAndPoultry),
+      );
+      await tester.pump();
+
+      // Control must remain on the user's latest choice.
+      expect(find.text('Fruits'), findsOneWidget);
+      expect(find.text('Meat and Poultry'), findsNothing);
+    },
+  );
 }

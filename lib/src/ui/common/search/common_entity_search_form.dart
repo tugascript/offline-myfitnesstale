@@ -87,9 +87,25 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm>
   late bool _isFavourite;
   CreatedBy? _createdBy;
 
+  String _signature({
+    required String name,
+    required Difficulty? difficulty,
+    required MuscleGroup? muscleGroup,
+    required int? equipmentId,
+    required bool isFavourite,
+    required CreatedBy? createdBy,
+  }) =>
+      '${name.trim()}|${difficulty?.name}|${widget.showMuscleGroup ? muscleGroup?.name : ''}|$equipmentId|$isFavourite|${createdBy?.name}';
+
   @override
-  String searchSignature() =>
-      '${searchName.trim()}|${_difficulty?.name}|${widget.showMuscleGroup ? _muscleGroup?.name : ''}|$_equipmentId|$_isFavourite|${_createdBy?.name}';
+  String searchSignature() => _signature(
+    name: searchName,
+    difficulty: _difficulty,
+    muscleGroup: _muscleGroup,
+    equipmentId: _equipmentId,
+    isFavourite: _isFavourite,
+    createdBy: _createdBy,
+  );
 
   @override
   void dispatchSearchSubmit() {
@@ -117,40 +133,67 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm>
   @override
   void didUpdateWidget(CommonEntitySearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    var changed = syncSearchName(oldWidget.initialName, widget.initialName);
-    if (oldWidget.initialDifficulty != widget.initialDifficulty &&
-        widget.initialDifficulty != _difficulty) {
-      _difficulty = widget.initialDifficulty;
-      changed = true;
-    }
+    var changed = false;
+    var muscleGroupModeChanged = false;
     if (oldWidget.showMuscleGroup && !widget.showMuscleGroup) {
       searchDebouncer.cancel();
       _muscleGroup = null;
-      resetSubmittedSignature(searchSignature());
+      muscleGroupModeChanged = true;
     } else if (!oldWidget.showMuscleGroup && widget.showMuscleGroup) {
       searchDebouncer.cancel();
       _muscleGroup = widget.initialMuscleGroup;
-      resetSubmittedSignature(searchSignature());
-    } else if (oldWidget.initialMuscleGroup != widget.initialMuscleGroup &&
-        widget.initialMuscleGroup != _muscleGroup) {
-      _muscleGroup = widget.initialMuscleGroup;
-      changed = true;
+      muscleGroupModeChanged = true;
     }
-    if (oldWidget.initialEquipmentId != widget.initialEquipmentId &&
-        widget.initialEquipmentId != _equipmentId) {
-      _equipmentId = widget.initialEquipmentId;
-      changed = true;
+
+    final oldSignature = _signature(
+      name: oldWidget.initialName,
+      difficulty: oldWidget.initialDifficulty,
+      muscleGroup: oldWidget.initialMuscleGroup,
+      equipmentId: oldWidget.initialEquipmentId,
+      isFavourite: oldWidget.initialIsFavorite,
+      createdBy: oldWidget.initialCreatedBy,
+    );
+    final newSignature = _signature(
+      name: widget.initialName,
+      difficulty: widget.initialDifficulty,
+      muscleGroup: widget.initialMuscleGroup,
+      equipmentId: widget.initialEquipmentId,
+      isFavourite: widget.initialIsFavorite,
+      createdBy: widget.initialCreatedBy,
+    );
+
+    if (oldSignature != newSignature && !isEchoedSubmit(newSignature)) {
+      if (syncSearchName(oldWidget.initialName, widget.initialName)) {
+        changed = true;
+      }
+      if (oldWidget.initialDifficulty != widget.initialDifficulty &&
+          widget.initialDifficulty != _difficulty) {
+        _difficulty = widget.initialDifficulty;
+        changed = true;
+      }
+      if (!muscleGroupModeChanged &&
+          oldWidget.initialMuscleGroup != widget.initialMuscleGroup &&
+          widget.initialMuscleGroup != _muscleGroup) {
+        _muscleGroup = widget.initialMuscleGroup;
+        changed = true;
+      }
+      if (oldWidget.initialEquipmentId != widget.initialEquipmentId &&
+          widget.initialEquipmentId != _equipmentId) {
+        _equipmentId = widget.initialEquipmentId;
+        changed = true;
+      }
+      if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
+          widget.initialIsFavorite != _isFavourite) {
+        _isFavourite = widget.initialIsFavorite;
+        changed = true;
+      }
+      if (oldWidget.initialCreatedBy != widget.initialCreatedBy &&
+          widget.initialCreatedBy != _createdBy) {
+        _createdBy = widget.initialCreatedBy;
+        changed = true;
+      }
     }
-    if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
-        widget.initialIsFavorite != _isFavourite) {
-      _isFavourite = widget.initialIsFavorite;
-      changed = true;
-    }
-    if (oldWidget.initialCreatedBy != widget.initialCreatedBy &&
-        widget.initialCreatedBy != _createdBy) {
-      _createdBy = widget.initialCreatedBy;
-      changed = true;
-    }
+
     if (widget.equipmentSelection != null &&
         widget.equipmentSelection!.isNotEmpty &&
         _equipmentId != null &&
@@ -158,7 +201,8 @@ class _CommonEntitySearchFormState extends State<CommonEntitySearchForm>
       _equipmentId = null;
       changed = true;
     }
-    if (changed) {
+
+    if (muscleGroupModeChanged || changed) {
       resetSubmittedSignature(searchSignature());
     }
   }
