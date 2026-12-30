@@ -237,11 +237,28 @@ final class SeedRepository implements Repository {
         }
       }
       if (pendingPacks.isEmpty) {
+        _logger.fine(
+          () =>
+              'Seed packs already up to date: requested=${packsToInstall.map((p) => p.value).join(',')}',
+        );
         return ok(
           await _buildStatuses(
             precheckedByPack,
             latestVersionByPack: resolvedLatestVersions,
           ),
+        );
+      }
+
+      final String? pendingPackNames = _logger.isLoggable(Level.INFO)
+          ? pendingPacks.map((p) => p.value).join(',')
+          : null;
+      final Stopwatch? stopwatch = pendingPackNames != null
+          ? (Stopwatch()..start())
+          : null;
+      if (pendingPackNames != null) {
+        _logger.info(
+          'Installing seed packs: packs=$pendingPackNames '
+          'source=${source.value} units=${units.value}',
         );
       }
 
@@ -432,12 +449,20 @@ final class SeedRepository implements Repository {
         }
       }
 
-      return await runInTransactionOrSavepoint(
+      final installResult = await runInTransactionOrSavepoint(
         dao: _seedPackDao,
         savepoint: 'mft_install_seed_packs',
         transaction: transaction,
         action: run,
       );
+      stopwatch?.stop();
+      if (installResult.isOk() && pendingPackNames != null) {
+        _logger.info(
+          'Installed seed packs: packs=$pendingPackNames '
+          'durationMs=${stopwatch?.elapsedMilliseconds ?? 0}',
+        );
+      }
+      return installResult;
     } on SeedPackCallbackException catch (callbackError) {
       return err(callbackError.error);
     } catch (error, stackTrace) {

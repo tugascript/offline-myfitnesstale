@@ -15,10 +15,12 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 
+import '../../../utils/log_formatting.dart';
 import '../../repositories/backup/backup_repository.dart';
 import '../../utils/enums.dart';
 import '../diagnostics/local_crash_log_service.dart';
@@ -46,17 +48,21 @@ Future<void> runScheduledBackupEntrypoint() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (!_backgroundLoggingInitialized) {
     _backgroundLoggingInitialized = true;
-    Logger.root.level = Level.INFO;
-    Logger.root.onRecord.listen((record) {
-      debugPrint(
-        '${record.level.name}: ${record.time}: ${record.loggerName}: ${record.message}',
-      );
-    });
+    Logger.root.level = kDebugMode ? Level.INFO : Level.OFF;
+    if (kDebugMode) {
+      Logger.root.onRecord.listen((record) {
+        debugPrint(formatLogRecord(record));
+      });
+    }
   }
   final logger = Logger('ScheduledBackupEntrypoint');
   final crashLogService = LocalCrashLogService.create();
+  final Stopwatch? stopwatch = logger.isLoggable(Level.SEVERE)
+      ? (Stopwatch()..start())
+      : null;
   var outcome = 'failure';
   BackupRepository? repository;
+  logger.info('Scheduled backup background entrypoint started');
 
   try {
     await DatabaseHelper().initialize();
@@ -65,8 +71,15 @@ Future<void> runScheduledBackupEntrypoint() async {
       isBackground: true,
       nativeLockAlreadyHeld: true,
     );
+    stopwatch?.stop();
     if (result.isOk()) {
       outcome = _workerOutcomeFor(result.value.outcome);
+      logger.info(
+        () =>
+            'Scheduled backup background entrypoint finished: '
+            'runOutcome=${result.value.outcome.name} workerOutcome=$outcome '
+            'durationMs=${stopwatch?.elapsedMilliseconds ?? 0}',
+      );
     } else {
       outcome = switch (result.error.type) {
         BackupErrorCode.wifiRequired ||
@@ -79,9 +92,21 @@ Future<void> runScheduledBackupEntrypoint() async {
         BackupErrorCode.passkeyMissing ||
         BackupErrorCode.invalidInput => 'failure',
       };
+      logger.warning(
+        () =>
+            'Scheduled backup background entrypoint returned error: '
+            'code=${result.error.type.name} workerOutcome=$outcome '
+            'durationMs=${stopwatch?.elapsedMilliseconds ?? 0}',
+      );
     }
   } catch (e, st) {
-    logger.severe('Scheduled backup background entrypoint failed', e, st);
+    stopwatch?.stop();
+    logger.severe(
+      () =>
+          'Scheduled backup background entrypoint failed after ${stopwatch?.elapsedMilliseconds ?? 0}ms',
+      e,
+      st,
+    );
     await crashLogService.recordError(e, st, source: 'scheduled_backup');
     outcome = 'retry';
   } finally {
@@ -90,8 +115,13 @@ Future<void> runScheduledBackupEntrypoint() async {
       await _workerCallbackChannel.invokeMethod<void>('complete', {
         'outcome': outcome,
       });
-    } catch (_) {
+    } catch (e, st) {
       // Host engine may already be tearing down on expiration.
+      logger.warning(
+        'Failed to report scheduled backup worker completion: workerOutcome=$outcome',
+        e,
+        st,
+      );
     }
   }
 }

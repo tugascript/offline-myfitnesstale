@@ -289,7 +289,8 @@ final class LocalCrashLogService {
         return files.sublist(0, maxLogFiles);
       }
       return files;
-    } catch (_) {
+    } catch (e, st) {
+      _logger.warning('Failed to list local crash logs', e, st);
       return const [];
     }
   });
