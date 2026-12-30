@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -26,22 +28,49 @@ class AppThumbnailFrame extends StatelessWidget {
   final Widget child;
   final bool compact;
   final double? size;
+  final Color? backgroundColor;
+  final Color? borderColor;
 
   const AppThumbnailFrame({
     super.key,
     required this.child,
     this.compact = false,
     this.size,
+    this.backgroundColor,
+    this.borderColor,
   });
+
+  /// Resolves the outer square dimension of [AppThumbnailFrame] for [context].
+  static double resolveSize(
+    BuildContext context, {
+    bool compact = false,
+    double? size,
+  }) {
+    if (size != null) return size;
+    final sizes = context.appSizes;
+    final useCompact =
+        compact || MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    return useCompact ? sizes.compactThumbnailSize : sizes.thumbnailSize;
+  }
+
+  /// Resolves the inner usable square dimension inside the 1px border and
+  /// optional [padding] without requiring a `LayoutBuilder`.
+  static double resolveInnerSize(
+    BuildContext context, {
+    bool compact = false,
+    double? size,
+    double padding = 0,
+  }) {
+    final resolved = resolveSize(context, compact: compact, size: size);
+    return math.max(0.0, resolved - 2.0 - (padding * 2.0));
+  }
 
   @override
   Widget build(BuildContext context) {
-    final sizes = context.appSizes;
     final colors = context.appColors;
-    final useCompact =
-        compact || MediaQuery.textScalerOf(context).scale(1) >= 1.5;
-    final resolvedSize =
-        size ?? (useCompact ? sizes.compactThumbnailSize : sizes.thumbnailSize);
+    final resolvedSize = resolveSize(context, compact: compact, size: size);
+    final resolvedBg = backgroundColor ?? colors.surfaceVariant;
+    final resolvedBorder = borderColor ?? colors.border;
 
     return Skeleton.replace(
       width: resolvedSize,
@@ -51,15 +80,15 @@ class AppThumbnailFrame extends StatelessWidget {
         height: resolvedSize,
         child: ColoredBox(color: colors.surfaceVariant),
       ),
-      child: Container(
-        width: resolvedSize,
-        height: resolvedSize,
-        clipBehavior: Clip.hardEdge,
-        decoration: BoxDecoration(
-          color: colors.surfaceVariant,
-          border: Border.all(color: colors.borderSubtle, width: 1),
+      child: SizedBox.square(
+        dimension: resolvedSize,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: resolvedBg,
+            border: Border.all(color: resolvedBorder, width: 1),
+          ),
+          child: ClipRect(child: child),
         ),
-        child: child,
       ),
     );
   }

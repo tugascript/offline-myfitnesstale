@@ -17,6 +17,8 @@
 
 import 'dart:math' as math;
 
+import 'package:equatable/equatable.dart';
+
 import '../../../models/sqlite/workout_plan_day_model.dart';
 import '../../../models/sqlite/workout_plan_week_model.dart';
 import '../../../models/sqlite/workout_plan_workout_model.dart';
@@ -39,6 +41,52 @@ typedef TemplateTreeIndex = ({
   Map<int, List<WorkoutPlanDay>> daysByWeekId,
   Map<int, List<WorkoutPlanWorkout>> workoutsByDayId,
 });
+
+enum WorkoutPlanDayCadenceState {
+  completed,
+  missed,
+  scheduled,
+  optional,
+  rest,
+  empty,
+}
+
+final class WorkoutPlanDayCadence extends Equatable {
+  final int dayNum;
+  final WorkoutPlanDayCadenceState state;
+  final bool isToday;
+
+  const WorkoutPlanDayCadence({
+    required this.dayNum,
+    required this.state,
+    required this.isToday,
+  });
+
+  @override
+  List<Object?> get props => [dayNum, state, isToday];
+}
+
+final class WorkoutPlanWeekCadence extends Equatable {
+  final int weekNum;
+  final List<WorkoutPlanDayCadence> days;
+  final bool isCalendarToday;
+  final bool isBannerForCalendarToday;
+
+  const WorkoutPlanWeekCadence({
+    required this.weekNum,
+    required this.days,
+    required this.isCalendarToday,
+    required this.isBannerForCalendarToday,
+  });
+
+  @override
+  List<Object?> get props => [
+    weekNum,
+    days,
+    isCalendarToday,
+    isBannerForCalendarToday,
+  ];
+}
 
 abstract final class WorkoutPlanScheduleUtils {
   static const int maxFixedDaysPerWeek = 7;
@@ -976,6 +1024,22 @@ abstract final class WorkoutPlanScheduleUtils {
       );
     }
 
+    final index = _RecordIndex.fromRecord(workoutPlanRecord);
+    return _resolveEffectiveProgressIndexed(
+      weeks: weeks,
+      calendarWeekNum: calendarWeekNum,
+      calendarDayNum: calendarDayNum,
+      index: index,
+    );
+  }
+
+  static ({int currentWeekNum, int relativeDayIndex})
+  _resolveEffectiveProgressIndexed({
+    required List<WorkoutPlanWeekDto> weeks,
+    required int calendarWeekNum,
+    required int calendarDayNum,
+    required _RecordIndex index,
+  }) {
     final maxWeek = _lastWeek(weeks);
     if (maxWeek == 0 || calendarWeekNum > maxWeek) {
       return (
@@ -984,7 +1048,6 @@ abstract final class WorkoutPlanScheduleUtils {
       );
     }
     final hasAnyRequiredDays = _hasAnyRequiredDays(weeks);
-    final index = _RecordIndex.fromRecord(workoutPlanRecord);
 
     int effectiveWeek = calendarWeekNum;
     bool foundUnfinishedWeek = false;
@@ -1065,6 +1128,111 @@ abstract final class WorkoutPlanScheduleUtils {
     }
 
     return (currentWeekNum: effectiveWeek, relativeDayIndex: calendarDayNum);
+  }
+
+  /// Resolves the 7-day cadence view for the active week matching
+  /// `ActiveWorkoutPlanScheduleCard`'s group/week selection and day precedence,
+  /// constructing [_RecordIndex] exactly once.
+  static WorkoutPlanWeekCadence? resolveWeekCadence({
+    required List<WorkoutPlanWeekDto>? weeks,
+    required WorkoutPlanRecordDto? record,
+    DateTime? now,
+  }) {
+    if (weeks == null || weeks.isEmpty) {
+      return null;
+    }
+
+    final index = _RecordIndex.fromRecord(record);
+    final (week: calendarWeekNum, day: calendarDayNum) = record != null
+        ? calendarPosition(record.startedAt, now: now)
+        : (week: 1, day: 1);
+
+    final effective = record == null
+        ? (currentWeekNum: calendarWeekNum, relativeDayIndex: calendarDayNum)
+        : _resolveEffectiveProgressIndexed(
+            weeks: weeks,
+            calendarWeekNum: calendarWeekNum,
+            calendarDayNum: calendarDayNum,
+            index: index,
+          );
+
+    final matchedBlock = _blockFor(weeks, effective.currentWeekNum);
+    final group = matchedBlock ?? weeks.first;
+    final displayedWeekNum = matchedBlock != null
+        ? effective.currentWeekNum
+        : group.startWeek;
+
+    final projected = resolveDaysForWeek(
+      week: group,
+      weekNum: displayedWeekNum,
+    );
+    final byDay = {for (final d in projected) d.day: d};
+
+    final days = [
+      for (int dayNum = 1; dayNum <= maxFixedDaysPerWeek; dayNum++)
+        WorkoutPlanDayCadence(
+          dayNum: dayNum,
+          state: _classifyCadenceDay(
+            day: byDay[dayNum],
+            displayedWeekNum: displayedWeekNum,
+            dayNum: dayNum,
+            effective: effective,
+            index: index,
+          ),
+          isToday:
+              displayedWeekNum == effective.currentWeekNum &&
+              dayNum == effective.relativeDayIndex,
+        ),
+    ];
+
+    final todayCell = days.where((d) => d.isToday).firstOrNull;
+    final isCalendarToday =
+        todayCell != null &&
+        effective.currentWeekNum == calendarWeekNum &&
+        effective.relativeDayIndex == calendarDayNum;
+    final isBannerForCalendarToday =
+        todayCell != null &&
+        isCalendarToday &&
+        todayCell.state != WorkoutPlanDayCadenceState.rest &&
+        todayCell.state != WorkoutPlanDayCadenceState.completed &&
+        todayCell.state != WorkoutPlanDayCadenceState.empty;
+
+    return WorkoutPlanWeekCadence(
+      weekNum: displayedWeekNum,
+      days: days,
+      isCalendarToday: isCalendarToday,
+      isBannerForCalendarToday: isBannerForCalendarToday,
+    );
+  }
+
+  static WorkoutPlanDayCadenceState _classifyCadenceDay({
+    required WorkoutPlanDayDto? day,
+    required int displayedWeekNum,
+    required int dayNum,
+    required ({int currentWeekNum, int relativeDayIndex}) effective,
+    required _RecordIndex index,
+  }) {
+    if (day == null) return WorkoutPlanDayCadenceState.empty;
+    if (day.isRestDay) return WorkoutPlanDayCadenceState.rest;
+    if (_dayWorkoutCount(day) == 0) return WorkoutPlanDayCadenceState.empty;
+    if (index.finishedDays.contains((displayedWeekNum, day.day)) ||
+        _isDayFinishedIndexed(
+          day: day,
+          weekNum: displayedWeekNum,
+          index: index,
+        )) {
+      return WorkoutPlanDayCadenceState.completed;
+    }
+    final isPast =
+        displayedWeekNum < effective.currentWeekNum ||
+        (displayedWeekNum == effective.currentWeekNum &&
+            dayNum < effective.relativeDayIndex);
+    if (isDayRequired(day) && isPast) {
+      return WorkoutPlanDayCadenceState.missed;
+    }
+    return isDayOptional(day)
+        ? WorkoutPlanDayCadenceState.optional
+        : WorkoutPlanDayCadenceState.scheduled;
   }
 }
 

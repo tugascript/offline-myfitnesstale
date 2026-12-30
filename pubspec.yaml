@@ -97,6 +97,9 @@ flutter:
     - assets/svgs/categories/
     - assets/svgs/empty_states/
     - assets/svgs/navigation/
+    - assets/svgs/cardio/
+    - assets/svgs/equipment/
+    - assets/svgs/nutrition/
     - THIRD_PARTY_LICENSES.md
     - assets/fonts/
     - assets/seeds/
