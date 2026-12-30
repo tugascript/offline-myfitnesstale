@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linecap="square" stroke-linejoin="miter">
+  <polygon points="43.8,14.5 41.2,17.2 37.5,17.2 34.8,14.5 34.8,10.8 37.5,8.2 41.2,8.2 43.8,10.8" fill="#111111"/>
+  <polygon points="33,18.5 40,21.5 31.5,36 23.5,32.5" fill="#FF6B00"/>
+  <path d="M35 21.5 L43.5 27.5 L51 24.5" stroke="#111111" stroke-width="3.4"/>
+  <path d="M34 20.5 L24 23 L17.5 29" stroke="#111111" stroke-width="3.4"/>
+  <path d="M29.5 33 L42.5 38.5 L39.5 52" stroke="#111111" stroke-width="4"/>
+  <line x1="39.5" y1="52" x2="46.5" y2="52" stroke="#111111" stroke-width="3.2"/>
+  <path d="M25.5 33.5 L18 43 L9.5 41.5" stroke="#111111" stroke-width="3.8"/>
+  <line x1="9.5" y1="41.5" x2="8.5" y2="46.5" stroke="#111111" stroke-width="2.8"/>
+  <line x1="8" y1="18" x2="18" y2="18" stroke="#777777" stroke-width="1.8"/>
+  <line x1="6" y1="24" x2="13" y2="24" stroke="#777777" stroke-width="1.6"/>
+  <line x1="12" y1="55.5" x2="54" y2="55.5" stroke="#777777" stroke-width="1.6" stroke-dasharray="5 3"/>
+</svg>
