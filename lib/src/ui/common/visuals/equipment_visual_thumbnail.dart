@@ -30,7 +30,7 @@ class EquipmentVisualThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return EntityVisualThumbnail.emblem(
+    return EntityVisualThumbnail(
       picture: equipment.picture,
       resolveAssetPath: () =>
           EquipmentSvgResolver.resolveAssetPath(equipment.name),

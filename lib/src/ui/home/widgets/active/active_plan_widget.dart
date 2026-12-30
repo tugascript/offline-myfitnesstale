@@ -251,29 +251,7 @@ class ActivePlanWidget extends StatelessWidget {
     required WorkoutPlanDayCadence day,
     required bool isCalendarToday,
   }) {
-    final (cellState, stateText) = switch (day.state) {
-      WorkoutPlanDayCadenceState.completed => (
-        AppCadenceCellState.completed,
-        'completed',
-      ),
-      WorkoutPlanDayCadenceState.missed => (
-        AppCadenceCellState.missed,
-        'missed',
-      ),
-      WorkoutPlanDayCadenceState.scheduled => (
-        AppCadenceCellState.scheduled,
-        'scheduled',
-      ),
-      WorkoutPlanDayCadenceState.optional => (
-        AppCadenceCellState.optional,
-        'optional',
-      ),
-      WorkoutPlanDayCadenceState.rest => (AppCadenceCellState.rest, 'rest day'),
-      WorkoutPlanDayCadenceState.empty => (
-        AppCadenceCellState.empty,
-        'not scheduled',
-      ),
-    };
+    final cellState = AppCadenceCellState.values.byName(day.state.name);
     final dayRole = day.isToday
         ? (isCalendarToday ? 'today, ' : 'up next, ')
         : '';
@@ -281,7 +259,8 @@ class ActivePlanWidget extends StatelessWidget {
       label: 'D${day.dayNum}',
       state: cellState,
       isToday: day.isToday,
-      semanticsLabel: 'Week $weekNum Day ${day.dayNum}, $dayRole$stateText',
+      semanticsLabel:
+          'Week $weekNum Day ${day.dayNum}, $dayRole${cellState.semanticLabel}',
     );
   }
 }

@@ -15,8 +15,6 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repositories/core/dtos/picture_dto.dart';
@@ -24,8 +22,8 @@ import '../../core/design_system/design_system.dart';
 import '../media/app_picture.dart';
 import '../media/entity_thumbnail.dart';
 
-/// Internal shared wrapper unifying offline-photo [EntityThumbnail] and
-/// framed blueprint SVG fallbacks across domain list-card thumbnails.
+/// Shared wrapper unifying offline-photo [EntityThumbnail] and framed
+/// blueprint SVG fallbacks across domain list-card thumbnails.
 ///
 /// Defers fallback widget and resolver evaluation on photo-backed cards via
 /// [EntityThumbnail.errorFallbackBuilder] and avoids duplicate
@@ -33,36 +31,23 @@ import '../media/entity_thumbnail.dart';
 class EntityVisualThumbnail extends StatelessWidget {
   final PictureDto? picture;
   final WidgetBuilder? fallbackBuilder;
+  final String? assetPath;
   final String Function()? resolveAssetPath;
   final Color? accentColor;
 
   const EntityVisualThumbnail({
     super.key,
     this.picture,
-    required this.fallbackBuilder,
-  }) : resolveAssetPath = null,
-       accentColor = null;
-
-  const EntityVisualThumbnail.emblem({
-    super.key,
-    this.picture,
-    required this.resolveAssetPath,
+    this.fallbackBuilder,
+    this.assetPath,
+    this.resolveAssetPath,
     this.accentColor,
-  }) : fallbackBuilder = null;
-
-  static String _constPath(String path) => path;
-
-  factory EntityVisualThumbnail.asset({
-    Key? key,
-    PictureDto? picture,
-    required String assetPath,
-    Color? accentColor,
-  }) => EntityVisualThumbnail.emblem(
-    key: key,
-    picture: picture,
-    resolveAssetPath: () => _constPath(assetPath),
-    accentColor: accentColor,
-  );
+  }) : assert(
+         fallbackBuilder != null ||
+             assetPath != null ||
+             resolveAssetPath != null,
+         'Provide fallbackBuilder, assetPath, or resolveAssetPath.',
+       );
 
   @override
   Widget build(BuildContext context) {
@@ -88,11 +73,16 @@ class EntityVisualThumbnail extends StatelessWidget {
 
   Widget _buildEmblem(BuildContext context, double frameSize) {
     final padding = context.appSizes.eighthPadding;
-    final innerSize = math.max(0.0, frameSize - 2.0 - (padding * 2.0));
+    final innerSize = AppThumbnailFrame.resolveInnerSize(
+      context,
+      size: frameSize,
+      padding: padding,
+    );
+    final resolvedPath = assetPath ?? resolveAssetPath?.call() ?? '';
     return Padding(
       padding: EdgeInsets.all(padding),
       child: AppIllustration.emblem(
-        assetPath: resolveAssetPath!(),
+        assetPath: resolvedPath,
         size: innerSize,
         accentColor: accentColor,
         excludeFromSemantics: true,

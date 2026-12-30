@@ -151,7 +151,7 @@ BreakPoint ratios: `xs` (<600dp: `0.8`), `sm` (≥600dp: `0.9`), `md` (≥900dp:
 | Square thumbnail frame for list-card leading images | `AppThumbnailFrame(size:, backgroundColor:, borderColor:, child:)` (default `sizes.thumbnailSize`, compacting to `sizes.compactThumbnailSize` when `compact: true` or text scale >= 1.5x; `AppThumbnailFrame.resolveInnerSize(...)` computes exact child SVG sizes without `LayoutBuilder`) | `design_system.dart` |
 | Read-only 7-day cadence strip | `AppCadenceGrid(cells:)` + `AppCadenceCell` + `AppCadenceCellState` | `design_system.dart` |
 | Segmented gauge / stacked ratio bar | `AppSegmentedGauge`, `AppStackedRatioBar` | `design_system.dart` |
-| Domain list-card fallback thumbnails | `ExerciseVisualThumbnail`, `WorkoutVisualThumbnail`, `EquipmentVisualThumbnail`, `WorkoutPlanVisualThumbnail`, `FoodCategoryThumbnail`, `RecipeVisualThumbnail`, `MiniMusclesThumbnail` | `common.dart` |
+| Domain list-card fallback thumbnails | `EntityVisualThumbnail`, `ExerciseVisualThumbnail`, `WorkoutVisualThumbnail`, `EquipmentVisualThumbnail`, `FoodCategoryThumbnail`, `MiniMusclesThumbnail` | `common.dart` |
 | Macro nutrient colors & P/C/F calorie-weighted strip | `MacroColors`, `MacroRatioStrip` | `common.dart` |
 | Horizontal paged carousel | `AppCarousel` | `design_system.dart` |
 | Infinite-scroll list / grid | `AppPaginatedList<T>` / `AppPaginatedGrid<T>` | `design_system.dart` |
@@ -250,7 +250,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture` (supports `showBorder`, `compactFallback`, `cacheHeight`, `allowNetwork`, and `AppPicture.hasValidPicture`), `EntityPictureFormField` (shared None / URL / Upload+4:3 Crop picker with `keyPrefix`), `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
 - **Presentation Mappers (`utils/`)**: `CreatedByPresentation`, `ProgressStatusPresentation`, `WeightGoalPhasePresentation`, `MacroColors` (Protein: `info`, Carbs: `accentTeal`, Fat: `accentPurple`).
-- **Visuals (`visuals/`)**: `MacroRatioStrip` (calorie-weighted `4P + 4C + 9F` ratio bar built on `AppStackedRatioBar` and `MacroColors`), `MiniMusclesThumbnail` (compact legend-free `muscles-front-back.svg` using `AppColorsExtension` `musclePrimary`/`muscleSecondary`/`muscleNeutral`/`muscleOutline` tokens; `framed: false` for `EntityThumbnail.errorFallback`), `CardioSvgResolver`, `EquipmentSvgResolver`, `ExerciseVisualThumbnail`, `WorkoutVisualThumbnail`, `EquipmentVisualThumbnail`, `WorkoutPlanVisualThumbnail`, `FoodCategoryThumbnail`, `RecipeVisualThumbnail`.
+- **Visuals (`visuals/`)**: `MacroRatioStrip` (calorie-weighted `4P + 4C + 9F` ratio bar built on `AppStackedRatioBar` and `MacroColors`), `EntityVisualThumbnail` (shared photo-vs-SVG wrapper using `EntityThumbnail.errorFallbackBuilder`), `MiniMusclesThumbnail` (compact legend-free `muscles-front-back.svg` using `AppColorsExtension` `musclePrimary`/`muscleSecondary`/`muscleNeutral`/`muscleOutline` tokens; `framed: false` for `EntityThumbnail.errorFallbackBuilder`), `CardioSvgResolver`, `EquipmentSvgResolver`, `ExerciseVisualThumbnail`, `WorkoutVisualThumbnail`, `EquipmentVisualThumbnail`, `FoodCategoryThumbnail`.
 
 ---
 

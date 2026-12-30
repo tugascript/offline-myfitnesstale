@@ -1175,7 +1175,6 @@ abstract final class WorkoutPlanScheduleUtils {
           state: _classifyCadenceDay(
             day: byDay[dayNum],
             displayedWeekNum: displayedWeekNum,
-            dayNum: dayNum,
             effective: effective,
             index: index,
           ),
@@ -1191,7 +1190,6 @@ abstract final class WorkoutPlanScheduleUtils {
         effective.currentWeekNum == calendarWeekNum &&
         effective.relativeDayIndex == calendarDayNum;
     final isBannerForCalendarToday =
-        todayCell != null &&
         isCalendarToday &&
         todayCell.state != WorkoutPlanDayCadenceState.rest &&
         todayCell.state != WorkoutPlanDayCadenceState.completed &&
@@ -1208,7 +1206,6 @@ abstract final class WorkoutPlanScheduleUtils {
   static WorkoutPlanDayCadenceState _classifyCadenceDay({
     required WorkoutPlanDayDto? day,
     required int displayedWeekNum,
-    required int dayNum,
     required ({int currentWeekNum, int relativeDayIndex}) effective,
     required _RecordIndex index,
   }) {
@@ -1226,7 +1223,7 @@ abstract final class WorkoutPlanScheduleUtils {
     final isPast =
         displayedWeekNum < effective.currentWeekNum ||
         (displayedWeekNum == effective.currentWeekNum &&
-            dayNum < effective.relativeDayIndex);
+            day.day < effective.relativeDayIndex);
     if (isDayRequired(day) && isPast) {
       return WorkoutPlanDayCadenceState.missed;
     }

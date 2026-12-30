@@ -21,7 +21,17 @@ import 'package:skeletonizer/skeletonizer.dart';
 
 import '../../tokens/build_context_tokens.dart';
 
-enum AppCadenceCellState { completed, missed, scheduled, optional, rest, empty }
+enum AppCadenceCellState {
+  completed('completed'),
+  missed('missed'),
+  scheduled('scheduled'),
+  optional('optional'),
+  rest('rest day'),
+  empty('not scheduled');
+
+  final String semanticLabel;
+  const AppCadenceCellState(this.semanticLabel);
+}
 
 @immutable
 final class AppCadenceCell extends Equatable {
@@ -68,6 +78,24 @@ class AppCadenceGrid extends StatelessWidget {
 }
 
 class _CadenceCellWidget extends StatelessWidget {
+  static const double _defaultBorderWidth = 1.0;
+  static const double _statusBorderWidth = 1.5;
+  static const double _todayBorderWidth = 2.0;
+
+  static const double _completedBgAlpha = 0.15;
+  static const double _completedBorderAlpha = 0.7;
+  static const double _missedBgAlpha = 0.15;
+  static const double _missedBorderAlpha = 0.7;
+  static const double _scheduledBgAlpha = 0.10;
+  static const double _scheduledBorderAlpha = 0.40;
+  static const double _optionalBgAlpha = 0.12;
+  static const double _optionalBorderAlpha = 0.55;
+  static const double _restBgAlpha = 0.35;
+  static const double _emptyBorderAlpha = 0.5;
+
+  static const double _emptyDashWidthFactor = 0.6;
+  static const double _emptyDashHeightFactor = 1.5;
+
   final AppCadenceCell cell;
 
   const _CadenceCellWidget({required this.cell});
@@ -79,43 +107,48 @@ class _CadenceCellWidget extends StatelessWidget {
 
     final (:bg, :borderColor, :borderWidth, :indicator) = switch (cell.state) {
       AppCadenceCellState.completed => (
-        bg: colors.success.withValues(alpha: 0.15),
-        borderColor: colors.success.withValues(alpha: 0.7),
-        borderWidth: 1.5,
+        bg: colors.success.withValues(alpha: _completedBgAlpha),
+        borderColor: colors.success.withValues(alpha: _completedBorderAlpha),
+        borderWidth: _statusBorderWidth,
         indicator: Icon(Icons.check, size: sizes.iconXs, color: colors.success),
       ),
       AppCadenceCellState.missed => (
-        bg: colors.warning.withValues(alpha: 0.15),
-        borderColor: colors.warning.withValues(alpha: 0.7),
-        borderWidth: 1.5,
+        bg: colors.warning.withValues(alpha: _missedBgAlpha),
+        borderColor: colors.warning.withValues(alpha: _missedBorderAlpha),
+        borderWidth: _statusBorderWidth,
         indicator: Icon(Icons.close, size: sizes.iconXs, color: colors.warning),
       ),
       AppCadenceCellState.scheduled => (
-        bg: colors.primaryEmphasis.withValues(alpha: 0.10),
-        borderColor: colors.primaryEmphasis.withValues(alpha: 0.40),
-        borderWidth: 1.0,
+        bg: colors.primaryEmphasis.withValues(alpha: _scheduledBgAlpha),
+        borderColor: colors.primaryEmphasis.withValues(
+          alpha: _scheduledBorderAlpha,
+        ),
+        borderWidth: _defaultBorderWidth,
         indicator: SizedBox.square(
           dimension: sizes.legendSwatchSize,
           child: ColoredBox(color: colors.primaryEmphasis),
         ),
       ),
       AppCadenceCellState.optional => (
-        bg: colors.accentAmber.withValues(alpha: 0.12),
-        borderColor: colors.accentAmber.withValues(alpha: 0.55),
-        borderWidth: 1.0,
+        bg: colors.accentAmber.withValues(alpha: _optionalBgAlpha),
+        borderColor: colors.accentAmber.withValues(alpha: _optionalBorderAlpha),
+        borderWidth: _defaultBorderWidth,
         indicator: SizedBox.square(
           dimension: sizes.legendSwatchSize,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              border: Border.all(color: colors.accentAmber, width: 1.5),
+              border: Border.all(
+                color: colors.accentAmber,
+                width: _statusBorderWidth,
+              ),
             ),
           ),
         ),
       ),
       AppCadenceCellState.rest => (
-        bg: colors.surfaceVariant.withValues(alpha: 0.35),
+        bg: colors.surfaceVariant.withValues(alpha: _restBgAlpha),
         borderColor: colors.borderSubtle,
-        borderWidth: 1.0,
+        borderWidth: _defaultBorderWidth,
         indicator: Icon(
           Icons.snooze,
           size: sizes.iconXs,
@@ -124,11 +157,11 @@ class _CadenceCellWidget extends StatelessWidget {
       ),
       AppCadenceCellState.empty => (
         bg: Colors.transparent,
-        borderColor: colors.borderSubtle.withValues(alpha: 0.5),
-        borderWidth: 1.0,
+        borderColor: colors.borderSubtle.withValues(alpha: _emptyBorderAlpha),
+        borderWidth: _defaultBorderWidth,
         indicator: SizedBox(
-          width: sizes.iconXs * 0.6,
-          height: sizes.gaugeBorderWidth * 1.5,
+          width: sizes.iconXs * _emptyDashWidthFactor,
+          height: sizes.gaugeBorderWidth * _emptyDashHeightFactor,
           child: ColoredBox(color: colors.textSubtle),
         ),
       ),
@@ -136,7 +169,7 @@ class _CadenceCellWidget extends StatelessWidget {
 
     final border = Border.all(
       color: cell.isToday ? colors.primaryEmphasis : borderColor,
-      width: cell.isToday ? 2 : borderWidth,
+      width: cell.isToday ? _todayBorderWidth : borderWidth,
     );
 
     return Semantics(

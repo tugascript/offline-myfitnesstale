@@ -31,7 +31,7 @@ abstract final class CardioSvgResolver {
     rules: const [
       (r'\brow(?:er|ing|s)?\b', 'assets/svgs/cardio/rowing.svg'),
       (
-        r'\bcycl|\bbicycl|\bbike|\bair\s*bike|\bspin',
+        r'\b(?:bi)?cycl|\b(?:air\s*)?bike|\bspin',
         'assets/svgs/cardio/cycling.svg',
       ),
       (r'\bskip|\bjump[\s-]?ropes?\b', 'assets/svgs/cardio/jump_rope.svg'),
