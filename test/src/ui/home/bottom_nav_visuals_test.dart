@@ -31,6 +31,7 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_p
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_week_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -52,7 +53,14 @@ import 'package:myfitnesstale/src/utils/nullable.dart';
 
 class _FakeWorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState>
     implements WorkoutPlanRecordCubit {
-  _FakeWorkoutPlanRecordCubit(super.initialState);
+  _FakeWorkoutPlanRecordCubit(super.initialState, {this.onGetTodaysWorkout});
+
+  final VoidCallback? onGetTodaysWorkout;
+
+  @override
+  Future<void> getTodaysWorkout() async {
+    onGetTodaysWorkout?.call();
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -412,4 +420,191 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'ActivePlanWidget keeps grid, label, and workout synced across day rollover and resume',
+    (tester) async {
+      final startedAt = DateTime(2026, 1, 1, 9, 0);
+      var now = startedAt.add(const Duration(hours: 23, minutes: 59));
+      const d1Workout = WorkoutDto(
+        id: 1,
+        name: 'Day One Push',
+        muscleGroups: {MuscleGroup.push},
+        muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        difficulty: Difficulty.beginner,
+        version: 1,
+        isFavorite: false,
+        totalSets: 9,
+        totalReps: 72,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+      );
+      const d2Workout = WorkoutDto(
+        id: 2,
+        name: 'Day Two Pull',
+        muscleGroups: {MuscleGroup.pull},
+        muscles: TargetMuscles(primary: {Muscle.lats}, secondary: {}),
+        difficulty: Difficulty.beginner,
+        version: 1,
+        isFavorite: false,
+        totalSets: 9,
+        totalReps: 72,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+      );
+      const rolloverPlan = WorkoutPlanDto(
+        id: 10,
+        name: 'Rollover Plan',
+        difficulty: Difficulty.beginner,
+        scheduleType: WorkoutPlanScheduleType.fixed,
+        totalWeeks: 1,
+        totalDays: 2,
+        totalWorkouts: 2,
+        currentVersion: 1,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        weeks: [
+          WorkoutPlanWeekDto(
+            id: 1,
+            planVersion: 1,
+            startWeek: 1,
+            endWeek: 1,
+            totalDays: 2,
+            totalWorkouts: 2,
+            scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+            days: [
+              WorkoutPlanDayDto(
+                id: 1,
+                planVersion: 1,
+                day: 1,
+                isRestDay: false,
+                totalWorkouts: 1,
+                planWorkouts: [
+                  WorkoutPlanWorkoutDto(
+                    id: 1,
+                    planVersion: 1,
+                    position: 0,
+                    workoutId: 1,
+                    workout: d1Workout,
+                  ),
+                ],
+              ),
+              WorkoutPlanDayDto(
+                id: 2,
+                planVersion: 1,
+                day: 2,
+                isRestDay: false,
+                totalWorkouts: 1,
+                planWorkouts: [
+                  WorkoutPlanWorkoutDto(
+                    id: 2,
+                    planVersion: 1,
+                    position: 0,
+                    workoutId: 2,
+                    workout: d2Workout,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final record = WorkoutPlanRecordDto(
+        id: 1,
+        workoutPlanId: 10,
+        workoutPlanVersion: 1,
+        currentWeek: 1,
+        currentDay: 1,
+        currentWorkoutPosition: 0,
+        startedAt: startedAt,
+        status: ProgressStatus.inProgress,
+        weeks: const [],
+      );
+
+      late _FakeWorkoutPlanRecordCubit cubit;
+      cubit = _FakeWorkoutPlanRecordCubit(
+        WorkoutPlanRecordState.initial().copyWith(
+          currentPlanRecord: CurrentWorkoutPlanRecordState(
+            currentPlanRecord: record,
+            workoutPlan: rolloverPlan,
+            todaysWorkouts: const [d1Workout],
+            currentWeek: 1,
+            currentDay: 1,
+            workoutIndex: 0,
+            completedWorkouts: 0,
+            totalWorkouts: 2,
+            snapshotAt: now,
+            selectedWorkoutWeek: 1,
+            selectedWorkoutDay: 1,
+          ),
+        ),
+        onGetTodaysWorkout: () {
+          final pos = WorkoutPlanScheduleUtils.calendarPosition(
+            startedAt,
+            now: now,
+          );
+          final isOverrun = pos.week > rolloverPlan.totalWeeks;
+          final nextWorkouts = isOverrun
+              ? const <WorkoutDto>[]
+              : [pos.day == 1 ? d1Workout : d2Workout];
+          cubit.emit(
+            cubit.state.copyWith(
+              currentPlanRecord: cubit.state.currentPlanRecord.copyWith(
+                todaysWorkouts: nextWorkouts,
+                snapshotAt: Nullable(now),
+                selectedWorkoutWeek: Nullable(isOverrun ? null : pos.week),
+                selectedWorkoutDay: Nullable(isOverrun ? null : pos.day),
+              ),
+            ),
+          );
+        },
+      );
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(
+        BlocProvider<WorkoutPlanRecordCubit>.value(
+          value: cubit,
+          child: MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ActivePlanWidget(showTitle: false, clock: () => now),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text("Today's Workout"), findsOneWidget);
+      expect(find.text('Day One Push'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Week 1 Day 1, today, scheduled'),
+        findsOneWidget,
+      );
+
+      // Cross 24h boundary and resume app.
+      now = startedAt.add(const Duration(hours: 24, minutes: 1));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text("Today's Workout"), findsOneWidget);
+      expect(find.text('Day Two Pull'), findsOneWidget);
+      expect(find.text('Day One Push'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Week 1 Day 2, today, scheduled'),
+        findsOneWidget,
+      );
+
+      // Cross plan overrun boundary and resume app.
+      now = startedAt.add(const Duration(days: 10));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Day Two Pull'), findsNothing);
+      expect(find.text("Today's Workout"), findsNothing);
+      expect(find.text('Next Workout'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

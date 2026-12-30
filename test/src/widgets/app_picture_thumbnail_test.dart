@@ -175,5 +175,89 @@ void main() {
         isTrue,
       );
     });
+
+    testWidgets(
+      'AppThumbnailFrame reserves 1px border inset on normal and compact frames',
+      (tester) async {
+        const childKey = ValueKey('opaque-frame-child');
+        await tester.pumpWidget(
+          _wrap(
+            const AppThumbnailFrame(
+              size: 48,
+              borderColor: Color(0xFFFF0000),
+              child: ColoredBox(key: childKey, color: Color(0xFF0000FF)),
+            ),
+          ),
+        );
+        expect(
+          tester.getSize(find.byType(AppThumbnailFrame)),
+          const Size(48, 48),
+        );
+        expect(tester.getSize(find.byKey(childKey)), const Size(46, 46));
+
+        const compactKey = ValueKey('opaque-compact-child');
+        await tester.pumpWidget(
+          _wrap(
+            const AppThumbnailFrame(
+              compact: true,
+              borderColor: Color(0xFFFF0000),
+              child: ColoredBox(key: compactKey, color: Color(0xFF0000FF)),
+            ),
+          ),
+        );
+        final outer = tester.getSize(find.byType(AppThumbnailFrame));
+        final inner = tester.getSize(find.byKey(compactKey));
+        expect(inner, Size(outer.width - 2, outer.height - 2));
+      },
+    );
+
+    testWidgets(
+      'AppPicture reserves border inset only when showBorder is true',
+      (tester) async {
+        const borderedKey = ValueKey('bordered-fallback');
+        const borderlessKey = ValueKey('borderless-fallback');
+        await tester.pumpWidget(
+          _wrap(
+            SizedBox.square(
+              dimension: 60,
+              child: AppPicture(
+                picture: const PictureDto(
+                  storage: PictureStorage.files,
+                  uri: '',
+                ),
+                aspectRatio: 1.0,
+                showBorder: true,
+                errorFallbackBuilder: (_) => const ColoredBox(
+                  key: borderedKey,
+                  color: Color(0xFF00FF00),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.getSize(find.byKey(borderedKey)), const Size(58.5, 58.5));
+
+        await tester.pumpWidget(
+          _wrap(
+            SizedBox.square(
+              dimension: 60,
+              child: AppPicture(
+                picture: const PictureDto(
+                  storage: PictureStorage.files,
+                  uri: '',
+                ),
+                aspectRatio: 1.0,
+                showBorder: false,
+                errorFallbackBuilder: (_) => const ColoredBox(
+                  key: borderlessKey,
+                  color: Color(0xFF00FF00),
+                ),
+              ),
+            ),
+          ),
+        );
+        expect(tester.getSize(find.byKey(borderlessKey)), const Size(60, 60));
+      },
+    );
   });
 }

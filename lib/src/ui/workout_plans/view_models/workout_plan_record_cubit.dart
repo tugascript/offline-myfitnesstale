@@ -42,16 +42,26 @@ import '../../../utils/result.dart';
 import '../../core/view_models/states/common_state.dart';
 import './states/workout_plan_record_state.dart';
 
+typedef _ResolvedBannerWorkouts = ({
+  List<WorkoutDto> workouts,
+  int? week,
+  int? day,
+  DateTime snapshotAt,
+});
+
 class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
   final WorkoutPlanRecordRepository _workoutPlanRecordService;
   final WorkoutPlanRepository _workoutPlanService;
+  final DateTime Function() _clock;
 
   WorkoutPlanRecordCubit({
     required WorkoutPlanRecordRepository workoutPlanRecordRepository,
     required WorkoutPlanRepository workoutPlanRepository,
     WorkoutRecordRepository? workoutRecordRepository,
+    DateTime Function()? clock,
   }) : _workoutPlanRecordService = workoutPlanRecordRepository,
        _workoutPlanService = workoutPlanRepository,
+       _clock = clock ?? DateTime.now,
        super(WorkoutPlanRecordState.initial());
 
   final Logger _logger = Logger('WorkoutPlanRecordCubit');
@@ -462,12 +472,12 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     final updatedRecord = workoutResult.value;
     final plan = state.currentPlanRecord.workoutPlan;
     (int, int)? counts;
-    List<WorkoutDto>? todaysWorkouts;
+    _ResolvedBannerWorkouts? banner;
     if (plan != null) {
       final countsFuture = _loadProgressCounts(updatedRecord, plan);
-      final todaysWorkoutsFuture = _resolveTodaysWorkouts(updatedRecord, plan);
+      final bannerFuture = _resolveTodaysWorkouts(updatedRecord, plan);
       counts = await countsFuture;
-      todaysWorkouts = await todaysWorkoutsFuture;
+      banner = await bannerFuture;
     }
 
     emit(
@@ -478,7 +488,10 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
           currentDay: updatedRecord.currentDay,
           completedWorkouts: counts?.$1,
           totalWorkouts: counts?.$2,
-          todaysWorkouts: todaysWorkouts,
+          todaysWorkouts: banner?.workouts,
+          snapshotAt: banner != null ? Nullable(banner.snapshotAt) : null,
+          selectedWorkoutWeek: banner != null ? Nullable(banner.week) : null,
+          selectedWorkoutDay: banner != null ? Nullable(banner.day) : null,
         ),
         isLoading: false,
         error: const Nullable(null),
@@ -549,12 +562,12 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     final updatedRecord = result.value;
     final plan = state.currentPlanRecord.workoutPlan;
     (int, int)? counts;
-    List<WorkoutDto>? todaysWorkouts;
+    _ResolvedBannerWorkouts? banner;
     if (plan != null) {
       final countsFuture = _loadProgressCounts(updatedRecord, plan);
-      final todaysWorkoutsFuture = _resolveTodaysWorkouts(updatedRecord, plan);
+      final bannerFuture = _resolveTodaysWorkouts(updatedRecord, plan);
       counts = await countsFuture;
-      todaysWorkouts = await todaysWorkoutsFuture;
+      banner = await bannerFuture;
     }
 
     emit(
@@ -565,7 +578,10 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
           currentPlanRecord: Nullable(updatedRecord),
           completedWorkouts: counts?.$1,
           totalWorkouts: counts?.$2,
-          todaysWorkouts: todaysWorkouts,
+          todaysWorkouts: banner?.workouts,
+          snapshotAt: banner != null ? Nullable(banner.snapshotAt) : null,
+          selectedWorkoutWeek: banner != null ? Nullable(banner.week) : null,
+          selectedWorkoutDay: banner != null ? Nullable(banner.day) : null,
         ),
       ),
     );
@@ -762,17 +778,18 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
 
     final plan = state.currentPlanRecord.workoutPlan;
     (int, int)? counts;
-    List<WorkoutDto>? todaysWorkouts;
+    _ResolvedBannerWorkouts? banner;
     if (plan != null) {
       final countsFuture = _loadProgressCounts(updatedRecord, plan);
-      final todaysWorkoutsFuture = _resolveTodaysWorkouts(updatedRecord, plan);
+      final bannerFuture = _resolveTodaysWorkouts(updatedRecord, plan);
       counts = await countsFuture;
-      todaysWorkouts = await todaysWorkoutsFuture;
+      banner = await bannerFuture;
       if (isClosed) return false;
     }
 
     final position = WorkoutPlanScheduleUtils.calendarPosition(
       updatedRecord.startedAt,
+      now: banner?.snapshotAt ?? _clock(),
     );
     emit(
       state.copyWith(
@@ -782,7 +799,10 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
           currentPlanRecord: Nullable(updatedRecord),
           completedWorkouts: counts?.$1,
           totalWorkouts: counts?.$2,
-          todaysWorkouts: todaysWorkouts,
+          todaysWorkouts: banner?.workouts,
+          snapshotAt: banner != null ? Nullable(banner.snapshotAt) : null,
+          selectedWorkoutWeek: banner != null ? Nullable(banner.week) : null,
+          selectedWorkoutDay: banner != null ? Nullable(banner.day) : null,
           currentWeek: position.week,
           currentDay: position.day,
         ),
@@ -1057,9 +1077,11 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
 
     final plan = planResult.value;
     final countsFuture = _loadProgressCounts(record, plan);
-    final todaysWorkoutsFuture = _resolveTodaysWorkouts(record, plan);
+    final bannerFuture = _resolveTodaysWorkouts(record, plan);
     final counts = await countsFuture;
-    final todaysWorkouts = await todaysWorkoutsFuture;
+    final banner = await bannerFuture;
+    final isSameRecord =
+        state.currentPlanRecord.currentPlanRecord?.id == record.id;
 
     return ok(
       state.currentPlanRecord.copyWith(
@@ -1068,10 +1090,26 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
         completedWorkouts: counts?.$1,
         totalWorkouts: counts?.$2,
         todaysWorkouts:
-            todaysWorkouts ??
-            (state.currentPlanRecord.currentPlanRecord?.id == record.id
-                ? state.currentPlanRecord.todaysWorkouts
-                : const []),
+            banner?.workouts ??
+            (isSameRecord ? state.currentPlanRecord.todaysWorkouts : const []),
+        snapshotAt: Nullable(
+          banner?.snapshotAt ??
+              (isSameRecord ? state.currentPlanRecord.snapshotAt : null),
+        ),
+        selectedWorkoutWeek: Nullable(
+          banner != null
+              ? banner.week
+              : (isSameRecord
+                    ? state.currentPlanRecord.selectedWorkoutWeek
+                    : null),
+        ),
+        selectedWorkoutDay: Nullable(
+          banner != null
+              ? banner.day
+              : (isSameRecord
+                    ? state.currentPlanRecord.selectedWorkoutDay
+                    : null),
+        ),
       ),
     );
   }
@@ -1181,12 +1219,15 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
       return;
     }
 
-    final todaysWorkouts = await _resolveTodaysWorkouts(record, plan);
-    if (todaysWorkouts != null) {
+    final banner = await _resolveTodaysWorkouts(record, plan);
+    if (banner != null && !isClosed) {
       emit(
         state.copyWith(
           currentPlanRecord: state.currentPlanRecord.copyWith(
-            todaysWorkouts: todaysWorkouts,
+            todaysWorkouts: banner.workouts,
+            snapshotAt: Nullable(banner.snapshotAt),
+            selectedWorkoutWeek: Nullable(banner.week),
+            selectedWorkoutDay: Nullable(banner.day),
           ),
         ),
       );
@@ -1211,27 +1252,39 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
     );
   }
 
-  Future<List<WorkoutDto>?> _resolveTodaysWorkouts(
+  Future<_ResolvedBannerWorkouts?> _resolveTodaysWorkouts(
     WorkoutPlanRecordDto record,
     WorkoutPlanDto plan,
   ) async {
     try {
+      final snapshotAt = _clock();
       if (record.status != ProgressStatus.inProgress) {
-        return const [];
+        return (
+          workouts: const <WorkoutDto>[],
+          week: null,
+          day: null,
+          snapshotAt: snapshotAt,
+        );
       }
 
-      final daysSinceStart = math.max(
-        0,
-        DateTime.now().difference(record.startedAt).inDays,
+      final (
+        week: calendarWeekNum,
+        day: calendarDayIndex,
+      ) = WorkoutPlanScheduleUtils.calendarPosition(
+        record.startedAt,
+        now: snapshotAt,
       );
-      final calendarWeekNum = (daysSinceStart / 7).floor() + 1;
 
       if (calendarWeekNum > plan.totalWeeks) {
         _logger.info('Plan completed (time-wise)');
-        return null;
+        return (
+          workouts: const <WorkoutDto>[],
+          week: null,
+          day: null,
+          snapshotAt: snapshotAt,
+        );
       }
 
-      final calendarDayIndex = (daysSinceStart % 7) + 1;
       var weeks = plan.weeks;
       if (weeks == null) {
         final weeksResult = await _workoutPlanService.getWorkoutPlanWeeks(
@@ -1278,6 +1331,8 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
 
       final cachedWeeks = <int, WorkoutPlanWeekDto>{};
       List<WorkoutDto>? fallbackOptional;
+      int? fallbackWeek;
+      int? fallbackDay;
       for (var weekNum = startWeek; weekNum <= plan.totalWeeks; weekNum++) {
         var week = weeks
             .where((w) => weekNum >= w.startWeek && weekNum <= w.endWeek)
@@ -1333,7 +1388,12 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
                 .where((pw) => !finished.contains(pw.position)),
           );
           if (requiredWorkouts.isNotEmpty) {
-            return requiredWorkouts;
+            return (
+              workouts: requiredWorkouts,
+              week: weekNum,
+              day: dayNum,
+              snapshotAt: snapshotAt,
+            );
           }
 
           final remainingWorkouts = workoutsOf(unfinished);
@@ -1345,14 +1405,28 @@ class WorkoutPlanRecordCubit extends Cubit<WorkoutPlanRecordState> {
                   weekNum: weekNum,
                   workoutPlanRecord: record,
                 )) {
-              return remainingWorkouts;
+              return (
+                workouts: remainingWorkouts,
+                week: weekNum,
+                day: dayNum,
+                snapshotAt: snapshotAt,
+              );
             }
-            fallbackOptional ??= remainingWorkouts;
+            if (fallbackOptional == null) {
+              fallbackOptional = remainingWorkouts;
+              fallbackWeek = weekNum;
+              fallbackDay = dayNum;
+            }
           }
         }
       }
 
-      return fallbackOptional ?? const [];
+      return (
+        workouts: fallbackOptional ?? const [],
+        week: fallbackWeek,
+        day: fallbackDay,
+        snapshotAt: snapshotAt,
+      );
     } catch (e) {
       _logger.warning("Error calculating today's workout", e);
       return null;

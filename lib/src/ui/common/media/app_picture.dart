@@ -136,7 +136,7 @@ class _AppPictureState extends State<AppPicture> {
 
     return AspectRatio(
       aspectRatio: widget.aspectRatio,
-      child: DecoratedBox(
+      child: Container(
         decoration: BoxDecoration(
           color: colors.surfaceVariant,
           border: widget.showBorder

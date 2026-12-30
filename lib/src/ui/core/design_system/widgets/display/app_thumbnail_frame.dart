@@ -82,7 +82,7 @@ class AppThumbnailFrame extends StatelessWidget {
       ),
       child: SizedBox.square(
         dimension: resolvedSize,
-        child: DecoratedBox(
+        child: Container(
           decoration: BoxDecoration(
             color: resolvedBg,
             border: Border.all(color: resolvedBorder, width: 1),

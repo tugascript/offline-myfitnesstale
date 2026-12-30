@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,10 +29,84 @@ import '../../../workout_plans/view_models/workout_plan_record_cubit.dart';
 import './active_plan_frame.dart';
 import './empty_active_plan.dart';
 
-class ActivePlanWidget extends StatelessWidget {
+class ActivePlanWidget extends StatefulWidget {
   final bool showTitle;
+  final DateTime Function()? clock;
 
-  const ActivePlanWidget({super.key, this.showTitle = true});
+  const ActivePlanWidget({super.key, this.showTitle = true, this.clock});
+
+  @override
+  State<ActivePlanWidget> createState() => _ActivePlanWidgetState();
+}
+
+class _ActivePlanWidgetState extends State<ActivePlanWidget>
+    with WidgetsBindingObserver {
+  Timer? _rolloverTimer;
+
+  DateTime _now() => widget.clock?.call() ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _refreshIfDayChangedAndSchedule();
+    });
+  }
+
+  @override
+  void dispose() {
+    _rolloverTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _refreshIfDayChangedAndSchedule(forceRefresh: true);
+    }
+  }
+
+  void _refreshIfDayChangedAndSchedule({bool forceRefresh = false}) {
+    final cubit = context.read<WorkoutPlanRecordCubit>();
+    final current = cubit.state.currentPlanRecord;
+    final record = current.currentPlanRecord;
+    if (record == null) {
+      _rolloverTimer?.cancel();
+      return;
+    }
+
+    final now = _now();
+    final snapshotAt = current.snapshotAt;
+    final dayChanged =
+        snapshotAt == null ||
+        WorkoutPlanScheduleUtils.calendarPosition(
+              record.startedAt,
+              now: snapshotAt,
+            ) !=
+            WorkoutPlanScheduleUtils.calendarPosition(
+              record.startedAt,
+              now: now,
+            );
+    if (forceRefresh || dayChanged) {
+      cubit.getTodaysWorkout();
+    }
+    _scheduleNextRollover(record.startedAt, now);
+  }
+
+  void _scheduleNextRollover(DateTime startedAt, DateTime now) {
+    _rolloverTimer?.cancel();
+    final delay = WorkoutPlanScheduleUtils.durationUntilNextPlanDay(
+      startedAt,
+      now: now,
+    );
+    _rolloverTimer = Timer(delay, () {
+      if (!mounted) return;
+      _refreshIfDayChangedAndSchedule(forceRefresh: true);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -44,14 +120,30 @@ class ActivePlanWidget extends StatelessWidget {
         final currentPlanRecord = state.currentPlanRecord;
 
         if (currentPlanRecord.workoutPlan == null) {
-          return EmptyActivePlan(showTitle: showTitle);
+          return EmptyActivePlan(showTitle: widget.showTitle);
         }
 
         final plan = currentPlanRecord.workoutPlan!;
+        final record = currentPlanRecord.currentPlanRecord;
+        final now = currentPlanRecord.snapshotAt ?? _now();
         final cadence = WorkoutPlanScheduleUtils.resolveWeekCadence(
           weeks: plan.weeks,
-          record: currentPlanRecord.currentPlanRecord,
+          record: record,
+          now: now,
         );
+        final isBannerForToday =
+            (record != null &&
+                currentPlanRecord.selectedWorkoutWeek != null &&
+                currentPlanRecord.selectedWorkoutDay != null)
+            ? WorkoutPlanScheduleUtils.calendarPosition(
+                    record.startedAt,
+                    now: now,
+                  ) ==
+                  (
+                    week: currentPlanRecord.selectedWorkoutWeek!,
+                    day: currentPlanRecord.selectedWorkoutDay!,
+                  )
+            : (cadence == null || cadence.isBannerForCalendarToday);
         final rawProgress = currentPlanRecord.totalWorkouts == 0
             ? 0.0
             : currentPlanRecord.completedWorkouts /
@@ -60,7 +152,7 @@ class ActivePlanWidget extends StatelessWidget {
 
         return ActivePlanFrame(
           title: 'Active Workout Plan',
-          showTitle: showTitle,
+          showTitle: widget.showTitle,
           child: InkWell(
             onTap: () {
               context.push(
@@ -183,8 +275,7 @@ class ActivePlanWidget extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  (cadence == null ||
-                                          cadence.isBannerForCalendarToday)
+                                  isBannerForToday
                                       ? "Today's Workout"
                                       : 'Next Workout',
                                   style: TextStyle(
@@ -251,7 +342,14 @@ class ActivePlanWidget extends StatelessWidget {
     required WorkoutPlanDayCadence day,
     required bool isCalendarToday,
   }) {
-    final cellState = AppCadenceCellState.values.byName(day.state.name);
+    final cellState = switch (day.state) {
+      WorkoutPlanDayCadenceState.completed => AppCadenceCellState.completed,
+      WorkoutPlanDayCadenceState.missed => AppCadenceCellState.missed,
+      WorkoutPlanDayCadenceState.scheduled => AppCadenceCellState.scheduled,
+      WorkoutPlanDayCadenceState.optional => AppCadenceCellState.optional,
+      WorkoutPlanDayCadenceState.rest => AppCadenceCellState.rest,
+      WorkoutPlanDayCadenceState.empty => AppCadenceCellState.empty,
+    };
     final dayRole = day.isToday
         ? (isCalendarToday ? 'today, ' : 'up next, ')
         : '';
