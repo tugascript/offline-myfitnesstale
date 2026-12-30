@@ -1166,9 +1166,22 @@ class ExerciseCubit extends Cubit<ExerciseState>
     if (isClosed || requestId != state.equipmentSelectionRequestId) {
       return false;
     }
-    if (state.equipmentSelectionMutationVersion != startMutationVersion &&
-        retriesRemaining > 0) {
-      return _loadSelectionEquipments(retriesRemaining: retriesRemaining - 1);
+    if (state.equipmentSelectionMutationVersion != startMutationVersion) {
+      if (retriesRemaining > 0) {
+        return _loadSelectionEquipments(retriesRemaining: retriesRemaining - 1);
+      }
+      _logger.warning(
+        'Skipped stale equipment selection snapshot after repeated mutations',
+      );
+      emit(
+        state.copyWith(
+          isLoadingEquipmentsSelection: false,
+          hasLoadedEquipmentSelection: false,
+          equipmentSelectionLoadFailed: true,
+          error: const Nullable(null),
+        ),
+      );
+      return false;
     }
     if (equipmentsResult.isErr()) {
       final error = equipmentsResult.error;
