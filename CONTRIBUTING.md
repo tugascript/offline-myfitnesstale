@@ -3,14 +3,15 @@
 Thanks for contributing. This guide covers the expectations for humans and coding agents working in this repository.
 
 For architecture, layering, and product guardrails, also read [AGENTS.md](AGENTS.md),
-[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), and [PROJECT_STATE.md](PROJECT_STATE.md).
+[DESIGN_SYSTEM.md](DESIGN_SYSTEM.md), [UX_GUIDELINES.md](UX_GUIDELINES.md),
+[PROJECT_STATE.md](PROJECT_STATE.md), and [SECURITY.md](SECURITY.md).
 
 ## Code of collaboration
 
 - Prefer small, focused changes over large mixed PRs.
 - Keep the app local-first: offline core flows must keep working without an account or backend.
 - Match existing architecture and style before introducing new patterns.
-- Do not expand incomplete features (reminders, cloud sync, AI trainer, paid plans) unless the change explicitly asks
+- Do not expand incomplete features (cloud sync, AI trainer, paid plans) unless the change explicitly asks
   for that work.
 
 ## Reporting issues
@@ -199,5 +200,5 @@ Agents should:
 
 ## License
 
-By submitting a contribution, you agree that your work is licensed under the GNU General Public License v3.0.
+By submitting a contribution, you agree that your work is licensed under the GNU General Public License v3.0 together with the App Store distribution additional permission in [APPLE_APP_STORE_EXCEPTION.md](APPLE_APP_STORE_EXCEPTION.md).
 See [LICENSE](LICENSE).
