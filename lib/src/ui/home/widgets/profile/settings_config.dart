@@ -22,6 +22,7 @@ import '../../../../data/repositories/profile/dtos/system_dto.dart';
 import '../../../../data/repositories/seeds/dtos/seed_pack_status_dto.dart';
 import '../../../../data/utils/enums.dart';
 import '../../../core/design_system/design_system.dart';
+import 'about_section.dart';
 import 'app_settings_config.dart';
 import 'backup_settings_config.dart';
 import 'crash_logs_section.dart';
@@ -106,6 +107,8 @@ class _SettingsConfigState extends State<SettingsConfig> {
             DataExport(isLoading: isBusy),
             SizedBox(height: sizes.spacing),
             CrashLogsSection(isLoading: isBusy),
+            SizedBox(height: sizes.spacing),
+            const AboutSection(),
           ],
         ],
       ),
