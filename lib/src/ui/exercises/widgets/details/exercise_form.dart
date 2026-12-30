@@ -20,6 +20,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repositories/core/dtos/picture_dto.dart';
+import '../../../../data/repositories/exercises/dtos/equipment_dto.dart';
 import '../../../../data/services/storage/local_file_storage_service.dart';
 import '../../../../data/utils/display_names.dart';
 import '../../../../data/utils/enums.dart';
@@ -30,6 +31,8 @@ import '../../../common/common.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../view_models/exercise_cubit.dart';
 import '../../view_models/states/exercise_state.dart';
+import '../equipments/create_equipment_modal.dart';
+import '../equipments/equipment_search_modal.dart';
 import 'exercise_draft_codec.dart';
 
 class ExerciseForm extends StatefulWidget {
@@ -55,6 +58,7 @@ class ExerciseForm extends StatefulWidget {
   final Set<Muscle> initialPrimaryMuscles;
   final Set<Muscle> initialSecondaryMuscles;
   final Set<int> initialEquipmentIds;
+  final Map<int, String> initialEquipmentNames;
   final Difficulty? initialDifficulty;
   final ExerciseWeightProgress initialWeightProgress;
   final CardioBaseMode initialCardioBaseMode;
@@ -98,6 +102,7 @@ class ExerciseForm extends StatefulWidget {
     this.initialPrimaryMuscles = const {},
     this.initialSecondaryMuscles = const {},
     required this.initialEquipmentIds,
+    this.initialEquipmentNames = const {},
     required this.initialDifficulty,
     this.initialWeightProgress = ExerciseWeightProgress.positive,
     this.initialCardioBaseMode = CardioBaseMode.time,
@@ -119,36 +124,76 @@ class ExerciseFormState extends State<ExerciseForm> {
   final _cardioUnitController = TextEditingController();
   late final _FormData _data;
   bool _hasVideoUrl = false;
-  bool _equipmentSelectionLoaded = false;
+  bool _localEquipmentLoaded = false;
+  bool _localEquipmentLoadFailed = false;
+  final Map<int, String> _locallyCreatedEquipments = {};
   PictureDto? _initialPicture;
   String? _pictureError;
   Uint8List? _pendingPictureBytes;
   final _pictureFieldKey = GlobalKey<EntityPictureFormFieldState>();
   int _pictureResetToken = 0;
 
+  Future<void> _syncEquipmentCatalogLoad() async {
+    final cubit = context.read<ExerciseCubit>();
+    final loaded = await cubit.getSelectionEquipments();
+    if (!mounted) return;
+    final state = cubit.state;
+    // Skip duplicate setState when the BlocConsumer listener already handled
+    // the authoritative state transition (keeps compatibility with stub cubits
+    // that return bool without emitting hasLoadedEquipmentSelection).
+    if (loaded) {
+      if (!_localEquipmentLoaded || _localEquipmentLoadFailed) {
+        var pruned = false;
+        final allowedIds = {
+          ...state.equipmentSelection,
+          ..._locallyCreatedEquipments,
+        };
+        setState(() {
+          _localEquipmentLoaded = true;
+          _localEquipmentLoadFailed = false;
+          if (state.hasLoadedEquipmentSelection &&
+              !state.equipmentSelectionLoadFailed) {
+            _locallyCreatedEquipments.clear();
+          }
+          if (_data.equipmentIds.any((id) => !allowedIds.containsKey(id))) {
+            _data.equipmentIds.removeWhere((id) => !allowedIds.containsKey(id));
+            pruned = true;
+          }
+        });
+        if (pruned) {
+          _notifySnapshotChanged();
+        }
+      }
+      return;
+    }
+    if (state.equipmentSelectionLoadFailed &&
+        !state.hasLoadedEquipmentSelection &&
+        (!_localEquipmentLoadFailed || _localEquipmentLoaded)) {
+      setState(() {
+        _localEquipmentLoaded = false;
+        _localEquipmentLoadFailed = true;
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    Future.microtask(() async {
+    Future.microtask(() {
       if (!mounted) return;
-      final cubit = context.read<ExerciseCubit>();
-      final loaded = await cubit.getSelectionEquipments();
-      if (!mounted || !loaded) return;
-      final selection = cubit.state.equipmentSelection;
-      _equipmentSelectionLoaded = true;
-      if (_data.equipmentIds.any((id) => !selection.containsKey(id))) {
-        setState(() {
-          _data.equipmentIds.removeWhere((id) => !selection.containsKey(id));
-        });
-        _notifySnapshotChanged();
-      }
+      _syncEquipmentCatalogLoad();
     });
+    final initialMuscleGroup = widget.initialMuscleGroup;
     _data = _FormData(
       type: widget.initialType,
       picture: widget.initialPicture,
-      muscleGroup: widget.initialMuscleGroup,
-      primaryMuscles: {...widget.initialPrimaryMuscles},
-      secondaryMuscles: {...widget.initialSecondaryMuscles},
+      muscleGroup: initialMuscleGroup,
+      primaryMuscles: initialMuscleGroup == null
+          ? <Muscle>{}
+          : {...widget.initialPrimaryMuscles},
+      secondaryMuscles: initialMuscleGroup == null
+          ? <Muscle>{}
+          : {...widget.initialSecondaryMuscles},
       equipmentIds: {...widget.initialEquipmentIds},
       difficulty: widget.initialDifficulty,
       weightProgress: widget.initialWeightProgress,
@@ -238,13 +283,21 @@ class ExerciseFormState extends State<ExerciseForm> {
   }
 
   void applySnapshot(ExerciseDraftSnapshot snapshot) {
+    final clearedMuscles =
+        snapshot.muscleGroup == null &&
+        (snapshot.primaryMuscles.isNotEmpty ||
+            snapshot.secondaryMuscles.isNotEmpty);
     setState(() {
       _data
         ..type = widget.allowTypeSelection ? snapshot.type : _data.type
         ..picture = snapshot.picture
         ..muscleGroup = snapshot.muscleGroup
-        ..primaryMuscles = {...snapshot.primaryMuscles}
-        ..secondaryMuscles = {...snapshot.secondaryMuscles}
+        ..primaryMuscles = snapshot.muscleGroup == null
+            ? <Muscle>{}
+            : {...snapshot.primaryMuscles}
+        ..secondaryMuscles = snapshot.muscleGroup == null
+            ? <Muscle>{}
+            : {...snapshot.secondaryMuscles}
         ..equipmentIds = {...snapshot.equipmentIds}
         ..difficulty = snapshot.difficulty
         ..weightProgress = snapshot.weightProgress
@@ -267,6 +320,72 @@ class ExerciseFormState extends State<ExerciseForm> {
       _pictureError = null;
       _pictureResetToken++;
     });
+    if (clearedMuscles) {
+      _notifySnapshotChanged();
+    }
+  }
+
+  bool _isCatalogLoaded(ExerciseState state) =>
+      (_localEquipmentLoaded || state.hasLoadedEquipmentSelection) &&
+      !state.equipmentSelectionLoadFailed &&
+      !_localEquipmentLoadFailed;
+
+  Map<int, String> _knownEquipmentNames(ExerciseState state) {
+    if (_isCatalogLoaded(state)) {
+      return {...state.equipmentSelection, ..._locallyCreatedEquipments};
+    }
+    return {
+      ...widget.initialEquipmentNames,
+      ...state.equipmentSelection,
+      ..._locallyCreatedEquipments,
+    };
+  }
+
+  Future<void> _retryLoadEquipments() => _syncEquipmentCatalogLoad();
+
+  Future<void> _openEquipmentSearchModal() async {
+    final result = await showAppModal<Set<int>?>(
+      context: context,
+      builder: (_) => EquipmentSearchModal(
+        initialSelectedIds: Set<int>.of(_data.equipmentIds),
+        extraEquipmentNames: {
+          ...widget.initialEquipmentNames,
+          ..._locallyCreatedEquipments,
+        },
+        onEquipmentCreated: (created) {
+          if (!mounted) return;
+          setState(() {
+            _locallyCreatedEquipments[created.id] = created.name;
+          });
+        },
+        storageService: widget.storageService,
+        pickImageBytes: widget.pickImageBytes,
+        editPictureBytes: widget.editPictureBytes,
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _data.equipmentIds = result;
+    });
+    _notifySnapshotChanged();
+  }
+
+  Future<void> _openCreateEquipmentModal() async {
+    final created = await showAppModal<EquipmentDto?>(
+      context: context,
+      builder: (_) => CreateEquipmentModal(
+        selectOnCreate: false,
+        storageService: widget.storageService,
+        pickImageBytes: widget.pickImageBytes,
+        editPictureBytes: widget.editPictureBytes,
+      ),
+    );
+    if (!mounted || created == null) return;
+    setState(() {
+      _locallyCreatedEquipments[created.id] = created.name;
+      _data.equipmentIds.add(created.id);
+    });
+    _notifySnapshotChanged();
   }
 
   bool submit() {
@@ -304,9 +423,14 @@ class ExerciseFormState extends State<ExerciseForm> {
       ),
     };
 
-    final selection = context.read<ExerciseCubit>().state.equipmentSelection;
-    final equipmentIds = _equipmentSelectionLoaded
-        ? _data.equipmentIds.where(selection.containsKey).toSet()
+    final state = context.read<ExerciseCubit>().state;
+    final isLoaded = _isCatalogLoaded(state);
+    final allowedIds = {
+      ...state.equipmentSelection,
+      ..._locallyCreatedEquipments,
+    };
+    final equipmentIds = isLoaded
+        ? _data.equipmentIds.where(allowedIds.containsKey).toSet()
         : _data.equipmentIds;
 
     widget.onSubmit(
@@ -384,8 +508,9 @@ class ExerciseFormState extends State<ExerciseForm> {
             isLoading: widget.isLoading,
             value: _data.muscleGroup,
             filled: true,
-            emptyLabel: 'Muscle Group',
-            labelText: 'Muscle Group',
+            emptyLabel: 'Select Muscle Group',
+            labelText: 'Muscle Group *',
+            showEmptyValue: _data.muscleGroup == null,
             items: MuscleGroup.values,
             labelBuilder: (d) => EnumDisplayNames.getMuscleGroupDisplayName(d),
             onChanged: (value) {
@@ -442,113 +567,122 @@ class ExerciseFormState extends State<ExerciseForm> {
           SizedBox(height: sizes.spacing),
           const AppDivider(),
           SizedBox(height: sizes.spacing),
-          Text(
-            'Primary Muscles',
-            style: TextStyle(
-              fontSize: sizes.fontSize,
-              fontWeight: FontWeight.w600,
-              color: colors.textMuted,
+          if (_data.muscleGroup == null)
+            const AppCallout(
+              key: ValueKey('exercise-form-muscle-group-required-callout'),
+              tone: AppCalloutTone.info,
+              icon: Icons.info_outline,
+              message: 'Select a muscle group above to add primary and secondary muscles.',
+            )
+          else ...[
+            Text(
+              'Primary Muscles',
+              style: TextStyle(
+                fontSize: sizes.fontSize,
+                fontWeight: FontWeight.w600,
+                color: colors.textMuted,
+              ),
             ),
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          AppDynamicListInput<Muscle>(
-            filled: true,
-            items: _data.primaryMuscles.toList(),
-            addEnabled: _hasAvailableGroupMuscles,
-            itemBuilder: (context, index, item) {
-              return AppDropdown<Muscle>(
-                isLoading: widget.isLoading,
-                filled: true,
-                value: item,
-                emptyLabel: 'Primary Muscle',
-                items: _muscleDropdownItems(
-                  currentItem: item,
-                  excludedMuscles: _data.secondaryMuscles,
-                ),
-                labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
-                onChanged: (value) {
-                  setState(() {
-                    _data.primaryMuscles.remove(item);
-                    if (value != null) {
-                      _data.primaryMuscles.add(value);
-                    }
-                  });
-                  _notifySnapshotChanged();
-                },
-                onSaved: (value) {
-                  if (value != null) {
+            SizedBox(height: sizes.halfSpacing),
+            AppDynamicListInput<Muscle>(
+              filled: true,
+              items: _data.primaryMuscles.toList(),
+              addEnabled: _hasAvailableGroupMuscles,
+              itemBuilder: (context, index, item) {
+                return AppDropdown<Muscle>(
+                  isLoading: widget.isLoading,
+                  filled: true,
+                  value: item,
+                  emptyLabel: 'Primary Muscle',
+                  items: _muscleDropdownItems(
+                    currentItem: item,
+                    excludedMuscles: _data.secondaryMuscles,
+                  ),
+                  labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
+                  onChanged: (value) {
                     setState(() {
-                      _data.primaryMuscles.add(value);
+                      _data.primaryMuscles.remove(item);
+                      if (value != null) {
+                        _data.primaryMuscles.add(value);
+                      }
                     });
-                  }
-                },
-              );
-            },
-            onChanged: (value) {
-              setState(() {
-                _data.primaryMuscles = value.toSet();
-              });
-              _notifySnapshotChanged();
-            },
-            onAdd: () => _addMuscle(_data.primaryMuscles),
-            keyBuilder: (item) => ValueKey(item),
-            addLabel: 'Add Muscle',
-            isLoading: widget.isLoading,
-          ),
-          SizedBox(height: sizes.spacing),
-          Text(
-            'Secondary Muscles',
-            style: TextStyle(
-              fontSize: sizes.fontSize,
-              fontWeight: FontWeight.w600,
-              color: colors.textMuted,
+                    _notifySnapshotChanged();
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      setState(() {
+                        _data.primaryMuscles.add(value);
+                      });
+                    }
+                  },
+                );
+              },
+              onChanged: (value) {
+                setState(() {
+                  _data.primaryMuscles = value.toSet();
+                });
+                _notifySnapshotChanged();
+              },
+              onAdd: () => _addMuscle(_data.primaryMuscles),
+              keyBuilder: (item) => ValueKey(item),
+              addLabel: 'Add Muscle',
+              isLoading: widget.isLoading,
             ),
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          AppDynamicListInput<Muscle>(
-            items: _data.secondaryMuscles.toList(),
-            filled: true,
-            addEnabled: _hasAvailableGroupMuscles,
-            itemBuilder: (context, index, item) {
-              return AppDropdown<Muscle>(
-                isLoading: widget.isLoading,
-                value: item,
-                filled: true,
-                emptyLabel: 'Secondary Muscle',
-                items: _muscleDropdownItems(
-                  currentItem: item,
-                  excludedMuscles: _data.primaryMuscles,
-                ),
-                labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
-                onChanged: (value) {
-                  setState(() {
-                    _data.secondaryMuscles.remove(item);
-                    if (value != null) {
-                      _data.secondaryMuscles.add(value);
-                    }
-                  });
-                  _notifySnapshotChanged();
-                },
-                onSaved: (value) {
-                  if (value != null) {
+            SizedBox(height: sizes.spacing),
+            Text(
+              'Secondary Muscles',
+              style: TextStyle(
+                fontSize: sizes.fontSize,
+                fontWeight: FontWeight.w600,
+                color: colors.textMuted,
+              ),
+            ),
+            SizedBox(height: sizes.halfSpacing),
+            AppDynamicListInput<Muscle>(
+              items: _data.secondaryMuscles.toList(),
+              filled: true,
+              addEnabled: _hasAvailableGroupMuscles,
+              itemBuilder: (context, index, item) {
+                return AppDropdown<Muscle>(
+                  isLoading: widget.isLoading,
+                  value: item,
+                  filled: true,
+                  emptyLabel: 'Secondary Muscle',
+                  items: _muscleDropdownItems(
+                    currentItem: item,
+                    excludedMuscles: _data.primaryMuscles,
+                  ),
+                  labelBuilder: (d) => EnumDisplayNames.getMuscleDisplayName(d),
+                  onChanged: (value) {
                     setState(() {
-                      _data.secondaryMuscles.add(value);
+                      _data.secondaryMuscles.remove(item);
+                      if (value != null) {
+                        _data.secondaryMuscles.add(value);
+                      }
                     });
-                  }
-                },
-              );
-            },
-            onChanged: (value) {
-              setState(() {
-                _data.secondaryMuscles = value.toSet();
-              });
-              _notifySnapshotChanged();
-            },
-            onAdd: () => _addMuscle(_data.secondaryMuscles),
-            keyBuilder: (item) => ValueKey(item),
-            addLabel: 'Add Muscle',
-            isLoading: widget.isLoading,
-          ),
+                    _notifySnapshotChanged();
+                  },
+                  onSaved: (value) {
+                    if (value != null) {
+                      setState(() {
+                        _data.secondaryMuscles.add(value);
+                      });
+                    }
+                  },
+                );
+              },
+              onChanged: (value) {
+                setState(() {
+                  _data.secondaryMuscles = value.toSet();
+                });
+                _notifySnapshotChanged();
+              },
+              onAdd: () => _addMuscle(_data.secondaryMuscles),
+              keyBuilder: (item) => ValueKey(item),
+              addLabel: 'Add Muscle',
+              isLoading: widget.isLoading,
+            ),
+          ],
         ],
       ),
     );
@@ -842,81 +976,194 @@ class ExerciseFormState extends State<ExerciseForm> {
               },
             ),
           ),
-          BlocBuilder<ExerciseCubit, ExerciseState>(
-            buildWhen: (prev, curr) =>
-                prev.isLoading != curr.isLoading ||
-                !mapEquals(prev.equipmentSelection, curr.equipmentSelection),
-            builder: (context, state) {
-              final equipmentIds = state.equipmentSelection.keys.toList();
-              if (equipmentIds.isEmpty) {
-                return const SizedBox.shrink();
-              }
+          Padding(
+            padding: EdgeInsets.only(top: sizes.spacing),
+            child: BlocConsumer<ExerciseCubit, ExerciseState>(
+              listenWhen: (prev, curr) =>
+                  (!prev.hasLoadedEquipmentSelection &&
+                      curr.hasLoadedEquipmentSelection) ||
+                  (!prev.equipmentSelectionLoadFailed &&
+                      curr.equipmentSelectionLoadFailed),
+              listener: (_, curr) {
+                if (!mounted) return;
+                if (curr.hasLoadedEquipmentSelection &&
+                    !curr.equipmentSelectionLoadFailed) {
+                  final allowedIds = curr.equipmentSelection;
+                  var pruned = false;
+                  setState(() {
+                    _locallyCreatedEquipments.clear();
+                    _localEquipmentLoaded = true;
+                    _localEquipmentLoadFailed = false;
+                    if (_data.equipmentIds.any(
+                      (id) => !allowedIds.containsKey(id),
+                    )) {
+                      _data.equipmentIds.removeWhere(
+                        (id) => !allowedIds.containsKey(id),
+                      );
+                      pruned = true;
+                    }
+                  });
+                  if (pruned) {
+                    _notifySnapshotChanged();
+                  }
+                } else if (curr.equipmentSelectionLoadFailed) {
+                  setState(() {
+                    _localEquipmentLoaded = false;
+                    _localEquipmentLoadFailed = true;
+                  });
+                }
+              },
+              buildWhen: (prev, curr) =>
+                  prev.isLoading != curr.isLoading ||
+                  prev.isLoadingEquipmentsSelection !=
+                      curr.isLoadingEquipmentsSelection ||
+                  prev.hasLoadedEquipmentSelection !=
+                      curr.hasLoadedEquipmentSelection ||
+                  prev.equipmentSelectionLoadFailed !=
+                      curr.equipmentSelectionLoadFailed ||
+                  !mapEquals(prev.equipmentSelection, curr.equipmentSelection),
+              builder: (context, state) {
+                final isLoaded = _isCatalogLoaded(state);
+                final knownNames = _knownEquipmentNames(state);
+                final showSkeleton =
+                    state.isLoadingEquipmentsSelection && knownNames.isEmpty;
+                final showLoadError =
+                    (state.equipmentSelectionLoadFailed ||
+                        _localEquipmentLoadFailed) &&
+                    !isLoaded;
 
-              return Padding(
-                padding: EdgeInsets.only(top: sizes.spacing),
-                child: AppFormSection(
+                final selectedEntries =
+                    _data.equipmentIds
+                        .where(knownNames.containsKey)
+                        .map((id) => MapEntry(id, knownNames[id]!))
+                        .toList()
+                      ..sort(compareEquipmentEntries);
+                final unknownSelectedCount = isLoaded
+                    ? 0
+                    : _data.equipmentIds
+                          .where((id) => !knownNames.containsKey(id))
+                          .length;
+
+                return AppFormSection(
                   title: 'Equipment',
                   icon: Icons.fitness_center,
-                  child: AppDynamicListInput<int>(
-                    items: _data.equipmentIds.toList(),
-                    filled: true,
-                    itemBuilder: (context, index, item) {
-                      return AppDropdown<int>(
-                        isLoading: widget.isLoading,
-                        value: state.equipmentSelection.containsKey(item)
-                            ? item
-                            : null,
-                        filled: true,
-                        emptyLabel: 'Equipment',
-                        items: equipmentIds,
-                        labelBuilder: (d) => state.equipmentSelection[d]!,
-                        onChanged: (value) {
-                          setState(() {
-                            _data.equipmentIds.remove(item);
-                            if (value != null) {
-                              _data.equipmentIds.add(value);
-                            }
-                          });
-                          _notifySnapshotChanged();
-                        },
-                        onSaved: (value) {
-                          if (value != null) {
-                            setState(() {
-                              _data.equipmentIds.add(value);
-                            });
-                          }
-                        },
-                      );
-                    },
-                    onChanged: (value) {
-                      setState(() {
-                        _data.equipmentIds = value.toSet();
-                      });
-                      _notifySnapshotChanged();
-                    },
-                    onAdd: () {
-                      if (equipmentIds.isEmpty ||
-                          _data.equipmentIds.length >= equipmentIds.length) {
-                        return;
-                      }
-
-                      for (final id in equipmentIds) {
-                        if (!_data.equipmentIds.contains(id)) {
-                          setState(() {
-                            _data.equipmentIds.add(id);
-                          });
-                          _notifySnapshotChanged();
-                          break;
-                        }
-                      }
-                    },
-                    keyBuilder: (item) => ValueKey(item),
-                    addLabel: 'Add Equipment',
-                    isLoading: state.isLoading,
-                  ),
-                ),
-              );
-            },
+                  child: showSkeleton
+                      ? AppSkeleton(
+                          enabled: true,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Container(
+                                height: sizes.minTapTarget,
+                                color: context.appColors.surfaceVariant,
+                              ),
+                              SizedBox(height: sizes.halfSpacing),
+                              Container(
+                                height: sizes.minTapTarget,
+                                color: context.appColors.surfaceVariant,
+                              ),
+                            ],
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (showLoadError) ...[
+                              AppCallout(
+                                tone: AppCalloutTone.warning,
+                                icon: Icons.warning_amber_outlined,
+                                message: 'Could not load equipment catalog.',
+                                action: AppTextButton(
+                                  label: 'Retry',
+                                  isDense: true,
+                                  onPressed:
+                                      widget.isLoading ||
+                                          state.isLoadingEquipmentsSelection
+                                      ? null
+                                      : _retryLoadEquipments,
+                                ),
+                              ),
+                              SizedBox(height: sizes.halfSpacing),
+                            ],
+                            if (selectedEntries.isNotEmpty) ...[
+                              Wrap(
+                                spacing: sizes.halfSpacing,
+                                runSpacing: sizes.halfSpacing,
+                                children: [
+                                  for (final entry in selectedEntries)
+                                    AppChip(
+                                      key: ValueKey(
+                                        'exercise-equipment-chip-${entry.key}',
+                                      ),
+                                      label: entry.value,
+                                      onDeleted: widget.isLoading
+                                          ? null
+                                          : () {
+                                              setState(() {
+                                                _data.equipmentIds.remove(
+                                                  entry.key,
+                                                );
+                                              });
+                                              _notifySnapshotChanged();
+                                            },
+                                    ),
+                                ],
+                              ),
+                              if (unknownSelectedCount > 0)
+                                SizedBox(height: sizes.quarterSpacing),
+                            ],
+                            if (unknownSelectedCount > 0)
+                              Text(
+                                '$unknownSelectedCount saved equipment '
+                                'item${unknownSelectedCount == 1 ? '' : 's'} '
+                                'preserved',
+                                style: TextStyle(
+                                  fontSize: sizes.smallFontSize,
+                                  color: context.appColors.textMuted,
+                                ),
+                              )
+                            else if (selectedEntries.isEmpty)
+                              Text(
+                                'No equipment selected',
+                                style: TextStyle(
+                                  fontSize: sizes.fontSize,
+                                  color: context.appColors.textMuted,
+                                ),
+                              ),
+                            SizedBox(height: sizes.halfSpacing),
+                            AppButtonRow(
+                              children: [
+                                AppOutlinedButton(
+                                  key: const ValueKey(
+                                    'exercise-select-equipment-btn',
+                                  ),
+                                  label: _data.equipmentIds.isEmpty
+                                      ? 'Select Equipment'
+                                      : 'Edit Equipment (${_data.equipmentIds.length})',
+                                  icon: Icons.search,
+                                  isLoading: widget.isLoading,
+                                  onPressed: widget.isLoading
+                                      ? null
+                                      : _openEquipmentSearchModal,
+                                ),
+                                AppOutlinedButton(
+                                  key: const ValueKey(
+                                    'exercise-create-equipment-btn',
+                                  ),
+                                  label: 'New Equipment',
+                                  icon: Icons.add,
+                                  isLoading: widget.isLoading,
+                                  onPressed: widget.isLoading
+                                      ? null
+                                      : _openCreateEquipmentModal,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                );
+              },
+            ),
           ),
           if (widget.showSubmitButton) ...[
             SizedBox(height: sizes.spacing),
