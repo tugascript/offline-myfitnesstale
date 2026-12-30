@@ -80,7 +80,7 @@ class FoodCategoryThumbnail extends StatelessWidget {
       ),
     };
 
-    return EntityVisualThumbnail.asset(
+    return EntityVisualThumbnail(
       assetPath: assetPath,
       accentColor: accentColor,
     );

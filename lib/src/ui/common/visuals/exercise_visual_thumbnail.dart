@@ -40,7 +40,7 @@ class ExerciseVisualThumbnail extends StatelessWidget {
         fallbackBuilder: (_) =>
             MiniMusclesThumbnail(muscles: muscles, framed: false),
       ),
-      CardioExerciseDetails() => EntityVisualThumbnail.emblem(
+      CardioExerciseDetails() => EntityVisualThumbnail(
         picture: exercise.picture,
         resolveAssetPath: () =>
             CardioSvgResolver.resolveAssetPath(exercise.name),

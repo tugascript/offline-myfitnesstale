@@ -32,7 +32,7 @@ class WorkoutVisualThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (workout.isCardio) {
-      return EntityVisualThumbnail.emblem(
+      return EntityVisualThumbnail(
         picture: workout.picture,
         resolveAssetPath: () =>
             CardioSvgResolver.resolveAssetPath(workout.name),

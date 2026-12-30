@@ -35,7 +35,7 @@ abstract final class EquipmentSvgResolver {
         'assets/svgs/equipment/cable.svg',
       ),
       (
-        r'\btreadmills?\b|\browing\s+machine|\brower\b|\bbicycl|\bbike|\bair\s*bike|\bjump[\s-]?ropes?\b|\bstair\s*master|\bstepper|\belliptical',
+        r'\btreadmills?\b|\browing\s+machine|\brower\b|\b(?:bi)?cycl|\b(?:air\s*)?bike|\bjump[\s-]?ropes?\b|\bstair\s*master|\bstepper|\belliptical',
         'assets/svgs/equipment/cardio_machine.svg',
       ),
       (

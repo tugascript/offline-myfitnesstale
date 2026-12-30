@@ -27,7 +27,7 @@ import '../muscles/muscles_svg_loader.dart';
 ///
 /// Set [framed] to `false` when passing this widget inside
 /// `EntityThumbnail.errorFallbackBuilder` to avoid nested [AppThumbnailFrame]s.
-class MiniMusclesThumbnail extends StatelessWidget {
+class MiniMusclesThumbnail extends StatefulWidget {
   final TargetMuscles muscles;
   final bool framed;
 
@@ -38,24 +38,69 @@ class MiniMusclesThumbnail extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final sizes = context.appSizes;
-    final colors = context.appColors;
+  State<MiniMusclesThumbnail> createState() => _MiniMusclesThumbnailState();
+}
 
-    final loader = MusclesSvgLoader(
+class _MiniMusclesThumbnailState extends State<MiniMusclesThumbnail> {
+  MusclesSvgLoader? _loader;
+  AssetBundle? _lastBundle;
+  Color? _lastPrimary;
+  Color? _lastSecondary;
+  Color? _lastNeutral;
+  Color? _lastOutline;
+
+  void _syncLoader(BuildContext context) {
+    final colors = context.appColors;
+    final bundle = DefaultAssetBundle.of(context);
+    if (_loader != null &&
+        _lastBundle == bundle &&
+        _lastPrimary == colors.musclePrimary &&
+        _lastSecondary == colors.muscleSecondary &&
+        _lastNeutral == colors.muscleNeutral &&
+        _lastOutline == colors.muscleOutline) {
+      return;
+    }
+    _lastBundle = bundle;
+    _lastPrimary = colors.musclePrimary;
+    _lastSecondary = colors.muscleSecondary;
+    _lastNeutral = colors.muscleNeutral;
+    _lastOutline = colors.muscleOutline;
+    _loader = MusclesSvgLoader(
       assetName: MusclesSvgLoader.frontBackAssetPath,
-      muscles: muscles,
+      muscles: widget.muscles,
       primaryColor: colors.musclePrimary,
       secondaryColor: colors.muscleSecondary,
       neutralMuscleColor: colors.muscleNeutral,
       outlineColor: colors.muscleOutline,
-      assetBundle: DefaultAssetBundle.of(context),
+      assetBundle: bundle,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncLoader(context);
+  }
+
+  @override
+  void didUpdateWidget(covariant MiniMusclesThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.muscles != widget.muscles) {
+      _loader = null;
+      _syncLoader(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    _syncLoader(context);
 
     final padded = Padding(
       padding: EdgeInsets.all(sizes.eighthPadding),
       child: SvgPicture(
-        loader,
+        _loader!,
         fit: BoxFit.contain,
         excludeFromSemantics: true,
         placeholderBuilder: (_) => ColoredBox(color: colors.surface),
@@ -63,7 +108,7 @@ class MiniMusclesThumbnail extends StatelessWidget {
       ),
     );
 
-    if (!framed) return padded;
+    if (!widget.framed) return padded;
 
     return AppThumbnailFrame(backgroundColor: colors.surface, child: padded);
   }

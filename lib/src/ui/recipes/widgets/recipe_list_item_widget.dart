@@ -41,7 +41,9 @@ class RecipeListItemWidget extends StatelessWidget {
       children: [
         Row(
           children: [
-            const RecipeVisualThumbnail(),
+            const EntityVisualThumbnail(
+              assetPath: 'assets/svgs/nutrition/recipe_plate.svg',
+            ),
             SizedBox(width: sizes.spacing),
             Expanded(
               child: Column(

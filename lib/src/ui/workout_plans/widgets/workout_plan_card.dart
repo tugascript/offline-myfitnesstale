@@ -38,7 +38,10 @@ class WorkoutPlanCard extends StatelessWidget {
       children: [
         Row(
           children: [
-            WorkoutPlanVisualThumbnail(plan: plan),
+            EntityVisualThumbnail(
+              picture: plan.picture,
+              assetPath: 'assets/svgs/categories/workout_plans.svg',
+            ),
             SizedBox(width: sizes.spacing),
             Expanded(
               child: Text(
