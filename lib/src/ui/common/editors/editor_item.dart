@@ -21,13 +21,14 @@ import '../../core/design_system/design_system.dart';
 import 'editor_form_route.dart';
 
 class EditorItem<T> extends StatelessWidget {
-  final T Function() copy;
+  final T Function()? copy;
   final String title;
   final String summary;
-  final EditorFormStyle style;
+  final EditorFormStyle? style;
   final String? error;
-  final Widget Function(BuildContext, T, ValueChanged<T>) form;
-  final ValueChanged<T> commit;
+  final Widget Function(BuildContext, T, ValueChanged<T>)? form;
+  final ValueChanged<T>? commit;
+  final Future<void> Function(BuildContext context)? onTap;
   final IconData? chevronIcon;
   final Widget? trailingBadge;
   final int? index;
@@ -37,29 +38,46 @@ class EditorItem<T> extends StatelessWidget {
   const EditorItem({
     super.key,
     this.error,
-    required this.copy,
+    this.copy,
     required this.title,
     required this.summary,
-    required this.style,
-    required this.form,
-    required this.commit,
+    this.style,
+    this.form,
+    this.commit,
+    this.onTap,
     this.chevronIcon,
     this.trailingBadge,
     this.index,
     this.isMuted = false,
     this.canSubmit,
-  });
+  }) : assert(
+         (onTap != null &&
+                 copy == null &&
+                 style == null &&
+                 form == null &&
+                 commit == null &&
+                 canSubmit == null) ||
+             (onTap == null &&
+                 copy != null &&
+                 style != null &&
+                 form != null &&
+                 commit != null),
+       );
 
   Future<void> _edit(BuildContext context) async {
+    if (onTap != null) {
+      await onTap!(context);
+      return;
+    }
     final result = await openEditorForm<T>(
       context,
       title: title,
-      initialValue: copy(),
-      style: style,
+      initialValue: copy!(),
+      style: style!,
       canSubmit: canSubmit,
-      builder: form,
+      builder: form!,
     );
-    if (result != null && context.mounted) commit(result);
+    if (result != null && context.mounted) commit!(result);
   }
 
   @override

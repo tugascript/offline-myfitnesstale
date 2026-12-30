@@ -27,6 +27,7 @@ Future<T?> openEditorForm<T>(
   required T initialValue,
   required EditorFormStyle style,
   bool isNew = false,
+  bool initialDirty = false,
   bool Function(T value)? canSubmit,
   required Widget Function(
     BuildContext formContext,
@@ -39,7 +40,7 @@ Future<T?> openEditorForm<T>(
   final scrollable = style == EditorFormStyle.page;
   final rebuildOnChange = style != EditorFormStyle.ownedPage;
   var value = initialValue;
-  var dirty = false;
+  var dirty = initialDirty;
   var confirmingDiscard = false;
 
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(

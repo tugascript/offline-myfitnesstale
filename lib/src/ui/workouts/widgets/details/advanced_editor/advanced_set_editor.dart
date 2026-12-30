@@ -38,6 +38,8 @@ class AdvancedSetEditor extends StatefulWidget {
   final ComplexSetEditorData setData;
   final Units units;
   final bool isLoading;
+  final bool wrapInCard;
+  final ValueChanged<ComplexSetEditorData>? onPromoteToPage;
   final ValueChanged<ComplexSetEditorData> onChanged;
 
   const AdvancedSetEditor({
@@ -45,6 +47,8 @@ class AdvancedSetEditor extends StatefulWidget {
     required this.setData,
     this.units = Units.metric,
     required this.isLoading,
+    this.wrapInCard = true,
+    this.onPromoteToPage,
     required this.onChanged,
   });
 
@@ -54,6 +58,7 @@ class AdvancedSetEditor extends StatefulWidget {
 
 class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
   late ComplexSetEditorData _workingSetData;
+  int _setTypeResetCount = 0;
 
   @override
   void initState() {
@@ -124,6 +129,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     ComplexSetExerciseEditorData Function()? readLatest,
     ValueChanged<ComplexSetExerciseEditorData>? onReplace,
     bool lockExercise = false,
+    bool padded = true,
   }) {
     void update(void Function(ComplexSetExerciseEditorData) change) {
       if (onReplace == null) {
@@ -141,6 +147,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       units: widget.units,
       isLoading: widget.isLoading,
       lockExercise: lockExercise,
+      padded: padded,
       onExerciseChanged: (value) {
         update((exercise) {
           if (exercise.exerciseId != null &&
@@ -227,6 +234,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppDropdown<WorkoutSetType>(
+          key: ValueKey((setData.setType, _setTypeResetCount)),
           isLoading: widget.isLoading,
           value: setData.setType,
           emptyLabel: "Set Type",
@@ -256,8 +264,21 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                   confirmLabel: 'Switch',
                   isDestructive: true,
                 );
-                if (confirmed != true || !mounted) return;
+                if (!mounted) return;
+                if (confirmed != true) {
+                  setState(() => _setTypeResetCount++);
+                  return;
+                }
               }
+            }
+            if (widget.onPromoteToPage != null &&
+                setType != WorkoutSetType.standard) {
+              final nextSet = _workingSetData.copy();
+              nextSet.setType = setType;
+              _syncSharedExercise(nextSet);
+              setState(() => _setTypeResetCount++);
+              widget.onPromoteToPage!(nextSet);
+              return;
             }
             _emitSetChange((setData) {
               setData.setType = setType;
@@ -334,7 +355,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
 
     return AppDynamicListInput<ComplexSetExerciseEditorData>(
       filled: true,
-      cardWrapped: true,
+      cardWrapped: widget.wrapInCard,
       itemBorderColor: (_) => colors.borderSubtle,
       items: setData.exercises,
       duplicate: (v) => v.copy(clearIds: true),
@@ -400,7 +421,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           title: exerciseData.exerciseName ?? 'Select exercise',
           summary:
               '$repsStr${formatDraftTargets(exerciseData.targets, widget.units)}',
-          style: EditorFormStyle.page,
+          style: EditorFormStyle.sheet,
           copy: () => exerciseData.copy(),
           form: (_, current, replace) {
             var latest = current;
@@ -411,6 +432,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               readLatest: () => latest,
               lockExercise:
                   _isSharedExerciseSetType(setData.setType) && index > 0,
+              padded: false,
               onReplace: (next) {
                 latest = next;
                 replace(next);
@@ -428,6 +450,48 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final setData = widget.setData;
+
+    final exercisesChild = setData.setType == WorkoutSetType.standard
+        ? (setData.exercises.isEmpty
+              ? AppOutlinedButton(
+                  label: 'Add Exercise',
+                  icon: Icons.add,
+                  fullWidth: true,
+                  isLoading: widget.isLoading,
+                  onPressed: _addExerciseButtonEnabled(setData)
+                      ? () => _addExerciseLogic(context, setData)
+                      : null,
+                )
+              : widget.wrapInCard
+              ? AppCard(
+                  fullWidth: true,
+                  child: _buildExerciseEditor(
+                    setData,
+                    0,
+                    setData.exercises.first,
+                  ),
+                )
+              : _buildExerciseEditor(
+                  setData,
+                  0,
+                  setData.exercises.first,
+                  padded: false,
+                ))
+        : _buildExercisesList(setData);
+
+    if (!widget.wrapInCard) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildSettingsFields(setData),
+          SizedBox(height: sizes.spacing),
+          const AppDivider(),
+          SizedBox(height: sizes.spacing),
+          exercisesChild,
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -447,26 +511,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
             color: colors.textSubtle,
             isCompact: true,
           ),
-          child: setData.setType == WorkoutSetType.standard
-              ? (setData.exercises.isEmpty
-                    ? AppOutlinedButton(
-                        label: 'Add Exercise',
-                        icon: Icons.add,
-                        fullWidth: true,
-                        isLoading: widget.isLoading,
-                        onPressed: _addExerciseButtonEnabled(setData)
-                            ? () => _addExerciseLogic(context, setData)
-                            : null,
-                      )
-                    : AppCard(
-                        fullWidth: true,
-                        child: _buildExerciseEditor(
-                          setData,
-                          0,
-                          setData.exercises.first,
-                        ),
-                      ))
-              : _buildExercisesList(setData),
+          child: exercisesChild,
         ),
       ],
     );
