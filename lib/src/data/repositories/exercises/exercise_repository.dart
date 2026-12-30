@@ -41,6 +41,7 @@ import '../../services/storage/local_file_storage_service.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
 import '../../utils/exercise_details.dart';
+import '../../utils/isolate_mapper.dart';
 import '../../utils/json_data.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
@@ -280,8 +281,9 @@ final class ExerciseRepository implements Repository {
       );
     }
 
-    if (name != null && name.isNotEmpty) {
-      query.and(ExerciseColumns.name.like, '%$name%');
+    final trimmedName = name?.trim();
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      query.and(ExerciseColumns.name.like, '%$trimmedName%');
     }
     if (type != null) {
       query.and(ExerciseColumns.type.equal, type.value);
@@ -394,6 +396,7 @@ final class ExerciseRepository implements Repository {
         where: query.where,
         whereArgs: query.args,
         orderBy: [ExerciseColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kJsonModelIsolateThreshold,
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (exercises, total) = pageResult.value;
@@ -402,6 +405,7 @@ final class ExerciseRepository implements Repository {
         exercises: exercises,
         strengthExerciseDao: _strengthExerciseDao,
         cardioExerciseDao: _cardioExerciseDao,
+        isolateDecodeThreshold: kJsonModelIsolateThreshold,
       );
       if (detailsResult.isErr()) return err(detailsResult.error);
       final detailsMap = detailsResult.value;
@@ -455,12 +459,14 @@ final class ExerciseRepository implements Repository {
         where: query.where,
         whereArgs: query.args,
         orderBy: [ExerciseColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kJsonModelIsolateThreshold,
       );
       final hydratedResult = await hydrateExerciseDtos(
         failureType: OperationErrorTypes.operationFailure,
         exercises: exercises,
         strengthExerciseDao: _strengthExerciseDao,
         cardioExerciseDao: _cardioExerciseDao,
+        isolateDecodeThreshold: kJsonModelIsolateThreshold,
       );
       if (hydratedResult.isErr()) return err(hydratedResult.error);
       _logger.info("Found ${exercises.length} exercises");
@@ -1307,8 +1313,9 @@ final class ExerciseRepository implements Repository {
     _logger.info('Getting equipments');
     final WhereBuilder query = WhereBuilder();
 
-    if (name != null && name.isNotEmpty) {
-      query.and(EquipmentColumns.name.like, '%$name%');
+    final trimmedName = name?.trim();
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      query.and(EquipmentColumns.name.like, '%$trimmedName%');
     }
     if (rarity != null) {
       query.and(EquipmentColumns.rarity.equal, rarity.value);
@@ -1335,6 +1342,7 @@ final class ExerciseRepository implements Repository {
         where: query.where,
         whereArgs: query.args,
         orderBy: [EquipmentColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kFlatModelIsolateThreshold,
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (equipments, total) = pageResult.value;
@@ -1365,6 +1373,7 @@ final class ExerciseRepository implements Repository {
     try {
       final List<Equipment> equipments = await _equipmentDao.selectMany(
         orderBy: [EquipmentColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kFlatModelIsolateThreshold,
       );
       _logger.info('Got ${equipments.length} equipments');
       return ok(

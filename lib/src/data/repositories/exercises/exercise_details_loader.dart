@@ -72,6 +72,7 @@ Future<Result<void, ServiceError<E>>> _loadSubtypeDetailsIntoMap<
   required Set<int> exerciseIds,
   required Map<int, ExerciseDetails> detailsMap,
   Transaction? trx,
+  int? isolateDecodeThreshold,
 }) async {
   if (exerciseIds.isEmpty) {
     return ok(null);
@@ -83,6 +84,7 @@ Future<Result<void, ServiceError<E>>> _loadSubtypeDetailsIntoMap<
     column: exerciseIdColumn,
     values: exerciseIds,
     trx: trx,
+    isolateDecodeThreshold: isolateDecodeThreshold,
   );
   if (result.isErr()) return err(result.error);
 
@@ -158,6 +160,7 @@ loadExerciseDetailsMap<E extends ErrorTypes>({
   required Dao<StrengthExercise> strengthExerciseDao,
   required Dao<CardioExercise> cardioExerciseDao,
   Transaction? trx,
+  int? isolateDecodeThreshold,
 }) async {
   final List<Exercise> exerciseList = exercises is List<Exercise>
       ? exercises
@@ -196,6 +199,7 @@ loadExerciseDetailsMap<E extends ErrorTypes>({
         exerciseIdColumn: StrengthExerciseColumns.exerciseId,
         exerciseIds: strengthIds,
         detailsMap: detailsMap,
+        isolateDecodeThreshold: isolateDecodeThreshold,
       ),
       _loadSubtypeDetailsIntoMap(
         failureType: failureType,
@@ -215,6 +219,7 @@ loadExerciseDetailsMap<E extends ErrorTypes>({
       exerciseIds: strengthIds,
       detailsMap: detailsMap,
       trx: trx,
+      isolateDecodeThreshold: isolateDecodeThreshold,
     );
     if (strengthResult.isErr()) return err(strengthResult.error);
 
@@ -256,6 +261,7 @@ hydrateExerciseDtos<E extends ErrorTypes>({
   required Dao<StrengthExercise> strengthExerciseDao,
   required Dao<CardioExercise> cardioExerciseDao,
   Transaction? trx,
+  int? isolateDecodeThreshold,
 }) async {
   final detailsResult = await loadExerciseDetailsMap(
     failureType: failureType,
@@ -263,6 +269,7 @@ hydrateExerciseDtos<E extends ErrorTypes>({
     strengthExerciseDao: strengthExerciseDao,
     cardioExerciseDao: cardioExerciseDao,
     trx: trx,
+    isolateDecodeThreshold: isolateDecodeThreshold,
   );
   if (detailsResult.isErr()) return err(detailsResult.error);
   final detailsMap = detailsResult.value;

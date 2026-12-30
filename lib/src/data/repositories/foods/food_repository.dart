@@ -31,6 +31,7 @@ import '../../services/sqlite/database_helper.dart';
 import '../../services/sqlite/editor_draft_dao.dart';
 import '../../utils/dates.dart';
 import '../../utils/enums.dart';
+import '../../utils/isolate_mapper.dart';
 import '../../utils/where_builder.dart';
 import '../core/dtos/paginated_dto.dart';
 import '../core/repository.dart';
@@ -357,8 +358,9 @@ final class FoodRepository implements Repository {
     if (pageRequestResult.isErr()) return err(pageRequestResult.error);
     try {
       final where = WhereBuilder();
-      if (name != null && name.trim().isNotEmpty) {
-        where.and(FoodColumns.name.like, '%$name%');
+      final trimmedName = name?.trim();
+      if (trimmedName != null && trimmedName.isNotEmpty) {
+        where.and(FoodColumns.name.like, '%$trimmedName%');
       }
       if (category != null) {
         where.and(FoodColumns.category.equal, category.value);
@@ -374,6 +376,7 @@ final class FoodRepository implements Repository {
         where: where.where,
         whereArgs: where.args,
         orderBy: [FoodColumns.name.orderCaseInsensitiveAsc],
+        isolateDecodeThreshold: kJsonModelIsolateThreshold,
       );
       if (pageResult.isErr()) return err(pageResult.error);
       final (List<Food> foods, int total) = pageResult.value;
