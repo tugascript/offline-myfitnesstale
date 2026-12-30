@@ -394,4 +394,230 @@ void main() {
       expect(cadence.days.first.state, WorkoutPlanDayCadenceState.completed);
     },
   );
+
+  test('keeps isBannerForCalendarToday true when completed today has leftover optional workout', () {
+    const mixedDay = WorkoutPlanDayDto(
+      id: 1,
+      planVersion: 1,
+      day: 1,
+      isRestDay: false,
+      totalWorkouts: 2,
+      planWorkouts: [
+        WorkoutPlanWorkoutDto(
+          id: 10,
+          planVersion: 1,
+          workoutId: 1,
+          position: 0,
+          isOptional: false,
+        ),
+        WorkoutPlanWorkoutDto(
+          id: 11,
+          planVersion: 1,
+          workoutId: 2,
+          position: 1,
+          isOptional: true,
+        ),
+      ],
+    );
+    final week = WorkoutPlanWeekDto(
+      id: 1,
+      planVersion: 1,
+      startWeek: 1,
+      endWeek: 1,
+      totalDays: 1,
+      totalWorkouts: 1,
+      scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+      days: [mixedDay],
+    );
+    final record = WorkoutPlanRecordDto(
+      id: 1,
+      workoutPlanId: 1,
+      workoutPlanVersion: 1,
+      currentWeek: 1,
+      currentDay: 1,
+      currentWorkoutPosition: 0,
+      startedAt: start,
+      status: ProgressStatus.inProgress,
+      weeks: [
+        WorkoutPlanWeekRecordDto(
+          id: 1,
+          workoutPlanRecordId: 1,
+          workoutPlanWeekId: 1,
+          week: 1,
+          status: ProgressStatus.inProgress,
+          days: [
+            WorkoutPlanDayRecordDto(
+              id: 1,
+              workoutPlanRecordId: 1,
+              workoutPlanWeekRecordId: 1,
+              workoutPlanDayId: 1,
+              week: 1,
+              day: 1,
+              currentWorkoutPosition: 0,
+              status: ProgressStatus.completed,
+              completedAt: start.add(const Duration(hours: 1)),
+              workouts: [
+                WorkoutPlanWorkoutRecordDto(
+                  id: 1,
+                  workoutPlanRecordId: 1,
+                  workoutPlanWeekRecordId: 1,
+                  workoutPlanDayRecordId: 1,
+                  workoutPlanWorkoutId: 10,
+                  workoutRecordId: 1,
+                  position: 0,
+                  startedAt: start,
+                  status: ProgressStatus.completed,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final cadence = WorkoutPlanScheduleUtils.resolveWeekCadence(
+      weeks: [week],
+      record: record,
+      now: start.add(const Duration(hours: 2)),
+    )!;
+    expect(cadence.isCalendarToday, isTrue);
+    expect(cadence.days.first.state, WorkoutPlanDayCadenceState.completed);
+    expect(cadence.isBannerForCalendarToday, isTrue);
+  });
+
+  test('keeps isBannerForCalendarToday true when today required workout is abandoned', () {
+    final week = WorkoutPlanWeekDto(
+      id: 1,
+      planVersion: 1,
+      startWeek: 1,
+      endWeek: 1,
+      totalDays: 1,
+      totalWorkouts: 1,
+      scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+      days: [_workoutDay(day: 1)],
+    );
+    final record = WorkoutPlanRecordDto(
+      id: 1,
+      workoutPlanId: 1,
+      workoutPlanVersion: 1,
+      currentWeek: 1,
+      currentDay: 1,
+      currentWorkoutPosition: 0,
+      startedAt: start,
+      status: ProgressStatus.inProgress,
+      weeks: [
+        WorkoutPlanWeekRecordDto(
+          id: 1,
+          workoutPlanRecordId: 1,
+          workoutPlanWeekId: 1,
+          week: 1,
+          status: ProgressStatus.inProgress,
+          days: [
+            WorkoutPlanDayRecordDto(
+              id: 1,
+              workoutPlanRecordId: 1,
+              workoutPlanWeekRecordId: 1,
+              workoutPlanDayId: 1,
+              week: 1,
+              day: 1,
+              currentWorkoutPosition: 0,
+              status: ProgressStatus.abandoned,
+              completedAt: start.add(const Duration(hours: 1)),
+              workouts: [
+                WorkoutPlanWorkoutRecordDto(
+                  id: 1,
+                  workoutPlanRecordId: 1,
+                  workoutPlanWeekRecordId: 1,
+                  workoutPlanDayRecordId: 1,
+                  workoutPlanWorkoutId: 10,
+                  workoutRecordId: 1,
+                  position: 0,
+                  startedAt: start,
+                  status: ProgressStatus.abandoned,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final cadence = WorkoutPlanScheduleUtils.resolveWeekCadence(
+      weeks: [week],
+      record: record,
+      now: start.add(const Duration(hours: 2)),
+    )!;
+    expect(cadence.isCalendarToday, isTrue);
+    expect(cadence.days.first.state, WorkoutPlanDayCadenceState.completed);
+    expect(cadence.isBannerForCalendarToday, isTrue);
+  });
+
+  test('sets isBannerForCalendarToday false when today is fully resolved and later optional remains', () {
+    final week = WorkoutPlanWeekDto(
+      id: 1,
+      planVersion: 1,
+      startWeek: 1,
+      endWeek: 1,
+      totalDays: 2,
+      totalWorkouts: 1,
+      scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+      days: [
+        _workoutDay(day: 1),
+        _restDay(2),
+        _workoutDay(day: 3, isOptional: true),
+      ],
+    );
+    final record = WorkoutPlanRecordDto(
+      id: 1,
+      workoutPlanId: 1,
+      workoutPlanVersion: 1,
+      currentWeek: 1,
+      currentDay: 1,
+      currentWorkoutPosition: 0,
+      startedAt: start,
+      status: ProgressStatus.inProgress,
+      weeks: [
+        WorkoutPlanWeekRecordDto(
+          id: 1,
+          workoutPlanRecordId: 1,
+          workoutPlanWeekId: 1,
+          week: 1,
+          status: ProgressStatus.completed,
+          completedAt: start.add(const Duration(hours: 1)),
+          days: [
+            WorkoutPlanDayRecordDto(
+              id: 1,
+              workoutPlanRecordId: 1,
+              workoutPlanWeekRecordId: 1,
+              workoutPlanDayId: 1,
+              week: 1,
+              day: 1,
+              currentWorkoutPosition: 0,
+              status: ProgressStatus.completed,
+              completedAt: start.add(const Duration(hours: 1)),
+              workouts: [
+                WorkoutPlanWorkoutRecordDto(
+                  id: 1,
+                  workoutPlanRecordId: 1,
+                  workoutPlanWeekRecordId: 1,
+                  workoutPlanDayRecordId: 1,
+                  workoutPlanWorkoutId: 10,
+                  workoutRecordId: 1,
+                  position: 0,
+                  startedAt: start,
+                  status: ProgressStatus.completed,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    final cadence = WorkoutPlanScheduleUtils.resolveWeekCadence(
+      weeks: [week],
+      record: record,
+      now: start.add(const Duration(hours: 2)),
+    )!;
+    expect(cadence.isCalendarToday, isTrue);
+    expect(cadence.days.first.state, WorkoutPlanDayCadenceState.completed);
+    expect(cadence.isBannerForCalendarToday, isFalse);
+  });
 }
