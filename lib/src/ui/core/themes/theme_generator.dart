@@ -212,7 +212,10 @@ sealed class ThemeGenerator {
         backgroundColor: appColors.surface,
         shape: sharpShape,
       ),
-      snackBarTheme: const SnackBarThemeData(shape: sharpShape),
+      snackBarTheme: const SnackBarThemeData(
+        shape: sharpShape,
+        showCloseIcon: true,
+      ),
       popupMenuTheme: PopupMenuThemeData(
         color: appColors.surface,
         shape: sharpShape,

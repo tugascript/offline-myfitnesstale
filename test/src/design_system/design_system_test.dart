@@ -590,6 +590,330 @@ void main() {
       },
     );
 
+    testWidgets(
+      'AppSnackBar shows close icon by default across helpers and tapping dismisses it',
+      (tester) async {
+        final messengerKey = GlobalKey<ScaffoldMessengerState>();
+        await tester.pumpWidget(
+          MaterialApp(
+            scaffoldMessengerKey: messengerKey,
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'Info',
+                      onPressed: () =>
+                          AppSnackBar.showInfo(context, 'Info message'),
+                    ),
+                    AppElevatedButton(
+                      label: 'Success',
+                      onPressed: () =>
+                          AppSnackBar.showSuccess(context, 'Success message'),
+                    ),
+                    AppElevatedButton(
+                      label: 'Error',
+                      onPressed: () =>
+                          AppSnackBar.showError(context, 'Error message'),
+                    ),
+                    AppElevatedButton(
+                      label: 'Messenger',
+                      onPressed: () => AppSnackBar.showOnMessenger(
+                        messengerKey.currentState,
+                        context.appColors,
+                        'Messenger message',
+                      ),
+                    ),
+                    AppElevatedButton(
+                      label: 'CapInfo',
+                      onPressed: () => AppSnackBar.captureInfoReporter(context)(
+                        'Captured info message',
+                      ),
+                    ),
+                    AppElevatedButton(
+                      label: 'CapError',
+                      onPressed: () => AppSnackBar.captureErrorReporter(
+                        context,
+                      )('Captured error message'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final cases = <(String, String)>[
+          ('INFO', 'Info message'),
+          ('SUCCESS', 'Success message'),
+          ('ERROR', 'Error message'),
+          ('MESSENGER', 'Messenger message'),
+          ('CAPINFO', 'Captured info message'),
+          ('CAPERROR', 'Captured error message'),
+        ];
+
+        for (final (buttonLabel, message) in cases) {
+          await tester.tap(find.text(buttonLabel));
+          await tester.pumpAndSettle();
+
+          expect(find.text(message), findsOneWidget);
+          final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+          expect(snackBar.showCloseIcon, isTrue);
+          expect(find.byIcon(Icons.close), findsOneWidget);
+
+          await tester.tap(find.byIcon(Icons.close));
+          await tester.pumpAndSettle();
+          expect(find.text(message), findsNothing);
+        }
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar preserves drag-down dismissal with close icon enabled',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Notify',
+                  onPressed: () =>
+                      AppSnackBar.showSuccess(context, 'Duplicated "DEDUP"'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('NOTIFY'));
+        await tester.pumpAndSettle();
+        expect(find.text('Duplicated "DEDUP"'), findsOneWidget);
+        expect(find.byIcon(Icons.close), findsOneWidget);
+
+        await tester.drag(find.byType(SnackBar), const Offset(0, 100));
+        await tester.pumpAndSettle();
+        expect(find.text('Duplicated "DEDUP"'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar plain toast still auto-dismisses after duration with close icon',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Notify',
+                  onPressed: () => AppSnackBar.showSuccess(
+                    context,
+                    'Auto dismiss',
+                    duration: const Duration(seconds: 2),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('NOTIFY'));
+        await tester.pumpAndSettle();
+        expect(find.text('Auto dismiss'), findsOneWidget);
+        expect(find.byIcon(Icons.close), findsOneWidget);
+
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(find.text('Auto dismiss'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar action toast persists past duration and dismisses via close icon or drag',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Remove',
+                  onPressed: () => AppSnackBar.showInfo(
+                    context,
+                    'Exercise removed',
+                    duration: const Duration(seconds: 2),
+                    action: SnackBarAction(label: 'Undo', onPressed: () {}),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Dismiss via close icon.
+        await tester.tap(find.text('REMOVE'));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        expect(find.text('Exercise removed'), findsOneWidget);
+        expect(find.byIcon(Icons.close), findsOneWidget);
+
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+        expect(find.text('Exercise removed'), findsNothing);
+
+        // Dismiss via drag down.
+        await tester.tap(find.text('REMOVE'));
+        await tester.pumpAndSettle();
+        await tester.drag(find.byType(SnackBar), const Offset(0, 100));
+        await tester.pumpAndSettle();
+        expect(find.text('Exercise removed'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar showCloseIcon: false overrides SnackBarThemeData default',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => AppElevatedButton(
+                  label: 'Notify',
+                  onPressed: () => AppSnackBar.showInfo(
+                    context,
+                    'No close button',
+                    showCloseIcon: false,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('NOTIFY'));
+        await tester.pumpAndSettle();
+        expect(find.text('No close button'), findsOneWidget);
+        final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+        expect(snackBar.showCloseIcon, isFalse);
+        expect(find.byIcon(Icons.close), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar closeIconColor matches semantic foregrounds in light and dark themes',
+      (tester) async {
+        for (final (theme, colors) in [
+          (ThemeGenerator.lightTheme, AppColorsExtension.light),
+          (ThemeGenerator.darkTheme, AppColorsExtension.dark),
+        ]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: theme,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => Column(
+                    children: [
+                      AppElevatedButton(
+                        label: 'Info',
+                        onPressed: () => AppSnackBar.showInfo(context, 'Info'),
+                      ),
+                      AppElevatedButton(
+                        label: 'Success',
+                        onPressed: () =>
+                            AppSnackBar.showSuccess(context, 'Success'),
+                      ),
+                      AppElevatedButton(
+                        label: 'Error',
+                        onPressed: () =>
+                            AppSnackBar.showError(context, 'Error'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final cases = <(String, Color?)>[
+            ('INFO', null),
+            ('SUCCESS', colors.onSuccess),
+            ('ERROR', colors.onDanger),
+          ];
+          for (final (label, expectedColor) in cases) {
+            await tester.tap(find.text(label));
+            await tester.pumpAndSettle();
+            expect(find.byIcon(Icons.close), findsOneWidget);
+            final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+            expect(snackBar.closeIconColor, expectedColor);
+            await tester.tap(find.byIcon(Icons.close));
+            await tester.pumpAndSettle();
+          }
+        }
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar with close icon renders cleanly at 320px width and 200% text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'Long',
+                      onPressed: () => AppSnackBar.showSuccess(
+                        context,
+                        'Duplicated "Long Workout Template Name"',
+                      ),
+                    ),
+                    AppElevatedButton(
+                      label: 'Action',
+                      onPressed: () => AppSnackBar.showInfo(
+                        context,
+                        'Exercise removed from workout',
+                        action: SnackBarAction(label: 'Undo', onPressed: () {}),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('LONG'));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.close), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.byIcon(Icons.close));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('ACTION'));
+        await tester.pumpAndSettle();
+        expect(find.byIcon(Icons.close), findsOneWidget);
+        expect(find.widgetWithText(SnackBarAction, 'Undo'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('showAppWheelPicker returns selected wheel values', (
       tester,
     ) async {
