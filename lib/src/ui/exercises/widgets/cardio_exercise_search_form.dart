@@ -82,9 +82,27 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm>
   late bool _isFavourite;
   CreatedBy? _createdBy;
 
+  String _signature({
+    required String name,
+    required Difficulty? difficulty,
+    required CardioBaseMode? cardioBaseMode,
+    required CardioUnitType? cardioUnitType,
+    required int? equipmentId,
+    required bool isFavourite,
+    required CreatedBy? createdBy,
+  }) =>
+      '${name.trim()}|${difficulty?.name}|${cardioBaseMode?.name}|${cardioUnitType?.name}|$equipmentId|$isFavourite|${createdBy?.name}';
+
   @override
-  String searchSignature() =>
-      '${searchName.trim()}|${_difficulty?.name}|${_cardioBaseMode?.name}|${_cardioUnitType?.name}|$_equipmentId|$_isFavourite|${_createdBy?.name}';
+  String searchSignature() => _signature(
+    name: searchName,
+    difficulty: _difficulty,
+    cardioBaseMode: _cardioBaseMode,
+    cardioUnitType: _cardioUnitType,
+    equipmentId: _equipmentId,
+    isFavourite: _isFavourite,
+    createdBy: _createdBy,
+  );
 
   @override
   void dispatchSearchSubmit() {
@@ -114,39 +132,60 @@ class _CardioExerciseSearchFormState extends State<CardioExerciseSearchForm>
   @override
   void didUpdateWidget(covariant CardioExerciseSearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    var changed = syncSearchName(
-      oldWidget.initialName ?? '',
-      widget.initialName ?? '',
+    final oldSignature = _signature(
+      name: oldWidget.initialName ?? '',
+      difficulty: oldWidget.initialDifficulty,
+      cardioBaseMode: oldWidget.initialCardioBaseMode,
+      cardioUnitType: oldWidget.initialCardioUnitType,
+      equipmentId: oldWidget.initialEquipmentId,
+      isFavourite: oldWidget.initialIsFavorite,
+      createdBy: oldWidget.initialCreatedBy,
     );
-    if (widget.initialDifficulty != oldWidget.initialDifficulty &&
-        widget.initialDifficulty != _difficulty) {
-      _difficulty = widget.initialDifficulty;
-      changed = true;
-    }
-    if (widget.initialCardioBaseMode != oldWidget.initialCardioBaseMode &&
-        widget.initialCardioBaseMode != _cardioBaseMode) {
-      _cardioBaseMode = widget.initialCardioBaseMode;
-      changed = true;
-    }
-    if (widget.initialCardioUnitType != oldWidget.initialCardioUnitType &&
-        widget.initialCardioUnitType != _cardioUnitType) {
-      _cardioUnitType = widget.initialCardioUnitType;
-      changed = true;
-    }
-    if (widget.initialEquipmentId != oldWidget.initialEquipmentId &&
-        widget.initialEquipmentId != _equipmentId) {
-      _equipmentId = widget.initialEquipmentId;
-      changed = true;
-    }
-    if (widget.initialIsFavorite != oldWidget.initialIsFavorite &&
-        widget.initialIsFavorite != _isFavourite) {
-      _isFavourite = widget.initialIsFavorite;
-      changed = true;
-    }
-    if (widget.initialCreatedBy != oldWidget.initialCreatedBy &&
-        widget.initialCreatedBy != _createdBy) {
-      _createdBy = widget.initialCreatedBy;
-      changed = true;
+    final newSignature = _signature(
+      name: widget.initialName ?? '',
+      difficulty: widget.initialDifficulty,
+      cardioBaseMode: widget.initialCardioBaseMode,
+      cardioUnitType: widget.initialCardioUnitType,
+      equipmentId: widget.initialEquipmentId,
+      isFavourite: widget.initialIsFavorite,
+      createdBy: widget.initialCreatedBy,
+    );
+    var changed = false;
+    if (oldSignature != newSignature && !isEchoedSubmit(newSignature)) {
+      changed = syncSearchName(
+        oldWidget.initialName ?? '',
+        widget.initialName ?? '',
+      );
+      if (widget.initialDifficulty != oldWidget.initialDifficulty &&
+          widget.initialDifficulty != _difficulty) {
+        _difficulty = widget.initialDifficulty;
+        changed = true;
+      }
+      if (widget.initialCardioBaseMode != oldWidget.initialCardioBaseMode &&
+          widget.initialCardioBaseMode != _cardioBaseMode) {
+        _cardioBaseMode = widget.initialCardioBaseMode;
+        changed = true;
+      }
+      if (widget.initialCardioUnitType != oldWidget.initialCardioUnitType &&
+          widget.initialCardioUnitType != _cardioUnitType) {
+        _cardioUnitType = widget.initialCardioUnitType;
+        changed = true;
+      }
+      if (widget.initialEquipmentId != oldWidget.initialEquipmentId &&
+          widget.initialEquipmentId != _equipmentId) {
+        _equipmentId = widget.initialEquipmentId;
+        changed = true;
+      }
+      if (widget.initialIsFavorite != oldWidget.initialIsFavorite &&
+          widget.initialIsFavorite != _isFavourite) {
+        _isFavourite = widget.initialIsFavorite;
+        changed = true;
+      }
+      if (widget.initialCreatedBy != oldWidget.initialCreatedBy &&
+          widget.initialCreatedBy != _createdBy) {
+        _createdBy = widget.initialCreatedBy;
+        changed = true;
+      }
     }
     if (widget.equipmentSelection != null &&
         widget.equipmentSelection!.isNotEmpty &&

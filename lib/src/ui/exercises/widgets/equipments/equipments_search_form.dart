@@ -56,9 +56,20 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm>
   late bool _isFavorite;
   CreatedBy? _createdBy;
 
+  String _signature({
+    required String name,
+    required EquipmentRarity? rarity,
+    required bool isFavorite,
+    required CreatedBy? createdBy,
+  }) => '${name.trim()}|${rarity?.name}|$isFavorite|${createdBy?.name}';
+
   @override
-  String searchSignature() =>
-      '${searchName.trim()}|${_rarity?.name}|$_isFavorite|${_createdBy?.name}';
+  String searchSignature() => _signature(
+    name: searchName,
+    rarity: _rarity,
+    isFavorite: _isFavorite,
+    createdBy: _createdBy,
+  );
 
   @override
   void dispatchSearchSubmit() {
@@ -87,6 +98,21 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm>
   @override
   void didUpdateWidget(EquipmentsSearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final oldSignature = _signature(
+      name: oldWidget.initialName,
+      rarity: oldWidget.initialRarity,
+      isFavorite: oldWidget.initialIsFavorite,
+      createdBy: oldWidget.initialCreatedBy,
+    );
+    final newSignature = _signature(
+      name: widget.initialName,
+      rarity: widget.initialRarity,
+      isFavorite: widget.initialIsFavorite,
+      createdBy: widget.initialCreatedBy,
+    );
+    if (oldSignature == newSignature || isEchoedSubmit(newSignature)) {
+      return;
+    }
     var changed = syncSearchName(oldWidget.initialName, widget.initialName);
     if (oldWidget.initialRarity != widget.initialRarity &&
         widget.initialRarity != _rarity) {

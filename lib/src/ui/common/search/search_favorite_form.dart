@@ -46,8 +46,12 @@ class _SearchFavoriteFormState extends State<SearchFavoriteForm>
     with LiveSearchFormMixin<SearchFavoriteForm> {
   late bool _isFavorite;
 
+  String _signature({required String name, required bool isFavorite}) =>
+      '${name.trim()}|$isFavorite';
+
   @override
-  String searchSignature() => '${searchName.trim()}|$_isFavorite';
+  String searchSignature() =>
+      _signature(name: searchName, isFavorite: _isFavorite);
 
   @override
   void dispatchSearchSubmit() {
@@ -64,6 +68,17 @@ class _SearchFavoriteFormState extends State<SearchFavoriteForm>
   @override
   void didUpdateWidget(SearchFavoriteForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final oldSignature = _signature(
+      name: oldWidget.initialName,
+      isFavorite: oldWidget.initialIsFavorite,
+    );
+    final newSignature = _signature(
+      name: widget.initialName,
+      isFavorite: widget.initialIsFavorite,
+    );
+    if (oldSignature == newSignature || isEchoedSubmit(newSignature)) {
+      return;
+    }
     var changed = syncSearchName(oldWidget.initialName, widget.initialName);
     if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
         widget.initialIsFavorite != _isFavorite) {

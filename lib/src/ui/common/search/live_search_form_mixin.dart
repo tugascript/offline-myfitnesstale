@@ -29,6 +29,8 @@ mixin LiveSearchFormMixin<T extends StatefulWidget> on State<T> {
   final TextEditingController searchNameController = TextEditingController();
   final Debouncer searchDebouncer = Debouncer();
   String? _lastSubmittedSignature;
+  final Set<String> _recentSubmittedSignatures = <String>{};
+  static const int _maxRecentSubmittedSignatures = 32;
 
   String get searchName => searchNameController.text;
   bool get canSubmitSearch => true;
@@ -57,8 +59,23 @@ mixin LiveSearchFormMixin<T extends StatefulWidget> on State<T> {
     return false;
   }
 
+  /// Returns true when [incomingSignature] matches a recent submission from
+  /// this form (consuming that entry), so echoed parent rebuilds do not
+  /// overwrite newer local edits or cancel a pending debounce.
+  bool isEchoedSubmit(String incomingSignature) =>
+      _recentSubmittedSignatures.remove(incomingSignature);
+
   void resetSubmittedSignature([String? signature]) {
     _lastSubmittedSignature = signature;
+    _recentSubmittedSignatures.clear();
+  }
+
+  void _recordSubmittedSignature(String signature) {
+    _recentSubmittedSignatures.remove(signature);
+    _recentSubmittedSignatures.add(signature);
+    while (_recentSubmittedSignatures.length > _maxRecentSubmittedSignatures) {
+      _recentSubmittedSignatures.remove(_recentSubmittedSignatures.first);
+    }
   }
 
   void submitSearch({bool force = false}) {
@@ -66,6 +83,7 @@ mixin LiveSearchFormMixin<T extends StatefulWidget> on State<T> {
     final signature = searchSignature();
     if (!force && signature == _lastSubmittedSignature) return;
     _lastSubmittedSignature = signature;
+    _recordSubmittedSignature(signature);
     dispatchSearchSubmit();
   }
 

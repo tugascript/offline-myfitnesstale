@@ -54,9 +54,18 @@ class _FoodSearchFormState extends State<FoodSearchForm>
   FoodCategory? _category;
   late bool _isFavorite;
 
+  String _signature({
+    required String name,
+    required FoodCategory? category,
+    required bool isFavorite,
+  }) => '${name.trim()}|${category?.name}|$isFavorite';
+
   @override
-  String searchSignature() =>
-      '${searchName.trim()}|${_category?.name}|$_isFavorite';
+  String searchSignature() => _signature(
+    name: searchName,
+    category: _category,
+    isFavorite: _isFavorite,
+  );
 
   @override
   void dispatchSearchSubmit() {
@@ -78,6 +87,19 @@ class _FoodSearchFormState extends State<FoodSearchForm>
   @override
   void didUpdateWidget(FoodSearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final oldSignature = _signature(
+      name: oldWidget.initialName,
+      category: oldWidget.initialCategory,
+      isFavorite: oldWidget.initialIsFavorite,
+    );
+    final newSignature = _signature(
+      name: widget.initialName,
+      category: widget.initialCategory,
+      isFavorite: widget.initialIsFavorite,
+    );
+    if (oldSignature == newSignature || isEchoedSubmit(newSignature)) {
+      return;
+    }
     var changed = syncSearchName(oldWidget.initialName, widget.initialName);
     if (oldWidget.initialCategory != widget.initialCategory &&
         widget.initialCategory != _category) {
