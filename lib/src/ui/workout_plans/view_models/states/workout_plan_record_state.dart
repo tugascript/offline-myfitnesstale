@@ -88,6 +88,9 @@ final class CurrentWorkoutPlanRecordState extends Equatable {
   final int workoutIndex;
   final int completedWorkouts;
   final int totalWorkouts;
+  final DateTime? snapshotAt;
+  final int? selectedWorkoutWeek;
+  final int? selectedWorkoutDay;
 
   const CurrentWorkoutPlanRecordState({
     this.currentPlanRecord,
@@ -98,6 +101,9 @@ final class CurrentWorkoutPlanRecordState extends Equatable {
     required this.workoutIndex,
     required this.completedWorkouts,
     required this.totalWorkouts,
+    this.snapshotAt,
+    this.selectedWorkoutWeek,
+    this.selectedWorkoutDay,
   });
 
   factory CurrentWorkoutPlanRecordState.initial() {
@@ -120,6 +126,9 @@ final class CurrentWorkoutPlanRecordState extends Equatable {
     int? workoutIndex,
     int? completedWorkouts,
     int? totalWorkouts,
+    Nullable<DateTime>? snapshotAt,
+    Nullable<int>? selectedWorkoutWeek,
+    Nullable<int>? selectedWorkoutDay,
   }) {
     return CurrentWorkoutPlanRecordState(
       currentPlanRecord: currentPlanRecord != null
@@ -132,6 +141,13 @@ final class CurrentWorkoutPlanRecordState extends Equatable {
       workoutIndex: workoutIndex ?? this.workoutIndex,
       completedWorkouts: completedWorkouts ?? this.completedWorkouts,
       totalWorkouts: totalWorkouts ?? this.totalWorkouts,
+      snapshotAt: snapshotAt != null ? snapshotAt.value : this.snapshotAt,
+      selectedWorkoutWeek: selectedWorkoutWeek != null
+          ? selectedWorkoutWeek.value
+          : this.selectedWorkoutWeek,
+      selectedWorkoutDay: selectedWorkoutDay != null
+          ? selectedWorkoutDay.value
+          : this.selectedWorkoutDay,
     );
   }
 
@@ -166,6 +182,9 @@ final class CurrentWorkoutPlanRecordState extends Equatable {
     workoutIndex,
     completedWorkouts,
     totalWorkouts,
+    snapshotAt,
+    selectedWorkoutWeek,
+    selectedWorkoutDay,
   ];
 }
 

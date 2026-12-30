@@ -105,6 +105,21 @@ abstract final class WorkoutPlanScheduleUtils {
     return (week: (daysSinceStart ~/ 7) + 1, day: (daysSinceStart % 7) + 1);
   }
 
+  /// Returns the duration until the next elapsed 24-hour plan day boundary
+  /// after [now] relative to [startedAt].
+  static Duration durationUntilNextPlanDay(
+    DateTime startedAt, {
+    DateTime? now,
+  }) {
+    final current = now ?? DateTime.now();
+    final elapsed = current.difference(startedAt);
+    if (elapsed.isNegative) {
+      return -elapsed;
+    }
+    final nextDay = elapsed.inDays + 1;
+    return startedAt.add(Duration(days: nextDay)).difference(current);
+  }
+
   static int _weekCount(int startWeek, int endWeek) =>
       endWeek >= startWeek ? endWeek - startWeek + 1 : 0;
 
