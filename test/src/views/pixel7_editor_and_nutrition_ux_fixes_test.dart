@@ -367,6 +367,44 @@ void main() {
       expect(cubit.state.equipmentSelection.values, contains('Trap Bar'));
     });
 
+    test('getSelectionEquipments does not overwrite equipmentSelection with stale snapshot when mutations continue through retry', () async {
+      final repo = ExerciseRepository.create();
+      final cubit = ExerciseCubit(exerciseRepository: repo);
+      addTearDown(cubit.close);
+
+      var simulatedMutations = 0;
+      var lastRequestId = 0;
+      final sub = cubit.stream.listen((state) {
+        if (state.isLoadingEquipmentsSelection &&
+            state.equipmentSelectionRequestId != lastRequestId &&
+            simulatedMutations < 2) {
+          lastRequestId = state.equipmentSelectionRequestId;
+          simulatedMutations++;
+          final updatedSelection = Map<int, String>.of(
+            cubit.state.equipmentSelection,
+          )..[9000 + simulatedMutations] = 'Pending Gear $simulatedMutations';
+          cubit.emit(
+            cubit.state.copyWith(
+              equipmentSelectionMutationVersion:
+                  cubit.state.equipmentSelectionMutationVersion + 1,
+              equipmentSelection: updatedSelection,
+            ),
+          );
+        }
+      });
+      addTearDown(sub.cancel);
+
+      final okLoaded = await cubit.getSelectionEquipments();
+
+      expect(simulatedMutations, 2);
+      expect(okLoaded, isFalse);
+      expect(cubit.state.isLoadingEquipmentsSelection, isFalse);
+      expect(cubit.state.hasLoadedEquipmentSelection, isFalse);
+      expect(cubit.state.equipmentSelectionLoadFailed, isTrue);
+      expect(cubit.state.equipmentSelection[9001], 'Pending Gear 1');
+      expect(cubit.state.equipmentSelection[9002], 'Pending Gear 2');
+    });
+
     testWidgets(
       'ExerciseForm renders Equipment section when catalog is empty, searches live, clears at 0ms, creates inline, and cancels cleanly',
       (tester) async {
