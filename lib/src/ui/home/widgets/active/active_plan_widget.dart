@@ -112,7 +112,16 @@ class _ActivePlanWidgetState extends State<ActivePlanWidget>
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return BlocBuilder<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+    return BlocConsumer<WorkoutPlanRecordCubit, WorkoutPlanRecordState>(
+      listenWhen: (previous, current) {
+        final prevRecord = previous.currentPlanRecord.currentPlanRecord;
+        final currRecord = current.currentPlanRecord.currentPlanRecord;
+        return prevRecord?.id != currRecord?.id ||
+            prevRecord?.startedAt != currRecord?.startedAt;
+      },
+      listener: (context, state) {
+        _refreshIfDayChangedAndSchedule();
+      },
       buildWhen: (previous, current) =>
           previous.currentPlanRecord != current.currentPlanRecord,
       builder: (context, state) {

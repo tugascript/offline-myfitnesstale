@@ -32,6 +32,8 @@ import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_p
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/dtos/workout_plan_workout_record_dto.dart';
 import 'package:myfitnesstale/src/data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_record_repository.dart';
+import 'package:myfitnesstale/src/data/repositories/workout_plans/workout_plan_repository.dart';
 import 'package:myfitnesstale/src/data/repositories/workouts/dtos/workout_dto.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
@@ -604,6 +606,203 @@ void main() {
       expect(find.text('Day Two Pull'), findsNothing);
       expect(find.text("Today's Workout"), findsNothing);
       expect(find.text('Next Workout'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ActivePlanWidget schedules foreground rollover after delayed load, plan switch, and clears timer on null',
+    (tester) async {
+      final startedAt = DateTime(2026, 1, 1, 9, 0);
+      var now = startedAt.add(const Duration(hours: 23, minutes: 59));
+      const d1Workout = WorkoutDto(
+        id: 1,
+        name: 'Delayed D1 Push',
+        muscleGroups: {MuscleGroup.push},
+        muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+        difficulty: Difficulty.beginner,
+        version: 1,
+        isFavorite: false,
+        totalSets: 9,
+        totalReps: 72,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+      );
+      const d2Workout = WorkoutDto(
+        id: 2,
+        name: 'Delayed D2 Pull',
+        muscleGroups: {MuscleGroup.pull},
+        muscles: TargetMuscles(primary: {Muscle.lats}, secondary: {}),
+        difficulty: Difficulty.beginner,
+        version: 1,
+        isFavorite: false,
+        totalSets: 9,
+        totalReps: 72,
+        editorType: EditorType.basic,
+        createdBy: CreatedBy.user,
+      );
+      const planA = WorkoutPlanDto(
+        id: 20,
+        name: 'Delayed Plan A',
+        difficulty: Difficulty.beginner,
+        scheduleType: WorkoutPlanScheduleType.fixed,
+        totalWeeks: 1,
+        totalDays: 2,
+        totalWorkouts: 2,
+        currentVersion: 1,
+        isFavorite: false,
+        createdBy: CreatedBy.user,
+        weeks: [
+          WorkoutPlanWeekDto(
+            id: 1,
+            planVersion: 1,
+            startWeek: 1,
+            endWeek: 1,
+            totalDays: 2,
+            totalWorkouts: 2,
+            scheduleMode: WorkoutPlanWeekScheduleMode.manual,
+            days: [
+              WorkoutPlanDayDto(
+                id: 1,
+                planVersion: 1,
+                day: 1,
+                isRestDay: false,
+                totalWorkouts: 1,
+                planWorkouts: [
+                  WorkoutPlanWorkoutDto(
+                    id: 1,
+                    planVersion: 1,
+                    position: 0,
+                    workoutId: 1,
+                    workout: d1Workout,
+                  ),
+                ],
+              ),
+              WorkoutPlanDayDto(
+                id: 2,
+                planVersion: 1,
+                day: 2,
+                isRestDay: false,
+                totalWorkouts: 1,
+                planWorkouts: [
+                  WorkoutPlanWorkoutDto(
+                    id: 2,
+                    planVersion: 1,
+                    position: 0,
+                    workoutId: 2,
+                    workout: d2Workout,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      final recordA = WorkoutPlanRecordDto(
+        id: 1,
+        workoutPlanId: 20,
+        workoutPlanVersion: 1,
+        currentWeek: 1,
+        currentDay: 1,
+        currentWorkoutPosition: 0,
+        startedAt: startedAt,
+        status: ProgressStatus.inProgress,
+        weeks: const [],
+      );
+
+      final cubit = WorkoutPlanRecordCubit(
+        workoutPlanRecordRepository: WorkoutPlanRecordRepository.create(),
+        workoutPlanRepository: WorkoutPlanRepository.create(),
+        clock: () => now,
+      );
+      addTearDown(cubit.close);
+
+      // 1. Mount with empty Cubit state (like Home during initial load).
+      await tester.pumpWidget(
+        BlocProvider<WorkoutPlanRecordCubit>.value(
+          value: cubit,
+          child: MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ActivePlanWidget(showTitle: false, clock: () => now),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EmptyActivePlan), findsOneWidget);
+
+      // 2. Emit loaded D1 state after mount.
+      cubit.emit(
+        cubit.state.copyWith(
+          hasLoadedActivePlan: true,
+          currentPlanRecord: CurrentWorkoutPlanRecordState(
+            currentPlanRecord: recordA,
+            workoutPlan: planA,
+            todaysWorkouts: const [d1Workout],
+            currentWeek: 1,
+            currentDay: 1,
+            workoutIndex: 0,
+            completedWorkouts: 0,
+            totalWorkouts: 2,
+            snapshotAt: now,
+            selectedWorkoutWeek: 1,
+            selectedWorkoutDay: 1,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text("Today's Workout"), findsOneWidget);
+      expect(find.text('Delayed D1 Push'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Week 1 Day 1, today, scheduled'),
+        findsOneWidget,
+      );
+
+      // 3. Advance clock 2 minutes in the foreground (no resume event).
+      now = now.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pumpAndSettle();
+      expect(find.text("Today's Workout"), findsOneWidget);
+      expect(find.text('Delayed D2 Pull'), findsOneWidget);
+      expect(find.text('Delayed D1 Push'), findsNothing);
+      expect(
+        find.bySemanticsLabel('Week 1 Day 2, today, scheduled'),
+        findsOneWidget,
+      );
+
+      // 4. Switch to a new plan with a different boundary time (1 minute away).
+      final startedAtB = now.subtract(const Duration(hours: 23, minutes: 59));
+      final recordB = recordA.copyWith(id: 2, startedAt: startedAtB);
+      cubit.emit(
+        cubit.state.copyWith(
+          currentPlanRecord: cubit.state.currentPlanRecord.copyWith(
+            currentPlanRecord: Nullable(recordB),
+            todaysWorkouts: const [d1Workout],
+            snapshotAt: Nullable(now),
+            selectedWorkoutWeek: const Nullable(1),
+            selectedWorkoutDay: const Nullable(1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Delayed D1 Push'), findsOneWidget);
+
+      now = now.add(const Duration(minutes: 2));
+      await tester.pump(const Duration(minutes: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Delayed D2 Pull'), findsOneWidget);
+
+      // 5. Clear the active record -> shows empty state and cancels timer cleanly.
+      cubit.emit(
+        cubit.state.copyWith(
+          currentPlanRecord: CurrentWorkoutPlanRecordState.initial(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(EmptyActivePlan), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
