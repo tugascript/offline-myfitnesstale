@@ -409,6 +409,7 @@ void main() {
         await tester.pumpAndSettle();
         Future<void> tap(Finder finder) async {
           await tester.ensureVisible(finder);
+          await tester.pumpAndSettle();
           await tester.tap(finder);
           await tester.pumpAndSettle();
         }
@@ -720,6 +721,7 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const ValueKey('quick-add-confirm-btn')),
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('quick-add-confirm-btn')));
       await tester.pump();
 

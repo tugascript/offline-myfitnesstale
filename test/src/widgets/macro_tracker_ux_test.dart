@@ -1762,7 +1762,7 @@ void main() {
       // Scroll to bottom -> appends page 2.
       final listFinder = find
           .descendant(
-            of: find.byType(ListView),
+            of: find.byType(CustomScrollView),
             matching: find.byType(Scrollable),
           )
           .first;

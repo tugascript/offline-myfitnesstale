@@ -272,7 +272,11 @@ void main() {
   }
 
   Future<void> tapDone(WidgetTester tester) async {
-    await tester.tap(find.text('DONE'));
+    final sheetFinder = find.byType(AppBottomSheet);
+    final doneFinder = sheetFinder.evaluate().isNotEmpty
+        ? find.descendant(of: sheetFinder, matching: find.text('DONE'))
+        : find.text('DONE');
+    await tester.tap(doneFinder);
     await tester.pumpAndSettle();
   }
 
