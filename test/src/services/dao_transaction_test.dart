@@ -18,6 +18,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/equipment_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/dao.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
@@ -202,6 +203,68 @@ void main() {
         throwsA(isA<StateError>()),
       );
       expect(await dao.count(), 5);
+    },
+  );
+
+  test(
+    'startTransaction logs commit, Err rollback, and exception failure',
+    () async {
+      final previousLevel = Logger.root.level;
+      Logger.root.level = Level.ALL;
+      final records = <LogRecord>[];
+      final sub = Logger('${Equipment.table} DAO').onRecord.listen(records.add);
+      addTearDown(() async {
+        await sub.cancel();
+        Logger.root.level = previousLevel;
+      });
+
+      await dao.startTransaction((txn) async {
+        return dao.insert(Equipment.create(name: 'Logged Commit'), txn);
+      }, exclusive: true);
+      expect(
+        records.any(
+          (r) =>
+              r.level == Level.INFO &&
+              r.message == 'startTransaction (exclusive=true)',
+        ),
+        isTrue,
+      );
+      expect(
+        records.any(
+          (r) =>
+              r.level == Level.FINE &&
+              r.message.startsWith('startTransaction committed in '),
+        ),
+        isTrue,
+      );
+
+      records.clear();
+      await dao.startTransaction((txn) async {
+        return err<int, String>('nope');
+      });
+      expect(
+        records.any(
+          (r) =>
+              r.level == Level.WARNING &&
+              r.message.startsWith('startTransaction rolled back on Err in '),
+        ),
+        isTrue,
+      );
+
+      records.clear();
+      await expectLater(
+        dao.startTransaction<int>((txn) async {
+          throw StateError('tx boom');
+        }),
+        throwsA(isA<StateError>()),
+      );
+      final severe = records.firstWhere(
+        (r) =>
+            r.level == Level.SEVERE &&
+            r.message.startsWith('startTransaction failed after '),
+      );
+      expect(severe.error, isA<StateError>());
+      expect(severe.stackTrace, isNotNull);
     },
   );
 }

@@ -93,6 +93,7 @@ final class _ActiveTransactionToken {
 final class DatabaseHelper {
   static final DatabaseHelper _instance = DatabaseHelper._();
   static final Object _activeTxZoneKey = Object();
+  static final Logger _logger = Logger('Database');
 
   factory DatabaseHelper() => _instance;
   static Database? _db;
@@ -124,10 +125,11 @@ final class DatabaseHelper {
   void assertNotInActiveTransaction() {
     assert(() {
       if (_isInActiveTransaction) {
-        throw StateError(
-          'SQLite deadlock prevented: database operation attempted without trx '
-          'inside an active transaction.',
-        );
+        const message =
+            'SQLite deadlock prevented: database operation attempted without trx '
+            'inside an active transaction.';
+        _logger.severe(message);
+        throw StateError(message);
       }
       return true;
     }());
@@ -180,6 +182,11 @@ final class DatabaseHelper {
   }
 
   void disableInsertReturning() {
+    if (_supportsInsertReturning) {
+      _logger.warning(
+        'Disabling SQLite INSERT ... RETURNING support; falling back to batched inserts',
+      );
+    }
     _supportsInsertReturning = false;
   }
 
@@ -242,12 +249,7 @@ final class DatabaseHelper {
   }
 
   Future<void> initialize() async {
-    try {
-      await db;
-    } catch (e) {
-      Logger('Database').severe('Database initialization error: $e');
-      rethrow;
-    }
+    await db;
   }
 
   Future<void> exportSnapshotTo(String destinationPath) async {
@@ -267,22 +269,50 @@ final class DatabaseHelper {
       );
     }
 
+    final Stopwatch? stopwatch = _logger.isLoggable(Level.SEVERE)
+        ? (Stopwatch()..start())
+        : null;
+    final String? fileName = _logger.isLoggable(Level.SEVERE)
+        ? basename(trimmedPath)
+        : null;
+    if (fileName != null) {
+      _logger.info(() => 'Exporting database snapshot: file=$fileName');
+    }
+
     final database = await db;
     try {
-      await database.execute('VACUUM INTO ?', [trimmedPath]);
-    } on DatabaseException catch (e) {
-      if (!e.toString().toLowerCase().contains('near "into"')) {
+      var method = 'vacuum_into';
+      try {
+        await database.execute('VACUUM INTO ?', [trimmedPath]);
+      } on DatabaseException catch (e, st) {
+        if (!e.toString().toLowerCase().contains('near "into"')) {
+          rethrow;
+        }
+        _logger.warning(
+          'VACUUM INTO unsupported by SQLite runtime; falling back to WAL checkpoint copy',
+          e,
+          st,
+        );
         await _deleteFileIfExists(destinationFile);
-        rethrow;
+        await _copyDatabaseWithCheckpoint(database, destinationFile);
+        method = 'wal_checkpoint_copy';
       }
-
-      Logger('Database').warning(
-        'VACUUM INTO unsupported by SQLite runtime; falling back to WAL checkpoint copy',
-        e,
-      );
-      await _deleteFileIfExists(destinationFile);
-      await _copyDatabaseWithCheckpoint(database, destinationFile);
-    } catch (_) {
+      stopwatch?.stop();
+      if (fileName != null) {
+        _logger.info(
+          () =>
+              'Exported database snapshot: file=$fileName method=$method durationMs=${stopwatch?.elapsedMilliseconds ?? 0}',
+        );
+      }
+    } catch (e, st) {
+      stopwatch?.stop();
+      if (fileName != null) {
+        _logger.severe(
+          'Database snapshot export failed: file=$fileName after ${stopwatch?.elapsedMilliseconds ?? 0}ms',
+          e,
+          st,
+        );
+      }
       await _deleteFileIfExists(destinationFile);
       rethrow;
     }
@@ -323,6 +353,9 @@ final class DatabaseHelper {
   ) async {
     const maxAttempts = 3;
     final walFile = File('${database.path}-wal');
+    final Stopwatch? stopwatch = _logger.isLoggable(Level.INFO)
+        ? (Stopwatch()..start())
+        : null;
 
     for (var attempt = 1; attempt <= maxAttempts; attempt++) {
       final checkpointRows = await database.rawQuery(
@@ -341,11 +374,19 @@ final class DatabaseHelper {
 
       if (hasUncheckpointedFrames) {
         if (attempt == maxAttempts) {
+          _logger.severe(
+            () =>
+                'WAL checkpoint failed after $maxAttempts attempts (busy=$busy log=$log checkpointed=$checkpointed)',
+          );
           throw StateError(
             'Unable to checkpoint SQLite WAL before snapshot copy '
             '(busy=$busy, log=$log, checkpointed=$checkpointed).',
           );
         }
+        _logger.warning(
+          () =>
+              'WAL checkpoint incomplete; retrying snapshot copy (attempt=$attempt/$maxAttempts busy=$busy log=$log checkpointed=$checkpointed)',
+        );
         continue;
       }
 
@@ -373,12 +414,26 @@ final class DatabaseHelper {
         } finally {
           await copyDb.close();
         }
+        stopwatch?.stop();
+        _logger.info(
+          () =>
+              'WAL checkpoint snapshot copy succeeded (attempt=$attempt/$maxAttempts durationMs=${stopwatch?.elapsedMilliseconds ?? 0})',
+        );
         return;
       }
 
+      if (attempt < maxAttempts) {
+        _logger.warning(
+          () =>
+              'WAL frames detected during snapshot copy; retrying (attempt=$attempt/$maxAttempts)',
+        );
+      }
       await _deleteFileIfExists(destinationFile);
     }
 
+    _logger.severe(
+      'Unable to obtain clean SQLite snapshot after $maxAttempts attempts',
+    );
     throw StateError(
       'Unable to obtain a clean SQLite snapshot without pending WAL writes.',
     );
@@ -389,8 +444,8 @@ final class DatabaseHelper {
       try {
         await file.delete();
       } catch (e, st) {
-        Logger('Database').warning(
-          'Failed to clean up partial snapshot file: ${file.path}',
+        _logger.warning(
+          'Failed to clean up partial snapshot file: ${basename(file.path)}',
           e,
           st,
         );
@@ -411,6 +466,9 @@ final class DatabaseHelper {
     final database = await db;
     final int currentVersion = await database.getVersion();
     if (targetVersion < 1 || targetVersion >= currentVersion) {
+      _logger.warning(
+        'Invalid rollback target requested: v$currentVersion -> v$targetVersion',
+      );
       throw ArgumentError.value(
         targetVersion,
         'targetVersion',
@@ -419,6 +477,9 @@ final class DatabaseHelper {
       );
     }
 
+    _logger.info(
+      'Database rollback requested: v$currentVersion -> v$targetVersion',
+    );
     await _onDowngrade(database, currentVersion, targetVersion);
   }
 
@@ -503,53 +564,76 @@ final class DatabaseHelper {
   }
 
   Future<Database> _initDb() async {
-    final String path = join(await getDatabasesPath(), _databaseName);
-    Logger('Database').info('Database path: $path');
-
+    final Stopwatch? stopwatch = _logger.isLoggable(Level.SEVERE)
+        ? (Stopwatch()..start())
+        : null;
     try {
+      final String path = join(await getDatabasesPath(), _databaseName);
+      _logger.info(
+        () =>
+            'Opening database: name=$_databaseName targetVersion=$_targetVersion',
+      );
+      _logger.fine(() => 'Database path: $path');
+
       final db = await openDatabase(
         path,
         onConfigure: _onConfigure,
         onOpen: _onOpen,
       );
-      Logger('Database').info('Database opened successfully');
+      stopwatch?.stop();
+      _logger.info(
+        () =>
+            'Opened database: name=$_databaseName durationMs=${stopwatch?.elapsedMilliseconds ?? 0}',
+      );
       return db;
-    } catch (e) {
+    } catch (e, st) {
+      stopwatch?.stop();
       _resetCapabilities();
-      Logger('Database').severe('Failed to open database: $e');
+      _logger.severe(
+        () =>
+            'Failed to open database: name=$_databaseName after ${stopwatch?.elapsedMilliseconds ?? 0}ms',
+        e,
+        st,
+      );
       rethrow;
     }
   }
 
   Future<void> _onConfigure(Database db) async {
-    final logger = Logger('Database');
     await db.execute('PRAGMA foreign_keys = ON');
 
     Future<void> runOptionalPragma(String sql) async {
       try {
         await db.execute(sql);
       } catch (e, st) {
-        logger.warning('Optional SQLite pragma failed: $sql', e, st);
+        _logger.warning('Optional SQLite pragma failed: $sql', e, st);
       }
     }
 
     try {
       await db.rawQuery('PRAGMA busy_timeout = 5000');
     } catch (e, st) {
-      logger.warning(
+      _logger.warning(
         'Optional SQLite pragma failed: PRAGMA busy_timeout = 5000',
         e,
         st,
       );
     }
+    String? journalMode;
     try {
       final modeRows = await db.rawQuery('PRAGMA journal_mode = WAL');
       final mode = _scalarString(modeRows)?.toLowerCase();
+      journalMode = mode;
       if (mode == 'wal') {
         await runOptionalPragma('PRAGMA synchronous = NORMAL');
+      } else {
+        _logger.warning(
+          () =>
+              'Requested SQLite WAL journal mode but received mode=${mode ?? 'unknown'}',
+        );
       }
     } catch (e, st) {
-      logger.warning('Optional WAL mode configuration failed', e, st);
+      _logger.warning('Optional WAL mode configuration failed', e, st);
     }
     await runOptionalPragma('PRAGMA temp_store = MEMORY');
     await runOptionalPragma('PRAGMA cache_size = -8000');
@@ -560,8 +644,16 @@ final class DatabaseHelper {
       _supportsUpsert = _isSqliteAtLeast(versionStr, 3, 24);
       _supportsWindowFunctions = _isSqliteAtLeast(versionStr, 3, 25);
       _supportsInsertReturning = _isSqliteAtLeast(versionStr, 3, 35);
+      _logger.info(
+        () =>
+            'SQLite configured: version=${versionStr ?? 'unknown'} '
+            'journalMode=${journalMode ?? 'unknown'} '
+            'upsert=$_supportsUpsert '
+            'windowFunctions=$_supportsWindowFunctions '
+            'insertReturning=$_supportsInsertReturning',
+      );
     } catch (e, st) {
-      logger.warning('Failed to probe SQLite version capabilities', e, st);
+      _logger.warning('Failed to probe SQLite version capabilities', e, st);
       _resetCapabilities();
     }
   }
@@ -569,8 +661,13 @@ final class DatabaseHelper {
   Future<void> _onOpen(Database db) async {
     await _ensureMigrationsTable(db);
     final int currentVersion = await db.getVersion();
+    void logOpen(String action) => _logger.info(
+      () =>
+          'Database open: currentVersion=$currentVersion targetVersion=$_targetVersion action=$action',
+    );
 
     if (currentVersion == 0) {
+      logOpen('create');
       await _onCreate(db, 1);
       if (_targetVersion > 1) {
         await _onUpgrade(db, 1, _targetVersion);
@@ -585,9 +682,13 @@ final class DatabaseHelper {
     await _ensureAnalyticsIndexes(db);
 
     if (currentVersion < _targetVersion) {
+      logOpen('upgrade');
       await _onUpgrade(db, currentVersion, _targetVersion);
     } else if (currentVersion > _targetVersion) {
+      logOpen('downgrade');
       await _onDowngrade(db, currentVersion, _targetVersion);
+    } else {
+      logOpen('up_to_date');
     }
   }
 
@@ -648,6 +749,9 @@ final class DatabaseHelper {
       appliedAt: now,
     );
     await db.insert(Migration.table, baseline.toMap());
+    _logger.info(
+      'Backfilled baseline migration record: v1 ($_initialSchemaMigrationName)',
+    );
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -704,6 +808,10 @@ final class DatabaseHelper {
     ];
 
     final int startedAt = DateUtilities.getNowUtcUnix();
+    final stopwatch = Stopwatch()..start();
+    _logger.info(
+      'Creating initial database schema: v$version (${createQueries.length} tables)',
+    );
 
     try {
       await db.transaction(
@@ -730,13 +838,19 @@ final class DatabaseHelper {
           await txn.execute('PRAGMA user_version = $version');
         }),
       );
+      stopwatch.stop();
+      _logger.info(
+        'Created initial database schema: v$version (${createQueries.length} tables) in ${stopwatch.elapsedMilliseconds}ms',
+      );
     } catch (error, stackTrace) {
+      stopwatch.stop();
       await _recordMigrationFailure(
         db: db,
         version: version,
         name: _initialSchemaMigrationName,
         direction: MigrationDirection.up,
         startedAt: startedAt,
+        durationMs: stopwatch.elapsedMilliseconds,
         error: error,
         stackTrace: stackTrace,
       );
@@ -749,8 +863,17 @@ final class DatabaseHelper {
       for (int v = oldVersion + 1; v <= newVersion; v++) _requireMigration(v),
     ];
 
+    final totalStopwatch = Stopwatch()..start();
+    _logger.info(
+      'Starting database upgrade: v$oldVersion -> v$newVersion (${steps.length} step(s))',
+    );
+
     for (final migration in steps) {
       final int startedAt = DateUtilities.getNowUtcUnix();
+      final stepStopwatch = Stopwatch()..start();
+      _logger.info(
+        'Applying migration up: v${migration.version} (${migration.name})',
+      );
 
       try {
         await db.transaction(
@@ -771,23 +894,37 @@ final class DatabaseHelper {
             await txn.execute('PRAGMA user_version = ${migration.version}');
           }),
         );
+        stepStopwatch.stop();
+        _logger.info(
+          'Applied migration up: v${migration.version} (${migration.name}) in ${stepStopwatch.elapsedMilliseconds}ms',
+        );
       } catch (error, stackTrace) {
+        stepStopwatch.stop();
         await _recordMigrationFailure(
           db: db,
           version: migration.version,
           name: migration.name,
           direction: MigrationDirection.up,
           startedAt: startedAt,
+          durationMs: stepStopwatch.elapsedMilliseconds,
           error: error,
           stackTrace: stackTrace,
         );
         rethrow;
       }
     }
+
+    totalStopwatch.stop();
+    _logger.info(
+      'Completed database upgrade: v$oldVersion -> v$newVersion (${steps.length} step(s)) in ${totalStopwatch.elapsedMilliseconds}ms',
+    );
   }
 
   Future<void> _onDowngrade(Database db, int oldVersion, int newVersion) async {
     if (newVersion < 1) {
+      _logger.warning(
+        'Invalid downgrade target requested: v$oldVersion -> v$newVersion',
+      );
       throw ArgumentError.value(
         newVersion,
         'newVersion',
@@ -799,8 +936,17 @@ final class DatabaseHelper {
       for (int v = oldVersion; v > newVersion; v--) _requireMigration(v),
     ];
 
+    final totalStopwatch = Stopwatch()..start();
+    _logger.info(
+      'Starting database downgrade: v$oldVersion -> v$newVersion (${steps.length} step(s))',
+    );
+
     for (final migration in steps) {
       final int startedAt = DateUtilities.getNowUtcUnix();
+      final stepStopwatch = Stopwatch()..start();
+      _logger.info(
+        'Applying migration down: v${migration.version} (${migration.name}) -> v${migration.version - 1}',
+      );
 
       try {
         await db.transaction(
@@ -821,19 +967,30 @@ final class DatabaseHelper {
             await txn.execute('PRAGMA user_version = ${migration.version - 1}');
           }),
         );
+        stepStopwatch.stop();
+        _logger.info(
+          'Rolled back migration down: v${migration.version} (${migration.name}) -> v${migration.version - 1} in ${stepStopwatch.elapsedMilliseconds}ms',
+        );
       } catch (error, stackTrace) {
+        stepStopwatch.stop();
         await _recordMigrationFailure(
           db: db,
           version: migration.version,
           name: migration.name,
           direction: MigrationDirection.down,
           startedAt: startedAt,
+          durationMs: stepStopwatch.elapsedMilliseconds,
           error: error,
           stackTrace: stackTrace,
         );
         rethrow;
       }
     }
+
+    totalStopwatch.stop();
+    _logger.info(
+      'Completed database downgrade: v$oldVersion -> v$newVersion (${steps.length} step(s)) in ${totalStopwatch.elapsedMilliseconds}ms',
+    );
   }
 
   DatabaseMigration _requireMigration(int version) {
@@ -842,6 +999,9 @@ final class DatabaseHelper {
         return migration;
       }
     }
+    _logger.severe(
+      'Missing DatabaseMigration registration for version $version',
+    );
     throw StateError('No DatabaseMigration registered for version $version.');
   }
 
@@ -851,11 +1011,13 @@ final class DatabaseHelper {
     required String name,
     required MigrationDirection direction,
     required int startedAt,
+    required int durationMs,
     required Object error,
     required StackTrace stackTrace,
   }) async {
-    Logger('Database').severe(
-      'Migration v$version ($name, ${direction.value}) failed',
+    _logger.severe(
+      () =>
+          'Migration v$version ($name, ${direction.value}) failed after ${durationMs}ms',
       error,
       stackTrace,
     );
@@ -873,7 +1035,7 @@ final class DatabaseHelper {
     try {
       await db.insert(Migration.table, failedMigration.toMap());
     } catch (recordError, recordStackTrace) {
-      Logger('Database').severe(
+      _logger.severe(
         'Failed to persist migration failure record for v$version ($name, ${direction.value})',
         recordError,
         recordStackTrace,
