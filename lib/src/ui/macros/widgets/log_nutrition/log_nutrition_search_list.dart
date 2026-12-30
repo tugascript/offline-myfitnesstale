@@ -44,6 +44,8 @@ class LogNutritionSearchList<T> extends StatefulWidget {
   final Key createButtonKey;
   final bool hasActiveFilters;
   final int filterReloadVersion;
+  final SliverOverlapAbsorberHandle? overlapHandle;
+  final Key? scrollStorageKey;
   final Future<LogSearchFetchResult<T>> Function(
     String search,
     int limit,
@@ -66,6 +68,8 @@ class LogNutritionSearchList<T> extends StatefulWidget {
     required this.createButtonKey,
     required this.hasActiveFilters,
     required this.filterReloadVersion,
+    this.overlapHandle,
+    this.scrollStorageKey,
     required this.fetchPage,
     required this.itemBuilder,
     required this.headerBuilder,
@@ -229,102 +233,182 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
       ),
     );
 
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              sizes.viewPadding,
-              sizes.halfSpacing,
-              sizes.viewPadding,
-              sizes.halfSpacing,
-            ),
-            child: widget.headerBuilder(context, searchField),
-          ),
-        ),
-        if (_isLoading && _items.isNotEmpty)
-          const SliverToBoxAdapter(
-            child: AppLinearProgressBar(
-              key: ValueKey('log-search-updating-bar'),
-              value: null,
-            ),
-          ),
-        if (_error != null && _items.isNotEmpty)
+    final scrollView = NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.depth != 0 ||
+            notification.metrics.axis != Axis.vertical) {
+          return false;
+        }
+        if (notification is OverscrollNotification &&
+            notification.overscroll <= 0) {
+          return false;
+        }
+        if (notification is! ScrollUpdateNotification &&
+            notification is! OverscrollNotification) {
+          return false;
+        }
+        if (_error == null && notification.metrics.extentAfter <= 200) {
+          _loadPage(reset: false);
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        key: widget.scrollStorageKey,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          if (widget.overlapHandle != null)
+            SliverOverlapInjector(handle: widget.overlapHandle!),
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 sizes.viewPadding,
                 sizes.halfSpacing,
                 sizes.viewPadding,
-                0,
+                sizes.halfSpacing,
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AppCallout(
-                    tone: AppCalloutTone.danger,
-                    icon: Icons.error_outline,
-                    message: _error!,
+              child: widget.headerBuilder(context, searchField),
+            ),
+          ),
+          if (_isLoading && _items.isNotEmpty)
+            const SliverToBoxAdapter(
+              child: AppLinearProgressBar(
+                key: ValueKey('log-search-updating-bar'),
+                value: null,
+              ),
+            ),
+          if (_error != null && _items.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  sizes.viewPadding,
+                  sizes.halfSpacing,
+                  sizes.viewPadding,
+                  0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppCallout(
+                      tone: AppCalloutTone.danger,
+                      icon: Icons.error_outline,
+                      message: _error!,
+                    ),
+                    SizedBox(height: sizes.halfSpacing),
+                    AppOutlinedButton(
+                      key: const ValueKey('log-search-retry-btn'),
+                      label: 'Retry',
+                      icon: Icons.refresh,
+                      onPressed: () => _loadPage(reset: true),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (_error != null && _items.isEmpty && !_isLoading)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: AppErrorState(
+                title: widget.errorTitle,
+                description: _error!,
+                actionLabel: 'Retry',
+                actionIcon: Icons.refresh,
+                onAction: () => _loadPage(reset: true),
+              ),
+            )
+          else if (_isLoading && !_hasLoadedOnce && _items.isEmpty)
+            AppSkeleton.sliver(
+              enabled: true,
+              sliver: SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  sizes.viewPadding,
+                  sizes.halfSpacing,
+                  sizes.viewPadding,
+                  sizes.viewPadding,
+                ),
+                sliver: SliverList.separated(
+                  itemCount: 5,
+                  separatorBuilder: (_, _) => SizedBox(height: sizes.spacing),
+                  itemBuilder: (_, _) => AppCard(
+                    fullWidth: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Loading item title',
+                          style: TextStyle(
+                            fontSize: sizes.subtitleFontSize,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        SizedBox(height: sizes.halfSpacing),
+                        Text(
+                          'Secondary metadata placeholder text',
+                          style: TextStyle(fontSize: sizes.fontSize),
+                        ),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: sizes.halfSpacing),
+                ),
+              ),
+            )
+          else if (_items.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: AppEmptyState.list(
+                scrollable: false,
+                entityName: widget.entityName,
+                message: hasQueryOrFilters
+                    ? widget.filteredEmptyMessage
+                    : widget.emptyMessage,
+                actions: [
                   AppOutlinedButton(
-                    key: const ValueKey('log-search-retry-btn'),
-                    label: 'Retry',
-                    icon: Icons.refresh,
-                    onPressed: () => _loadPage(reset: true),
+                    key: widget.createButtonKey,
+                    label: widget.createButtonLabel,
+                    icon: Icons.add,
+                    onPressed: _handleCreateNew,
                   ),
                 ],
               ),
-            ),
-          ),
-        SliverFillRemaining(
-          hasScrollBody: true,
-          child: _error != null && _items.isEmpty && !_isLoading
-              ? AppErrorState(
-                  title: widget.errorTitle,
-                  description: _error!,
-                  actionLabel: 'Retry',
-                  actionIcon: Icons.refresh,
-                  onAction: () => _loadPage(reset: true),
-                )
-              : AppPaginatedList<T>(
-                  items: _items,
-                  isLoading: _isLoading && !_hasLoadedOnce && _items.isEmpty,
-                  isLoadingMore: _isLoadingMore,
-                  hasMore: _items.length < _total,
-                  padding: EdgeInsets.fromLTRB(
-                    sizes.viewPadding,
-                    sizes.halfSpacing,
-                    sizes.viewPadding,
-                    sizes.viewPadding,
-                  ),
-                  onLoadMore: () => _loadPage(reset: false),
-                  onRefresh: () => _loadPage(reset: true),
-                  itemBuilder: (context, item, _) {
-                    final row = widget.itemBuilder(context, item);
-                    if (!_isStaleResults) return row;
-                    return IgnorePointer(
-                      ignoring: true,
-                      child: Opacity(opacity: 0.55, child: row),
-                    );
-                  },
-                  emptyState: AppEmptyState.list(
-                    entityName: widget.entityName,
-                    message: hasQueryOrFilters
-                        ? widget.filteredEmptyMessage
-                        : widget.emptyMessage,
-                    actions: [
-                      AppOutlinedButton(
-                        key: widget.createButtonKey,
-                        label: widget.createButtonLabel,
-                        icon: Icons.add,
-                        onPressed: _handleCreateNew,
-                      ),
-                    ],
+            )
+          else ...[
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                sizes.viewPadding,
+                sizes.halfSpacing,
+                sizes.viewPadding,
+                sizes.viewPadding,
+              ),
+              sliver: SliverIgnorePointer(
+                ignoring: _isStaleResults,
+                sliver: SliverOpacity(
+                  opacity: _isStaleResults ? 0.55 : 1.0,
+                  sliver: SliverList.separated(
+                    itemCount: _items.length,
+                    separatorBuilder: (_, _) => SizedBox(height: sizes.spacing),
+                    itemBuilder: (context, index) =>
+                        widget.itemBuilder(context, _items[index]),
                   ),
                 ),
-        ),
-      ],
+              ),
+            ),
+            if (_isLoadingMore)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: sizes.viewPadding,
+                    vertical: sizes.halfPadding,
+                  ),
+                  child: const AppLinearProgressBar(value: null),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+
+    return RefreshIndicator(
+      onRefresh: () => _loadPage(reset: true),
+      child: scrollView,
     );
   }
 }

@@ -148,7 +148,6 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
   }
 
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
-  final _tabBarViewKey = GlobalKey();
 
   void _showLoggedSnackBar(String itemName) {
     final colors = context.appColors;
@@ -293,51 +292,10 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
     );
   }
 
-  Widget _buildTabBar(BuildContext context) {
+  double _tabBarHeight(BuildContext context) {
     final sizes = context.appSizes;
-    final colors = context.appColors;
-    final tabHeight =
-        MediaQuery.textScalerOf(context).scale(sizes.fontSize) * 3 +
+    return MediaQuery.textScalerOf(context).scale(sizes.fontSize) * 3 +
         sizes.spacing;
-
-    return IgnorePointer(
-      ignoring: _isSubmitting,
-      child: TabBar(
-        controller: _tabController,
-        isScrollable: false,
-        tabAlignment: TabAlignment.fill,
-        padding: EdgeInsets.zero,
-        labelColor: colors.primary,
-        unselectedLabelColor: colors.textSubtle,
-        labelPadding: EdgeInsets.symmetric(horizontal: sizes.quarterSpacing),
-        labelStyle: TextStyle(
-          fontSize: sizes.fontSize,
-          fontWeight: FontWeight.bold,
-          height: 1,
-        ),
-        unselectedLabelStyle: TextStyle(
-          fontSize: sizes.fontSize,
-          fontWeight: FontWeight.w500,
-          height: 1,
-        ),
-        indicatorSize: TabBarIndicatorSize.tab,
-        indicator: UnderlineTabIndicator(
-          borderSide: BorderSide(
-            color: colors.primary,
-            width: sizes.quarterSpacing,
-          ),
-          borderRadius: BorderRadius.zero,
-          insets: EdgeInsets.zero,
-        ),
-        tabs: [
-          for (final label in ['Food', 'Recipe', 'Quick Add'])
-            Tab(
-              height: tabHeight,
-              child: Text(label, textAlign: TextAlign.center),
-            ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -369,67 +327,202 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
           ],
           body: LayoutBuilder(
             builder: (context, constraints) {
-              final headerContent = Material(
-                color: context.appColors.surface,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [_buildHeader(context), _buildTabBar(context)],
-                ),
-              );
-              final tabBarView = TabBarView(
-                key: _tabBarViewKey,
-                controller: _tabController,
-                physics: _isSubmitting
-                    ? const NeverScrollableScrollPhysics()
-                    : null,
-                children: [
-                  LogFoodSearchTab(
-                    enabled: !_isSubmitting,
-                    onFoodSelected: _onFoodSelected,
+              final colors = context.appColors;
+              final tabHeight = _tabBarHeight(context);
+              // TabBar preferredSize.height adds default indicatorWeight (2.0).
+              final tabBarTotalHeight = tabHeight + 2.0 + 1.0;
+              final canPinTabs =
+                  constraints.maxHeight >= tabBarTotalHeight * 2.5;
+
+              return NestedScrollView(
+                headerSliverBuilder: (headerContext, _) => [
+                  SliverToBoxAdapter(
+                    child: Material(
+                      color: colors.surface,
+                      child: _buildHeader(headerContext),
+                    ),
                   ),
-                  LogRecipeSearchTab(
-                    enabled: !_isSubmitting,
-                    onRecipeSelected: _onRecipeSelected,
-                  ),
-                  SingleChildScrollView(
-                    padding: EdgeInsets.all(sizes.viewPadding),
-                    child: QuickAddFoodForm(
-                      resetOnSuccess: true,
-                      onSubmit: _logQuickFood,
-                      onDirtyChanged: (dirty) {
-                        if (_isQuickAddDirty != dirty && mounted) {
-                          setState(() => _isQuickAddDirty = dirty);
-                        }
-                      },
+                  SliverOverlapAbsorber(
+                    handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                      headerContext,
+                    ),
+                    sliver: SliverPersistentHeader(
+                      pinned: canPinTabs,
+                      delegate: _PinnedTabBarDelegate(
+                        height: tabBarTotalHeight,
+                        tabHeight: tabHeight,
+                        controller: _tabController,
+                        isSubmitting: _isSubmitting,
+                        surfaceColor: colors.surface,
+                        primaryColor: colors.primary,
+                        textSubtleColor: colors.textSubtle,
+                        fontSize: sizes.fontSize,
+                        quarterSpacing: sizes.quarterSpacing,
+                      ),
                     ),
                   ),
                 ],
-              );
-
-              if (constraints.maxHeight < 420) {
-                return NestedScrollView(
-                  headerSliverBuilder: (context, _) => [
-                    SliverToBoxAdapter(child: headerContent),
-                    const SliverToBoxAdapter(child: AppDivider(height: 1)),
-                  ],
-                  body: tabBarView,
-                );
-              }
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  headerContent,
-                  const AppDivider(height: 1),
-                  Expanded(child: tabBarView),
-                ],
+                body: Builder(
+                  builder: (bodyContext) {
+                    final overlapHandle =
+                        NestedScrollView.sliverOverlapAbsorberHandleFor(
+                          bodyContext,
+                        );
+                    return TabBarView(
+                      controller: _tabController,
+                      physics: _isSubmitting
+                          ? const NeverScrollableScrollPhysics()
+                          : null,
+                      children: [
+                        LogFoodSearchTab(
+                          enabled: !_isSubmitting,
+                          overlapHandle: overlapHandle,
+                          scrollStorageKey: const PageStorageKey<String>(
+                            'log-nutrition-food-scroll',
+                          ),
+                          onFoodSelected: _onFoodSelected,
+                        ),
+                        LogRecipeSearchTab(
+                          enabled: !_isSubmitting,
+                          overlapHandle: overlapHandle,
+                          scrollStorageKey: const PageStorageKey<String>(
+                            'log-nutrition-recipe-scroll',
+                          ),
+                          onRecipeSelected: _onRecipeSelected,
+                        ),
+                        CustomScrollView(
+                          key: const PageStorageKey<String>(
+                            'log-nutrition-quick-add-scroll',
+                          ),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          slivers: [
+                            SliverOverlapInjector(handle: overlapHandle),
+                            SliverPadding(
+                              padding: EdgeInsets.all(sizes.viewPadding),
+                              sliver: SliverToBoxAdapter(
+                                child: QuickAddFoodForm(
+                                  resetOnSuccess: true,
+                                  onSubmit: _logQuickFood,
+                                  onDirtyChanged: (dirty) {
+                                    if (_isQuickAddDirty != dirty && mounted) {
+                                      setState(() => _isQuickAddDirty = dirty);
+                                    }
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
               );
             },
           ),
         ),
       ),
     );
+  }
+}
+
+class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
+  final double height;
+  final double tabHeight;
+  final TabController controller;
+  final bool isSubmitting;
+  final Color surfaceColor;
+  final Color primaryColor;
+  final Color textSubtleColor;
+  final double fontSize;
+  final double quarterSpacing;
+
+  const _PinnedTabBarDelegate({
+    required this.height,
+    required this.tabHeight,
+    required this.controller,
+    required this.isSubmitting,
+    required this.surfaceColor,
+    required this.primaryColor,
+    required this.textSubtleColor,
+    required this.fontSize,
+    required this.quarterSpacing,
+  });
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Material(
+      color: surfaceColor,
+      child: IgnorePointer(
+        ignoring: isSubmitting,
+        child: Column(
+          children: [
+            Expanded(
+              child: TabBar(
+                controller: controller,
+                isScrollable: false,
+                tabAlignment: TabAlignment.fill,
+                padding: EdgeInsets.zero,
+                labelColor: primaryColor,
+                unselectedLabelColor: textSubtleColor,
+                labelPadding: EdgeInsets.symmetric(horizontal: quarterSpacing),
+                labelStyle: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.bold,
+                  height: 1,
+                ),
+                unselectedLabelStyle: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w500,
+                  height: 1,
+                ),
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicator: UnderlineTabIndicator(
+                  borderSide: BorderSide(
+                    color: primaryColor,
+                    width: quarterSpacing,
+                  ),
+                  borderRadius: BorderRadius.zero,
+                  insets: EdgeInsets.zero,
+                ),
+                dividerHeight: 0,
+                tabs: [
+                  for (final label in ['Food', 'Recipe', 'Quick Add'])
+                    Tab(
+                      height: tabHeight,
+                      child: Text(label, textAlign: TextAlign.center),
+                    ),
+                ],
+              ),
+            ),
+            const AppDivider(height: 1),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedTabBarDelegate oldDelegate) {
+    return height != oldDelegate.height ||
+        tabHeight != oldDelegate.tabHeight ||
+        controller != oldDelegate.controller ||
+        isSubmitting != oldDelegate.isSubmitting ||
+        surfaceColor != oldDelegate.surfaceColor ||
+        primaryColor != oldDelegate.primaryColor ||
+        textSubtleColor != oldDelegate.textSubtleColor ||
+        fontSize != oldDelegate.fontSize ||
+        quarterSpacing != oldDelegate.quarterSpacing;
   }
 }
 
