@@ -509,13 +509,18 @@ final class Dao<T extends Model> {
     Future<R> Function(Transaction txn) action, {
     bool? exclusive,
   }) async {
-    _logger.info(() => "startTransaction");
+    final Stopwatch? stopwatch = _logger.isLoggable(Level.SEVERE)
+        ? (Stopwatch()..start())
+        : null;
+    if (_logger.isLoggable(Level.INFO)) {
+      _logger.info('startTransaction (exclusive=${exclusive ?? false})');
+    }
     _databaseHelper.assertNotInActiveTransaction();
     final db = await _databaseHelper.db;
     // Keep the connection and callback in their owning isolate. Sqflite
     // dispatches database work to its background executor.
     try {
-      return await db.transaction<R>(
+      final result = await db.transaction<R>(
         (txn) => _databaseHelper.runWithActiveTransactionZone(() async {
           final result = await action(txn);
           if (result is Result && result.isErr()) {
@@ -525,8 +530,31 @@ final class Dao<T extends Model> {
         }),
         exclusive: exclusive,
       );
+      if (stopwatch != null && _logger.isLoggable(Level.FINE)) {
+        stopwatch.stop();
+        _logger.fine(
+          'startTransaction committed in ${stopwatch.elapsedMilliseconds}ms',
+        );
+      }
+      return result;
     } on _TransactionRollbackException catch (e) {
+      if (stopwatch != null && _logger.isLoggable(Level.WARNING)) {
+        stopwatch.stop();
+        _logger.warning(
+          'startTransaction rolled back on Err in ${stopwatch.elapsedMilliseconds}ms',
+        );
+      }
       return e.result as R;
+    } catch (e, st) {
+      if (stopwatch != null && _logger.isLoggable(Level.SEVERE)) {
+        stopwatch.stop();
+        _logger.severe(
+          'startTransaction failed after ${stopwatch.elapsedMilliseconds}ms',
+          e,
+          st,
+        );
+      }
+      rethrow;
     }
   }
 }
