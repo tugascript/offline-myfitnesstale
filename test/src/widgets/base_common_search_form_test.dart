@@ -139,17 +139,11 @@ void main() {
     await tester.tap(find.byType(CreatedByCheckbox));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.person), findsOneWidget);
-
-    await tester.tap(find.byType(AppSearchButton));
-    await tester.pumpAndSettle();
     expect(submittedCreatedBy, CreatedBy.user);
 
     await tester.tap(find.byType(CreatedByCheckbox));
     await tester.pumpAndSettle();
     expect(find.byIcon(Icons.person_outline), findsOneWidget);
-
-    await tester.tap(find.byType(AppSearchButton));
-    await tester.pumpAndSettle();
     expect(submittedCreatedBy, isNull);
   });
 
@@ -250,8 +244,6 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byType(CreatedByCheckbox));
       await tester.pumpAndSettle();
-      await tester.tap(find.byType(AppSearchButton));
-      await tester.pump();
       expect(submittedCreatedBy, CreatedBy.user);
       expect(tester.takeException(), isNull);
     },

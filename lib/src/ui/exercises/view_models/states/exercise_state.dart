@@ -202,25 +202,72 @@ final class ExerciseState extends Equatable {
   final int exercisesRequestId;
   final int equipmentsRequestId;
   final int selectionExercisesRequestId;
+  final int lastCompletedSelectionRequestId;
   final List<ExerciseDto> exercises;
   final ExercisePagination exercisePagination;
+  final ExercisePagination? activeExercisesQuery;
   final ExerciseDto? selectedExercise;
   final List<EquipmentDto> equipments;
   final EquipmentPagination equipmentPagination;
+  final EquipmentPagination? activeEquipmentsQuery;
   final Map<int, String> equipmentSelection;
   final SelectedEquipment? selectedEquipment;
   final List<ExerciseDto> exerciseSelection;
   final ExercisePagination? pendingExercisesQuery;
+  final ListLoadKind? pendingExercisesLoadKind;
+  final EquipmentPagination? pendingEquipmentsQuery;
+  final ListLoadKind? pendingEquipmentsLoadKind;
+  final bool isLoadingEquipmentsSelection;
+  final bool isSelectionLoading;
   final bool _isLoading;
 
-  bool get isLoading => _isLoading || pendingExercisesQuery != null;
+  bool get isLoading =>
+      _isLoading ||
+      pendingExercisesQuery != null ||
+      pendingEquipmentsQuery != null;
+
+  bool get isLoadingExercisesInitial =>
+      pendingExercisesQuery != null && exercises.isEmpty;
+  bool get isRefreshingExercises =>
+      pendingExercisesQuery != null &&
+      pendingExercisesLoadKind == ListLoadKind.replace &&
+      exercises.isNotEmpty;
+  bool get isLoadingMoreExercises =>
+      pendingExercisesQuery != null &&
+      pendingExercisesLoadKind == ListLoadKind.append;
+  bool get isCrossTabExercisesReload =>
+      pendingExercisesQuery != null &&
+      pendingExercisesQuery!.type != exercisePagination.type;
+  ExercisePagination get effectiveExercisesQuery =>
+      activeExercisesQuery ?? pendingExercisesQuery ?? exercisePagination;
+
+  bool get isLoadingEquipmentsInitial =>
+      pendingEquipmentsQuery != null && equipments.isEmpty;
+  bool get isRefreshingEquipments =>
+      pendingEquipmentsQuery != null &&
+      pendingEquipmentsLoadKind == ListLoadKind.replace &&
+      equipments.isNotEmpty;
+  bool get isLoadingMoreEquipments =>
+      pendingEquipmentsQuery != null &&
+      pendingEquipmentsLoadKind == ListLoadKind.append;
+  EquipmentPagination get effectiveEquipmentsQuery =>
+      activeEquipmentsQuery ?? pendingEquipmentsQuery ?? equipmentPagination;
+
   final ErrorState? error;
 
   const ExerciseState({
     this.exercisesRequestId = 0,
     this.pendingExercisesQuery,
+    this.pendingExercisesLoadKind,
+    this.activeExercisesQuery,
     this.equipmentsRequestId = 0,
+    this.pendingEquipmentsQuery,
+    this.pendingEquipmentsLoadKind,
+    this.activeEquipmentsQuery,
     this.selectionExercisesRequestId = 0,
+    this.lastCompletedSelectionRequestId = 0,
+    this.isLoadingEquipmentsSelection = false,
+    this.isSelectionLoading = false,
     required this.exercises,
     required this.exercisePagination,
     this.selectedExercise,
@@ -249,11 +296,19 @@ final class ExerciseState extends Equatable {
     int? exercisesRequestId,
     int? equipmentsRequestId,
     int? selectionExercisesRequestId,
+    int? lastCompletedSelectionRequestId,
     List<ExerciseDto>? exercises,
     ExercisePagination? exercisePagination,
+    Nullable<ExercisePagination>? activeExercisesQuery,
     Nullable<ExerciseDto>? selectedExercise,
     bool? isLoading,
+    bool? isLoadingEquipmentsSelection,
+    bool? isSelectionLoading,
     Nullable<ExercisePagination>? pendingExercisesQuery,
+    Nullable<ListLoadKind>? pendingExercisesLoadKind,
+    Nullable<EquipmentPagination>? pendingEquipmentsQuery,
+    Nullable<ListLoadKind>? pendingEquipmentsLoadKind,
+    Nullable<EquipmentPagination>? activeEquipmentsQuery,
     Nullable<ErrorState>? error,
     List<EquipmentDto>? equipments,
     EquipmentPagination? equipmentPagination,
@@ -266,9 +321,18 @@ final class ExerciseState extends Equatable {
       equipmentsRequestId: equipmentsRequestId ?? this.equipmentsRequestId,
       selectionExercisesRequestId:
           selectionExercisesRequestId ?? this.selectionExercisesRequestId,
+      lastCompletedSelectionRequestId:
+          lastCompletedSelectionRequestId ??
+          this.lastCompletedSelectionRequestId,
+      isLoadingEquipmentsSelection:
+          isLoadingEquipmentsSelection ?? this.isLoadingEquipmentsSelection,
+      isSelectionLoading: isSelectionLoading ?? this.isSelectionLoading,
       exerciseSelection: exerciseSelection ?? this.exerciseSelection,
       exercises: exercises ?? this.exercises,
       exercisePagination: exercisePagination ?? this.exercisePagination,
+      activeExercisesQuery: activeExercisesQuery != null
+          ? activeExercisesQuery.value
+          : this.activeExercisesQuery,
       selectedExercise: selectedExercise != null
           ? selectedExercise.value
           : this.selectedExercise,
@@ -276,6 +340,18 @@ final class ExerciseState extends Equatable {
       pendingExercisesQuery: pendingExercisesQuery != null
           ? pendingExercisesQuery.value
           : this.pendingExercisesQuery,
+      pendingExercisesLoadKind: pendingExercisesLoadKind != null
+          ? pendingExercisesLoadKind.value
+          : this.pendingExercisesLoadKind,
+      pendingEquipmentsQuery: pendingEquipmentsQuery != null
+          ? pendingEquipmentsQuery.value
+          : this.pendingEquipmentsQuery,
+      pendingEquipmentsLoadKind: pendingEquipmentsLoadKind != null
+          ? pendingEquipmentsLoadKind.value
+          : this.pendingEquipmentsLoadKind,
+      activeEquipmentsQuery: activeEquipmentsQuery != null
+          ? activeEquipmentsQuery.value
+          : this.activeEquipmentsQuery,
       error: error != null ? error.value : this.error,
       equipments: equipments ?? this.equipments,
       equipmentPagination: equipmentPagination ?? this.equipmentPagination,
@@ -291,8 +367,16 @@ final class ExerciseState extends Equatable {
     exercisesRequestId,
     equipmentsRequestId,
     selectionExercisesRequestId,
+    lastCompletedSelectionRequestId,
+    isLoadingEquipmentsSelection,
+    isSelectionLoading,
     _isLoading,
     pendingExercisesQuery,
+    pendingExercisesLoadKind,
+    activeExercisesQuery,
+    pendingEquipmentsQuery,
+    pendingEquipmentsLoadKind,
+    activeEquipmentsQuery,
     error,
     exercises,
     selectedExercise,

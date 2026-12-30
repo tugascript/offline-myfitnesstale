@@ -26,6 +26,7 @@ class FavoriteCheckbox extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final String? tooltip;
   final AppIconButtonSize size;
+  final bool enabled;
 
   const FavoriteCheckbox({
     super.key,
@@ -33,6 +34,7 @@ class FavoriteCheckbox extends StatelessWidget {
     required this.onChanged,
     this.tooltip,
     this.size = AppIconButtonSize.medium,
+    this.enabled = true,
   });
 
   @override
@@ -41,7 +43,7 @@ class FavoriteCheckbox extends StatelessWidget {
       icon: value ? Icons.favorite : Icons.favorite_border,
       color: context.appTheme.colorScheme.secondary,
       tooltip: tooltip ?? (value ? 'Show all items' : 'Filter by favorites'),
-      onPressed: () => onChanged(!value),
+      onPressed: enabled ? () => onChanged(!value) : null,
       size: size,
     );
   }

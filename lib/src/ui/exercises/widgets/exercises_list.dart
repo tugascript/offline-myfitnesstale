@@ -59,6 +59,8 @@ void _noopTap() {}
 class ExercisesList extends StatelessWidget {
   final bool isLoading;
   final bool isReloading;
+  final bool isRefreshing;
+  final bool isLoadingMore;
   final ExerciseType skeletonType;
   final List<ExerciseDto> exercises;
   final ScrollController? scrollController;
@@ -73,6 +75,8 @@ class ExercisesList extends StatelessWidget {
     super.key,
     required this.isLoading,
     this.isReloading = false,
+    this.isRefreshing = false,
+    this.isLoadingMore = false,
     this.skeletonType = ExerciseType.strength,
     required this.exercises,
     this.scrollController,
@@ -87,6 +91,7 @@ class ExercisesList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final showSkeletonList = isReloading || (isLoading && exercises.isEmpty);
+    final showAppendFooter = isLoadingMore;
 
     final skeletonExercise = skeletonType == ExerciseType.cardio
         ? _skeletonCardioExercise
@@ -94,7 +99,7 @@ class ExercisesList extends StatelessWidget {
 
     final itemCount = showSkeletonList
         ? 3
-        : exercises.length + (isLoading ? 1 : 0);
+        : exercises.length + (showAppendFooter ? 1 : 0);
 
     Widget buildItem(BuildContext context, int index) {
       if (showSkeletonList) {
@@ -153,7 +158,8 @@ class ExercisesList extends StatelessWidget {
     return AppPaginatedList<ExerciseDto>(
       items: exercises,
       isLoading: false,
-      isLoadingMore: isLoading && exercises.isNotEmpty,
+      isRefreshing: isRefreshing,
+      isLoadingMore: showAppendFooter && exercises.isNotEmpty,
       hasMore: hasMore,
       onLoadMore: onLoadMore,
       emptyState: AppEmptyState.list(

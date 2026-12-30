@@ -43,7 +43,21 @@ class CardioExerciseSearchModal extends StatefulWidget {
 }
 
 class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
+  final _formController = ModalSearchFormController();
   CardioBaseMode? _baseMode;
+  List<ExerciseDto>? _lastExerciseSelection;
+  List<ExerciseDto> _cachedCardioExercises = const [];
+  int _modalRequestedId = 0;
+
+  List<ExerciseDto> _resolveCardioExercises(List<ExerciseDto> source) {
+    if (!identical(_lastExerciseSelection, source)) {
+      _lastExerciseSelection = source;
+      _cachedCardioExercises = source
+          .where((exercise) => exercise.type == ExerciseType.cardio)
+          .toList(growable: false);
+    }
+    return _cachedCardioExercises;
+  }
 
   @override
   void initState() {
@@ -55,21 +69,32 @@ class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
   }
 
   void _search({required String name, required bool isFavorite}) {
-    context.read<ExerciseCubit>().getSelectionExercises(
+    final cubit = context.read<ExerciseCubit>();
+    cubit.getSelectionExercises(
       type: ExerciseType.cardio,
       name: name,
       isFavorite: isFavorite,
       cardioBaseMode: _baseMode,
     );
+    _modalRequestedId = cubit.state.selectionExercisesRequestId;
   }
 
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<ExerciseCubit, ExerciseState>(
       listenWhen: (previous, current) =>
-          previous.isLoading && !current.isLoading,
+          (previous.isSelectionLoading && !current.isSelectionLoading) ||
+          (previous.isLoading && !current.isLoading) ||
+          (previous.error != current.error && current.error != null),
+      buildWhen: (previous, current) =>
+          previous.isSelectionLoading != current.isSelectionLoading ||
+          previous.lastCompletedSelectionRequestId !=
+              current.lastCompletedSelectionRequestId ||
+          previous.isLoading != current.isLoading ||
+          previous.exerciseSelection != current.exerciseSelection ||
+          previous.error != current.error,
       listener: (context, state) {
-        if (state.isLoading) {
+        if (state.isSelectionLoading || state.isLoading) {
           return;
         }
         if (state.error != null) {
@@ -80,29 +105,40 @@ class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
         }
       },
       builder: (context, state) {
-        final isBusy = state.isLoading || widget.isLoading;
-        final cardioExercises = state.exerciseSelection
-            .where((exercise) => exercise.type == ExerciseType.cardio)
-            .toList();
+        final isParentSaving = widget.isLoading;
+        final isMatched =
+            _modalRequestedId == 0 ||
+            state.lastCompletedSelectionRequestId == _modalRequestedId;
+        final isSearchPending = state.isSelectionLoading || state.isLoading;
+        final cardioExercises = _resolveCardioExercises(
+          state.exerciseSelection,
+        );
+        final showSkeleton = isSearchPending && cardioExercises.isEmpty;
+        final isRefreshing = isSearchPending && cardioExercises.isNotEmpty;
+        final isStale =
+            !isSearchPending && !isMatched && cardioExercises.isNotEmpty;
 
         return EntitySearchModal(
           title: 'Select Cardio Exercise',
           icon: Icons.directions_run,
           searchForm: ModalSearchForm(
-            isLoading: isBusy,
+            controller: _formController,
+            isLoading: isSearchPending,
+            isLocked: isParentSaving,
             initialName: '',
             initialMuscleGroup: null,
             initialIsFavorite: false,
             showMuscleGroup: false,
             hintText: 'Search Cardio Exercises...',
             extraFilter: AppDropdown<CardioBaseMode>(
-              isLoading: isBusy,
+              isLoading: isParentSaving,
               value: _baseMode,
               emptyLabel: 'All Modes',
               items: CardioBaseMode.values,
               labelBuilder: EnumDisplayNames.getCardioBaseModeDisplayName,
               onChanged: (value) {
                 setState(() => _baseMode = value);
+                _formController.submitNow(force: true);
               },
             ),
             onSubmit: ({required name, muscleGroup, required isFavorite}) {
@@ -110,18 +146,26 @@ class _CardioExerciseSearchModalState extends State<CardioExerciseSearchModal> {
             },
           ),
           results: AbsorbPointer(
-            absorbing: isBusy,
+            absorbing: isParentSaving,
             child: Opacity(
-              opacity: isBusy ? 0.6 : 1.0,
-              child: SetExerciseSearchList(
-                isLoading: isBusy,
-                exercises: cardioExercises,
-                onExerciseSelected: (exercise) {
-                  if (isBusy || exercise.type != ExerciseType.cardio) {
-                    return;
-                  }
-                  widget.onExerciseSelected(exercise);
-                },
+              opacity: isParentSaving ? 0.6 : 1.0,
+              child: LiveSearchResultsFrame(
+                isRefreshing: isRefreshing,
+                isStale: isStale,
+                hasItems: cardioExercises.isNotEmpty,
+                child: SetExerciseSearchList(
+                  isLoading: showSkeleton,
+                  exercises: cardioExercises,
+                  onExerciseSelected: (exercise) {
+                    if (isParentSaving ||
+                        isSearchPending ||
+                        !isMatched ||
+                        exercise.type != ExerciseType.cardio) {
+                      return;
+                    }
+                    widget.onExerciseSelected(exercise);
+                  },
+                ),
               ),
             ),
           ),

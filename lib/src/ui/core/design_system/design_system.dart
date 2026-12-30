@@ -66,7 +66,6 @@ export 'widgets/inputs/app_collapsible_filters.dart';
 export 'widgets/inputs/app_dropdown.dart';
 export 'widgets/inputs/app_dynamic_list_input.dart';
 export 'widgets/inputs/app_icons_switch.dart';
-export 'widgets/inputs/app_search_button.dart';
 export 'widgets/inputs/app_selection_button.dart';
 export 'widgets/inputs/app_switch.dart';
 export 'widgets/inputs/app_switch_tile.dart';

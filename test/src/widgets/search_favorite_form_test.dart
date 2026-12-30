@@ -62,7 +62,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(FavoriteCheckbox), findsNothing);
-    expect(find.byType(AppSearchButton), findsOneWidget);
+    expect(find.byType(LiveSearchField), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('search-favorite-filters-toggle')),
@@ -117,9 +117,7 @@ void main() {
     expect(find.byIcon(Icons.favorite), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), 'Pasta');
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byType(AppSearchButton));
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(submittedName, 'Pasta');

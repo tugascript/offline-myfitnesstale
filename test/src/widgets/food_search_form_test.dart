@@ -61,7 +61,6 @@ void main() {
     await tester.pump();
 
     expect(find.byKey(const ValueKey('foods-search-input')), findsOneWidget);
-    expect(find.byKey(const ValueKey('foods-search-button')), findsOneWidget);
     expect(find.byKey(const ValueKey('foods-filters-toggle')), findsOneWidget);
     expect(find.byKey(const ValueKey('foods-filter-favorites')), findsNothing);
     expect(find.byKey(const ValueKey('foods-filter-category')), findsNothing);
@@ -114,10 +113,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.favorite), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('foods-search-button')));
-    await tester.pumpAndSettle();
-
     expect(submittedFavorite, isTrue);
   });
 
@@ -149,12 +144,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('foods-filter-category')));
     await tester.pumpAndSettle();
 
-    // Select Meat and Poultry
+    // Select Meat and Poultry (submits immediately with current name)
     await tester.tap(find.text('Meat and Poultry').last);
-    await tester.pumpAndSettle();
-
-    // Submit form
-    await tester.tap(find.byKey(const ValueKey('foods-search-button')));
     await tester.pumpAndSettle();
 
     expect(submittedName, 'Chicken');

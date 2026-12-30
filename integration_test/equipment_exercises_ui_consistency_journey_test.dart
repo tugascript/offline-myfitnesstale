@@ -24,7 +24,6 @@ import 'package:myfitnesstale/src/data/models/sqlite/exercise_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
-import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_edit_screen.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/cardio_goal/create_cardio_goal_modal.dart';
 import 'package:myfitnesstale/src/ui/exercises/widgets/equipments/create_equipment_modal.dart';
@@ -63,8 +62,6 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       await tester.tap(find.byType(CreatedByCheckbox));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.byType(AppSearchButton));
       await tester.pump(const Duration(milliseconds: 500));
 
       final clearEquipmentFilters = find.text('Clear');

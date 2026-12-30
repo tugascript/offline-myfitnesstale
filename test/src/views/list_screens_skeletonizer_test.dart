@@ -30,6 +30,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/core/view_models/states/common_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/workout_plans_list_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/states/workout_plan_state.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
@@ -234,7 +235,13 @@ void main() {
         expect(find.byType(WorkoutPlanCard), findsOneWidget);
         expect(find.text('Hypertrophy Split'), findsOneWidget);
 
-        cubit.publish(cubit.state.copyWith(isLoading: true));
+        cubit.publish(
+          cubit.state.copyWith(
+            isLoading: true,
+            pendingWorkoutPlansQuery: Nullable(cubit.state.pagination),
+            pendingWorkoutPlansLoadKind: const Nullable(ListLoadKind.append),
+          ),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
 
@@ -326,7 +333,13 @@ void main() {
         expect(find.byType(WorkoutCard), findsOneWidget);
         expect(find.text('Upper Body Push'), findsOneWidget);
 
-        cubit.publish(cubit.state.copyWith(isLoading: true));
+        cubit.publish(
+          cubit.state.copyWith(
+            isLoading: true,
+            pendingWorkoutsQuery: Nullable(cubit.state.pagination),
+            pendingWorkoutsLoadKind: const Nullable(ListLoadKind.append),
+          ),
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
 

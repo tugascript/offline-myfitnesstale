@@ -21,9 +21,23 @@ import '../../../data/utils/display_names.dart';
 import '../../../data/utils/enums.dart';
 import '../../core/design_system/design_system.dart';
 import '../controls/favorite_checkbox.dart';
+import 'live_search_form_mixin.dart';
+
+/// Imperative controller allowing modal parents to cancel pending debounced
+/// searches or trigger an immediate submission (e.g. when an `extraFilter`
+/// dropdown changes).
+final class ModalSearchFormController {
+  _ModalSearchFormState? _state;
+
+  void cancelPending() => _state?._cancelPending();
+
+  void submitNow({bool force = true}) => _state?._submitNow(force: force);
+}
 
 class ModalSearchForm extends StatefulWidget {
   final bool isLoading;
+  final bool isLocked;
+  final ModalSearchFormController? controller;
   final String initialName;
   final MuscleGroup? initialMuscleGroup;
   final bool initialIsFavorite;
@@ -42,6 +56,8 @@ class ModalSearchForm extends StatefulWidget {
   const ModalSearchForm({
     super.key,
     required this.isLoading,
+    this.isLocked = false,
+    this.controller,
     required this.initialName,
     required this.initialMuscleGroup,
     required this.initialIsFavorite,
@@ -57,120 +73,112 @@ class ModalSearchForm extends StatefulWidget {
   State<ModalSearchForm> createState() => _ModalSearchFormState();
 }
 
-class _ModalSearchFormState extends State<ModalSearchForm> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  late String _name;
+class _ModalSearchFormState extends State<ModalSearchForm>
+    with LiveSearchFormMixin<ModalSearchForm> {
   MuscleGroup? _muscleGroup;
   late bool _isFavorite;
 
   @override
+  bool get canSubmitSearch => !widget.isLocked;
+
+  @override
+  String searchSignature() =>
+      '${searchName.trim()}|${widget.showMuscleGroup ? _muscleGroup?.name : ''}|$_isFavorite';
+
+  @override
+  void dispatchSearchSubmit() {
+    widget.onSubmit(
+      name: searchName,
+      muscleGroup: widget.showMuscleGroup ? _muscleGroup : null,
+      isFavorite: _isFavorite,
+    );
+  }
+
+  @override
   void initState() {
     super.initState();
-    _name = widget.initialName;
     _muscleGroup = widget.showMuscleGroup ? widget.initialMuscleGroup : null;
     _isFavorite = widget.initialIsFavorite;
-    _nameController.text = _name;
+    initLiveSearch(widget.initialName);
+    widget.controller?._state = this;
   }
 
   @override
   void didUpdateWidget(covariant ModalSearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      if (identical(oldWidget.controller?._state, this)) {
+        oldWidget.controller?._state = null;
+      }
+      widget.controller?._state = this;
+    }
     if (oldWidget.showMuscleGroup && !widget.showMuscleGroup) {
+      searchDebouncer.cancel();
       _muscleGroup = null;
+      resetSubmittedSignature();
+    } else if (!oldWidget.showMuscleGroup && widget.showMuscleGroup) {
+      searchDebouncer.cancel();
+      resetSubmittedSignature();
     }
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
+    if (identical(widget.controller?._state, this)) {
+      widget.controller?._state = null;
+    }
     super.dispose();
   }
 
-  void _submit() {
-    if (widget.isLoading) return;
-    if (_formKey.currentState != null && _formKey.currentState!.validate()) {
-      _formKey.currentState!.save();
-      widget.onSubmit(
-        name: _name,
-        muscleGroup: widget.showMuscleGroup ? _muscleGroup : null,
-        isFavorite: _isFavorite,
-      );
-    }
+  void _cancelPending() => searchDebouncer.cancel();
+
+  void _submitNow({required bool force}) {
+    searchDebouncer.cancel();
+    submitSearch(force: force);
   }
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
 
-    return Form(
-      key: _formKey,
-      child: Column(
-        children: [
-          AppTextFormField(
-            isLoading: widget.isLoading,
-            controller: _nameController,
-            hintText: widget.hintText,
-            maxLines: 1,
-            keyboardType: TextInputType.text,
-            textInputAction: TextInputAction.search,
-            showClearButton: _name.isNotEmpty,
-            onClear: () {
-              setState(() => _name = '');
-              _nameController.clear();
-              widget.onNameChanged?.call('');
-            },
-            onChanged: (value) {
-              final wasEmpty = _name.isEmpty;
-              _name = value;
-              if (wasEmpty != value.isEmpty) {
-                setState(() {});
-              }
-              widget.onNameChanged?.call(value);
-            },
-            onSaved: (value) {
-              if (value != null) _name = value;
-            },
-            onFieldSubmitted: (_) => _submit(),
-            prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          Row(
-            children: [
-              FavoriteCheckbox(
-                value: _isFavorite,
-                onChanged: (value) {
-                  setState(() => _isFavorite = value);
-                  widget.onIsFavoriteChanged?.call(value);
-                },
+    return Column(
+      children: [
+        buildLiveSearchField(
+          enabled: !widget.isLocked,
+          hintText: widget.hintText,
+          onNameChanged: widget.onNameChanged,
+        ),
+        SizedBox(height: sizes.halfSpacing),
+        Row(
+          children: [
+            FavoriteCheckbox(
+              enabled: !widget.isLocked,
+              value: _isFavorite,
+              onChanged: (value) => applyFilterChange(
+                () => _isFavorite = value,
+                afterSetState: () => widget.onIsFavoriteChanged?.call(value),
               ),
-              SizedBox(width: sizes.halfSpacing),
-              if (widget.showMuscleGroup)
-                Expanded(
-                  child: AppDropdown<MuscleGroup>(
-                    isLoading: widget.isLoading,
-                    value: _muscleGroup,
-                    emptyLabel: 'All Muscle Groups',
-                    items: MuscleGroup.values,
-                    labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
-                    onChanged: (value) => setState(() => _muscleGroup = value),
-                    onSaved: (value) => _muscleGroup = value,
-                  ),
-                )
-              else if (widget.extraFilter != null)
-                Expanded(child: widget.extraFilter!)
-              else
-                const Spacer(),
-              SizedBox(width: sizes.halfSpacing),
-              AppSearchButton(
-                isLoading: widget.isLoading,
-                compact: true,
-                onPressed: _submit,
-              ),
-            ],
-          ),
-        ],
-      ),
+            ),
+            SizedBox(width: sizes.halfSpacing),
+            if (widget.showMuscleGroup)
+              Expanded(
+                child: AppDropdown<MuscleGroup>(
+                  isLoading: widget.isLocked,
+                  value: _muscleGroup,
+                  emptyLabel: 'All Muscle Groups',
+                  items: MuscleGroup.values,
+                  labelBuilder: EnumDisplayNames.getMuscleGroupDisplayName,
+                  onChanged: (value) =>
+                      applyFilterChange(() => _muscleGroup = value),
+                ),
+              )
+            else if (widget.extraFilter != null)
+              Expanded(child: widget.extraFilter!)
+            else
+              const Spacer(),
+          ],
+        ),
+      ],
     );
   }
 }

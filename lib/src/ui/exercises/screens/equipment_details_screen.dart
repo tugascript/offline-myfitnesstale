@@ -217,7 +217,10 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
                         ),
                       ),
                       ExercisesList(
-                        isLoading: isSkeletonLoading ? false : state.isLoading,
+                        isLoading: isSkeletonLoading
+                            ? false
+                            : (state.isLoading && relatedExercises.isEmpty),
+                        isLoadingMore: false,
                         exercises: relatedExercises,
                         asSliver: true,
                         emptyHeight: sizes.buttonSize * 3,

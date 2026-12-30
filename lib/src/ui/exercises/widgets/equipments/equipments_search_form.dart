@@ -50,54 +50,62 @@ class EquipmentsSearchForm extends StatefulWidget {
   State<EquipmentsSearchForm> createState() => _EquipmentsSearchFormState();
 }
 
-class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
-  late final _FormData _data;
+class _EquipmentsSearchFormState extends State<EquipmentsSearchForm>
+    with LiveSearchFormMixin<EquipmentsSearchForm> {
+  EquipmentRarity? _rarity;
+  late bool _isFavorite;
+  CreatedBy? _createdBy;
+
+  @override
+  String searchSignature() =>
+      '${searchName.trim()}|${_rarity?.name}|$_isFavorite|${_createdBy?.name}';
+
+  @override
+  void dispatchSearchSubmit() {
+    widget.onSubmit(
+      name: searchName,
+      rarity: _rarity,
+      isFavorite: _isFavorite,
+      createdBy: _createdBy,
+    );
+  }
 
   int get _activeFilterCount =>
-      (_data.isFavorite ? 1 : 0) +
-      (_data.createdBy != null ? 1 : 0) +
-      (_data.rarity != null ? 1 : 0);
+      (_isFavorite ? 1 : 0) +
+      (_createdBy != null ? 1 : 0) +
+      (_rarity != null ? 1 : 0);
 
   @override
   void initState() {
     super.initState();
-    _data = _FormData(
-      name: widget.initialName,
-      rarity: widget.initialRarity,
-      isFavorite: widget.initialIsFavorite,
-      createdBy: widget.initialCreatedBy,
-    );
-    _nameController.text = _data.name;
+    _rarity = widget.initialRarity;
+    _isFavorite = widget.initialIsFavorite;
+    _createdBy = widget.initialCreatedBy;
+    initLiveSearch(widget.initialName);
   }
 
   @override
   void didUpdateWidget(EquipmentsSearchForm oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialName != widget.initialName &&
-        widget.initialName != _data.name) {
-      _data.name = widget.initialName;
-      _nameController.text = widget.initialName;
-    }
+    var changed = syncSearchName(oldWidget.initialName, widget.initialName);
     if (oldWidget.initialRarity != widget.initialRarity &&
-        widget.initialRarity != _data.rarity) {
-      _data.rarity = widget.initialRarity;
+        widget.initialRarity != _rarity) {
+      _rarity = widget.initialRarity;
+      changed = true;
     }
     if (oldWidget.initialIsFavorite != widget.initialIsFavorite &&
-        widget.initialIsFavorite != _data.isFavorite) {
-      _data.isFavorite = widget.initialIsFavorite;
+        widget.initialIsFavorite != _isFavorite) {
+      _isFavorite = widget.initialIsFavorite;
+      changed = true;
     }
     if (oldWidget.initialCreatedBy != widget.initialCreatedBy &&
-        widget.initialCreatedBy != _data.createdBy) {
-      _data.createdBy = widget.initialCreatedBy;
+        widget.initialCreatedBy != _createdBy) {
+      _createdBy = widget.initialCreatedBy;
+      changed = true;
     }
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
+    if (changed) {
+      resetSubmittedSignature(searchSignature());
+    }
   }
 
   @override
@@ -105,126 +113,49 @@ class _EquipmentsSearchFormState extends State<EquipmentsSearchForm> {
     final sizes = context.appSizes;
     final iconSize = sizes.bodyIconSize;
 
-    return Form(
-      key: _formKey,
-      child: Column(
-        children: [
-          Row(
+    return Column(
+      children: [
+        buildLiveSearchField(hintText: 'Search Equipment...'),
+        SizedBox(height: sizes.halfSpacing),
+        AppCollapsibleFilters(
+          toggleKey: const ValueKey('equipment-filters-toggle'),
+          initiallyExpanded: _activeFilterCount > 0,
+          activeFilterCount: _activeFilterCount,
+          onClearAll: () => applyFilterChange(() {
+            _rarity = null;
+            _isFavorite = false;
+            _createdBy = null;
+          }),
+          child: Row(
             children: [
-              Expanded(
-                child: AppTextFormField(
-                  controller: _nameController,
-                  hintText: 'Search Equipment...',
-                  showClearButton: _data.name.isNotEmpty,
-                  onClear: () {
-                    setState(() {
-                      _data.name = '';
-                    });
-                    _nameController.clear();
-                  },
-                  onChanged: (value) {
-                    setState(() {
-                      _data.name = value;
-                    });
-                  },
-                  onSaved: (value) {
-                    if (value != null) {
-                      _data.name = value;
-                    }
-                  },
-                  onFieldSubmitted: (_) => _submit(),
-                  prefixIcon: Icon(Icons.search, size: iconSize),
-                  isLoading: widget.isLoading,
-                ),
+              FavoriteCheckbox(
+                value: _isFavorite,
+                onChanged: (value) =>
+                    applyFilterChange(() => _isFavorite = value),
               ),
               SizedBox(width: sizes.halfSpacing),
-              AppSearchButton(isLoading: widget.isLoading, onPressed: _submit),
+              CreatedByCheckbox(
+                value: _createdBy,
+                onChanged: (value) =>
+                    applyFilterChange(() => _createdBy = value),
+              ),
+              SizedBox(width: sizes.halfSpacing),
+              Expanded(
+                child: AppDropdown<EquipmentRarity>(
+                  isLoading: false,
+                  value: _rarity,
+                  emptyLabel: 'All Rarities',
+                  items: EquipmentRarity.values,
+                  labelBuilder: EnumDisplayNames.getEquipmentRarityDisplayName,
+                  onChanged: (value) =>
+                      applyFilterChange(() => _rarity = value),
+                  prefixIcon: Icon(Icons.diamond_outlined, size: iconSize),
+                ),
+              ),
             ],
           ),
-          SizedBox(height: sizes.halfSpacing),
-          AppCollapsibleFilters(
-            toggleKey: const ValueKey('equipment-filters-toggle'),
-            initiallyExpanded: _activeFilterCount > 0,
-            activeFilterCount: _activeFilterCount,
-            onClearAll: _clearSecondaryFilters,
-            child: Row(
-              children: [
-                FavoriteCheckbox(
-                  value: _data.isFavorite,
-                  onChanged: (value) {
-                    setState(() {
-                      _data.isFavorite = value;
-                    });
-                  },
-                ),
-                SizedBox(width: sizes.halfSpacing),
-                CreatedByCheckbox(
-                  value: _data.createdBy,
-                  onChanged: (value) {
-                    setState(() {
-                      _data.createdBy = value;
-                    });
-                  },
-                ),
-                SizedBox(width: sizes.halfSpacing),
-                Expanded(
-                  child: AppDropdown<EquipmentRarity>(
-                    isLoading: widget.isLoading,
-                    value: _data.rarity,
-                    emptyLabel: 'All Rarities',
-                    items: EquipmentRarity.values,
-                    labelBuilder:
-                        EnumDisplayNames.getEquipmentRarityDisplayName,
-                    onChanged: (value) {
-                      setState(() {
-                        _data.rarity = value;
-                      });
-                    },
-                    prefixIcon: Icon(Icons.diamond_outlined, size: iconSize),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
-
-  void _clearSecondaryFilters() {
-    if (widget.isLoading) return;
-    setState(() {
-      _data.rarity = null;
-      _data.isFavorite = false;
-      _data.createdBy = null;
-    });
-    _submit();
-  }
-
-  void _submit() {
-    if (widget.isLoading || !_formKey.currentState!.validate()) {
-      return;
-    }
-    _formKey.currentState!.save();
-    widget.onSubmit(
-      name: _data.name,
-      rarity: _data.rarity,
-      isFavorite: _data.isFavorite,
-      createdBy: _data.createdBy,
-    );
-  }
-}
-
-final class _FormData {
-  String name;
-  EquipmentRarity? rarity;
-  bool isFavorite;
-  CreatedBy? createdBy;
-
-  _FormData({
-    required this.name,
-    required this.rarity,
-    required this.isFavorite,
-    required this.createdBy,
-  });
 }

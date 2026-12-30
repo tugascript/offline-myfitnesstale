@@ -129,10 +129,15 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     final requestId = state.workoutsRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
     final offset = refresh ? 0 : query.offset;
+    final loadKind = (!refresh && offset > 0)
+        ? ListLoadKind.append
+        : ListLoadKind.replace;
     emit(
       (afterWrite ?? state).copyWith(
         workoutsRequestId: requestId,
         pendingWorkoutsQuery: Nullable(query),
+        pendingWorkoutsLoadKind: Nullable(loadKind),
+        activeWorkoutsQuery: Nullable(query),
         error: silent ? null : const Nullable(null),
       ),
     );
@@ -153,7 +158,12 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
       final error = result.error;
       _logger.warning("Failed to get workouts", error);
       if (silent) {
-        emit(state.copyWith(pendingWorkoutsQuery: const Nullable(null)));
+        emit(
+          state.copyWith(
+            pendingWorkoutsQuery: const Nullable(null),
+            pendingWorkoutsLoadKind: const Nullable(null),
+          ),
+        );
         return;
       }
 
@@ -169,6 +179,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
                 ),
               ),
               pendingWorkoutsQuery: const Nullable(null),
+              pendingWorkoutsLoadKind: const Nullable(null),
               workouts: refresh ? const [] : null,
               pagination: refresh
                   ? state.pagination.copyWith(total: 0, offset: 0)
@@ -185,6 +196,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
         workouts: offset > 0 ? [...state.workouts, ...page.data] : page.data,
         pagination: query.copyWith(offset: page.offset, total: page.total),
         pendingWorkoutsQuery: const Nullable(null),
+        pendingWorkoutsLoadKind: const Nullable(null),
         error: silent ? null : const Nullable(null),
       ),
     );
@@ -887,7 +899,11 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
   }) async {
     final requestId = state.selectionWorkoutsRequestId + 1;
     emit(
-      state.copyWith(selectionWorkoutsRequestId: requestId, isLoading: true),
+      state.copyWith(
+        selectionWorkoutsRequestId: requestId,
+        isSelectionLoading: true,
+        error: const Nullable(null),
+      ),
     );
 
     final result = await _workoutService.getAllWorkouts(
@@ -906,7 +922,7 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
           error: Nullable(
             ErrorState(type: error.type.name, description: error.description),
           ),
-          isLoading: false,
+          isSelectionLoading: false,
         ),
       );
       return;
@@ -915,8 +931,9 @@ class WorkoutCubit extends Cubit<WorkoutState> with FavoriteRequestSerializer {
     emit(
       state.copyWith(
         workoutSelection: result.value,
+        lastCompletedSelectionRequestId: requestId,
         error: const Nullable(null),
-        isLoading: false,
+        isSelectionLoading: false,
       ),
     );
   }

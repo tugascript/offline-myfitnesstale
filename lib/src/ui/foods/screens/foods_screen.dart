@@ -41,6 +41,7 @@ class FoodsScreen extends StatefulWidget {
 }
 
 class _FoodsScreenState extends State<FoodsScreen> {
+  final ScrollController _scrollController = ScrollController();
   int _draftListKey = 0;
 
   @override
@@ -49,26 +50,31 @@ class _FoodsScreenState extends State<FoodsScreen> {
     final cubit = context.read<FoodCubit>();
     final cubitState = cubit.state;
 
-    if (cubitState.foods.isEmpty) {
+    if (cubitState.foods.isEmpty && cubitState.pendingFoodsQuery == null) {
+      final query = cubitState.effectiveFoodsQuery;
       cubit.getFoods(
-        search: cubitState.foodPagination.name.trim().isEmpty
-            ? null
-            : cubitState.foodPagination.name.trim(),
-        category: cubitState.foodPagination.category,
-        isFavorite: cubitState.foodPagination.isFavorite,
+        search: query.name.isEmpty ? null : query.name,
+        category: query.category,
+        isFavorite: query.isFavorite,
         limit: 30,
         offset: 0,
       );
     }
   }
 
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
   void _loadMore() {
     final cubit = context.read<FoodCubit>();
-    if (!cubit.state.isLoading &&
+    if (cubit.state.pendingFoodsQuery == null &&
         cubit.state.foodPagination.total > cubit.state.foods.length) {
       final pagination = cubit.state.foodPagination;
       cubit.getFoods(
-        search: pagination.name.trim().isEmpty ? null : pagination.name.trim(),
+        search: pagination.name.isEmpty ? null : pagination.name,
         category: pagination.category,
         isFavorite: pagination.isFavorite,
         offset: cubit.state.foods.length,
@@ -112,6 +118,12 @@ class _FoodsScreenState extends State<FoodsScreen> {
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),
         child: BlocConsumer<FoodCubit, FoodState>(
+          buildWhen: (previous, current) =>
+              previous.foods != current.foods ||
+              previous.foodPagination != current.foodPagination ||
+              previous.activeFoodsQuery != current.activeFoodsQuery ||
+              previous.pendingFoodsQuery != current.pendingFoodsQuery ||
+              previous.pendingFoodsLoadKind != current.pendingFoodsLoadKind,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -125,6 +137,7 @@ class _FoodsScreenState extends State<FoodsScreen> {
             }
           },
           builder: (context, state) {
+            final effectiveQuery = state.effectiveFoodsQuery;
             return Column(
               children: [
                 UnpublishedEditors(
@@ -134,10 +147,10 @@ class _FoodsScreenState extends State<FoodsScreen> {
                 ),
                 FoodSearchForm(
                   nameLabel: 'foods',
-                  isLoading: state.isLoading,
-                  initialName: state.foodPagination.name,
-                  initialCategory: state.foodPagination.category,
-                  initialIsFavorite: state.foodPagination.isFavorite,
+                  isLoading: false,
+                  initialName: effectiveQuery.name,
+                  initialCategory: effectiveQuery.category,
+                  initialIsFavorite: effectiveQuery.isFavorite,
                   onSubmit:
                       ({
                         required String name,
@@ -145,39 +158,49 @@ class _FoodsScreenState extends State<FoodsScreen> {
                         required bool isFavorite,
                       }) {
                         context.read<FoodCubit>().getFoods(
-                          search: name.trim().isEmpty ? null : name.trim(),
+                          search: name.isEmpty ? null : name,
                           category: category,
                           isFavorite: isFavorite,
                           limit: 30,
                           offset: 0,
                         );
+                        _scrollController.resetToTop();
                       },
                 ),
                 SizedBox(height: sizes.spacing),
                 Expanded(
-                  child: AppPaginatedList<FoodDto>(
-                    items: state.foods,
-                    isLoading: state.isLoading,
-                    isLoadingMore: state.isLoading && state.foods.isNotEmpty,
-                    hasMore: state.foodPagination.total > state.foods.length,
-                    onLoadMore: _loadMore,
-                    padding: EdgeInsets.zero,
-                    separatorSpacing: sizes.halfSpacing,
-                    emptyState: AppEmptyState.list(message: 'No foods found.'),
-                    itemBuilder: (context, food, index) {
-                      return FoodListItemWidget(
-                        key: ValueKey('food-item-${food.id}'),
-                        food: food,
-                        onTap: () {
-                          context.push(
-                            Routes.foodDetails.name.replaceFirst(
-                              ':id',
-                              food.id.toString(),
-                            ),
-                          );
-                        },
-                      );
-                    },
+                  child: LiveSearchResultsFrame(
+                    key: const ValueKey('foods-search-results-frame'),
+                    isRefreshing: state.isRefreshingFoods,
+                    hasItems: state.foods.isNotEmpty,
+                    child: AppPaginatedList<FoodDto>(
+                      controller: _scrollController,
+                      items: state.foods,
+                      isLoading: state.isLoadingFoodsInitial,
+                      isRefreshing: state.isRefreshingFoods,
+                      isLoadingMore: state.isLoadingMoreFoods,
+                      hasMore: state.foodPagination.total > state.foods.length,
+                      onLoadMore: _loadMore,
+                      padding: EdgeInsets.zero,
+                      separatorSpacing: sizes.halfSpacing,
+                      emptyState: AppEmptyState.list(
+                        message: 'No foods found.',
+                      ),
+                      itemBuilder: (context, food, index) {
+                        return FoodListItemWidget(
+                          key: ValueKey('food-item-${food.id}'),
+                          food: food,
+                          onTap: () {
+                            context.push(
+                              Routes.foodDetails.name.replaceFirst(
+                                ':id',
+                                food.id.toString(),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
               ],

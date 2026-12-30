@@ -15,10 +15,9 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../utils/debouncer.dart';
 import '../../../core/design_system/design_system.dart';
 import '../../../core/view_models/states/common_state.dart';
 
@@ -81,10 +80,9 @@ class LogNutritionSearchList<T> extends StatefulWidget {
 class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
     with AutomaticKeepAliveClientMixin {
   static const _pageSize = 20;
-  static const _debounceDuration = Duration(milliseconds: 250);
 
   final TextEditingController _searchController = TextEditingController();
-  Timer? _debounceTimer;
+  final Debouncer _debouncer = Debouncer();
 
   List<T> _items = const [];
   int _total = 0;
@@ -109,14 +107,14 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
   void didUpdateWidget(LogNutritionSearchList<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.filterReloadVersion != widget.filterReloadVersion) {
-      _debounceTimer?.cancel();
+      _debouncer.cancel();
       _loadPage(reset: true);
     }
   }
 
   @override
   void dispose() {
-    _debounceTimer?.cancel();
+    _debouncer.dispose();
     _searchController.dispose();
     super.dispose();
   }
@@ -130,16 +128,15 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
           _loadedFilterVersion != widget.filterReloadVersion);
 
   void _onSearchChanged(String _) {
-    _debounceTimer?.cancel();
     final nextStale = _computeIsStale();
     if (nextStale != _isStaleResults) {
       setState(() => _isStaleResults = nextStale);
     }
-    _debounceTimer = Timer(_debounceDuration, () => _loadPage(reset: true));
+    _debouncer.run(() => _loadPage(reset: true));
   }
 
   void _clearSearch() {
-    _debounceTimer?.cancel();
+    _debouncer.cancel();
     _searchController.clear();
     _loadPage(reset: true);
   }
@@ -225,7 +222,7 @@ class _LogNutritionSearchListState<T> extends State<LogNutritionSearchList<T>>
         onClear: _clearSearch,
         onChanged: _onSearchChanged,
         onFieldSubmitted: (_) {
-          _debounceTimer?.cancel();
+          _debouncer.cancel();
           _loadPage(reset: true);
         },
         prefixIcon: Icon(Icons.search, size: sizes.bodyIconSize),

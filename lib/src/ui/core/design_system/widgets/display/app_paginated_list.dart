@@ -29,6 +29,7 @@ class AppPaginatedList<T> extends StatefulWidget {
   final Widget Function(BuildContext context, T item, int index) itemBuilder;
   final bool isLoading;
   final bool isLoadingMore;
+  final bool isRefreshing;
   final bool hasMore;
   final VoidCallback? onLoadMore;
   final Future<void> Function()? onRefresh;
@@ -47,6 +48,7 @@ class AppPaginatedList<T> extends StatefulWidget {
     required this.itemBuilder,
     this.isLoading = false,
     this.isLoadingMore = false,
+    this.isRefreshing = false,
     this.hasMore = false,
     this.onLoadMore,
     this.onRefresh,
@@ -74,7 +76,10 @@ class _AppPaginatedListState<T> extends State<AppPaginatedList<T>>
 
   @override
   bool get canLoadMore =>
-      widget.hasMore && !widget.isLoading && !widget.isLoadingMore;
+      widget.hasMore &&
+      !widget.isLoading &&
+      !widget.isLoadingMore &&
+      !widget.isRefreshing;
 
   @override
   double get loadMoreThreshold => widget.loadMoreThreshold;

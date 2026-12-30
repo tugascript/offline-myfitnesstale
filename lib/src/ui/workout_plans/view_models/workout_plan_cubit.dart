@@ -114,10 +114,16 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
     final requestId = state.plansRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
     final offset = refresh ? 0 : query.offset;
+    final loadKind = (!refresh && offset > 0)
+        ? ListLoadKind.append
+        : ListLoadKind.replace;
     emit(
       (afterWrite ?? state).copyWith(
         plansRequestId: requestId,
         pendingWorkoutPlansQuery: Nullable(query),
+        pendingWorkoutPlansLoadKind: Nullable(loadKind),
+        activeWorkoutPlansQuery: Nullable(query),
+        error: silent ? null : const Nullable(null),
       ),
     );
 
@@ -135,7 +141,12 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
       final error = result.error;
       _logger.warning("Failed to get workout plans", error);
       if (silent) {
-        emit(state.copyWith(pendingWorkoutPlansQuery: const Nullable(null)));
+        emit(
+          state.copyWith(
+            pendingWorkoutPlansQuery: const Nullable(null),
+            pendingWorkoutPlansLoadKind: const Nullable(null),
+          ),
+        );
         return;
       }
       switch (error.type) {
@@ -150,6 +161,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
                 ),
               ),
               pendingWorkoutPlansQuery: const Nullable(null),
+              pendingWorkoutPlansLoadKind: const Nullable(null),
               workoutPlans: refresh ? const [] : null,
               pagination: refresh
                   ? state.pagination.copyWith(total: 0, offset: 0)
@@ -168,6 +180,7 @@ class WorkoutPlanCubit extends Cubit<WorkoutPlanState>
             : page.data,
         pagination: query.copyWith(offset: page.offset, total: page.total),
         pendingWorkoutPlansQuery: const Nullable(null),
+        pendingWorkoutPlansLoadKind: const Nullable(null),
         error: silent ? null : const Nullable(null),
       ),
     );

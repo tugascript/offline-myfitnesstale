@@ -28,7 +28,6 @@ import 'package:myfitnesstale/src/data/repositories/recipes/dtos/recipe_dto.dart
 import 'package:myfitnesstale/src/ui/recipes/screens/recipe_details_screen.dart';
 import 'package:myfitnesstale/src/ui/recipes/screens/recipes_screen.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
-import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/data/repositories/recipes/recipe_repository.dart';
 
 class _FakeRecipeCubit extends RecipeCubit {
@@ -137,10 +136,6 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byType(FavoriteCheckbox));
-      await tester.pumpAndSettle();
-
-      // Submit search
-      await tester.tap(find.byType(AppSearchButton));
       await tester.pumpAndSettle();
 
       expect(cubit.lastIsFavorite, isTrue);

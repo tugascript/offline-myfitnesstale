@@ -45,9 +45,46 @@ class WorkoutPlanWorkoutSearchModal extends StatefulWidget {
 
 class _WorkoutPlanWorkoutSearchModalState
     extends State<WorkoutPlanWorkoutSearchModal> {
+  final _formController = ModalSearchFormController();
   late ExerciseType _selectedType;
   String _name = '';
   bool _isFavorite = false;
+  List<WorkoutDto>? _lastWorkoutSelection;
+  ExerciseType? _lastFilteredType;
+  List<WorkoutDto> _cachedWorkouts = const [];
+  int _modalRequestedId = 0;
+
+  List<WorkoutDto> _resolveWorkouts(
+    List<WorkoutDto> source,
+    ExerciseType type,
+  ) {
+    if (!identical(_lastWorkoutSelection, source) ||
+        _lastFilteredType != type) {
+      _lastWorkoutSelection = source;
+      _lastFilteredType = type;
+      final isCardio = type == ExerciseType.cardio;
+      _cachedWorkouts = source
+          .where((workout) => isCardio ? workout.isCardio : !workout.isCardio)
+          .toList(growable: false);
+    }
+    return _cachedWorkouts;
+  }
+
+  void _runSearch({
+    required ExerciseType type,
+    required String name,
+    MuscleGroup? muscleGroup,
+    required bool isFavorite,
+  }) {
+    final cubit = context.read<WorkoutCubit>();
+    cubit.getSelectionWorkouts(
+      type: type,
+      name: name,
+      muscleGroup: type == ExerciseType.cardio ? null : muscleGroup,
+      isFavorite: isFavorite,
+    );
+    _modalRequestedId = cubit.state.selectionWorkoutsRequestId;
+  }
 
   @override
   void initState() {
@@ -55,19 +92,16 @@ class _WorkoutPlanWorkoutSearchModalState
     _selectedType = widget.initialType;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<WorkoutCubit>().getSelectionWorkouts(
-        type: _selectedType,
-        name: _name,
-        isFavorite: _isFavorite,
-      );
+      _runSearch(type: _selectedType, name: _name, isFavorite: _isFavorite);
     });
   }
 
   void _onTypeChanged(ExerciseType nextType) {
+    _formController.cancelPending();
     setState(() {
       _selectedType = nextType;
     });
-    context.read<WorkoutCubit>().getSelectionWorkouts(
+    _runSearch(
       type: nextType,
       name: _name,
       muscleGroup: null,
@@ -81,17 +115,35 @@ class _WorkoutPlanWorkoutSearchModalState
 
     return BlocConsumer<WorkoutCubit, WorkoutState>(
       listenWhen: (previous, current) =>
-          previous.isLoading && !current.isLoading,
+          (previous.isSelectionLoading && !current.isSelectionLoading) ||
+          (previous.isLoading && !current.isLoading) ||
+          (previous.error != current.error && current.error != null),
+      buildWhen: (previous, current) =>
+          previous.isSelectionLoading != current.isSelectionLoading ||
+          previous.lastCompletedSelectionRequestId !=
+              current.lastCompletedSelectionRequestId ||
+          previous.isLoading != current.isLoading ||
+          previous.workoutSelection != current.workoutSelection ||
+          previous.error != current.error,
       listener: (context, state) {
+        if (state.isSelectionLoading || state.isLoading) return;
         if (state.error != null) {
           AppSnackBar.showError(context, state.error?.description ?? 'Error');
         }
       },
       builder: (context, state) {
-        final isBusy = state.isLoading || widget.isLoading;
-        final workouts = state.workoutSelection
-            .where((workout) => isCardio ? workout.isCardio : !workout.isCardio)
-            .toList();
+        final isParentSaving = widget.isLoading;
+        final isMatched =
+            _modalRequestedId == 0 ||
+            state.lastCompletedSelectionRequestId == _modalRequestedId;
+        final isSearchPending = state.isSelectionLoading || state.isLoading;
+        final workouts = _resolveWorkouts(
+          state.workoutSelection,
+          _selectedType,
+        );
+        final showSkeleton = isSearchPending && workouts.isEmpty;
+        final isRefreshing = isSearchPending && workouts.isNotEmpty;
+        final isStale = !isSearchPending && !isMatched && workouts.isNotEmpty;
 
         return EntitySearchModal(
           title: 'Select Workout',
@@ -99,10 +151,12 @@ class _WorkoutPlanWorkoutSearchModalState
           header: ExerciseTypeToggle(
             selectedType: _selectedType,
             onChanged: _onTypeChanged,
-            enabled: !isBusy,
+            enabled: !isParentSaving,
           ),
           searchForm: ModalSearchForm(
-            isLoading: isBusy,
+            controller: _formController,
+            isLoading: isSearchPending,
+            isLocked: isParentSaving,
             initialName: _name,
             initialMuscleGroup: null,
             initialIsFavorite: _isFavorite,
@@ -121,18 +175,34 @@ class _WorkoutPlanWorkoutSearchModalState
                 }) {
                   _name = name;
                   _isFavorite = isFavorite;
-                  context.read<WorkoutCubit>().getSelectionWorkouts(
+                  _runSearch(
                     type: _selectedType,
                     name: name,
-                    muscleGroup: isCardio ? null : muscleGroup,
+                    muscleGroup: muscleGroup,
                     isFavorite: isFavorite,
                   );
                 },
           ),
-          results: WorkoutPlanWorkoutSearchList(
-            isLoading: isBusy,
-            workouts: workouts,
-            onWorkoutSelected: widget.onWorkoutSelected,
+          results: AbsorbPointer(
+            absorbing: isParentSaving,
+            child: Opacity(
+              opacity: isParentSaving ? 0.6 : 1.0,
+              child: LiveSearchResultsFrame(
+                isRefreshing: isRefreshing,
+                isStale: isStale,
+                hasItems: workouts.isNotEmpty,
+                child: WorkoutPlanWorkoutSearchList(
+                  isLoading: showSkeleton,
+                  workouts: workouts,
+                  onWorkoutSelected: (workout) {
+                    if (isParentSaving || isSearchPending || !isMatched) {
+                      return;
+                    }
+                    widget.onWorkoutSelected(workout);
+                  },
+                ),
+              ),
+            ),
           ),
         );
       },

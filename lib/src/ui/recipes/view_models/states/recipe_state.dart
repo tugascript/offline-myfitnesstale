@@ -63,15 +63,30 @@ final class RecipeState extends Equatable {
   final List<RecipeDto> recipes;
   final RecipeDto? selectedRecipe;
   final RecipePagination recipePagination;
+  final RecipePagination? activeRecipesQuery;
   final RecipePagination? pendingRecipesQuery;
+  final ListLoadKind? pendingRecipesLoadKind;
   final bool _isLoading;
 
   bool get isLoading => _isLoading || pendingRecipesQuery != null;
+  bool get isLoadingRecipesInitial =>
+      pendingRecipesQuery != null && recipes.isEmpty;
+  bool get isRefreshingRecipes =>
+      pendingRecipesQuery != null &&
+      pendingRecipesLoadKind == ListLoadKind.replace &&
+      recipes.isNotEmpty;
+  bool get isLoadingMoreRecipes =>
+      pendingRecipesQuery != null &&
+      pendingRecipesLoadKind == ListLoadKind.append;
+  RecipePagination get effectiveRecipesQuery =>
+      activeRecipesQuery ?? pendingRecipesQuery ?? recipePagination;
   final ErrorState? error;
 
   const RecipeState({
     this.recipesRequestId = 0,
     this.pendingRecipesQuery,
+    this.pendingRecipesLoadKind,
+    this.activeRecipesQuery,
     this.recipes = const [],
     this.selectedRecipe,
     this.recipePagination = const RecipePagination(),
@@ -86,8 +101,10 @@ final class RecipeState extends Equatable {
     List<RecipeDto>? recipes,
     Nullable<RecipeDto>? selectedRecipe,
     RecipePagination? recipePagination,
+    Nullable<RecipePagination>? activeRecipesQuery,
     bool? isLoading,
     Nullable<RecipePagination>? pendingRecipesQuery,
+    Nullable<ListLoadKind>? pendingRecipesLoadKind,
     Nullable<ErrorState>? error,
   }) => RecipeState(
     recipesRequestId: recipesRequestId ?? this.recipesRequestId,
@@ -96,10 +113,16 @@ final class RecipeState extends Equatable {
         ? selectedRecipe.value
         : this.selectedRecipe,
     recipePagination: recipePagination ?? this.recipePagination,
+    activeRecipesQuery: activeRecipesQuery != null
+        ? activeRecipesQuery.value
+        : this.activeRecipesQuery,
     isLoading: isLoading ?? _isLoading,
     pendingRecipesQuery: pendingRecipesQuery != null
         ? pendingRecipesQuery.value
         : this.pendingRecipesQuery,
+    pendingRecipesLoadKind: pendingRecipesLoadKind != null
+        ? pendingRecipesLoadKind.value
+        : this.pendingRecipesLoadKind,
     error: error != null ? error.value : this.error,
   );
 
@@ -109,8 +132,10 @@ final class RecipeState extends Equatable {
     recipes,
     selectedRecipe,
     recipePagination,
+    activeRecipesQuery,
     _isLoading,
     pendingRecipesQuery,
+    pendingRecipesLoadKind,
     error,
   ];
 }

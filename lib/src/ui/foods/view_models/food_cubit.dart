@@ -110,10 +110,15 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
     final requestId = state.foodsRequestId + 1;
     final limit = refresh ? query.offset + query.limit : query.limit;
     final offset = refresh ? 0 : query.offset;
+    final loadKind = (!refresh && offset > 0)
+        ? ListLoadKind.append
+        : ListLoadKind.replace;
     emit(
       (afterWrite ?? state).copyWith(
         foodsRequestId: requestId,
         pendingFoodsQuery: Nullable(query),
+        pendingFoodsLoadKind: Nullable(loadKind),
+        activeFoodsQuery: Nullable(query),
         error: silent ? null : const Nullable(null),
       ),
     );
@@ -131,7 +136,12 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
       final error = result.error;
       _logger.warning('Failed to get foods', error);
       if (silent) {
-        emit(state.copyWith(pendingFoodsQuery: const Nullable(null)));
+        emit(
+          state.copyWith(
+            pendingFoodsQuery: const Nullable(null),
+            pendingFoodsLoadKind: const Nullable(null),
+          ),
+        );
         return;
       }
       emit(
@@ -140,6 +150,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
             ErrorState(type: error.type.name, description: error.description),
           ),
           pendingFoodsQuery: const Nullable(null),
+          pendingFoodsLoadKind: const Nullable(null),
           foods: refresh ? const [] : null,
           foodPagination: refresh
               ? state.foodPagination.copyWith(total: 0, offset: 0)
@@ -155,6 +166,7 @@ class FoodCubit extends Cubit<FoodState> with FavoriteRequestSerializer {
         foods: offset > 0 ? [...state.foods, ...page.data] : page.data,
         foodPagination: query.copyWith(offset: page.offset, total: page.total),
         pendingFoodsQuery: const Nullable(null),
+        pendingFoodsLoadKind: const Nullable(null),
         error: silent ? null : const Nullable(null),
       ),
     );
