@@ -78,6 +78,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
     if (_isBottom) {
       final cubit = context.read<WorkoutCubit>();
       if (cubit.state.pendingWorkoutsQuery == null &&
+          !cubit.state.isWorkoutsStale &&
           cubit.state.pagination.total > cubit.state.workouts.length) {
         final pagination = cubit.state.pagination;
         cubit.getWorkouts(
@@ -92,6 +93,22 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
         );
       }
     }
+  }
+
+  void _retrySearch() {
+    final cubit = context.read<WorkoutCubit>();
+    final query = cubit.state.effectiveWorkoutsQuery;
+    cubit.getWorkouts(
+      name: query.name,
+      difficulty: query.difficulty,
+      muscleGroup: query.muscleGroup,
+      isFavorite: query.isFavorite,
+      createdBy: query.createdBy,
+      type: query.type,
+      limit: 20,
+      offset: 0,
+    );
+    _scrollController.resetToTop();
   }
 
   bool get _isBottom {
@@ -145,7 +162,8 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
               previous.activeWorkoutsQuery != current.activeWorkoutsQuery ||
               previous.pendingWorkoutsQuery != current.pendingWorkoutsQuery ||
               previous.pendingWorkoutsLoadKind !=
-                  current.pendingWorkoutsLoadKind,
+                  current.pendingWorkoutsLoadKind ||
+              previous.isWorkoutsStale != current.isWorkoutsStale,
           listenWhen: (previous, current) =>
               (route?.isCurrent ?? true) &&
               previous.error != current.error &&
@@ -157,15 +175,14 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
             AppSnackBar.showError(context, state.error!.description);
           },
           builder: (context, state) {
-            final pagination = state.pagination;
-            final pendingQuery = state.pendingWorkoutsQuery;
             final effectiveQuery = state.effectiveWorkoutsQuery;
-            final activeType = pendingQuery?.type ?? pagination.type;
+            final activeType = effectiveQuery.type;
             final isCardio = activeType == ExerciseType.cardio;
             final isCrossTab = state.isCrossTabWorkoutsReload;
             final isLoadingInitial = state.isLoadingWorkoutsInitial;
             final isRefreshing = state.isRefreshingWorkouts && !isCrossTab;
             final isLoadingMore = state.isLoadingMoreWorkouts;
+            final isStale = state.isWorkoutsStale;
 
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
@@ -224,7 +241,10 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
                   child: LiveSearchResultsFrame(
                     key: const ValueKey('workouts-search-results-frame'),
                     isRefreshing: isRefreshing,
+                    isStale: isStale,
                     hasItems: state.workouts.isNotEmpty,
+                    onRetry: _retrySearch,
+                    retryButtonKey: const ValueKey('workouts-search-retry'),
                     child: WorkoutsList(
                       isLoading: isLoadingInitial,
                       isReloading: isCrossTab,
@@ -246,8 +266,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
         tooltip: 'Create workout',
         onPressed: () {
           final state = context.read<WorkoutCubit>().state;
-          final activeType =
-              state.pendingWorkoutsQuery?.type ?? state.pagination.type;
+          final activeType = state.effectiveWorkoutsQuery.type;
           final initialEditorType = activeType == ExerciseType.cardio
               ? EditorType.cardio
               : EditorType.basic;

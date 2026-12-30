@@ -93,6 +93,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
   void _loadMore() {
     final cubit = context.read<ExerciseCubit>();
     if (cubit.state.pendingExercisesQuery == null &&
+        !cubit.state.isExercisesStale &&
         cubit.state.exercisePagination.total > cubit.state.exercises.length) {
       final pagination = cubit.state.exercisePagination;
       cubit.getExercises(
@@ -109,6 +110,25 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
         limit: 20,
       );
     }
+  }
+
+  void _retrySearch() {
+    final cubit = context.read<ExerciseCubit>();
+    final query = cubit.state.effectiveExercisesQuery;
+    cubit.getExercises(
+      name: query.name,
+      type: query.type,
+      difficulty: query.difficulty,
+      muscleGroup: query.muscleGroup,
+      cardioBaseMode: query.cardioBaseMode,
+      cardioUnitType: query.cardioUnitType,
+      equipmentId: query.equipmentId,
+      isFavourite: query.isFavorite,
+      createdBy: query.createdBy,
+      limit: 20,
+      offset: 0,
+    );
+    _scrollController.resetToTop();
   }
 
   void _updateDraft({
@@ -183,6 +203,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
               previous.pendingExercisesQuery != current.pendingExercisesQuery ||
               previous.pendingExercisesLoadKind !=
                   current.pendingExercisesLoadKind ||
+              previous.isExercisesStale != current.isExercisesStale ||
               previous.equipmentSelection != current.equipmentSelection,
           listenWhen: (previous, current) =>
               (ModalRoute.of(context)?.isCurrent ?? true) &&
@@ -196,14 +217,14 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
           },
           builder: (context, state) {
             final pagination = state.exercisePagination;
-            final pendingQuery = state.pendingExercisesQuery;
             final effectiveQuery = state.effectiveExercisesQuery;
-            final activeType = pendingQuery?.type ?? pagination.type;
+            final activeType = effectiveQuery.type;
             final isCardio = activeType == ExerciseType.cardio;
             final isCrossTab = state.isCrossTabExercisesReload;
             final isLoadingInitial = state.isLoadingExercisesInitial;
             final isRefreshing = state.isRefreshingExercises && !isCrossTab;
             final isLoadingMore = state.isLoadingMoreExercises;
+            final isStale = state.isExercisesStale;
 
             return Column(
               mainAxisAlignment: MainAxisAlignment.start,
@@ -322,7 +343,10 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                   child: LiveSearchResultsFrame(
                     key: const ValueKey('exercises-search-results-frame'),
                     isRefreshing: isRefreshing,
+                    isStale: isStale,
                     hasItems: state.exercises.isNotEmpty,
+                    onRetry: _retrySearch,
+                    retryButtonKey: const ValueKey('exercises-search-retry'),
                     child: ExercisesList(
                       isLoading: isLoadingInitial,
                       isReloading: isCrossTab,
@@ -331,7 +355,8 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
                       skeletonType: activeType,
                       exercises: state.exercises,
                       scrollController: _scrollController,
-                      hasMore: pagination.total > state.exercises.length,
+                      hasMore:
+                          !isStale && pagination.total > state.exercises.length,
                       onLoadMore: _loadMore,
                     ),
                   ),
@@ -346,9 +371,7 @@ class _ExercisesListScreenState extends State<ExercisesListScreen> {
         tooltip: 'Create exercise',
         onPressed: () {
           final state = context.read<ExerciseCubit>().state;
-          final initialType =
-              state.pendingExercisesQuery?.type ??
-              state.exercisePagination.type;
+          final initialType = state.effectiveExercisesQuery.type;
           _openCreate(initialType: initialType);
         },
       ),

@@ -30,6 +30,8 @@ class LiveSearchResultsFrame extends StatelessWidget {
   final bool hasItems;
   final Widget child;
   final Key? progressBarKey;
+  final VoidCallback? onRetry;
+  final Key? retryButtonKey;
 
   const LiveSearchResultsFrame({
     super.key,
@@ -38,12 +40,15 @@ class LiveSearchResultsFrame extends StatelessWidget {
     required this.hasItems,
     required this.child,
     this.progressBarKey,
+    this.onRetry,
+    this.retryButtonKey,
   });
 
   @override
   Widget build(BuildContext context) {
     final dim = (isRefreshing || isStale) && hasItems;
     final showBar = isRefreshing && hasItems;
+    final showRetry = isStale && !isRefreshing && hasItems && onRetry != null;
 
     return Stack(
       fit: StackFit.passthrough,
@@ -59,6 +64,30 @@ class LiveSearchResultsFrame extends StatelessWidget {
             right: 0,
             child: RepaintBoundary(
               child: AppLinearProgressBar(key: progressBarKey, value: null),
+            ),
+          ),
+        if (showRetry)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ColoredBox(
+              color: context.appColors.surface,
+              child: AppCallout(
+                tone: AppCalloutTone.danger,
+                icon: Icons.error_outline,
+                message: 'Could not refresh results.',
+                action: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AppTextButton(
+                    key: retryButtonKey,
+                    label: 'Retry',
+                    icon: Icons.refresh,
+                    isDense: true,
+                    onPressed: onRetry,
+                  ),
+                ),
+              ),
             ),
           ),
       ],

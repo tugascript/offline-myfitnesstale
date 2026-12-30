@@ -97,6 +97,17 @@ final class ExercisePagination extends Equatable {
     );
   }
 
+  bool matchesFilters(ExercisePagination other) =>
+      name.trim() == other.name.trim() &&
+      type == other.type &&
+      muscleGroup == other.muscleGroup &&
+      cardioBaseMode == other.cardioBaseMode &&
+      cardioUnitType == other.cardioUnitType &&
+      difficulty == other.difficulty &&
+      equipmentId == other.equipmentId &&
+      isFavorite == other.isFavorite &&
+      createdBy == other.createdBy;
+
   @override
   List<Object?> get props => [
     name,
@@ -162,6 +173,12 @@ final class EquipmentPagination extends Equatable {
       offset: offset ?? this.offset,
     );
   }
+
+  bool matchesFilters(EquipmentPagination other) =>
+      name.trim() == other.name.trim() &&
+      rarity == other.rarity &&
+      isFavorite == other.isFavorite &&
+      createdBy == other.createdBy;
 
   @override
   List<Object?> get props => [
@@ -240,6 +257,10 @@ final class ExerciseState extends Equatable {
       pendingExercisesQuery!.type != exercisePagination.type;
   ExercisePagination get effectiveExercisesQuery =>
       activeExercisesQuery ?? pendingExercisesQuery ?? exercisePagination;
+  bool get isExercisesStale =>
+      pendingExercisesQuery == null &&
+      exercises.isNotEmpty &&
+      !exercisePagination.matchesFilters(effectiveExercisesQuery);
 
   bool get isLoadingEquipmentsInitial =>
       pendingEquipmentsQuery != null && equipments.isEmpty;
@@ -252,6 +273,10 @@ final class ExerciseState extends Equatable {
       pendingEquipmentsLoadKind == ListLoadKind.append;
   EquipmentPagination get effectiveEquipmentsQuery =>
       activeEquipmentsQuery ?? pendingEquipmentsQuery ?? equipmentPagination;
+  bool get isEquipmentsStale =>
+      pendingEquipmentsQuery == null &&
+      equipments.isNotEmpty &&
+      !equipmentPagination.matchesFilters(effectiveEquipmentsQuery);
 
   final ErrorState? error;
 
