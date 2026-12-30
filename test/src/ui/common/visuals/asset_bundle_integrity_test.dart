@@ -34,6 +34,9 @@ List<String> _discoverBlueprintSvgs() {
     'assets/svgs/categories',
     'assets/svgs/empty_states',
     'assets/svgs/navigation',
+    'assets/svgs/cardio',
+    'assets/svgs/equipment',
+    'assets/svgs/nutrition',
   ]) {
     final dir = Directory(dirPath);
     if (!dir.existsSync()) continue;
@@ -83,7 +86,7 @@ void main() {
 
   test('all blueprint SVGs satisfy size, geometry, token-color, compilation, license, and usage rules', () async {
     final svgPaths = _discoverBlueprintSvgs();
-    expect(svgPaths.length, 18);
+    expect(svgPaths.length, 50);
 
     final hexPattern = RegExp(r'#[0-9A-Fa-f]{3,8}');
     final roundedPattern = RegExp(r'\b(?:rx|ry)\s*=');
@@ -105,12 +108,23 @@ void main() {
 
       final content = file.readAsStringSync();
       expect(content, contains('<svg'));
+      final isNavigation = assetPath.startsWith('assets/svgs/navigation/');
+      final isThumbnailCategory = const [
+        'assets/svgs/cardio/',
+        'assets/svgs/equipment/',
+        'assets/svgs/nutrition/',
+      ].any(assetPath.startsWith);
+
       if (assetPath.startsWith('assets/svgs/categories/')) {
         expect(content, contains('viewBox="0 0 64 64"'), reason: assetPath);
       } else if (assetPath.startsWith('assets/svgs/empty_states/')) {
         expect(content, contains('viewBox="0 0 160 100"'), reason: assetPath);
-      } else if (assetPath.startsWith('assets/svgs/navigation/')) {
+      } else if (isNavigation) {
         expect(content, contains('viewBox="0 0 32 32"'), reason: assetPath);
+      } else if (isThumbnailCategory) {
+        expect(content, contains('viewBox="0 0 64 64"'), reason: assetPath);
+      }
+      if (isNavigation || isThumbnailCategory) {
         expect(
           content.toUpperCase(),
           isNot(contains('#E5E5E5')),
@@ -119,6 +133,24 @@ void main() {
       }
       expect(content, contains('stroke-linecap="square"'));
       expect(content, contains('stroke-linejoin="miter"'));
+      expect(
+        content,
+        isNot(contains('stroke-linecap="round"')),
+        reason: '$assetPath must not use round linecaps',
+      );
+      expect(
+        content,
+        isNot(contains('stroke-linejoin="round"')),
+        reason: '$assetPath must not use round linejoins',
+      );
+      if (isThumbnailCategory ||
+          assetPath == 'assets/svgs/empty_states/empty_search.svg') {
+        expect(
+          content,
+          isNot(contains('<polyline')),
+          reason: '$assetPath must not use corner-tick polylines',
+        );
+      }
       expect(roundedPattern.hasMatch(content), isFalse, reason: assetPath);
 
       final disallowed = hexPattern

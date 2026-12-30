@@ -31,6 +31,7 @@ import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
 import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/common/common.dart';
+import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/exercises/screens/exercise_detail_screen.dart';
 
 class _StubExerciseCubit extends ExerciseCubit {
@@ -200,6 +201,69 @@ void main() {
       expect(
         chestBytes.buffer.asUint8List(),
         isNot(equals(legsBytes.buffer.asUint8List())),
+      );
+    });
+
+    test('compiles restyled muscles-front-back.svg and substitutes neutral/outline colors', () async {
+      const muscles = TargetMuscles(
+        primary: {Muscle.chest},
+        secondary: {Muscle.triceps},
+      );
+      final defaultLoader = MusclesSvgLoader(
+        muscles: muscles,
+        assetName: MusclesSvgLoader.frontBackAssetPath,
+      );
+      final themedLoader = MusclesSvgLoader(
+        muscles: muscles,
+        assetName: MusclesSvgLoader.frontBackAssetPath,
+        primaryColor: AppColorsExtension.dark.musclePrimary,
+        secondaryColor: AppColorsExtension.dark.muscleSecondary,
+        neutralMuscleColor: AppColorsExtension.dark.muscleNeutral,
+        outlineColor: AppColorsExtension.dark.muscleOutline,
+      );
+
+      final neutralOnlyLoader = MusclesSvgLoader(
+        muscles: muscles,
+        assetName: MusclesSvgLoader.frontBackAssetPath,
+        neutralMuscleColor: AppColorsExtension.dark.muscleNeutral,
+      );
+      final outlineOnlyLoader = MusclesSvgLoader(
+        muscles: muscles,
+        assetName: MusclesSvgLoader.frontBackAssetPath,
+        outlineColor: AppColorsExtension.dark.muscleOutline,
+      );
+
+      expect(defaultLoader.cacheKey(null), isNot(themedLoader.cacheKey(null)));
+      expect(
+        defaultLoader.cacheKey(null),
+        isNot(neutralOnlyLoader.cacheKey(null)),
+      );
+      expect(
+        defaultLoader.cacheKey(null),
+        isNot(outlineOnlyLoader.cacheKey(null)),
+      );
+
+      final mapper = themedLoader.colorMapper!;
+      expect(
+        mapper.substitute('biceps', 'path', 'fill', const Color(0xFF454545)),
+        equals(AppColorsExtension.dark.muscleNeutral),
+      );
+      expect(
+        mapper.substitute(null, 'path', 'stroke', const Color(0xFF737373)),
+        equals(AppColorsExtension.dark.muscleOutline),
+      );
+      expect(
+        mapper.substitute(null, 'path', 'fill', const Color(0xFF9E9E9E)),
+        equals(AppColorsExtension.dark.muscleOutline),
+      );
+
+      final defaultBytes = await defaultLoader.loadBytes(null);
+      final themedBytes = await themedLoader.loadBytes(null);
+      expect(defaultBytes.lengthInBytes, greaterThan(0));
+      expect(themedBytes.lengthInBytes, greaterThan(0));
+      expect(
+        defaultBytes.buffer.asUint8List(),
+        isNot(equals(themedBytes.buffer.asUint8List())),
       );
     });
   });
