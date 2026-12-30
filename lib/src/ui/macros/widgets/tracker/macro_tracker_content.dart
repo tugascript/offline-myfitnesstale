@@ -173,83 +173,78 @@ class _MacroTrackerContentState extends State<MacroTrackerContent> {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    return AppSkeleton(
-      enabled: widget.isLoading,
-      child: Column(
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              sizes.viewPadding,
-              sizes.viewPadding,
-              sizes.viewPadding,
-              0,
-            ),
-            child: Column(
-              children: [
-                MacroTrackerScopeSelection(
-                  scope: widget.scope,
-                  onScopeChanged: _onScopeSelected,
-                  onGoToToday: () => _handlePeriodAction(widget.onGoToToday),
-                  pageController: widget.isLoading ? null : _pageController,
-                ),
-                SizedBox(height: sizes.halfSpacing),
-                MacroTrackerDateNavigator(
-                  scope: widget.scope,
-                  selectedDate: widget.selectedDate,
-                  firstDate: widget.firstDate,
-                  lastDate: widget.lastDate,
-                  canGoPrevious:
-                      !widget.isLoading &&
-                      widget.scope.canGoPrevious(
-                        widget.selectedDate,
-                        widget.firstDate,
-                      ),
-                  canGoNext:
-                      !widget.isLoading &&
-                      widget.scope.canGoNext(
-                        widget.selectedDate,
-                        widget.lastDate,
-                      ),
-                  onPrevious: () => _handlePeriodAction(widget.onPrevious),
-                  onNext: () => _handlePeriodAction(widget.onNext),
-                  onDatePicked: (date) =>
-                      _handlePeriodAction(() => widget.onDatePicked(date)),
-                ),
-              ],
-            ),
+    final content = Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            sizes.viewPadding,
+            sizes.viewPadding,
+            sizes.viewPadding,
+            0,
           ),
-          SizedBox(height: sizes.spacing),
-          ColoredBox(
-            color: colors.surface,
-            child: SizedBox(
-              height: sizes.quarterSpacing,
-              width: double.infinity,
-            ),
+          child: Column(
+            children: [
+              MacroTrackerScopeSelection(
+                scope: widget.scope,
+                onScopeChanged: _onScopeSelected,
+                onGoToToday: () => _handlePeriodAction(widget.onGoToToday),
+                pageController: widget.isLoading ? null : _pageController,
+              ),
+              SizedBox(height: sizes.halfSpacing),
+              MacroTrackerDateNavigator(
+                scope: widget.scope,
+                selectedDate: widget.selectedDate,
+                firstDate: widget.firstDate,
+                lastDate: widget.lastDate,
+                canGoPrevious:
+                    !widget.isLoading &&
+                    widget.scope.canGoPrevious(
+                      widget.selectedDate,
+                      widget.firstDate,
+                    ),
+                canGoNext:
+                    !widget.isLoading &&
+                    widget.scope.canGoNext(
+                      widget.selectedDate,
+                      widget.lastDate,
+                    ),
+                onPrevious: () => _handlePeriodAction(widget.onPrevious),
+                onNext: () => _handlePeriodAction(widget.onNext),
+                onDatePicked: (date) =>
+                    _handlePeriodAction(() => widget.onDatePicked(date)),
+              ),
+            ],
           ),
-          Expanded(
-            child: widget.isLoading
-                ? Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: sizes.viewPadding,
-                    ),
-                    child: MacroTrackerDayWidget(
-                      selectedDate: widget.selectedDate,
-                      isLoading: true,
-                      onAddHour: widget.onAddHour,
-                    ),
-                  )
-                : MacroTackerScopeWidget(
+        ),
+        SizedBox(height: sizes.spacing),
+        ColoredBox(
+          color: colors.surface,
+          child: SizedBox(height: sizes.quarterSpacing, width: double.infinity),
+        ),
+        Expanded(
+          child: widget.isLoading
+              ? Padding(
+                  padding: EdgeInsets.symmetric(horizontal: sizes.viewPadding),
+                  child: MacroTrackerDayWidget(
                     selectedDate: widget.selectedDate,
-                    onSelectDate: _handleSelectDay,
-                    pageController: _pageController,
-                    onScopeChanged: _onPageChanged,
-                    onUserScrollStart: _onUserScrollStart,
-                    onScrollSettled: _onScopeScrollSettled,
+                    isLoading: true,
                     onAddHour: widget.onAddHour,
                   ),
-          ),
-        ],
-      ),
+                )
+              : MacroTackerScopeWidget(
+                  selectedDate: widget.selectedDate,
+                  onSelectDate: _handleSelectDay,
+                  pageController: _pageController,
+                  onScopeChanged: _onPageChanged,
+                  onUserScrollStart: _onUserScrollStart,
+                  onScrollSettled: _onScopeScrollSettled,
+                  onAddHour: widget.onAddHour,
+                ),
+        ),
+      ],
     );
+    return widget.isLoading
+        ? AppSkeleton(enabled: true, child: content)
+        : content;
   }
 }

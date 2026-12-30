@@ -78,7 +78,9 @@ class _MacroTrackerScreenState extends State<MacroTrackerScreen> {
     final state = context.read<MacroTrackingCubit>().state;
     _hadLoadedActiveGoal = state.hasLoadedActiveGoal;
     _hadActiveGoal = state.activeGoal != null;
-    _loadTrackerData(retryFailedGoal: widget.isVisible);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadTrackerData(retryFailedGoal: widget.isVisible);
+    });
   }
 
   @override

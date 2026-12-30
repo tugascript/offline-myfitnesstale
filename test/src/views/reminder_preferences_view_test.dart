@@ -325,6 +325,7 @@ void main() {
       final cubit = _ProfileCubit();
       addTearDown(cubit.close);
       await tester.pumpWidget(buildSubject(cubit));
+      await tester.pumpAndSettle();
       final toggle = find.byKey(ValueKey(key));
       await tester.ensureVisible(toggle);
       await tester.tap(toggle);
@@ -354,6 +355,7 @@ void main() {
     );
     addTearDown(cubit.close);
     await tester.pumpWidget(buildSubject(cubit));
+    await tester.pumpAndSettle();
     for (final key in [
       'reminder-workouts',
       'reminder-macro-tracking',
@@ -376,6 +378,7 @@ void main() {
       final cubit = _ProfileCubit();
       addTearDown(cubit.close);
       await tester.pumpWidget(buildSubject(cubit));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('reminder-workouts')));
       await tester.pump();
       for (final key in [

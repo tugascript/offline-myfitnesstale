@@ -29,7 +29,7 @@ import 'data_export.dart';
 import 'reminders_settings_config.dart';
 import 'seed_packs_settings_config.dart';
 
-class SettingsConfig extends StatelessWidget {
+class SettingsConfig extends StatefulWidget {
   final int profileId;
   final SystemDto system;
   final RemindersConfigDto remindersConfig;
@@ -48,34 +48,65 @@ class SettingsConfig extends StatelessWidget {
   });
 
   @override
+  State<SettingsConfig> createState() => _SettingsConfigState();
+}
+
+class _SettingsConfigState extends State<SettingsConfig> {
+  static const int _maxStage = 4;
+  int _mountedStage = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleNextStage();
+  }
+
+  void _scheduleNextStage() {
+    if (_mountedStage >= _maxStage) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _mountedStage >= _maxStage) return;
+      setState(() => _mountedStage++);
+      _scheduleNextStage();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
-    final isBusy = isLoading || installingSeedPack != null;
+    final isBusy = widget.isLoading || widget.installingSeedPack != null;
 
     return AppSection(
       title: "Settings",
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppSettingsConfig(isLoading: isBusy, system: system),
-          SizedBox(height: sizes.spacing),
-          RemindersSettingsConfig(
-            isLoading: isBusy,
-            profileId: profileId,
-            remindersConfig: remindersConfig,
-          ),
-          SizedBox(height: sizes.spacing),
-          SeedPacksSettingsConfig(
-            isLoading: isLoading,
-            seedPackStatuses: seedPackStatuses,
-            installingSeedPack: installingSeedPack,
-          ),
-          SizedBox(height: sizes.spacing),
-          BackupSettingsConfig(isLoading: isBusy),
-          SizedBox(height: sizes.spacing),
-          DataExport(isLoading: isBusy),
-          SizedBox(height: sizes.spacing),
-          CrashLogsSection(isLoading: isBusy),
+          AppSettingsConfig(isLoading: isBusy, system: widget.system),
+          if (_mountedStage >= 1) ...[
+            SizedBox(height: sizes.spacing),
+            RemindersSettingsConfig(
+              isLoading: isBusy,
+              profileId: widget.profileId,
+              remindersConfig: widget.remindersConfig,
+            ),
+          ],
+          if (_mountedStage >= 2) ...[
+            SizedBox(height: sizes.spacing),
+            SeedPacksSettingsConfig(
+              isLoading: widget.isLoading,
+              seedPackStatuses: widget.seedPackStatuses,
+              installingSeedPack: widget.installingSeedPack,
+            ),
+          ],
+          if (_mountedStage >= 3) ...[
+            SizedBox(height: sizes.spacing),
+            BackupSettingsConfig(isLoading: isBusy),
+          ],
+          if (_mountedStage >= 4) ...[
+            SizedBox(height: sizes.spacing),
+            DataExport(isLoading: isBusy),
+            SizedBox(height: sizes.spacing),
+            CrashLogsSection(isLoading: isBusy),
+          ],
         ],
       ),
     );

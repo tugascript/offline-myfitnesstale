@@ -15,10 +15,15 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
+import '../../tokens/app_colors.dart';
 import '../../tokens/build_context_tokens.dart';
 import '../display/app_illustration.dart';
+import '../display/themed_svg_loader.dart';
 
 /// Item descriptor for [AppBottomNavBar].
 @immutable
@@ -35,7 +40,7 @@ final class AppBottomNavItem {
 /// The optional [barKey] is forwarded directly to the inner
 /// [BottomNavigationBar] so existing host and integration tests can keep
 /// querying and casting the underlying widget by key.
-class AppBottomNavBar extends StatelessWidget {
+class AppBottomNavBar extends StatefulWidget {
   final Key? barKey;
   final List<AppBottomNavItem> items;
   final int currentIndex;
@@ -54,8 +59,100 @@ class AppBottomNavBar extends StatelessWidget {
   });
 
   @override
+  State<AppBottomNavBar> createState() => _AppBottomNavBarState();
+}
+
+class _AppBottomNavBarState extends State<AppBottomNavBar> {
+  String _itemsKey = '';
+  (Color, Color, Color, String)? _lastWarmSignature;
+  bool _warmScheduled = false;
+
+  String _computeItemsKey(List<AppBottomNavItem> items) =>
+      items.map((item) => item.svgAssetPath).join('|');
+
+  (Color, Color, Color, String) _warmSignature(AppColorsExtension colors) => (
+    colors.primaryEmphasis,
+    colors.textSubtle,
+    colors.surfaceVariant,
+    _itemsKey,
+  );
+
+  void _preWarmIcon(
+    String assetPath, {
+    required Color color,
+    required double subtleAlpha,
+    required Color surfaceFillColor,
+  }) {
+    final loader = ThemedSvgLoader(
+      assetName: assetPath,
+      accentColor: color,
+      primaryStrokeColor: color,
+      subtleStrokeColor: color.withValues(alpha: subtleAlpha),
+      surfaceFillColor: surfaceFillColor,
+    );
+    unawaited(
+      loader
+          .loadBytes(context)
+          .catchError((Object _, StackTrace _) => ByteData(0)),
+    );
+  }
+
+  void _schedulePreWarm() {
+    if (widget.items.length < 2) return;
+    final signature = _warmSignature(context.appColors);
+    if (_lastWarmSignature == signature || _warmScheduled) return;
+    _warmScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _warmScheduled = false;
+      if (!mounted || widget.items.length < 2) return;
+      final latestColors = context.appColors;
+      _lastWarmSignature = _warmSignature(latestColors);
+      final safeIndex = widget.currentIndex.clamp(0, widget.items.length - 1);
+      for (var i = 0; i < widget.items.length; i++) {
+        final assetPath = widget.items[i].svgAssetPath;
+        if (i == safeIndex) {
+          _preWarmIcon(
+            assetPath,
+            color: latestColors.textSubtle,
+            subtleAlpha: AppBottomNavBar._inactiveSubtleAlpha,
+            surfaceFillColor: latestColors.surfaceVariant,
+          );
+        } else {
+          _preWarmIcon(
+            assetPath,
+            color: latestColors.primaryEmphasis,
+            subtleAlpha: AppBottomNavBar._activeSubtleAlpha,
+            surfaceFillColor: latestColors.surfaceVariant,
+          );
+        }
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _itemsKey = _computeItemsKey(widget.items);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _schedulePreWarm();
+  }
+
+  @override
+  void didUpdateWidget(AppBottomNavBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.items, widget.items)) {
+      _itemsKey = _computeItemsKey(widget.items);
+      _schedulePreWarm();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (items.length < 2) {
+    if (widget.items.length < 2) {
       return const SizedBox.shrink();
     }
 
@@ -63,7 +160,7 @@ class AppBottomNavBar extends StatelessWidget {
     final colors = context.appColors;
     final textDirection = Directionality.of(context);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
-    final safeIndex = currentIndex.clamp(0, items.length - 1);
+    final safeIndex = widget.currentIndex.clamp(0, widget.items.length - 1);
 
     Widget buildIndicator(double animatedIndex) {
       return RepaintBoundary(
@@ -73,7 +170,7 @@ class AppBottomNavBar extends StatelessWidget {
           child: CustomPaint(
             painter: _NavIndicatorPainter(
               animatedIndex: animatedIndex,
-              itemCount: items.length,
+              itemCount: widget.items.length,
               indicatorColor: colors.primaryEmphasis,
               trackColor: colors.borderSubtle,
               textDirection: textDirection,
@@ -95,6 +192,7 @@ class AppBottomNavBar extends StatelessWidget {
         primaryStrokeColor: color,
         subtleStrokeColor: color.withValues(alpha: subtleAlpha),
         excludeFromSemantics: true,
+        enableSkeletonReplace: false,
       );
     }
 
@@ -102,24 +200,24 @@ class AppBottomNavBar extends StatelessWidget {
         ? buildIndicator(safeIndex.toDouble())
         : TweenAnimationBuilder<double>(
             tween: Tween<double>(end: safeIndex.toDouble()),
-            duration: _indicatorDuration,
+            duration: AppBottomNavBar._indicatorDuration,
             curve: Curves.easeOutCubic,
             builder: (_, animatedIndex, _) => buildIndicator(animatedIndex),
           );
 
     final navItems = [
-      for (final item in items)
+      for (final item in widget.items)
         BottomNavigationBarItem(
           label: item.label,
           icon: buildSvgIcon(
             item.svgAssetPath,
             color: colors.textSubtle,
-            subtleAlpha: _inactiveSubtleAlpha,
+            subtleAlpha: AppBottomNavBar._inactiveSubtleAlpha,
           ),
           activeIcon: buildSvgIcon(
             item.svgAssetPath,
             color: colors.primaryEmphasis,
-            subtleAlpha: _activeSubtleAlpha,
+            subtleAlpha: AppBottomNavBar._activeSubtleAlpha,
           ),
         ),
     ];
@@ -129,9 +227,9 @@ class AppBottomNavBar extends StatelessWidget {
       children: [
         indicator,
         BottomNavigationBar(
-          key: barKey,
+          key: widget.barKey,
           currentIndex: safeIndex,
-          onTap: onTap,
+          onTap: widget.onTap,
           type: BottomNavigationBarType.fixed,
           elevation: 0,
           backgroundColor: colors.surface,
