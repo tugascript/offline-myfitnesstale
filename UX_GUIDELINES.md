@@ -19,7 +19,7 @@ Grounded in Nielsen Norman Group response-time limits and offline-first mobile e
 
 ### Keep the Main UI Thread Free
 - **Zero per-keystroke parent rebuilds**: Use `ValueListenableBuilder<TextEditingValue>` inside `LiveSearchField` so typing only updates the clear button when empty ↔ non-empty — never call `setState()` in a search form's `onChanged`.
-- **Offload heavy row/JSON decoding**: SQLite queries run on `sqflite`'s native background executor; decode raw SQLite rows (`jsonDecode` + `Model.fromMap`) off the UI isolate via `decodeRowsInIsolate` (`lib/src/data/utils/isolate_mapper.dart`) for JSON-heavy (`threshold: 16`) and flat (`threshold: 32`) search/selection paths.
+- **Offload heavy row/JSON decoding**: SQLite queries run on `sqflite`'s native background executor; decode raw SQLite rows (`jsonDecode` + `Model.fromMap`) off the UI isolate via `decodeRowsInIsolate` (`lib/src/data/utils/isolate_mapper.dart`) for JSON-heavy (`threshold: 64`, `kJsonModelIsolateThreshold`) and flat (`threshold: 128`, `kFlatModelIsolateThreshold`) search/selection paths.
 - **Scoped list rebuilds**: Track list-scoped `isLoading*Initial`, `isRefreshing*`, and `isLoadingMore*` flags instead of binding whole screens to a shared `state.isLoading`.
 
 ---
@@ -28,7 +28,7 @@ Grounded in Nielsen Norman Group response-time limits and offline-first mobile e
 
 Grounded in Material Design 3 Search, Apple HIG Search Fields, and NN/g filtering guidelines:
 
-- **No manual Search button**: All list screens (`Exercises`, `Workouts`, `Workout Plans`, `Equipment`, `Foods`, `Recipes`) and entity-picker modals (`SetExerciseSearchModal`, `CardioExerciseSearchModal`, `WorkoutPlanWorkoutSearchModal`) use **live search** — do not reintroduce `AppSearchButton`.
+- **No manual Search button**: All list screens (`Exercises`, `Workouts`, `Workout Plans`, `Equipment`, `Foods`, `Recipes`) and entity-picker modals (`SetExerciseSearchModal`, `CardioExerciseSearchModal`, `WorkoutPlanWorkoutSearchModal`, `EquipmentSearchModal`) use **live search** — do not reintroduce `AppSearchButton`.
 - **Debounce vs. immediate triggers**:
   - **Text typing**: 250ms trailing debounce via `Debouncer` (`lib/src/utils/debouncer.dart`).
   - **Discrete filters** (favorites, created-by, difficulty, muscle group, equipment, rarity, category, cardio mode/unit): **0ms immediate submit**, canceling any pending debounce timer.
@@ -65,6 +65,8 @@ Use the **4-state visual model** on searchable list screens (and tabbed Strength
 - **Persistent labels**: Do not rely solely on disappearing placeholders for multi-field forms; pair `labelText` with clear inline validation.
 - **Preserve user input across async completions**: Bind form `initial*` props to the Cubit's `active*Query` (updated synchronously on submit and preserved on failure) rather than lagging completed `pagination` state, so out-of-order responses never overwrite newly typed characters or erase filters.
 - **Draft protection**: Multi-step/entity editors persist unsaved work via `EditorDraftSession` with debounced lazy snapshots (see `PERF.md`).
+- **Prerequisite & required fields**: Mark required inputs with `*` when a prerequisite unlocks dependent fields (e.g., `Muscle Group *` in `ExerciseForm`) and render an `AppCallout` explaining the dependency instead of silently omitting dependent sections.
+- **Android keyboard resize stability**: Keep tabbed forms/loggers (e.g., `LogNutritionScreen`) in a single `NestedScrollView` so Android `adjustResize` never reparents `TabBarView` or drops IME focus.
 
 ---
 
@@ -75,6 +77,9 @@ Use the **4-state visual model** on searchable list screens (and tabbed Strength
 - **Accessible tooltips & semantics**: Every icon-only button requires an explicit `tooltip`; toggles and gauges must expose semantic state.
 - **Avoid double-dimming**: In modals, reserve outer `AbsorbPointer` + `Opacity(0.6)` strictly for parent-editor saves (`widget.isLoading`), and let `LiveSearchResultsFrame` handle search-refresh dimming (`0.55`).
 - **Preserve focus across tab switches**: Do not key `ModalSearchForm` or `CommonEntitySearchForm` by entity type (`Strength`/`Cardio`) when switching tabs — keep the input mounted, cancel pending timers, and clear incompatible filters cleanly in `didUpdateWidget`.
+- **Empty-state-only inline creation in entity pickers**: Place inline create actions (e.g., `Create Equipment` in `EquipmentSearchModal`) inside empty states rather than adding persistent footer buttons, keeping picker layouts visually consistent with `SetExerciseSearchModal`.
+- **Guarded editor sheets & promotion**: Multi-field editor sheets with unsaved state opt into `openEditorForm(..., guardSheetDismiss: true)` (`PopScope` discard confirmation, `isDismissible: false`, `enableDrag: false`), promoting cleanly to `EditorFormStyle.page` (`initialDirty: true`) when structural changes require a full screen.
+- **Dismissible snackbars**: `AppSnackBar` shows a dismiss `X` close icon by default (overridable via `showCloseIcon: false`) while preserving drag-down dismissal.
 
 ---
 

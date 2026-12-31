@@ -1,6 +1,6 @@
 # My Fitness Tale: Current Project State
 
-Entity model and file structure reviewed on 23 December 2026 on `master`
+Entity model and file structure reviewed on 31 December 2026 on `master`
 (`0.1.0+1`, `com.kiwiscript.myfitnesstale`). Test results below retain their
 original dates.
 This file records what the code does now. See
@@ -32,13 +32,13 @@ checks remain manual steps in [RELEASE.md](RELEASE.md).
 
 Repository facts at this review:
 
-- 717 Dart source files under `lib/`;
+- 775 Dart source files under `lib/`;
 - 49 SQLite tables (`migrations` created before transactional schema setup, plus 48 domain/backup/draft/seed tables in the frozen v1 create schema, including `cardio_exercise_records`, `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
 - database schema version 1 (44 exported user/app tables);
 - app version `0.1.0+1` (`com.kiwiscript.myfitnesstale`), exact pinned direct dependencies in `pubspec.yaml`, brand icons & light/dark native splash screens generated via `tool/generate_brand_assets.sh`;
 - bundled JSON seed assets under `assets/seeds/` (`equipment.json`, `exercises.json`, `workouts.json`, `workout_plans.json`, `foods.json`, `recipes.json`), loaded via `SeedAssetLoader` and tracked in `seed_packs` (including `source = local_json`);
 - 4 selectable, dependency-aware starter data packs during onboarding (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`), all enabled by default, with an additive-by-name **Starter Data Packs** section in **Profile → Settings** for installing skipped packs or applying pack updates without overwriting user-edited items;
-- 168 host test files and 29 device journey files (plus the shared integration harness);
+- 202 host test files and 30 device journey files (plus the shared integration harness and helpers);
 - GitHub Actions CI configured in `.github/workflows/ci.yml` (format, analyze, host tests, Android debug APK build);
 - no backend implementation in the current working tree.
 
@@ -195,7 +195,7 @@ exports still never persist passkeys.
 
 - Quick Actions has four categories: Workout Plans, Weight Goals,
   Exercises, and Nutrition. Their modal bottom sheets expose all
-  thirteen entries, including Exercise Progress as the entry to records.
+  fourteen entries, including Exercise Progress as the entry to records and Training Analytics.
 - Menus have a title, close button, destination icons and chevrons. They support
   swipe, outside-tap, and system Back dismissal; selecting a destination closes
   the sheet completely before opening the existing routed page.
@@ -290,16 +290,17 @@ reminder preferences to `LocalNotificationsService`.
   (`cardio_exercises.unit_type`) alongside shared name, difficulty, equipment,
   favorite, and creator filters.
 - Supports local picture upload, cropping/compression, and sandboxed file
-  storage (`LocalFileStorageService`) for equipment, and validated YouTube
+  storage (`LocalFileStorageService` / `EntityPictureFormField`) across
+  equipment, exercises, workouts, and workout plans, plus validated YouTube
   video IDs for exercises.
 - Maintains exercise/equipment relationships. `ExerciseForm` shows a mandatory
   Muscle Group requirement callout until a group is selected and opens
   `EquipmentSearchModal` for multi-select live equipment search with inline
   creation (`ExerciseCubit.createEquipmentInline`, preserving
   `selectedEquipment`), cached merged-catalog sorting, a constrained-height
-  layout that collapses selected chips to a bottom `Apply` button, and a
-  bounded catalog-load retry that skips stale snapshots after repeated
-  mutations.
+  layout that collapses selected chips to a bottom `Done` / `Add selected`
+  button, and a bounded catalog-load retry that skips stale snapshots after
+  repeated mutations.
 - Strength exercise details use a reusable, swipeable Diagram/Data carousel.
   Its clean front/back anatomical SVG dynamically paints primary target muscles
   in dark orange and secondary targets in light orange; the companion page lists
@@ -643,9 +644,10 @@ above a keyboard inset.
   Android `adjustResize` keyboard resizing does not reparent `TabBarView` or drop Quick Add IME focus. Each search
   tab uses isolated page-20 cubit queries with a 250 ms debounce, a Create shortcut on empty states, and a session
   badge opening `LoggedSessionItemsSheet` to review or delete items logged during the visit. Post-log feedback uses a
-  route-scoped `ScaffoldMessenger` with `AppSnackBar.showOnMessenger` (`persist: false`, close icon, and `Finish`
-  action) so snackbars auto-dismiss and clear cleanly on Android system back; other `AppSnackBar` action snackbars
-  (such as Undo) remain persistent by default. Existing diary entries can be edited from the timeline via
+  route-scoped `ScaffoldMessenger` with `AppSnackBar.showOnMessenger` (`persist: false` and `Finish` action) so
+  snackbars auto-dismiss and clear cleanly on Android system back; `AppSnackBar` shows a dismiss close icon by default
+  across the app (`showCloseIcon: true`, overridable with `false`), while other action snackbars (such as Undo) remain
+  persistent by default. Existing diary entries can be edited from the timeline via
   `EditMealLogItemSheet` (Food, Recipe, and Quick Add or deleted-source fallback): time-only and unchanged-quantity
   saves preserve the immutable nutrition snapshot and matching preview, changed quantities recalculate from the current
   source definition, unchanged `logTime` is omitted so timezone shifts do not block saves, and missing or suspected
@@ -746,7 +748,7 @@ above a keyboard inset.
 ## Navigation
 
 `GoRouter` is configured in `lib/src/routing/app_router.dart`. Path strings live in
-the `Routes` enum (`lib/src/routing/routing.dart`); screens navigate via that
+the `Routes` enum (`lib/src/routing/routes.dart`); screens navigate via that
 enum rather than a separate `routeName` API. An `IndexedStack` preserves four
 primary destinations:
 
@@ -768,8 +770,8 @@ Other notable routes include:
 - `/workout-plans/:id/history`;
 - `/foods`;
 - `/recipes`;
-- `/macros/tracker`;
-- `/macros/goals`;
+- `/macro-tracker`;
+- `/macro-goals`;
 - `/settings/reminders`.
 
 The static progress route is registered before the dynamic exercise-ID route.
@@ -810,8 +812,8 @@ Additional source locations:
 - `data/services/permissions/permissions_service.dart`: platform notification permission requests;
 - `data/utils/`: enums, date/time values, SQL filters, JSON data, and strength calculations;
 - `ui/core/utils/`: display converters, formatters, and progress-status presentation;
-- `ui/core/sizes/`: `screen_size.dart`, `data_display_sizes.dart`, and `app_bar_sizes.dart`;
-- `ui/core/widgets/`: shared components, including `layout/`, `editors/`, and `modal_search/`;
+- `ui/core/design_system/`: tokens, responsive `AppSizes` / `AppBarTokens`, and domain-agnostic `App*` primitives;
+- `ui/common/`: shared domain widgets, editors, modal search, media, and visuals;
 - `ui/<feature>/view_models/states/` and `ui/core/view_models/states/`: feature and shared state;
 - `utils/`: `Result`, `Nullable`, and service errors.
 
@@ -1360,10 +1362,9 @@ UI code is organized into three enforced layers documented in [DESIGN_SYSTEM.md]
 
 ## Known gaps and release blockers
 
-- No local AI trainer (remaining Phase 2 feature).
+- No local AI trainer (Phase 3 optional paid subscription).
 - No cloud sync, account system, Apple Watch app, or Wear OS app (Phase 3).
 - Production release signing keys, Google Drive OAuth (`com.kiwiscript.myfitnesstale` + SHA-1), Apple iCloud container provisioning, final store screenshots, and physical-device release smoke verification remain manual steps documented in [RELEASE.md](RELEASE.md).
-- No media selection/storage workflow for exercises (YouTube videos only).
 - No unified chronological activity timeline.
 - No historical child-workout detail in plan history.
 - Macro tracker navigation, date picker, and Week/Month day selection are limited to the preceding 365 days through today; nutrition records older than 365 days remain in SQLite but are currently inaccessible through the tracker UI.
@@ -1477,11 +1478,9 @@ Host microbenchmarks (`sqflite_common_ffi`, 1 warm-up + 5 measured runs, median)
 
 ## Next work
 
-The core mobile fitness feature set, including offline meal and macro tracking, is
-implemented. The immediate priority is device-level nutrition verification,
-consolidating duplicated plan date/progress and nutrition calculations, and
-physical-device validation of scheduled cloud/local folder and encrypted backup
-flows (plus final Google Drive OAuth and iCloud signing configuration). Reminder
-delivery, physical-device testing, and release configuration follow, ahead of
-advanced AI and ecosystem components. See [project.md](project.md) for the
-ordered plan.
+The core offline mobile fitness features, recurring reminder delivery, and
+in-repo release configuration are implemented. Remaining pre-release work is
+production signing keys, store provisioning (Google Drive OAuth and Apple iCloud
+container), final store assets, and the physical-device smoke matrix in
+[RELEASE.md](RELEASE.md), ahead of Phase 3 ecosystem and optional cloud/AI
+components in [project.md](project.md).

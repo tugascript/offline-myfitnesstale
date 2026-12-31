@@ -200,8 +200,6 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppCheckboxTile` — sharp `CheckboxListTile`.
 - `AppCollapsibleFilters` — square toggleable `"Filters (N)"` container with active-count badge and optional `"Clear"` button for secondary search controls.
 - `AppDynamicListInput<T>` — reorderable add/remove list input. Supply `duplicate` for an item menu with copy, delete and accessible movement. Use `confirmDelete` for destructive actions and `showAdd: false` when the scaffold provides a persistent add action.
-- `LiveSearchField` (`common.dart`) — debounced-ready search input wrapping `AppTextFormField` in `ValueListenableBuilder<TextEditingValue>` (zero parent rebuilds on keystroke, `TextInputAction.search`, instant Clear).
-- `LiveSearchResultsFrame` (`common.dart`) — stable `Stack` overlay showing a top indeterminate `AppLinearProgressBar` and dimmed `0.55` `IgnorePointer` over existing items during same-tab live search refreshes.
 - `AppSelectionButton` — outlined entity-picker trigger field.
 - `AppNumberWheel`, `AppWheelPickerSheet` / `showAppWheelPicker`, `AppWheelPickerField` — 1..N column Cupertino wheel picker bottom sheets & form fields (320px/200% scale safe).
 - `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar` — localized date/time/range pickers.
@@ -247,8 +245,8 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 - **Modals (`modals/`)**: `DuplicateEntityModal`, `showDuplicateEntityModal`.
 - **History & Charts (`history/`)**: `RecordHistorySection` (header + optional chart/list toggle + date-range filter + content), `ChartPointDetailsModal`.
 - **Controls (`controls/`)**: `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`.
-- **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem`, `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm`.
-- **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`.
+- **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem` / `EditorItem.action` (with optional `guardSheetDismiss`), `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm` (supports `initialDirty` and `guardSheetDismiss`).
+- **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`, `LiveSearchField` (debounced-ready search input wrapping `AppTextFormField` in `ValueListenableBuilder<TextEditingValue>` for zero parent rebuilds on keystroke, `TextInputAction.search`, and instant Clear), `LiveSearchResultsFrame` (stable `Stack` overlay showing a top indeterminate `AppLinearProgressBar` and dimmed `0.55` `IgnorePointer` over existing items during same-tab live search refreshes), `LiveSearchFormMixin`.
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture` (supports `showBorder`, `compactFallback`, `cacheHeight`, `allowNetwork`, and `AppPicture.hasValidPicture`), `EntityPictureFormField` (shared None / URL / Upload+4:3 Crop picker with `keyPrefix`), `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.
 - **Presentation Mappers (`utils/`)**: `CreatedByPresentation`, `ProgressStatusPresentation`, `WeightGoalPhasePresentation`, `MacroColors` (Protein: `info`, Carbs: `accentTeal`, Fat: `accentPurple`).
