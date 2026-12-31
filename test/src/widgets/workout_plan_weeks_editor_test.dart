@@ -844,6 +844,69 @@ void main() {
         expect(find.text('$expectedCount/3'), findsOneWidget);
         expect(find.text('A day can have at most 3 workouts.'), findsNothing);
       }
+
+      // Undo must still restore a workout deleted from a malformed >3-workout day.
+      expect(find.text('Workout removed'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(day.workouts.length, 4);
+      expect(find.text('4/3'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Advanced WorkoutPlanDayEditor dismisses Undo snackbar when disposed',
+    (tester) async {
+      var day = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        workouts: [
+          WorkoutPlanWorkoutEditorData(workoutId: 1, workoutName: 'Push A'),
+          WorkoutPlanWorkoutEditorData(workoutId: 2, workoutName: 'Pull A'),
+        ],
+      );
+      var showEditor = true;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => showEditor
+                  ? Column(
+                      children: [
+                        WorkoutPlanDayEditor(
+                          advanced: true,
+                          isLoading: false,
+                          day: day,
+                          onChanged: (next) => setState(() => day = next),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() => showEditor = false),
+                          child: const Text('Close Editor'),
+                        ),
+                      ],
+                    )
+                  : const Text('Editor Closed'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+      expect(find.text('Workout removed'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+
+      await tester.tap(find.text('Close Editor'));
+      await tester.pumpAndSettle();
+      expect(find.text('Editor Closed'), findsOneWidget);
+      expect(find.text('Workout removed'), findsNothing);
+      expect(find.text('Undo'), findsNothing);
     },
   );
 }
