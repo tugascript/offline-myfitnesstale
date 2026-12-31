@@ -22,14 +22,89 @@ import 'package:material_ui/material_ui.dart';
 import '../../tokens/app_colors.dart';
 import '../../tokens/app_sizes.dart';
 import '../../tokens/build_context_tokens.dart';
-import '../surfaces/app_card.dart';
+
+/// Optional contextual action injected into [AppDynamicListInput]'s item menu.
+final class AppDynamicListMenuAction<T> {
+  final String label;
+  final IconData icon;
+  final Color? color;
+  final void Function(BuildContext context, int index, T item) onSelected;
+
+  const AppDynamicListMenuAction({
+    required this.label,
+    required this.icon,
+    this.color,
+    required this.onSelected,
+  });
+}
 
 enum _ListItemAction { moveUp, moveDown, duplicate, delete }
+
+sealed class _MenuSelection {
+  const _MenuSelection();
+}
+
+final class _BuiltInMenuSelection extends _MenuSelection {
+  final _ListItemAction action;
+
+  const _BuiltInMenuSelection(this.action);
+}
+
+final class _ExtraMenuSelection extends _MenuSelection {
+  final int index;
+
+  const _ExtraMenuSelection(this.index);
+}
+
+class _DragProxyScope extends InheritedWidget {
+  final Object owner;
+  final Animation<double> animation;
+
+  const _DragProxyScope({
+    required this.owner,
+    required this.animation,
+    required super.child,
+  });
+
+  static Animation<double>? maybeOf(BuildContext context, Object owner) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_DragProxyScope>();
+    return scope?.owner == owner ? scope?.animation : null;
+  }
+
+  @override
+  bool updateShouldNotify(covariant _DragProxyScope oldWidget) {
+    return animation != oldWidget.animation || owner != oldWidget.owner;
+  }
+}
+
+class _SliverDragChildGlobalKey extends GlobalObjectKey {
+  final Key itemKey;
+  final State owner;
+
+  const _SliverDragChildGlobalKey(this.itemKey, this.owner) : super(itemKey);
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is _SliverDragChildGlobalKey &&
+        other.itemKey == itemKey &&
+        other.owner == owner;
+  }
+
+  @override
+  int get hashCode => Object.hash(itemKey, owner);
+}
 
 class AppDynamicListInput<T> extends StatefulWidget {
   final bool showAdd;
   final T Function(T)? duplicate;
   final Future<bool> Function(T)? confirmDelete;
+  final void Function(int oldIndex, T item)? onDeleted;
+  final List<AppDynamicListMenuAction<T>> Function(int index, T item)?
+  extraMenuActions;
+  final bool selectionMode;
+  final bool Function(T item)? isSelected;
+  final ValueChanged<T>? onToggleSelected;
   final bool filled;
   final bool cardWrapped;
   final Color? Function(T item)? itemBorderColor;
@@ -57,6 +132,11 @@ class AppDynamicListInput<T> extends StatefulWidget {
     this.showAdd = true,
     this.duplicate,
     this.confirmDelete,
+    this.onDeleted,
+    this.extraMenuActions,
+    this.selectionMode = false,
+    this.isSelected,
+    this.onToggleSelected,
     required this.items,
     required this.itemBuilder,
     required this.onChanged,
@@ -77,9 +157,18 @@ class AppDynamicListInput<T> extends StatefulWidget {
 }
 
 class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
+  bool _isDeleting = false;
+
   bool get showAdd => widget.showAdd;
   T Function(T)? get duplicate => widget.duplicate;
   Future<bool> Function(T)? get confirmDelete => widget.confirmDelete;
+  void Function(int oldIndex, T item)? get onDeleted => widget.onDeleted;
+  List<AppDynamicListMenuAction<T>> Function(int index, T item)?
+  get extraMenuActions => widget.extraMenuActions;
+  bool get selectionMode => widget.selectionMode;
+  bool Function(T item)? get isSelected => widget.isSelected;
+  ValueChanged<T>? get onToggleSelected => widget.onToggleSelected;
+  bool get _hasMenu => duplicate != null || extraMenuActions != null;
   bool get filled => widget.filled;
   bool get cardWrapped => widget.cardWrapped;
   Color? Function(T item)? get itemBorderColor => widget.itemBorderColor;
@@ -98,6 +187,14 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   bool get stackControlsOnCompact => widget.stackControlsOnCompact;
   bool get asSliver => widget.asSliver;
   Listenable? Function(T item)? get itemListenable => widget.itemListenable;
+
+  Widget _proxyDecorator(Widget child, int index, Animation<double> animation) {
+    return _DragProxyScope(
+      owner: this,
+      animation: animation,
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+  }
 
   Widget _buildDragHandle(
     AppSizes sizes,
@@ -132,14 +229,48 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     );
   }
 
-  PopupMenuItem<_ListItemAction> _buildMenuItem(
+  Widget _buildSelectionCheckbox(
+    AppSizes sizes,
+    AppColorsExtension colors,
+    T item,
+  ) {
+    final selected = isSelected?.call(item) ?? false;
+    return Semantics(
+      label: 'Select item',
+      checked: selected,
+      button: true,
+      enabled: !isLoading,
+      child: InkWell(
+        onTap: isLoading ? null : () => onToggleSelected?.call(item),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: sizes.minTapTarget,
+            minHeight: sizes.minTapTarget,
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Icon(
+              selected ? Icons.check_box : Icons.check_box_outline_blank,
+              size: sizes.iconSm,
+              color: isLoading
+                  ? colors.disabled
+                  : (selected ? colors.primaryEmphasis : colors.textMuted),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PopupMenuItem<_MenuSelection> _buildMenuItem(
     AppSizes sizes, {
-    required _ListItemAction value,
+    required _MenuSelection value,
     required IconData icon,
     required String label,
     Color? color,
   }) {
-    return PopupMenuItem<_ListItemAction>(
+    return PopupMenuItem<_MenuSelection>(
       value: value,
       child: Row(
         children: [
@@ -157,12 +288,26 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   }
 
   Future<void> _deleteItem(BuildContext context, T item) async {
-    if (confirmDelete != null && !await confirmDelete!(item)) return;
-    if (!mounted) return;
-    final currentIndex = widget.items.indexOf(item);
-    if (currentIndex == -1) return;
-    final next = List<T>.of(widget.items)..removeAt(currentIndex);
-    widget.onChanged(next);
+    if (_isDeleting || isLoading) return;
+    _isDeleting = true;
+    try {
+      final targetKey = _keyForItem(item);
+      if (confirmDelete != null && !await confirmDelete!(item)) return;
+      if (!mounted || widget.isLoading) return;
+      var currentIndex = widget.items.indexWhere(
+        (element) => _keyForItem(element) == targetKey,
+      );
+      if (currentIndex == -1) {
+        currentIndex = widget.items.indexOf(item);
+      }
+      if (currentIndex == -1) return;
+      final next = List<T>.of(widget.items);
+      final removed = next.removeAt(currentIndex);
+      widget.onChanged(next);
+      widget.onDeleted?.call(currentIndex, removed);
+    } finally {
+      _isDeleting = false;
+    }
   }
 
   Future<void> _handleMenuAction(
@@ -170,6 +315,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     _ListItemAction action,
     T item,
   ) async {
+    if (isLoading || _isDeleting) return;
     switch (action) {
       case _ListItemAction.duplicate:
         final currentIndex = items.indexOf(item);
@@ -190,6 +336,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
         next.removeAt(currentIndex);
         next.insert(targetIndex, item);
         onChanged(next);
+        onReorder?.call(currentIndex, targetIndex);
     }
   }
 
@@ -197,46 +344,75 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     BuildContext context,
     AppSizes sizes,
     AppColorsExtension colors,
-    int index,
     T item,
   ) {
-    if (duplicate != null) {
-      return PopupMenuButton<_ListItemAction>(
+    if (selectionMode) {
+      return const SizedBox.shrink();
+    }
+
+    if (_hasMenu) {
+      List<AppDynamicListMenuAction<T>> latestExtras = const [];
+      return PopupMenuButton<_MenuSelection>(
         tooltip: 'Item actions',
         enabled: !isLoading,
         iconSize: sizes.iconSm,
         iconColor: isLoading ? colors.disabled : colors.textMuted,
-        itemBuilder: (_) => [
-          if (index > 0)
+        itemBuilder: (_) {
+          final liveIndex = items.indexOf(item);
+          latestExtras = liveIndex == -1
+              ? const []
+              : (extraMenuActions?.call(liveIndex, item) ?? const []);
+          return [
+            if (liveIndex > 0)
+              _buildMenuItem(
+                sizes,
+                value: const _BuiltInMenuSelection(_ListItemAction.moveUp),
+                icon: Icons.arrow_upward,
+                label: 'Move up',
+              ),
+            if (liveIndex != -1 && liveIndex + 1 < items.length)
+              _buildMenuItem(
+                sizes,
+                value: const _BuiltInMenuSelection(_ListItemAction.moveDown),
+                icon: Icons.arrow_downward,
+                label: 'Move down',
+              ),
+            if (addEnabled && duplicate != null)
+              _buildMenuItem(
+                sizes,
+                value: const _BuiltInMenuSelection(_ListItemAction.duplicate),
+                icon: Icons.copy,
+                label: 'Duplicate',
+              ),
+            for (final (extraIdx, extra) in latestExtras.indexed)
+              _buildMenuItem(
+                sizes,
+                value: _ExtraMenuSelection(extraIdx),
+                icon: extra.icon,
+                label: extra.label,
+                color: extra.color,
+              ),
             _buildMenuItem(
               sizes,
-              value: _ListItemAction.moveUp,
-              icon: Icons.arrow_upward,
-              label: 'Move up',
+              value: const _BuiltInMenuSelection(_ListItemAction.delete),
+              icon: Icons.delete_outline,
+              label: 'Delete',
+              color: colors.danger,
             ),
-          if (index + 1 < items.length)
-            _buildMenuItem(
-              sizes,
-              value: _ListItemAction.moveDown,
-              icon: Icons.arrow_downward,
-              label: 'Move down',
-            ),
-          if (addEnabled)
-            _buildMenuItem(
-              sizes,
-              value: _ListItemAction.duplicate,
-              icon: Icons.copy,
-              label: 'Duplicate',
-            ),
-          _buildMenuItem(
-            sizes,
-            value: _ListItemAction.delete,
-            icon: Icons.delete_outline,
-            label: 'Delete',
-            color: colors.danger,
-          ),
-        ],
-        onSelected: (action) => _handleMenuAction(context, action, item),
+          ];
+        },
+        onSelected: (selection) {
+          if (isLoading || _isDeleting || !mounted) return;
+          switch (selection) {
+            case _BuiltInMenuSelection(:final action):
+              _handleMenuAction(this.context, action, item);
+            case _ExtraMenuSelection(:final index):
+              if (index < 0 || index >= latestExtras.length) return;
+              final liveIndex = items.indexOf(item);
+              if (liveIndex == -1) return;
+              latestExtras[index].onSelected(this.context, liveIndex, item);
+          }
+        },
       );
     }
 
@@ -267,7 +443,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
 
   Widget _buildItemContent({
     required AppSizes sizes,
-    required Widget dragHandle,
+    required Widget leadingControl,
     required Widget child,
     required Widget actionButton,
     required T item,
@@ -280,36 +456,31 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            dragHandle,
+            leadingControl,
             Expanded(child: child),
             actionButton,
           ],
         ),
       );
-      return AppCard(
-        fullWidth: true,
-        padding: EdgeInsets.zero,
-        borderColor: itemBorderColor?.call(item),
-        child: accentColor == null
-            ? row
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  border: BorderDirectional(
-                    start: BorderSide(color: accentColor, width: 3),
-                  ),
+      return accentColor == null
+          ? row
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                border: BorderDirectional(
+                  start: BorderSide(color: accentColor, width: 3),
                 ),
-                child: row,
               ),
-      );
+              child: row,
+            );
     }
 
-    if (useStackedControls && duplicate == null) {
+    if (useStackedControls && !_hasMenu && !selectionMode) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [dragHandle, actionButton],
+            children: [leadingControl, actionButton],
           ),
           child,
         ],
@@ -318,7 +489,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
 
     return Row(
       children: [
-        dragHandle,
+        leadingControl,
         Expanded(child: child),
         actionButton,
       ],
@@ -351,41 +522,130 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     return maxWidth < minContentWidth + sizes.minTapTarget * 2;
   }
 
+  Widget _buildSurface({
+    required ThemeData theme,
+    required AppColorsExtension colors,
+    required T item,
+    required double t,
+    required Widget child,
+  }) {
+    final elevation = 6.0 * t;
+    if (cardWrapped) {
+      final baseBorder = itemBorderColor?.call(item);
+      final effectiveBorder = t == 0
+          ? baseBorder
+          : (baseBorder == colors.danger
+                ? colors.danger
+                : Color.lerp(
+                    baseBorder ?? colors.primary.withValues(alpha: 0),
+                    colors.primary,
+                    t,
+                  ));
+      final shape = effectiveBorder != null
+          ? BeveledRectangleBorder(
+              side: BorderSide(color: effectiveBorder, width: 1.0),
+            )
+          : const BeveledRectangleBorder();
+      return Material(
+        type: MaterialType.card,
+        color: theme.cardTheme.color ?? theme.colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: theme.cardTheme.shadowColor ?? theme.shadowColor,
+        elevation: elevation,
+        clipBehavior: Clip.hardEdge,
+        animationDuration: Duration.zero,
+        shape: shape,
+        child: SizedBox(width: double.infinity, child: child),
+      );
+    }
+
+    return PhysicalModel(
+      color: Color.lerp(Colors.transparent, colors.surface, t)!,
+      elevation: elevation,
+      shadowColor: theme.shadowColor,
+      shape: BoxShape.rectangle,
+      child: DecoratedBox(
+        decoration: t == 0
+            ? const BoxDecoration()
+            : BoxDecoration(
+                border: Border.all(
+                  color: Color.lerp(
+                    colors.primary.withValues(alpha: 0),
+                    colors.primary,
+                    t,
+                  )!,
+                ),
+              ),
+        child: child,
+      ),
+    );
+  }
+
   Widget _buildListItem(
     BuildContext context,
+    ThemeData theme,
     AppSizes sizes,
     AppColorsExtension colors,
     int index,
     bool useStackedControls,
   ) {
     final item = items[index];
-    final dragHandle = _buildDragHandle(sizes, colors, index);
-    final actionButton = _buildItemAction(context, sizes, colors, index, item);
-    final bottomMargin = index < items.length - 1
-        ? sizes.halfSpacing
-        : (showAdd ? sizes.spacing : 0.0);
+    final itemKey = _keyForItem(item);
+    final leadingControl = selectionMode
+        ? _buildSelectionCheckbox(sizes, colors, item)
+        : _buildDragHandle(sizes, colors, index);
+    final actionButton = _buildItemAction(context, sizes, colors, item);
     final listenable = itemListenable?.call(item);
 
     Widget buildRow(BuildContext rowContext) {
-      return _buildItemContent(
+      final rowContent = _buildItemContent(
         sizes: sizes,
-        dragHandle: dragHandle,
+        leadingControl: leadingControl,
         child: itemBuilder(rowContext, index, item),
         actionButton: actionButton,
         item: item,
         useStackedControls: useStackedControls,
       );
+      return Builder(
+        builder: (proxyContext) {
+          final dragAnimation = _DragProxyScope.maybeOf(proxyContext, this);
+          return AnimatedBuilder(
+            animation: dragAnimation ?? kAlwaysDismissedAnimation,
+            child: rowContent,
+            builder: (animContext, child) {
+              final rawT = dragAnimation?.value ?? 0.0;
+              final t = Curves.easeInOut.transform(rawT.clamp(0.0, 1.0));
+              return _buildSurface(
+                theme: theme,
+                colors: colors,
+                item: item,
+                t: t,
+                child: child!,
+              );
+            },
+          );
+        },
+      );
     }
 
-    return Container(
-      key: _keyForItem(item),
-      margin: EdgeInsets.only(bottom: bottomMargin),
-      child: listenable == null
-          ? buildRow(context)
-          : ListenableBuilder(
-              listenable: listenable,
-              builder: (rowContext, _) => buildRow(rowContext),
-            ),
+    Widget body = listenable == null
+        ? buildRow(context)
+        : ListenableBuilder(
+            listenable: listenable,
+            builder: (rowContext, _) => buildRow(rowContext),
+          );
+
+    if (asSliver) {
+      body = KeyedSubtree(
+        key: _SliverDragChildGlobalKey(itemKey, this),
+        child: body,
+      );
+    }
+
+    return Padding(
+      key: itemKey,
+      padding: EdgeInsets.only(bottom: sizes.halfSpacing),
+      child: body,
     );
   }
 
@@ -424,7 +684,8 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     if (asSliver) {
       final useStackedControls =
           !cardWrapped &&
-          duplicate == null &&
+          !_hasMenu &&
+          !selectionMode &&
           _shouldStackControls(
             context,
             sizes,
@@ -438,6 +699,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
             SliverReorderableList(
               itemCount: items.length,
               onReorderItem: _handleReorder,
+              proxyDecorator: _proxyDecorator,
               findChildIndexCallback: (key) {
                 keyToIndex ??= <Key, int>{
                   for (int i = 0; i < items.length; i++)
@@ -447,12 +709,15 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
               },
               itemBuilder: (context, index) => _buildListItem(
                 context,
+                theme,
                 sizes,
                 colors,
                 index,
                 useStackedControls,
               ),
             ),
+          if (items.isNotEmpty && showAdd)
+            SliverToBoxAdapter(child: SizedBox(height: sizes.halfSpacing)),
           if (showAdd)
             SliverToBoxAdapter(
               child: _buildAddButton(theme, sizes, addBtnColor),
@@ -461,15 +726,23 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
       );
     }
 
-    final needsResponsiveStacking = !cardWrapped && duplicate == null;
+    final needsResponsiveStacking = !cardWrapped && !_hasMenu && !selectionMode;
     Widget buildList(bool useStackedControls) => ReorderableListView.builder(
       shrinkWrap: true,
+      primary: false,
       buildDefaultDragHandles: false,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: items.length,
+      proxyDecorator: _proxyDecorator,
       onReorderItem: _handleReorder,
-      itemBuilder: (context, index) =>
-          _buildListItem(context, sizes, colors, index, useStackedControls),
+      itemBuilder: (context, index) => _buildListItem(
+        context,
+        theme,
+        sizes,
+        colors,
+        index,
+        useStackedControls,
+      ),
     );
 
     return Column(
@@ -483,6 +756,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
                   ),
                 )
               : buildList(false),
+        if (items.isNotEmpty && showAdd) SizedBox(height: sizes.halfSpacing),
         if (showAdd) _buildAddButton(theme, sizes, addBtnColor),
       ],
     );

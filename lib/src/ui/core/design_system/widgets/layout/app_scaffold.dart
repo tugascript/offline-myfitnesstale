@@ -21,6 +21,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import 'app_home_navigation_scope.dart';
 import 'app_icon.dart';
 
 /// Standard application page scaffold.
@@ -31,25 +32,46 @@ class AppScaffold extends StatelessWidget {
   final String title;
   final Widget body;
   final bool? showBackButton;
+  final bool? showHomeButton;
+  final bool homeEnabled;
   final Widget? floatingActionButton;
   final List<Widget>? actions;
   final Widget? bottomNavigationBar;
   final bool isEntity;
   final bool scrollable;
   final VoidCallback? onBack;
+  final VoidCallback? onHome;
 
   const AppScaffold({
     super.key,
     required this.title,
     required this.body,
     this.showBackButton,
+    this.showHomeButton,
+    this.homeEnabled = true,
     this.floatingActionButton,
     this.actions,
     this.bottomNavigationBar,
     this.isEntity = false,
     this.scrollable = false,
     this.onBack,
+    this.onHome,
   });
+
+  /// Navigates cleanly back to the root Home route, popping any imperative
+  /// pageless routes first and passing a fresh token via `extra` so the Home
+  /// shell resets to the Home tab even when `'/'` is already on the stack.
+  static void navigateHome(BuildContext context) {
+    final rootNavigator = Navigator.of(context, rootNavigator: true);
+    final localNavigator = Navigator.of(context);
+    final router = GoRouter.maybeOf(context);
+    rootNavigator.popUntil((route) => route.isFirst || route.settings is Page);
+    if (router != null) {
+      router.go('/', extra: Object());
+      return;
+    }
+    localNavigator.popUntil((route) => route.isFirst);
+  }
 
   bool _canPopContext(BuildContext context) {
     final router = GoRouter.maybeOf(context);
@@ -57,6 +79,29 @@ class AppScaffold extends StatelessWidget {
       return router.canPop();
     }
     return Navigator.of(context).canPop();
+  }
+
+  bool _isDeepNavigation(BuildContext context) {
+    final route = ModalRoute.of(context);
+    if (route == null || route.isFirst) {
+      return false;
+    }
+    if (AppHomeNavigationScope.maybeOf(context)?.canShowHomeButton
+            ?.call(context) ==
+        false) {
+      return false;
+    }
+    final router = GoRouter.maybeOf(context);
+    if (router == null) {
+      return false;
+    }
+    final matches = router.routerDelegate.currentConfiguration.matches;
+    final settings = route.settings;
+    if (settings is Page) {
+      final pageIndex = matches.indexWhere((m) => m.pageKey == settings.key);
+      return pageIndex >= 2;
+    }
+    return matches.length >= 2;
   }
 
   void _popContext(BuildContext context) {
@@ -78,11 +123,29 @@ class AppScaffold extends StatelessWidget {
     final sizes = context.appSizes;
     final barTokens = context.appBarTokens;
     final canGoBack = showBackButton ?? _canPopContext(context);
+    final canGoHome = showHomeButton ?? _isDeepNavigation(context);
     final toolbarHeight = math.max(
       barTokens.height,
       MediaQuery.textScalerOf(context).scale(barTokens.titleFontSize) +
           sizes.padding,
     );
+    final resolvedActions = canGoHome
+        ? <Widget>[
+            IconButton(
+              tooltip: 'Go to Home',
+              visualDensity: VisualDensity.compact,
+              constraints: BoxConstraints(
+                minWidth: sizes.minTapTarget,
+                minHeight: sizes.minTapTarget,
+              ),
+              icon: Icon(Icons.home_outlined, size: barTokens.backButtonSize),
+              onPressed: homeEnabled
+                  ? (onHome ?? () => navigateHome(context))
+                  : null,
+            ),
+            ...?actions,
+          ]
+        : actions;
 
     return Scaffold(
       appBar: AppBar(
@@ -119,7 +182,7 @@ class AppScaffold extends StatelessWidget {
             ),
           ],
         ),
-        actions: actions,
+        actions: resolvedActions,
       ),
       body: SafeArea(
         child: scrollable ? SingleChildScrollView(child: body) : body,

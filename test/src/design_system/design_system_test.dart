@@ -17,6 +17,7 @@
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -2203,7 +2204,373 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'AppScaffold shows Home button only at depth >= 2, respects AppHomeNavigationScope, and resets via navigateHome',
+      (tester) async {
+        Object? receivedExtra;
+        final router = GoRouter(
+          initialLocation: '/',
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, state) {
+                receivedExtra = state.extra;
+                return AppScaffold(
+                  title: 'Home',
+                  body: AppElevatedButton(
+                    label: 'Go List',
+                    onPressed: () =>
+                        GoRouter.of(tester.element(find.text('Home')))
+                            .push('/list'),
+                  ),
+                );
+              },
+            ),
+            GoRoute(
+              path: '/list',
+              builder: (context, _) => AppScaffold(
+                title: 'List',
+                body: AppElevatedButton(
+                  label: 'Go Detail',
+                  onPressed: () => context.push('/detail'),
+                ),
+              ),
+            ),
+            GoRoute(
+              path: '/detail',
+              builder: (_, _) =>
+                  const AppScaffold(title: 'Detail', body: Text('Detail Body')),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: ThemeGenerator.lightTheme,
+            routerConfig: router,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsNothing);
+
+        router.push('/list');
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsNothing);
+
+        router.push('/detail');
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Go to Home'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Home'), findsOneWidget);
+        expect(receivedExtra, isNotNull);
+        expect(find.byTooltip('Go to Home'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppScaffold Home button + Save action render cleanly at 320px/200% text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: AppScaffold(
+              title: 'Edit Workout Plan',
+              showBackButton: true,
+              showHomeButton: true,
+              onBack: () {},
+              onHome: () {},
+              actions: [
+                AppTextButton(label: 'Save', isDense: true, onPressed: () {}),
+              ],
+              body: const Text('Body'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsOneWidget);
+        expect(find.text('SAVE'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar rapid consecutive calls + dismiss never throw assertion errors',
+      (tester) async {
+        VoidCallback? dismiss1;
+        VoidCallback? dismiss2;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'Show1',
+                      onPressed: () {
+                        dismiss1 = AppSnackBar.showInfo(
+                          context,
+                          'First removed',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () {},
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'Show2',
+                      onPressed: () {
+                        dismiss1?.call();
+                        dismiss2 = AppSnackBar.showInfo(
+                          context,
+                          'Second removed',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () {},
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'Dismiss2',
+                      onPressed: () => dismiss2?.call(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('SHOW1'));
+        await tester.pump();
+        await tester.tap(find.text('SHOW2'));
+        await tester.pump();
+        await tester.tap(find.text('DISMISS2'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput transparent drag proxy, popup onReorder, and post-removal onDeleted work properly',
+      (tester) async {
+        var items = ['Alpha', 'Beta', 'Gamma'];
+        (int, int)? reordered;
+        (int, String)? deleted;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: StatefulBuilder(
+                  builder: (context, setState) => AppDynamicListInput<String>(
+                    filled: true,
+                    cardWrapped: true,
+                    items: items,
+                    keyBuilder: (item) => ValueKey(item),
+                    addLabel: 'Add',
+                    onAdd: () {},
+                    duplicate: (item) => '$item Copy',
+                    onReorder: (oldIndex, newIndex) =>
+                        reordered = (oldIndex, newIndex),
+                    onDeleted: (oldIndex, item) => deleted = (oldIndex, item),
+                    onChanged: (next) => setState(() => items = next),
+                    itemBuilder: (_, _, item) => Text(item),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Popup menu Move down triggers onReorder.
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Move down'));
+        await tester.pumpAndSettle();
+        expect(items, ['Beta', 'Alpha', 'Gamma']);
+        expect(reordered, (0, 1));
+
+        // Popup menu Delete invokes onDeleted with freshly removed item & post-await index.
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(items, ['Alpha', 'Gamma']);
+        expect(deleted, (0, 'Beta'));
+
+        // Drag proxy uses transparent Material wrapper (no opaque white slab outside card border).
+        final handle = find.byIcon(Icons.drag_indicator).first;
+        final gesture = await tester.startGesture(tester.getCenter(handle));
+        await tester.pump(const Duration(milliseconds: 100));
+        await gesture.moveBy(const Offset(0, 60));
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final proxyMaterials = tester.widgetList<Material>(
+          find.byWidgetPredicate(
+            (w) => w is Material && w.type == MaterialType.transparency,
+          ),
+        );
+        expect(proxyMaterials, isNotEmpty);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput asSliver preserves child TextEditingController state across drag',
+      (tester) async {
+        var items = ['row-1', 'row-2', 'row-3'];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) => CustomScrollView(
+                  slivers: [
+                    AppDynamicListInput<String>(
+                      filled: true,
+                      asSliver: true,
+                      cardWrapped: true,
+                      items: items,
+                      keyBuilder: (item) => ValueKey(item),
+                      addLabel: 'Add',
+                      onAdd: () {},
+                      onChanged: (next) => setState(() => items = next),
+                      itemBuilder: (_, _, item) => _StatefulNoteField(
+                        key: ValueKey('field-$item'),
+                        initialText: 'note-$item',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Edit the first child's TextEditingController directly in-place, then unfocus before drag.
+        await tester.enterText(
+          find.byKey(const ValueKey('field-row-1')),
+          'Edited note!',
+        );
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        expect(find.text('Edited note!'), findsOneWidget);
+
+        // Drag row-1 down across row-2 and release.
+        final handle = find.byIcon(Icons.drag_indicator).first;
+        final gesture = await tester.startGesture(tester.getCenter(handle));
+        await tester.pump(const Duration(milliseconds: 150));
+        await gesture.moveBy(const Offset(0, 120));
+        await tester.pump(const Duration(milliseconds: 150));
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        // Stateful controller text must be preserved without recreating State.
+        expect(find.text('Edited note!'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppHomeNavigationScope returning false hides AppScaffold Home button even at deep depth',
+      (tester) async {
+        final router = GoRouter(
+          initialLocation: '/mid/deep',
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) =>
+                  const AppScaffold(title: 'Root', body: Text('Root Body')),
+              routes: [
+                GoRoute(
+                  path: 'mid',
+                  builder: (_, _) =>
+                      const AppScaffold(title: 'Mid', body: Text('Mid Body')),
+                  routes: [
+                    GoRoute(
+                      path: 'deep',
+                      builder: (_, _) => AppHomeNavigationScope(
+                        canShowHomeButton: (_) => false,
+                        child: const AppScaffold(
+                          title: 'Deep',
+                          body: Text('Deep Body'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: ThemeGenerator.lightTheme,
+            routerConfig: router,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Deep Body'), findsOneWidget);
+        expect(find.byTooltip('Go to Home'), findsNothing);
+      },
+    );
   });
+}
+
+class _StatefulNoteField extends StatefulWidget {
+  final String initialText;
+
+  const _StatefulNoteField({super.key, required this.initialText});
+
+  @override
+  State<_StatefulNoteField> createState() => _StatefulNoteFieldState();
+}
+
+class _StatefulNoteFieldState extends State<_StatefulNoteField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppTextFormField(
+      controller: _controller,
+      labelText: 'Note',
+      filled: true,
+    );
+  }
 }
 
 class _CountingSizesLeaf extends StatelessWidget {

@@ -33,6 +33,10 @@ typedef AppSnackBarReporter = void Function(
 /// Centralized toast/snackbar feedback helper replacing raw `ScaffoldMessenger`
 /// + `SnackBar` boilerplate.
 sealed class AppSnackBar {
+  static final Expando<int> _messengerTokens = Expando<int>(
+    'AppSnackBarMessengerToken',
+  );
+
   static VoidCallback _showOnMessenger(
     ScaffoldMessengerState messenger,
     AppColorsExtension colors,
@@ -55,7 +59,9 @@ sealed class AppSnackBar {
       AppSnackBarTone.error => colors.onDanger,
     };
 
-    messenger.hideCurrentSnackBar();
+    final token = (_messengerTokens[messenger] ?? 0) + 1;
+    _messengerTokens[messenger] = token;
+    messenger.clearSnackBars();
     final controller = messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -77,10 +83,14 @@ sealed class AppSnackBar {
       isClosed = true;
     });
     return () {
-      if (isClosed || !messenger.mounted) return;
+      if (isClosed ||
+          !messenger.mounted ||
+          _messengerTokens[messenger] != token) {
+        return;
+      }
       isClosed = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (messenger.mounted) {
+        if (messenger.mounted && _messengerTokens[messenger] == token) {
           controller.close();
         }
       });
@@ -108,6 +118,10 @@ sealed class AppSnackBar {
       showCloseIcon: showCloseIcon,
       persist: persist,
     );
+  }
+
+  static Object? messengerTokenOf(BuildContext context) {
+    return ScaffoldMessenger.maybeOf(context);
   }
 
   static void hideCurrent(BuildContext context) {
