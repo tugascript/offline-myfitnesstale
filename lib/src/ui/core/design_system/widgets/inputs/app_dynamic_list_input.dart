@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../tokens/app_colors.dart';
 import '../../tokens/app_sizes.dart';
 import '../../tokens/build_context_tokens.dart';
+import 'app_checkbox.dart';
 
 enum _ListItemAction { moveUp, moveDown, duplicate, delete }
 
@@ -196,37 +197,13 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     );
   }
 
-  Widget _buildSelectionCheckbox(
-    AppSizes sizes,
-    AppColorsExtension colors,
-    T item,
-  ) {
+  Widget _buildSelectionCheckbox(T item) {
     final selected = isSelected?.call(item) ?? false;
-    return Semantics(
-      label: 'Select item',
-      checked: selected,
-      button: true,
+    return AppCheckbox(
+      value: selected,
       enabled: !isLoading,
-      child: InkWell(
-        onTap: isLoading ? null : () => onToggleSelected?.call(item),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minWidth: sizes.minTapTarget,
-            minHeight: sizes.minTapTarget,
-          ),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Icon(
-              selected ? Icons.check_box : Icons.check_box_outline_blank,
-              size: sizes.iconSm,
-              color: isLoading
-                  ? colors.disabled
-                  : (selected ? colors.primaryEmphasis : colors.textMuted),
-            ),
-          ),
-        ),
-      ),
+      semanticLabel: 'Select item',
+      onChanged: isLoading ? null : (_) => onToggleSelected?.call(item),
     );
   }
 
@@ -542,7 +519,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     final item = items[index];
     final itemKey = _keyForItem(item);
     final leadingControl = selectionMode
-        ? _buildSelectionCheckbox(sizes, colors, item)
+        ? _buildSelectionCheckbox(item)
         : _buildDragHandle(sizes, colors, index);
     final actionButton = _buildItemAction(context, sizes, colors, item);
     final listenable = itemListenable?.call(item);

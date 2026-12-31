@@ -53,7 +53,8 @@ final Map<RegExp, String> _bannedPrimitives = {
       'AppDropdown',
   RegExp(r'(?<![\w.])Switch(?:ListTile)?\s*\('):
       'AppSwitch / AppSwitchTile / AppIconsSwitch',
-  RegExp(r'(?<![\w.])Checkbox(?:ListTile)?\s*\('): 'AppCheckboxTile',
+  RegExp(r'(?<![\w.])Checkbox(?:ListTile)?\s*\('):
+      'AppCheckbox / AppCheckboxTile',
   RegExp(r'(?<![\w.])(?:Alert|Simple)?Dialog\s*\('):
       'AppModal / AppConfirmationDialog',
   RegExp(r'(?<![\w.])show(?:General)?Dialog(?:<[^>]+>)?\s*\('):

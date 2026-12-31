@@ -1180,9 +1180,13 @@ void main() {
           find.byKey(const ValueKey('advanced-editor-select-toggle')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(0),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(0),
+        );
         await tester.pumpAndSettle();
         expect(find.text('2 selected'), findsOneWidget);
 
@@ -1206,7 +1210,9 @@ void main() {
           find.byKey(const ValueKey('advanced-editor-select-toggle')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).last);
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).last,
+        );
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('advanced-editor-clone-selected')),
@@ -1228,10 +1234,14 @@ void main() {
           find.byKey(const ValueKey('advanced-editor-select-toggle')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(0),
+        );
         await tester.pumpAndSettle();
         // Now rows 1..5 are unchecked, so Shoulder (original index 2) is unchecked at index 1.
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(1));
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(1),
+        );
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('advanced-editor-clone-selected')),
@@ -1259,9 +1269,13 @@ void main() {
           find.byKey(const ValueKey('advanced-editor-select-toggle')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(0),
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(0),
+        );
         await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const ValueKey('advanced-editor-delete-selected')),

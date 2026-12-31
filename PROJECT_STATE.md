@@ -32,7 +32,7 @@ checks remain manual steps in [RELEASE.md](RELEASE.md).
 
 Repository facts at this review:
 
-- 779 Dart source files under `lib/`;
+- 780 Dart source files under `lib/`;
 - 49 SQLite tables (`migrations` created before transactional schema setup, plus 48 domain/backup/draft/seed tables in the frozen v1 create schema, including `cardio_exercise_records`, `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
 - database schema version 1 (44 exported user/app tables);
 - app version `0.1.0+1` (`com.kiwiscript.myfitnesstale`), exact pinned direct dependencies in `pubspec.yaml`, brand icons & light/dark native splash screens generated via `tool/generate_brand_assets.sh`;

@@ -61,6 +61,7 @@ export 'widgets/feedback/app_not_found_screen.dart';
 export 'widgets/feedback/app_skeleton.dart';
 export 'widgets/feedback/app_snack_bar.dart';
 
+export 'widgets/inputs/app_checkbox.dart';
 export 'widgets/inputs/app_checkbox_tile.dart';
 export 'widgets/inputs/app_collapsible_filters.dart';
 export 'widgets/inputs/app_dropdown.dart';

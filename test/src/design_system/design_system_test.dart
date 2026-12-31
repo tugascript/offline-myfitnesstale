@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:ui' show CheckedState;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -2556,6 +2558,144 @@ void main() {
 
         expect(find.text('Deep Body'), findsOneWidget);
         expect(find.byTooltip('Go to Home'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppCheckbox renders sharp square box, toggles, respects disabled state, and exposes semantics',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          var value = false;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (_, setState) => Column(
+                    children: [
+                      AppCheckbox(
+                        key: const ValueKey('cb-active'),
+                        value: value,
+                        semanticLabel: 'Select row',
+                        onChanged: (next) => setState(() => value = next),
+                      ),
+                      AppCheckbox(
+                        key: const ValueKey('cb-disabled'),
+                        value: true,
+                        enabled: false,
+                        semanticLabel: 'Disabled row',
+                        onChanged: (_) =>
+                            fail('Disabled checkbox should not fire'),
+                      ),
+                      const AppCheckbox(
+                        key: ValueKey('cb-null'),
+                        value: false,
+                        semanticLabel: 'Read-only row',
+                        onChanged: null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final activeFinder = find.byKey(const ValueKey('cb-active'));
+          expect(tester.getSize(activeFinder).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(activeFinder).height, greaterThanOrEqualTo(48));
+
+          final box = tester.widget<AnimatedContainer>(
+            find.descendant(
+              of: activeFinder,
+              matching: find.byType(AnimatedContainer),
+            ),
+          );
+          final decoration = box.decoration! as BoxDecoration;
+          expect(decoration.borderRadius, isNull);
+          expect(decoration.shape, BoxShape.rectangle);
+
+          final activeSemantics = tester.getSemantics(activeFinder);
+          expect(activeSemantics.label, 'Select row');
+          expect(
+            activeSemantics.flagsCollection.isChecked,
+            isNot(CheckedState.none),
+          );
+          expect(
+            activeSemantics.flagsCollection.isChecked,
+            CheckedState.isFalse,
+          );
+
+          await tester.tap(activeFinder);
+          await tester.pumpAndSettle();
+          expect(value, isTrue);
+          expect(
+            tester.getSemantics(activeFinder).flagsCollection.isChecked,
+            CheckedState.isTrue,
+          );
+
+          await tester.tap(find.byKey(const ValueKey('cb-disabled')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('cb-null')));
+          await tester.pumpAndSettle();
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'AppCheckboxTile composes AppCheckbox, toggles on tap, and supports trailing affinity',
+      (tester) async {
+        var leadingValue = false;
+        var trailingValue = true;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (_, setState) => Column(
+                  children: [
+                    AppCheckboxTile(
+                      key: const ValueKey('tile-leading'),
+                      title: 'Leading item',
+                      subtitle: 'Subtitle text',
+                      value: leadingValue,
+                      onChanged: (next) =>
+                          setState(() => leadingValue = next ?? false),
+                    ),
+                    AppCheckboxTile(
+                      key: const ValueKey('tile-trailing'),
+                      title: 'Trailing item',
+                      value: trailingValue,
+                      controlAffinity: ListTileControlAffinity.trailing,
+                      onChanged: (next) =>
+                          setState(() => trailingValue = next ?? false),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.byType(CheckboxListTile), findsNothing);
+        expect(find.byType(AppCheckbox), findsNWidgets(2));
+
+        await tester.tap(find.text('Leading item'));
+        await tester.pumpAndSettle();
+        expect(leadingValue, isTrue);
+
+        final trailingTile = find.byKey(const ValueKey('tile-trailing'));
+        final trailingCheckboxCenter = tester.getCenter(
+          find.descendant(of: trailingTile, matching: find.byType(AppCheckbox)),
+        );
+        final trailingTextCenter = tester.getCenter(find.text('Trailing item'));
+        expect(trailingCheckboxCenter.dx, greaterThan(trailingTextCenter.dx));
+
+        await tester.tap(find.text('Trailing item'));
+        await tester.pumpAndSettle();
+        expect(trailingValue, isFalse);
       },
     );
   });
