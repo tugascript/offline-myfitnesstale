@@ -358,81 +358,83 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
           );
         }
 
-        return EntitySearchModal(
-          title: knownSelectedIds.isEmpty
-              ? 'Select equipment'
-              : 'Select equipment (${knownSelectedIds.length})',
-          icon: Icons.fitness_center,
-          searchForm: Column(
+        final applyButton = AppElevatedButton(
+          key: const ValueKey('equipment-search-modal-apply-btn'),
+          label: knownSelectedEntries.isEmpty ? 'Done' : 'Add selected',
+          icon: Icons.check,
+          isDense: true,
+          fullWidth: true,
+          onPressed: () =>
+              Navigator.of(context)
+                  .pop<Set<int>>(knownSelectedIds.union(preservedUnloadedIds)),
+        );
+        final selectionTray = AppCallout(
+          tone: AppCalloutTone.accent,
+          padding: EdgeInsets.all(sizes.halfPadding),
+          child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (showSelectionTray) ...[
-                AppCallout(
-                  tone: AppCalloutTone.accent,
-                  padding: EdgeInsets.all(sizes.halfPadding),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+              if (knownSelectedEntries.isNotEmpty) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
                     children: [
-                      if (knownSelectedEntries.isNotEmpty) ...[
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final entry in knownSelectedEntries)
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    right: sizes.quarterSpacing,
-                                  ),
-                                  child: AppChip(
-                                    label: entry.value,
-                                    isCompact: true,
-                                    onDeleted: () => _toggleId(entry.key),
-                                  ),
-                                ),
-                            ],
+                      for (final entry in knownSelectedEntries)
+                        Padding(
+                          padding: EdgeInsets.only(right: sizes.quarterSpacing),
+                          child: AppChip(
+                            label: entry.value,
+                            isCompact: true,
+                            onDeleted: () => _toggleId(entry.key),
                           ),
                         ),
-                        SizedBox(height: sizes.halfSpacing),
-                      ],
-                      AppElevatedButton(
-                        key: const ValueKey('equipment-search-modal-apply-btn'),
-                        label: knownSelectedEntries.isEmpty
-                            ? 'Done'
-                            : 'Add selected',
-                        icon: Icons.check,
-                        isDense: true,
-                        fullWidth: true,
-                        onPressed: () => Navigator.of(context).pop<Set<int>>(
-                          knownSelectedIds.union(preservedUnloadedIds),
-                        ),
-                      ),
                     ],
                   ),
                 ),
                 SizedBox(height: sizes.halfSpacing),
               ],
-              LiveSearchField(
-                controller: _searchController,
-                inputKey: const ValueKey('equipment-search-modal-input'),
-                hintText: 'Search equipment...',
-                onChanged: _onSearchChanged,
-                onCleared: _clearSearch,
-                onSubmitted: (value) {
-                  _debouncer.cancel();
-                  setState(() => _query = value);
-                },
-              ),
+              applyButton,
             ],
           ),
-          results: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (state.isLoadingEquipmentsSelection && knownMap.isNotEmpty)
-                const AppLinearProgressBar(value: null),
-              Expanded(child: mainBody),
-            ],
+        );
+
+        return EntitySearchModal(
+          title: knownSelectedIds.isEmpty
+              ? 'Select equipment'
+              : 'Select equipment (${knownSelectedIds.length})',
+          icon: Icons.fitness_center,
+          searchForm: LiveSearchField(
+            controller: _searchController,
+            inputKey: const ValueKey('equipment-search-modal-input'),
+            hintText: 'Search equipment...',
+            onChanged: _onSearchChanged,
+            onCleared: _clearSearch,
+            onSubmitted: (value) {
+              _debouncer.cancel();
+              setState(() => _query = value);
+            },
+          ),
+          results: LayoutBuilder(
+            builder: (context, constraints) {
+              final isTight = constraints.maxHeight < sizes.minTapTarget * 5;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showSelectionTray && !isTight) ...[
+                    selectionTray,
+                    SizedBox(height: sizes.halfSpacing),
+                  ],
+                  if (state.isLoadingEquipmentsSelection && knownMap.isNotEmpty)
+                    const AppLinearProgressBar(value: null),
+                  Expanded(child: mainBody),
+                  if (showSelectionTray && isTight) ...[
+                    SizedBox(height: sizes.quarterSpacing),
+                    applyButton,
+                  ],
+                ],
+              );
+            },
           ),
         );
       },

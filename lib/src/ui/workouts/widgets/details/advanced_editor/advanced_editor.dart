@@ -293,6 +293,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         initialValue: initial,
         style: EditorFormStyle.sheet,
         isNew: isNew,
+        guardSheetDismiss: true,
         builder: (sheetContext, draft, replace) => AdvancedSetEditor(
           setData: draft,
           units: widget.units,
