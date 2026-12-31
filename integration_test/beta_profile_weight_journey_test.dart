@@ -1,13 +1,17 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:sqflite/sqflite.dart';
 
+import 'package:myfitnesstale/src/data/services/notifications/local_notifications_service.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_goal_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/weight_record_model.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
+import 'package:myfitnesstale/src/ui/home/widgets/profile/profile_edit_form.dart';
 
 import 'support/device_test_harness.dart';
 
@@ -19,7 +23,35 @@ void main() {
   testWidgets(
     'persists profile, units, theme, and reminder preferences after restart',
     (tester) async {
-      addTearDown(() => harness.dispose(tester));
+      const permissionsChannel = MethodChannel(
+        'flutter.baseflow.com/permissions/methods',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final notificationsService = LocalNotificationsService.create();
+      final status = await Permission.notification.status;
+      final mockPermissions = !status.isGranted;
+      if (mockPermissions) {
+        messenger.setMockMethodCallHandler(permissionsChannel, (call) async {
+          if (call.method == 'requestPermissions') {
+            return <int, int>{17: 1};
+          }
+          if (call.method == 'checkPermissionStatus') {
+            return 1;
+          }
+          return null;
+        });
+      }
+
+      addTearDown(() async {
+        if (mockPermissions) {
+          messenger.setMockMethodCallHandler(permissionsChannel, null);
+        }
+        await notificationsService.cancelAllReminders();
+        await harness.dispose(tester);
+      });
+
+      await notificationsService.cancelAllReminders();
       await harness.launchFresh(tester);
       await harness.onboard(
         tester,
@@ -31,23 +63,25 @@ void main() {
       await harness.tapAndWait(
         tester,
         control: find.byKey(const ValueKey('profile-edit')),
-        destination: find.text('Edit Profile'),
+        destination: find.byType(ProfileEditForm),
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Name'),
         'Updated Settings Journey',
       );
-      await tester.tap(find.text('Save'));
+      final saveProfile = find.text('SAVE');
+      await tester.ensureVisible(saveProfile);
+      await tester.tap(saveProfile);
       await harness.pumpUntilFound(
         tester,
         find.text('Updated Settings Journey'),
       );
+      await harness.pumpUntilAbsent(tester, find.byType(ProfileEditForm));
 
-      final settings = find.byKey(const ValueKey('profile-app-settings'));
-      await tester.ensureVisible(settings);
-      await tester.tap(settings);
-      await tester.pump(const Duration(milliseconds: 300));
-
+      await harness.pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('profile-app-settings')),
+      );
       await _chooseDropdownValue<Units>(
         tester,
         containerKey: const ValueKey('profile-units-selector'),
@@ -59,11 +93,9 @@ void main() {
         label: 'DARK',
       );
 
-      await harness.selectBottomNavigation(tester, 'Home');
-      await harness.goAndWait(
+      await harness.pumpUntilFound(
         tester,
-        location: '/settings/reminders',
-        destination: find.textContaining('Reminder Preferences'),
+        find.byKey(const ValueKey('profile-reminders-settings')),
       );
       await _setSwitch(tester, const ValueKey('reminder-workouts'), true);
       await _setSwitch(tester, const ValueKey('reminder-weight-records'), true);
@@ -80,24 +112,43 @@ void main() {
       );
       await harness.pumpUntilFound(
         tester,
-        find.textContaining('imperial units • dark theme'),
+        find.byKey(const ValueKey('profile-app-settings')),
       );
-
-      await harness.selectBottomNavigation(tester, 'Home');
-      await harness.goAndWait(
+      await harness.pumpUntilFound(
         tester,
-        location: '/settings/reminders',
-        destination: find.textContaining('Reminder Preferences'),
+        find.byKey(const ValueKey('profile-reminders-settings')),
       );
       expect(
         tester
-            .widget<Switch>(find.byKey(const ValueKey('reminder-workouts')))
+            .widget<AppDropdown<Units>>(
+              find.descendant(
+                of: find.byKey(const ValueKey('profile-units-selector')),
+                matching: find.byType(AppDropdown<Units>),
+              ),
+            )
+            .value,
+        Units.imperial,
+      );
+      expect(
+        tester
+            .widget<AppDropdown<ThemeType>>(
+              find.descendant(
+                of: find.byKey(const ValueKey('profile-theme-selector')),
+                matching: find.byType(AppDropdown<ThemeType>),
+              ),
+            )
+            .value,
+        ThemeType.dark,
+      );
+      expect(
+        tester
+            .widget<AppSwitch>(find.byKey(const ValueKey('reminder-workouts')))
             .value,
         isTrue,
       );
       expect(
         tester
-            .widget<Switch>(
+            .widget<AppSwitch>(
               find.byKey(const ValueKey('reminder-weight-records')),
             )
             .value,
@@ -230,12 +281,14 @@ Future<void> _chooseDropdownValue<T>(
 
 Future<void> _setSwitch(WidgetTester tester, Key key, bool value) async {
   final finder = find.byKey(key);
-  final current = tester.widget<Switch>(finder);
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  final current = tester.widget<AppSwitch>(finder);
   if (current.value != value) {
     await tester.tap(finder);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
   }
-  expect(tester.widget<Switch>(finder).value, value);
+  expect(tester.widget<AppSwitch>(finder).value, value);
 }
 
 Future<void> _enterField(

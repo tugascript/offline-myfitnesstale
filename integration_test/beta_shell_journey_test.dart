@@ -113,16 +113,15 @@ Future<void> _visitBottomNavigation(
     await harness.selectBottomNavigation(tester, entry.key);
     await harness.pumpUntilFound(tester, find.textContaining(entry.value));
     if (entry.key == 'Macros') {
-      await harness.pumpUntilFound(tester, find.text('Create Macro Goal'));
+      await harness.pumpUntilFound(
+        tester,
+        find.textContaining('Create Macro Goal'),
+      );
       expect(
         find.byKey(const ValueKey('macro-goal-recommended-note')),
         findsOneWidget,
       );
-      await harness.tapAndWait(
-        tester,
-        control: find.byKey(const ValueKey('macro-goal-modal-close-btn')),
-        destination: find.text('No Active Macro Goal'),
-      );
+      await harness.pageBack(tester, find.text('No Active Macro Goal'));
     }
     expect(find.textContaining('Not Found'), findsNothing);
   }
@@ -135,8 +134,8 @@ Future<void> _visitQuickActions(
   const destinations = {
     'workouts': ('training', 'Workouts'),
     'workout-plans': ('training', 'Workout Plans'),
-    'workout-history': ('training', 'Workouts'),
-    'workout-plan-history': ('training', 'Workout Plans'),
+    'workout-history': ('training', 'Workout History'),
+    'workout-plan-history': ('training', 'Plan History'),
     'weight-records': ('weight', 'Weight Records'),
     'weight-goal': ('weight', 'Weight Goals'),
     'exercises': ('exercises', 'Exercises'),

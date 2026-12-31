@@ -4,6 +4,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_day_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
@@ -204,7 +205,10 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(logWorkout);
-      await harness.pumpUntilFound(tester, find.text('Create Workout Record'));
+      await harness.pumpUntilFound(
+        tester,
+        find.textContaining('Create Workout Record'),
+      );
       await tester.pump(const Duration(milliseconds: 500));
       final saveRecord = find.text('SAVE WORKOUT RECORD');
       await tester.ensureVisible(saveRecord);
@@ -213,7 +217,10 @@ void main() {
         tester,
         find.text('Workout record saved and added to the plan.'),
       );
-      await harness.pumpUntilAbsent(tester, find.text('Create Workout Record'));
+      await harness.pumpUntilAbsent(
+        tester,
+        find.textContaining('Create Workout Record'),
+      );
 
       expect(
         await _countWhere(
@@ -290,6 +297,8 @@ Future<List<String>> _firstWorkoutNames(Database db, int limit) async {
   final rows = await db.query(
     Workout.table,
     columns: ['name'],
+    where: 'editor_type != ?',
+    whereArgs: [EditorType.cardio.value],
     orderBy: 'name COLLATE NOCASE ASC',
     limit: limit,
   );

@@ -26,6 +26,7 @@ import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_record_model.dart';
 import 'package:myfitnesstale/src/data/models/sqlite/workout_plan_workout_record_model.dart';
 import 'package:myfitnesstale/src/data/services/sqlite/database_helper.dart';
+import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/screens/active_workout_plan_screen.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_record_cubit.dart';
@@ -457,6 +458,8 @@ Future<String> _firstExerciseName(Database db) async {
 Future<List<String>> _firstWorkoutNames(Database db, int count) async {
   final rows = await db.query(
     Workout.table,
+    where: 'editor_type != ?',
+    whereArgs: [EditorType.cardio.value],
     orderBy: 'name COLLATE NOCASE ASC',
     limit: count,
   );
