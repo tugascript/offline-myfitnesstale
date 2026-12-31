@@ -428,7 +428,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       itemBuilder: (context, index, row) {
         final setData = row.value;
         final title = EnumDisplayNames.getSetTypeDisplayName(setData.setType);
-        return EditorItem<ComplexSetEditorData>(
+        return EditorItem<ComplexSetEditorData>.action(
           key: _rows.keyIfFirstInvalid(setData),
           index: index + 1,
           error: _rows.isRowInvalid(setData)

@@ -21,67 +21,71 @@ import '../../core/design_system/design_system.dart';
 import 'editor_form_route.dart';
 
 class EditorItem<T> extends StatelessWidget {
-  final T Function()? copy;
+  final T Function()? _copy;
   final String title;
   final String summary;
-  final EditorFormStyle? style;
+  final EditorFormStyle? _style;
   final String? error;
-  final Widget Function(BuildContext, T, ValueChanged<T>)? form;
-  final ValueChanged<T>? commit;
-  final Future<void> Function(BuildContext context)? onTap;
+  final Widget Function(BuildContext, T, ValueChanged<T>)? _form;
+  final ValueChanged<T>? _commit;
+  final Future<void> Function(BuildContext context)? _onTap;
   final IconData? chevronIcon;
   final Widget? trailingBadge;
   final int? index;
   final bool isMuted;
-  final bool guardSheetDismiss;
-  final bool Function(T value)? canSubmit;
+  final bool _guardSheetDismiss;
+  final bool Function(T value)? _canSubmit;
 
   const EditorItem({
     super.key,
     this.error,
-    this.copy,
+    required this._copy,
     required this.title,
     required this.summary,
-    this.style,
-    this.form,
-    this.commit,
-    this.onTap,
+    required this._style,
+    required this._form,
+    required this._commit,
     this.chevronIcon,
     this.trailingBadge,
     this.index,
     this.isMuted = false,
-    this.guardSheetDismiss = false,
-    this.canSubmit,
-  }) : assert(
-         (onTap != null &&
-                 copy == null &&
-                 style == null &&
-                 form == null &&
-                 commit == null &&
-                 !guardSheetDismiss &&
-                 canSubmit == null) ||
-             (onTap == null &&
-                 copy != null &&
-                 style != null &&
-                 form != null &&
-                 commit != null),
-       );
+    this._guardSheetDismiss = false,
+    this._canSubmit,
+  }) : _onTap = null;
+
+  const EditorItem.action({
+    super.key,
+    this.error,
+    required this.title,
+    required this.summary,
+    required this._onTap,
+    this.chevronIcon,
+    this.trailingBadge,
+    this.index,
+    this.isMuted = false,
+  }) : _copy = null,
+       _style = null,
+       _form = null,
+       _commit = null,
+       _guardSheetDismiss = false,
+       _canSubmit = null;
 
   Future<void> _edit(BuildContext context) async {
+    final onTap = _onTap;
     if (onTap != null) {
-      await onTap!(context);
+      await onTap(context);
       return;
     }
     final result = await openEditorForm<T>(
       context,
       title: title,
-      initialValue: copy!(),
-      style: style!,
-      guardSheetDismiss: guardSheetDismiss,
-      canSubmit: canSubmit,
-      builder: form!,
+      initialValue: _copy!(),
+      style: _style!,
+      guardSheetDismiss: _guardSheetDismiss,
+      canSubmit: _canSubmit,
+      builder: _form!,
     );
-    if (result != null && context.mounted) commit!(result);
+    if (result != null && context.mounted) _commit!(result);
   }
 
   @override
