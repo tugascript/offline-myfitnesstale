@@ -532,13 +532,12 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   Widget _buildSurface({
     required ThemeData theme,
     required AppColorsExtension colors,
-    required T item,
+    required Color? baseBorder,
     required double t,
     required Widget child,
   }) {
     final elevation = 6.0 * t;
     if (cardWrapped) {
-      final baseBorder = itemBorderColor?.call(item);
       final effectiveBorder = t == 0
           ? baseBorder
           : (baseBorder == colors.danger
@@ -613,6 +612,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
         item: item,
         useStackedControls: useStackedControls,
       );
+      final baseBorder = cardWrapped ? itemBorderColor?.call(item) : null;
       return Builder(
         builder: (proxyContext) {
           final dragAnimation = _DragProxyScope.maybeOf(proxyContext, this);
@@ -625,7 +625,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
               return _buildSurface(
                 theme: theme,
                 colors: colors,
-                item: item,
+                baseBorder: baseBorder,
                 t: t,
                 child: child!,
               );

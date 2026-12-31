@@ -139,12 +139,12 @@ class _AdvancedEditorState extends State<AdvancedEditor>
 
   bool _canCloneIndices(List<int> indices) {
     if (indices.isEmpty) return false;
-    final values = _rows.values;
+    final rows = _rows.rows;
     return indices.every(
       (i) =>
           i >= 0 &&
-          i < values.length &&
-          isCloneableSingleExerciseGroup(values[i]),
+          i < rows.length &&
+          isCloneableSingleExerciseGroup(rows[i].value),
     );
   }
 
@@ -671,9 +671,8 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         }
         mutateRows(() {
           _rows.replaceRows(items);
-          _selectedIds.removeWhere(
-            (id) => !_rows.values.any((g) => g.internalId == id),
-          );
+          final liveIds = {for (final r in _rows.rows) r.value.internalId};
+          _selectedIds.removeWhere((id) => !liveIds.contains(id));
           if (_rows.isEmpty && _selectionMode) {
             _selectionMode = false;
           }
@@ -717,7 +716,6 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       selector: (state) => state.isLoading,
       builder: (_, isLoading) {
         final isBusy = isLoading || _isCompleting;
-        final list = _buildGroupsList(isBusy);
 
         return WorkoutEditorWorkspace(
           controller: _workspaceController,
@@ -783,7 +781,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
                         'Tap "Add group" below to add your first set group.',
                   ),
                 )
-              : list,
+              : _buildGroupsList(isBusy),
         );
       },
     );

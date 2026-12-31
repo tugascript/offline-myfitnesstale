@@ -60,6 +60,15 @@ import 'src/ui/workouts/view_models/workout_record_cubit.dart';
 
 class MyApp extends StatelessWidget {
   final RouterConfig<Object>? routerConfig;
+
+  static bool _canShowHomeButton(BuildContext ctx) {
+    final router = GoRouter.maybeOf(ctx);
+    if (router == null) return true;
+    return !router.routerDelegate.currentConfiguration.matches.any(
+      (m) => m.matchedLocation == Routes.macroTrackerLog.name,
+    );
+  }
+
   final LocalNotificationsService? localNotificationsService;
   final BackupRepository? backupRepository;
 
@@ -202,14 +211,7 @@ class MyApp extends StatelessWidget {
                 MediaQuery.sizeOf(context).width,
               );
               return AppHomeNavigationScope(
-                canShowHomeButton: (ctx) {
-                  final router = GoRouter.maybeOf(ctx);
-                  if (router == null) return true;
-                  return !router.routerDelegate.currentConfiguration.matches
-                      .any(
-                        (m) => m.matchedLocation == Routes.macroTrackerLog.name,
-                      );
-                },
+                canShowHomeButton: _canShowHomeButton,
                 child: AppSizesScope(
                   sizes: AppSizes.forScreenSize(screenSize),
                   appBarTokens: AppBarTokens.forScreenSize(screenSize),

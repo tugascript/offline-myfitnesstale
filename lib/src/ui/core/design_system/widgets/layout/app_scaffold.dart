@@ -73,15 +73,14 @@ class AppScaffold extends StatelessWidget {
     localNavigator.popUntil((route) => route.isFirst);
   }
 
-  bool _canPopContext(BuildContext context) {
-    final router = GoRouter.maybeOf(context);
+  bool _canPopContext(BuildContext context, GoRouter? router) {
     if (router != null) {
       return router.canPop();
     }
     return Navigator.of(context).canPop();
   }
 
-  bool _isDeepNavigation(BuildContext context) {
+  bool _isDeepNavigation(BuildContext context, GoRouter? router) {
     final route = ModalRoute.of(context);
     if (route == null || route.isFirst) {
       return false;
@@ -91,7 +90,6 @@ class AppScaffold extends StatelessWidget {
         false) {
       return false;
     }
-    final router = GoRouter.maybeOf(context);
     if (router == null) {
       return false;
     }
@@ -122,8 +120,11 @@ class AppScaffold extends StatelessWidget {
     final theme = context.appTheme;
     final sizes = context.appSizes;
     final barTokens = context.appBarTokens;
-    final canGoBack = showBackButton ?? _canPopContext(context);
-    final canGoHome = showHomeButton ?? _isDeepNavigation(context);
+    final router = (showBackButton == null || showHomeButton == null)
+        ? GoRouter.maybeOf(context)
+        : null;
+    final canGoBack = showBackButton ?? _canPopContext(context, router);
+    final canGoHome = showHomeButton ?? _isDeepNavigation(context, router);
     final toolbarHeight = math.max(
       barTokens.height,
       MediaQuery.textScalerOf(context).scale(barTokens.titleFontSize) +
