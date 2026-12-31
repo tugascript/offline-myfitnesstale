@@ -32,15 +32,26 @@ checks remain manual steps in [RELEASE.md](RELEASE.md).
 
 Repository facts at this review:
 
-- 775 Dart source files under `lib/`;
+- 778 Dart source files under `lib/`;
 - 49 SQLite tables (`migrations` created before transactional schema setup, plus 48 domain/backup/draft/seed tables in the frozen v1 create schema, including `cardio_exercise_records`, `workout_set_exercise_targets`, `editor_drafts`, and `seed_packs`);
 - database schema version 1 (44 exported user/app tables);
 - app version `0.1.0+1` (`com.kiwiscript.myfitnesstale`), exact pinned direct dependencies in `pubspec.yaml`, brand icons & light/dark native splash screens generated via `tool/generate_brand_assets.sh`;
 - bundled JSON seed assets under `assets/seeds/` (`equipment.json`, `exercises.json`, `workouts.json`, `workout_plans.json`, `foods.json`, `recipes.json`), loaded via `SeedAssetLoader` and tracked in `seed_packs` (including `source = local_json`);
 - 4 selectable, dependency-aware starter data packs during onboarding (`fitness_library`, `workouts_and_plans`, `foods`, `recipes`), all enabled by default, with an additive-by-name **Starter Data Packs** section in **Profile → Settings** for installing skipped packs or applying pack updates without overwriting user-edited items;
-- 202 host test files and 30 device journey files (plus the shared integration harness and helpers);
+- 203 host test files and 30 device journey files (plus the shared integration harness and helpers);
 - GitHub Actions CI configured in `.github/workflows/ci.yml` (format, analyze, host tests, Android debug APK build);
 - no backend implementation in the current working tree.
+
+## Editor UX & Complex Workout Authoring (`tugascript/editor-ux-and-complex-workouts`)
+
+Resolved four workout and workout-plan editor UX bugs with zero SQLite schema
+changes (schema v1 remains frozen at 49 tables) and zero new dependencies:
+
+- **Fast return to Home**: Added an explicit `Icons.home_outlined` action in `AppScaffold` (`showHomeButton`, `homeEnabled`, `onHome`, `AppScaffold.navigateHome`) rendered on pushed routes at depth ≥ 2 from Home (`pageIndex >= 2` or imperative routes over depth ≥ 1) and nested `openEditorForm` pages. Added `AppHomeNavigationScope` (wired in `lib/my_app.dart` to suppress Home inside `LogNutritionScreen` and its descendants), `EditorWorkspaceController` / `EditorWorkspaceScope` (`EditorWorkspaceHomeBridge`), and `homeResetToken` on `MainNavigationScreen` (passed via `router.go('/', extra: Object())`) so returning Home always resets to tab index `0`. Added draft-aware Home confirmation prompts on `EditorWorkspace`, `DraftFormScaffold`, and nested `openEditorForm` pages (offering honest `"Discard form edits, keep outer draft"` vs `"Discard everything & go Home"` when both nested and outer editors are dirty), and kept the button hidden on active workout sessions, nutrition logging, workout targets, record forms, and profile creation.
+- **Drag-proxy gap fix**: Fixed the white gap overflowing dragged cards in `AppDynamicListInput` on both `ReorderableListView.builder` and `SliverReorderableList` via a transparent `_proxyDecorator` with owner-scoped `_DragProxyScope`, `_SliverDragChildGlobalKey` preserving sliver child `State` across drags, `primary: false` on the box list, uniform `bottom` spacing with an add-button spacer, `ListenableBuilder` outside `AnimatedBuilder`, zero-duration `Material(type: MaterialType.card, surfaceTintColor: Colors.transparent)` for `cardWrapped: true`, and `PhysicalModel` + `DecoratedBox` for `cardWrapped: false`.
+- **Complex workout authoring**: Extended `complex_set_editor_rules.dart`, `AdvancedEditor`, and `AdvancedSetEditor` with single-group `"Clone for exercises…"`, adjacent same-exercise `"Clone all N for exercises…"`, and multi-select mode (`Select` → `"Clone to…"` / `"Duplicate"` / `"Cancel"`). Moved Drop/Pyramid exercise and alternative selection to a top-level shared `ExerciseSelectionButton` + `AlternativeExercisesInput` with locked step sheets and `"Working Set"` / `"Drop N"` / `"Step N"` labels. Added optional `DropWeightCalculatorModal` (`"Weight drops (%)"`) supporting step-by-step compounding vs cumulative reductions, gym-practical rounding (`0.5 kg` / `1.0 lb`), override replacement warnings, and per-step rep preservation.
+- **Uniform delete confirmation + Undo**: Standardized all 9 editor list-item delete paths (`BasicEditor`, `AdvancedEditor`, `AdvancedSetEditor`, `CardioEditor`, `CardioSetEditor`, `WorkoutPlanWeeksEditor`, `PlanBlockMovingCycle` + `PlanBlockOverview`, `PlanBlockFixedSchedule` + `PlanBlockOverview`, `WorkoutPlanDayEditor`) onto `confirmEditorItemDelete` + post-removal `AppDynamicListInput.onDeleted` + one-shot, dispose-safe `EditorUndoSnackBarController` (backed by `AppSnackBar` per-messenger `Expando<int>` token and `clearSnackBars()` without leaking `ScaffoldMessenger` outside `core/design_system/`). Removed obsolete `workout_editor_helpers.dart`.
+- **Tests & Verification**: Added `test/src/widgets/workout_editor_complex_and_delete_test.dart` and expanded `test/src/design_system/design_system_test.dart`, `test/src/widgets/editor_regressions_test.dart`, and `test/src/widgets/editor_workspace_and_plan_overview_test.dart`. Full baseline passed: `dart format` (`0 changed`), `dart analyze` (`No issues found!`), `flutter test` (`1995` passed, `1` skipped, `0` failed, including `design_system_guard_test.dart`), and `git diff --check`.
 
 ## First Public Beta Release Readiness (`tugascript/first-release-readiness`)
 
