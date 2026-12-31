@@ -23,6 +23,10 @@ First public beta release (`0.1.0+1`, `com.kiwiscript.myfitnesstale`).
 - In-app About section in Settings with app version, GPLv3 notice, offline Privacy summary modal, and Open-Source Licenses page.
 - Local-only sanitized crash logs (`Profile → Settings → Diagnostics`) and structured, debug-gated `DatabaseHelper`, migration up/down, and service observability logging.
 
+### Fixed
+- Show a dismiss close icon by default across `AppSnackBar` helpers and `SnackBarThemeData` while preserving drag-down dismissal and explicit opt-out.
+- Added mandatory Muscle Group callout and searchable multi-select `EquipmentSearchModal` (with empty-state inline creation) in `ExerciseForm`, guarded bottom sheets with Standard-to-multi-exercise page promotion in `AdvancedEditor`, and a unified `NestedScrollView` layout in `LogNutritionScreen` preventing Android Quick Add IME focus loss.
+
 ### Security & Privacy
 - Added iOS Privacy Manifest (`ios/Runner/PrivacyInfo.xcprivacy`) declaring Required Reason APIs (`UserDefaults` and file timestamps) and zero tracking/collection.
 - Enabled explicit Android R8 minification and resource shrinking with `android/app/proguard-rules.pro` and fail-closed release signing.

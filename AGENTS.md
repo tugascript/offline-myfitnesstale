@@ -178,7 +178,7 @@ git diff --check
 - `DESIGN_SYSTEM.md` — Design system tokens, 3-layer UI rules, component catalog, and "Need X → Use Y" matrix for humans and AI agents.
 - `UX_GUIDELINES.md` — Mobile UX best practices, live search & debouncing standards, loading/stale/empty/error states, and agent pre-ship checklist.
 - `README.md` — Product overview, architecture orientation, setup, and directory layout (see
-  [How the app is organized](./README.md#how-the-app-is-organized)).
+  [App organization](./README.md#app-organization)).
 - `PROJECT_STATE.md` — Code-grounded capabilities, invariants, known gaps, and test evidence. Update this file whenever
   behavior, schema, or limitations change.
 - `project.md` — Roadmap, delivery priorities, and release criteria.
