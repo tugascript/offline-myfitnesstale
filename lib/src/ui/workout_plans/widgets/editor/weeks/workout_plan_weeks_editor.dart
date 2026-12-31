@@ -301,6 +301,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
         );
       },
       onReorder: (_, _) => _undoSnackBar.dismiss(),
+      onDuplicated: _undoSnackBar.dismiss,
       onChanged: (items) {
         final hadWeeks = _rows.isNotEmpty;
         mutateRows(() {

@@ -248,7 +248,12 @@ Future<T?> openEditorForm<T>(
           child: AppScaffold(
             title: title,
             showBackButton: true,
-            showHomeButton: resolvedBridge != null ? true : null,
+            showHomeButton: resolvedBridge != null
+                ? (AppHomeNavigationScope.maybeOf(formContext)
+                          ?.canShowHomeButton
+                          ?.call(formContext) ??
+                      true)
+                : null,
             homeEnabled: !isNavigatingOut,
             onBack: confirmDiscard,
             onHome: handleGoHome,

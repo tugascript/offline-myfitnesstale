@@ -393,6 +393,7 @@ class _BasicEditorState extends State<BasicEditor>
         );
       },
       onReorder: (_, _) => _undoSnackBar.dismiss(),
+      onDuplicated: _undoSnackBar.dismiss,
       keyBuilder: (row) => ValueKey(row.value.id ?? row.value.internalId),
       itemBuilder: (context, index, row) {
         final item = row.value;

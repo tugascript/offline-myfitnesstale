@@ -301,6 +301,7 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
             ),
             onDeleted: _handleWorkoutDeleted,
             onReorder: (_, _) => _undoSnackBar.dismiss(),
+            onDuplicated: _undoSnackBar.dismiss,
             onAdd: () => _openAddWorkoutPicker(context),
             onChanged: (items) {
               if (items.length > maxWorkoutsPerPlanDay &&

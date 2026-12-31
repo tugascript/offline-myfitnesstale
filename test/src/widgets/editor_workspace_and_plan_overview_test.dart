@@ -1171,6 +1171,10 @@ void main() {
       await pumpUntilFound(tester, find.text('Could not load local draft'));
       expect(find.text('Body'), findsNothing);
       expect(find.text('RETRY'), findsOneWidget);
+      expect(
+        tester.widget<AppScaffold>(find.byType(AppScaffold)).homeEnabled,
+        isTrue,
+      );
 
       await tester.runAsync(() async {
         await db.execute(EditorDraft.tableCreate);
@@ -2352,6 +2356,22 @@ void main() {
 
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
+      expect(week.days.length, 8);
+
+      // Delete a day then duplicate another — Undo snackbar must dismiss so oldIndex cannot shift.
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+      expect(find.text('Day removed'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Duplicate'));
+      await tester.pumpAndSettle();
+      expect(find.text('Day removed'), findsNothing);
       expect(week.days.length, 8);
     },
   );

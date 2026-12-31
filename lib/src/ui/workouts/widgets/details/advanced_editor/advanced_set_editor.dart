@@ -598,6 +598,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         );
       },
       onReorder: (_, _) => _undoSnackBar.dismiss(),
+      onDuplicated: _undoSnackBar.dismiss,
       isLoading: widget.isLoading,
       addEnabled: _addExerciseButtonEnabled(setData),
       addLabel: addLabel,

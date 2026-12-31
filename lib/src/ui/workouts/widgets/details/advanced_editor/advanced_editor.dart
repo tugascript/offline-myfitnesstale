@@ -661,6 +661,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         );
       },
       onReorder: (_, _) => _undoSnackBar.dismiss(),
+      onDuplicated: _undoSnackBar.dismiss,
       onChanged: (items) {
         for (int i = 0; i < items.length; i++) {
           final nextPosition = i + 1;

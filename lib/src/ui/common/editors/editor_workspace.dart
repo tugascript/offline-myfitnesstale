@@ -1033,7 +1033,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           title: widget.title,
           onBack: widget.onBackOverride ?? _leave,
           onHome: () => _leave(goHome: true),
-          homeEnabled: !effectiveDisabled,
+          homeEnabled: !effectiveDisabled || _phase == _Phase.loadFailed,
           showBackButton: true,
           scrollable: false,
           isEntity: true,

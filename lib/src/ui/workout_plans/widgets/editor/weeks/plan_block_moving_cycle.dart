@@ -75,6 +75,7 @@ class PlanBlockMovingCycle extends StatelessWidget {
       onAdd: onAddDay,
       onChanged: onReorder,
       onReorder: (_, _) => onDayReordered?.call(),
+      onDuplicated: onDayReordered,
       duplicate: (row) => rows.createRow(row.value.copy(clearIds: true)),
       confirmDelete: (_) => confirmEditorItemDelete(
         context,

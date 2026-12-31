@@ -231,14 +231,18 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
                               ),
                             ),
                           ),
-                          Text(
-                            _formatGrams(grams),
-                            style: TextStyle(
-                              fontSize: sizes.smallFontSize,
-                              fontWeight: FontWeight.w600,
-                              color: index == 0
-                                  ? colors.textPrimary
-                                  : colors.primaryEmphasis,
+                          SizedBox(width: sizes.quarterSpacing),
+                          Flexible(
+                            child: Text(
+                              _formatGrams(grams),
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontSize: sizes.smallFontSize,
+                                fontWeight: FontWeight.w600,
+                                color: index == 0
+                                    ? colors.textPrimary
+                                    : colors.primaryEmphasis,
+                              ),
                             ),
                           ),
                         ],

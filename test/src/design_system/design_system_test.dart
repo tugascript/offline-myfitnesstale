@@ -2374,6 +2374,7 @@ void main() {
         var items = ['Alpha', 'Beta', 'Gamma'];
         (int, int)? reordered;
         (int, String)? deleted;
+        var duplicatedCount = 0;
 
         await tester.pumpWidget(
           MaterialApp(
@@ -2392,6 +2393,7 @@ void main() {
                     onReorder: (oldIndex, newIndex) =>
                         reordered = (oldIndex, newIndex),
                     onDeleted: (oldIndex, item) => deleted = (oldIndex, item),
+                    onDuplicated: () => duplicatedCount++,
                     onChanged: (next) => setState(() => items = next),
                     itemBuilder: (_, _, item) => Text(item),
                   ),
@@ -2409,7 +2411,23 @@ void main() {
         expect(items, ['Beta', 'Alpha', 'Gamma']);
         expect(reordered, (0, 1));
 
+        // Popup menu Duplicate triggers onDuplicated.
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Duplicate'));
+        await tester.pumpAndSettle();
+        expect(duplicatedCount, 1);
+        expect(items, ['Beta', 'Beta Copy', 'Alpha', 'Gamma']);
+
         // Popup menu Delete invokes onDeleted with freshly removed item & post-await index.
+        await tester.tap(find.byTooltip('Item actions').at(1));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(items, ['Beta', 'Alpha', 'Gamma']);
+        expect(deleted, (1, 'Beta Copy'));
+
+        // Delete original Beta to keep subsequent drag assertions intact.
         await tester.tap(find.byTooltip('Item actions').first);
         await tester.pumpAndSettle();
         await tester.tap(find.text('Delete'));

@@ -100,6 +100,7 @@ class AppDynamicListInput<T> extends StatefulWidget {
   final T Function(T)? duplicate;
   final Future<bool> Function(T)? confirmDelete;
   final void Function(int oldIndex, T item)? onDeleted;
+  final VoidCallback? onDuplicated;
   final List<AppDynamicListMenuAction<T>> Function(int index, T item)?
   extraMenuActions;
   final bool selectionMode;
@@ -133,6 +134,7 @@ class AppDynamicListInput<T> extends StatefulWidget {
     this.duplicate,
     this.confirmDelete,
     this.onDeleted,
+    this.onDuplicated,
     this.extraMenuActions,
     this.selectionMode = false,
     this.isSelected,
@@ -163,6 +165,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   T Function(T)? get duplicate => widget.duplicate;
   Future<bool> Function(T)? get confirmDelete => widget.confirmDelete;
   void Function(int oldIndex, T item)? get onDeleted => widget.onDeleted;
+  VoidCallback? get onDuplicated => widget.onDuplicated;
   List<AppDynamicListMenuAction<T>> Function(int index, T item)?
   get extraMenuActions => widget.extraMenuActions;
   bool get selectionMode => widget.selectionMode;
@@ -287,19 +290,22 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     );
   }
 
+  int _resolveIndex(T item) {
+    final targetKey = _keyForItem(item);
+    final byKey = widget.items.indexWhere(
+      (element) => _keyForItem(element) == targetKey,
+    );
+    if (byKey != -1) return byKey;
+    return widget.items.indexOf(item);
+  }
+
   Future<void> _deleteItem(BuildContext context, T item) async {
     if (_isDeleting || isLoading) return;
     _isDeleting = true;
     try {
-      final targetKey = _keyForItem(item);
       if (confirmDelete != null && !await confirmDelete!(item)) return;
       if (!mounted || widget.isLoading) return;
-      var currentIndex = widget.items.indexWhere(
-        (element) => _keyForItem(element) == targetKey,
-      );
-      if (currentIndex == -1) {
-        currentIndex = widget.items.indexOf(item);
-      }
+      final currentIndex = _resolveIndex(item);
       if (currentIndex == -1) return;
       final next = List<T>.of(widget.items);
       final removed = next.removeAt(currentIndex);
@@ -318,16 +324,17 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     if (isLoading || _isDeleting) return;
     switch (action) {
       case _ListItemAction.duplicate:
-        final currentIndex = items.indexOf(item);
+        final currentIndex = _resolveIndex(item);
         if (currentIndex == -1 || duplicate == null) return;
         final next = List<T>.of(items);
         next.insert(currentIndex + 1, duplicate!(item));
         onChanged(next);
+        onDuplicated?.call();
       case _ListItemAction.delete:
         await _deleteItem(context, item);
       case _ListItemAction.moveUp:
       case _ListItemAction.moveDown:
-        final currentIndex = items.indexOf(item);
+        final currentIndex = _resolveIndex(item);
         if (currentIndex == -1) return;
         final targetIndex =
             currentIndex + (action == _ListItemAction.moveUp ? -1 : 1);
@@ -358,7 +365,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
         iconSize: sizes.iconSm,
         iconColor: isLoading ? colors.disabled : colors.textMuted,
         itemBuilder: (_) {
-          final liveIndex = items.indexOf(item);
+          final liveIndex = _resolveIndex(item);
           latestExtras = liveIndex == -1
               ? const []
               : (extraMenuActions?.call(liveIndex, item) ?? const []);
@@ -408,7 +415,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
               _handleMenuAction(this.context, action, item);
             case _ExtraMenuSelection(:final index):
               if (index < 0 || index >= latestExtras.length) return;
-              final liveIndex = items.indexOf(item);
+              final liveIndex = _resolveIndex(item);
               if (liveIndex == -1) return;
               latestExtras[index].onSelected(this.context, liveIndex, item);
           }
