@@ -18,6 +18,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/repositories/workouts/dtos/workout_set_dto.dart';
 import '../../../../../data/repositories/workouts/inputs/complex_set_exercise_input.dart';
 import '../../../../../data/repositories/workouts/inputs/complex_set_input.dart';
@@ -31,7 +32,7 @@ import '../../../../exercises/view_models/exercise_cubit.dart';
 import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
 import '../editors/exercise_target_editor_data.dart';
-import '../editors/workout_editor_helpers.dart';
+import '../editors/set_exercise_search_modal.dart';
 import '../editors/workout_editor_workspace.dart';
 import '../editors/workout_summary_formatters.dart';
 import './advanced_set_editor.dart';
@@ -80,19 +81,126 @@ class AdvancedEditor extends StatefulWidget {
 
 class _AdvancedEditorState extends State<AdvancedEditor>
     with EditorRowsHost<AdvancedEditor, ComplexSetEditorData> {
+  final _workspaceController = EditorWorkspaceController();
+  final _undoSnackBar = EditorUndoSnackBarController();
   late final _rows = EditorRowsController<ComplexSetEditorData>(
     isInvalid: _isGroupInvalid,
     idOf: (group) => group.internalId,
   );
   bool _isCompleting = false;
+  bool _selectionMode = false;
+  final Set<int> _selectedIds = {};
 
   @override
   EditorRowsController<ComplexSetEditorData> get rows => _rows;
 
   @override
   void dispose() {
+    _undoSnackBar.dispose();
     _rows.dispose();
     super.dispose();
+  }
+
+  void _toggleSelectionMode() {
+    _undoSnackBar.dismiss();
+    setState(() {
+      _selectionMode = !_selectionMode;
+      if (!_selectionMode) {
+        _selectedIds.clear();
+      }
+    });
+  }
+
+  void _exitSelectionMode() {
+    if (!_selectionMode && _selectedIds.isEmpty) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  void _toggleRowSelected(int internalId) {
+    setState(() {
+      if (!_selectedIds.remove(internalId)) {
+        _selectedIds.add(internalId);
+      }
+    });
+  }
+
+  List<int> _selectedIndicesInOrder() {
+    final result = <int>[];
+    for (int i = 0; i < _rows.rows.length; i++) {
+      if (_selectedIds.contains(_rows.rows[i].value.internalId)) {
+        result.add(i);
+      }
+    }
+    return result;
+  }
+
+  bool _canCloneIndices(List<int> indices) {
+    if (indices.isEmpty) return false;
+    final values = _rows.values;
+    return indices.every(
+      (i) =>
+          i >= 0 &&
+          i < values.length &&
+          isCloneableSingleExerciseGroup(values[i]),
+    );
+  }
+
+  Future<void> _cloneGroupIndicesForExercises(List<int> rawIndices) async {
+    final indices = List<int>.of(rawIndices)..sort();
+    if (!_canCloneIndices(indices)) return;
+    _undoSnackBar.dismiss();
+    final templates = [for (final i in indices) _rows.values[i].copy()];
+    final anchorRow = _rows.rows[indices.last];
+    final isLoading = context.read<WorkoutCubit>().state.isLoading;
+
+    final chosen = await showAppModal<List<ExerciseDto>>(
+      context: context,
+      builder: (dialogContext) => SetExerciseSearchModal(
+        isLoading: isLoading || _isCompleting,
+        capacity: 20,
+        title: 'Clone to exercises',
+        confirmLabel: 'Clone selected',
+        onSelected: (exercises) => Navigator.of(dialogContext).pop(exercises),
+        onExerciseSelected: (exercise) =>
+            Navigator.of(dialogContext).pop([exercise]),
+      ),
+    );
+    if (!mounted || chosen == null || chosen.isEmpty) return;
+    final cloned = cloneGroupsForExercises(
+      templateGroups: templates,
+      exercises: chosen,
+    );
+    mutateRows(() {
+      final anchorIdx = _rows.rows.indexOf(anchorRow);
+      var insertAt = anchorIdx >= 0 ? anchorIdx + 1 : _rows.length;
+      for (final group in cloned) {
+        _rows.insertData(insertAt++, group);
+      }
+      _normalizeSetPositions(_rows.values);
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  void _duplicateSelected() {
+    final indices = _selectedIndicesInOrder();
+    if (indices.isEmpty) return;
+    _undoSnackBar.dismiss();
+    final copies = [
+      for (final i in indices) _rows.values[i].copy(clearIds: true),
+    ];
+    mutateRows(() {
+      var insertAt = indices.last + 1;
+      for (final group in copies) {
+        _rows.insertData(insertAt++, group);
+      }
+      _normalizeSetPositions(_rows.values);
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
   }
 
   @override
@@ -294,6 +402,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         style: EditorFormStyle.sheet,
         isNew: isNew,
         guardSheetDismiss: true,
+        workspaceBridge: _workspaceController.bridge,
         builder: (sheetContext, draft, replace) => AdvancedSetEditor(
           setData: draft,
           units: widget.units,
@@ -324,6 +433,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       style: EditorFormStyle.page,
       isNew: isNew,
       initialDirty: initialDirty,
+      workspaceBridge: _workspaceController.bridge,
       builder: (_, draft, replace) => AdvancedSetEditor(
         setData: draft,
         units: widget.units,
@@ -335,6 +445,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
   }
 
   Future<void> _addGroup() async {
+    _undoSnackBar.dismiss();
     final type = await showEditorChoiceModal<WorkoutSetType>(
       context,
       title: 'Add group',
@@ -393,6 +504,67 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     return '$setsText · $restText$exercisesText';
   }
 
+  Widget _buildSelectionBottomBar(BuildContext context, bool disabled) {
+    final sizes = context.appSizes;
+    final colors = context.appColors;
+    final indices = _selectedIndicesInOrder();
+    final canClone = !disabled && _canCloneIndices(indices);
+    final canDuplicate = !disabled && indices.isNotEmpty;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: sizes.viewPadding,
+        vertical: sizes.halfPadding,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${indices.length} selected',
+                  style: TextStyle(
+                    fontSize: sizes.smallFontSize,
+                    fontWeight: FontWeight.w600,
+                    color: colors.textPrimary,
+                  ),
+                ),
+              ),
+              AppTextButton(
+                label: 'Cancel',
+                isDense: true,
+                onPressed: disabled ? null : _exitSelectionMode,
+              ),
+            ],
+          ),
+          SizedBox(height: sizes.quarterSpacing),
+          AppButtonRow(
+            children: [
+              AppElevatedButton(
+                key: const ValueKey('advanced-editor-clone-selected'),
+                label: 'Clone to…',
+                icon: Icons.copy_all,
+                isDense: true,
+                onPressed: canClone
+                    ? () => _cloneGroupIndicesForExercises(indices)
+                    : null,
+              ),
+              AppOutlinedButton(
+                key: const ValueKey('advanced-editor-duplicate-selected'),
+                label: 'Duplicate',
+                icon: Icons.copy,
+                isDense: true,
+                onPressed: canDuplicate ? _duplicateSelected : null,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildGroupsList(bool isBusy) {
     final colors = context.appColors;
 
@@ -400,9 +572,17 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       filled: true,
       asSliver: true,
       cardWrapped: true,
+      selectionMode: _selectionMode,
+      isSelected: (row) => _selectedIds.contains(row.value.internalId),
+      onToggleSelected: (row) => _toggleRowSelected(row.value.internalId),
       itemListenable: (row) => row,
-      itemBorderColor: (row) =>
-          _rows.isRowInvalid(row.value) ? colors.danger : colors.borderSubtle,
+      itemBorderColor: (row) {
+        if (_rows.isRowInvalid(row.value)) return colors.danger;
+        if (_selectionMode && _selectedIds.contains(row.value.internalId)) {
+          return colors.primary;
+        }
+        return colors.borderSubtle;
+      },
       itemAccentColor: (row) => _rows.isRowInvalid(row.value)
           ? colors.danger
           : (row.value.setType != WorkoutSetType.standard
@@ -415,7 +595,72 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       onAdd: _addGroup,
       showAdd: false,
       duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
-      confirmDelete: (_) => confirmDeleteWorkoutItem(context),
+      extraMenuActions: (index, row) {
+        if (!isCloneableSingleExerciseGroup(row.value)) {
+          return const [];
+        }
+        final adjacent = findAdjacentSameExerciseGroupIndices(
+          _rows.values,
+          index,
+        );
+        return [
+          AppDynamicListMenuAction(
+            label: 'Clone for exercises…',
+            icon: Icons.copy_all,
+            onSelected: (_, liveIndex, _) =>
+                _cloneGroupIndicesForExercises([liveIndex]),
+          ),
+          if (adjacent.length >= 2)
+            AppDynamicListMenuAction(
+              label: 'Clone all ${adjacent.length} for exercises…',
+              icon: Icons.layers_outlined,
+              onSelected: (_, liveIndex, _) {
+                final liveAdjacent = findAdjacentSameExerciseGroupIndices(
+                  _rows.values,
+                  liveIndex,
+                );
+                if (liveAdjacent.isNotEmpty) {
+                  _cloneGroupIndicesForExercises(liveAdjacent);
+                }
+              },
+            ),
+        ];
+      },
+      confirmDelete: (_) => confirmEditorItemDelete(
+        context,
+        title: 'Delete set group?',
+        content: 'Remove this set group from the workout?',
+      ),
+      onDeleted: (oldIndex, removedRow) {
+        final snapshot = removedRow.value.copy();
+        if (_rows.isEmpty && _selectionMode) {
+          setState(() {
+            _selectionMode = false;
+            _selectedIds.clear();
+          });
+        }
+        _undoSnackBar.show(
+          context,
+          message: 'Set group removed',
+          onUndo: () {
+            if (!mounted ||
+                _isCompleting ||
+                context.read<WorkoutCubit>().state.isLoading ||
+                _rows.values.any(
+                  (g) =>
+                      g.internalId == snapshot.internalId ||
+                      (snapshot.id != null && g.id == snapshot.id),
+                )) {
+              return;
+            }
+            mutateRows(() {
+              _rows.insertData(oldIndex, snapshot.copy());
+              _normalizeSetPositions(_rows.values);
+            });
+          },
+        );
+      },
+      onReorder: (_, _) => _undoSnackBar.dismiss(),
       onChanged: (items) {
         for (int i = 0; i < items.length; i++) {
           final nextPosition = i + 1;
@@ -423,7 +668,15 @@ class _AdvancedEditorState extends State<AdvancedEditor>
             items[i].value.position = nextPosition;
           }
         }
-        mutateRows(() => _rows.replaceRows(items));
+        mutateRows(() {
+          _rows.replaceRows(items);
+          _selectedIds.removeWhere(
+            (id) => !_rows.values.any((g) => g.internalId == id),
+          );
+          if (_rows.isEmpty && _selectionMode) {
+            _selectionMode = false;
+          }
+        });
       },
       itemBuilder: (context, index, row) {
         final setData = row.value;
@@ -431,12 +684,18 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         return EditorItem<ComplexSetEditorData>.action(
           key: _rows.keyIfFirstInvalid(setData),
           index: index + 1,
+          showChevron: !_selectionMode,
           error: _rows.isRowInvalid(setData)
               ? 'Check exercise and targets'
               : null,
           title: title,
           summary: _formatGroupSummary(setData),
           onTap: (_) async {
+            if (_selectionMode) {
+              _toggleRowSelected(setData.internalId);
+              return;
+            }
+            _undoSnackBar.dismiss();
             final updated = await _openGroupEditor(
               initial: setData.copy(),
               isNew: false,
@@ -460,6 +719,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         final list = _buildGroupsList(isBusy);
 
         return WorkoutEditorWorkspace(
+          controller: _workspaceController,
           workoutId: widget.workoutId,
           draftScope: widget.draftScope,
           revision: widget.revision,
@@ -475,6 +735,22 @@ class _AdvancedEditorState extends State<AdvancedEditor>
           scrollController: _rows.scrollController,
           sectionTitle: 'Set Groups',
           itemCount: _rows.length,
+          sectionTrailingBuilder: (ctx, disabled) => _rows.isEmpty
+              ? const SizedBox.shrink()
+              : AppTextButton(
+                  key: const ValueKey('advanced-editor-select-toggle'),
+                  label: _selectionMode ? 'Done' : 'Select',
+                  isDense: true,
+                  onPressed: disabled ? null : _toggleSelectionMode,
+                ),
+          bottomBarBuilder: _selectionMode ? _buildSelectionBottomBar : null,
+          onBackOverride: _selectionMode ? _exitSelectionMode : null,
+          onBeforeSave: () {
+            _undoSnackBar.dismiss();
+            if (_selectionMode) {
+              _exitSelectionMode();
+            }
+          },
           addLabel: 'Add group',
           onAdd: _addGroup,
           onSave: _onComplete,
@@ -487,11 +763,16 @@ class _AdvancedEditorState extends State<AdvancedEditor>
                         .map((set) => set.toDraft())
                         .toList()
               : null,
-          onRestore: (data) => mutateRows(
-            () => _rows.replaceAll(
-              data.map(ComplexSetEditorData.fromDraft).toList(),
-            ),
-          ),
+          onRestore: (data) {
+            _undoSnackBar.dismiss();
+            mutateRows(() {
+              _rows.replaceAll(
+                data.map(ComplexSetEditorData.fromDraft).toList(),
+              );
+              _selectionMode = false;
+              _selectedIds.clear();
+            });
+          },
           sliver: _rows.isEmpty
               ? const SliverToBoxAdapter(
                   child: AppEmptyState(

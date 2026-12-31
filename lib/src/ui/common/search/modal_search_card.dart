@@ -23,12 +23,14 @@ import 'modal_search_entity_name.dart';
 class ModalSearchCard extends StatelessWidget {
   final String name;
   final bool isFavorite;
+  final bool isSelected;
   final VoidCallback onTap;
 
   const ModalSearchCard({
     super.key,
     required this.name,
     required this.isFavorite,
+    this.isSelected = false,
     required this.onTap,
   });
 
@@ -37,17 +39,26 @@ class ModalSearchCard extends StatelessWidget {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    return AppCard(
-      margin: EdgeInsets.symmetric(vertical: sizes.quarterSpacing),
-      onTap: onTap,
-      child: Row(
-        children: [
-          Expanded(
-            child: ModalSearchEntityName(name: name, isFavorite: isFavorite),
-          ),
-          SizedBox(width: sizes.halfSpacing),
-          Icon(Icons.add, color: colors.primary, size: sizes.iconMd),
-        ],
+    return Semantics(
+      selected: isSelected,
+      button: true,
+      child: AppCard(
+        margin: EdgeInsets.symmetric(vertical: sizes.quarterSpacing),
+        borderColor: isSelected ? colors.primary : null,
+        onTap: onTap,
+        child: Row(
+          children: [
+            Expanded(
+              child: ModalSearchEntityName(name: name, isFavorite: isFavorite),
+            ),
+            SizedBox(width: sizes.halfSpacing),
+            Icon(
+              isSelected ? Icons.check_circle : Icons.add,
+              color: isSelected ? colors.primaryEmphasis : colors.primary,
+              size: sizes.iconMd,
+            ),
+          ],
+        ),
       ),
     );
   }

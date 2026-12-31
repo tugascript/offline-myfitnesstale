@@ -32,6 +32,8 @@ class SetExerciseSearchModal extends StatefulWidget {
   final bool isLoading;
   final MuscleGroup? initialMuscleGroup;
   final ValueChanged<ExerciseDto> onExerciseSelected;
+  final String? title;
+  final String? confirmLabel;
 
   const SetExerciseSearchModal({
     super.key,
@@ -40,6 +42,8 @@ class SetExerciseSearchModal extends StatefulWidget {
     required this.isLoading,
     required this.onExerciseSelected,
     this.initialMuscleGroup,
+    this.title,
+    this.confirmLabel,
   });
 
   @override
@@ -129,8 +133,8 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
 
         return EntitySearchModal(
           title: widget.onSelected == null
-              ? 'Select Exercise'
-              : 'Select exercises (${_selection.length}/${widget.capacity})',
+              ? (widget.title ?? 'Select Exercise')
+              : '${widget.title ?? 'Select exercises'} (${_selection.length}/${widget.capacity})',
           icon: Icons.fitness_center,
           searchForm: Column(
             mainAxisSize: MainAxisSize.min,
@@ -168,7 +172,7 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
                       ),
                       SizedBox(height: sizes.halfSpacing),
                       AppElevatedButton(
-                        label: 'Add selected',
+                        label: widget.confirmLabel ?? 'Add selected',
                         icon: Icons.check,
                         isDense: true,
                         fullWidth: true,
@@ -214,6 +218,7 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
                 child: SetExerciseSearchList(
                   isLoading: showSkeleton,
                   exercises: strengthExercises,
+                  selectedIds: {for (final e in _selection) e.id},
                   onExerciseSelected: (exercise) {
                     if (isParentSaving ||
                         isSearchPending ||
@@ -222,6 +227,13 @@ class _SetExerciseSearchModalState extends State<SetExerciseSearchModal> {
                       return;
                     }
                     if (widget.onSelected != null) {
+                      final existingIndex = _selection.indexWhere(
+                        (e) => e.id == exercise.id,
+                      );
+                      if (existingIndex != -1) {
+                        setState(() => _selection.removeAt(existingIndex));
+                        return;
+                      }
                       if (_selection.length < widget.capacity) {
                         setState(() => _selection.add(exercise));
                       } else {

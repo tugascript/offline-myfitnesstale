@@ -502,8 +502,11 @@ void main() {
           ),
         );
 
-        // 1. Empty Drop set Add Exercise opens single-select SetExerciseSearchModal.
-        await tester.tap(find.text('Add Exercise'));
+        // 1. Empty Drop set surfaces top-level ExerciseSelectionButton and disables Add Drop.
+        expect(find.text('Add Drop'), findsOneWidget);
+        expect(find.byType(ExerciseSelectionButton), findsOneWidget);
+        expect(find.byType(AlternativeExercisesInput), findsNothing);
+        await tester.tap(find.byType(ExerciseSelectionButton));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         final modal = tester.widget<SetExerciseSearchModal>(
@@ -515,12 +518,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(current.exercises, hasLength(1));
         expect(current.exercises.single.exerciseId, 1);
+        expect(find.text('Working Set'), findsOneWidget);
+        expect(find.byType(AlternativeExercisesInput), findsOneWidget);
 
         // Seed alternative + targets on step 1, then add step 2.
         current.exercises.first.alternativeExercises = {
           AlternativeExerciseData(id: 3, name: 'Dumbbell Fly'),
         };
-        await tester.tap(find.text('Add Exercise'));
+        await tester.tap(find.text('Add Drop'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
         expect(find.byType(SetExerciseSearchModal), findsNothing);
@@ -528,8 +533,9 @@ void main() {
         expect(current.exercises[1].exerciseId, 1);
         expect(current.exercises[1].exerciseName, 'Bench Press');
         expect(current.exercises[1].alternativeExercises.map((a) => a.id), [3]);
+        expect(find.text('Drop 1'), findsOneWidget);
 
-        // Give step 2 a target so we can verify changing step 1 clears stale targets.
+        // Give step 2 a target so we can verify changing top-level exercise clears stale targets.
         current.exercises[1].targets = [
           ExerciseTargetEditorData(
             setNumber: null,
@@ -538,35 +544,66 @@ void main() {
           ),
         ];
 
-        // 2. Editing step 2 hides ExerciseSelectionButton & AlternativeExercisesInput.
-        await tester.tap(find.text('Bench Press').at(1));
+        // 2. Editing Drop 1 hides ExerciseSelectionButton & AlternativeExercisesInput inside the sheet.
+        await tester.tap(find.text('Drop 1'));
         await tester.pumpAndSettle();
-        expect(find.byType(SetExerciseEditor), findsOneWidget);
-        expect(find.byType(ExerciseSelectionButton), findsNothing);
-        expect(find.byType(AlternativeExercisesInput), findsNothing);
+        final step2Editor = find.byType(SetExerciseEditor);
+        expect(step2Editor, findsOneWidget);
+        expect(
+          find.descendant(
+            of: step2Editor,
+            matching: find.byType(ExerciseSelectionButton),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: step2Editor,
+            matching: find.byType(AlternativeExercisesInput),
+          ),
+          findsNothing,
+        );
         await tester.tap(find.text('DONE'));
         await tester.pumpAndSettle();
 
-        // 3. Editing step 1 exposes ExerciseSelectionButton & AlternativeExercisesInput,
-        // and changing exercise + alternatives propagates to step 2 (clearing targets).
-        await tester.tap(find.text('Bench Press').first);
+        // 3. Editing Working Set also hides ExerciseSelectionButton & AlternativeExercisesInput
+        // inside the sheet; changing the top-level exercise propagates to Drop 1 and clears targets.
+        await tester.tap(find.text('Working Set'));
         await tester.pumpAndSettle();
-        expect(find.byType(ExerciseSelectionButton), findsOneWidget);
-        expect(find.byType(AlternativeExercisesInput), findsOneWidget);
+        final step1Editor = find.byType(SetExerciseEditor);
+        expect(step1Editor, findsOneWidget);
+        expect(
+          find.descendant(
+            of: step1Editor,
+            matching: find.byType(ExerciseSelectionButton),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: step1Editor,
+            matching: find.byType(AlternativeExercisesInput),
+          ),
+          findsNothing,
+        );
+        await tester.tap(find.text('DONE'));
+        await tester.pumpAndSettle();
 
-        final editor = tester.widget<SetExerciseEditor>(
-          find.byType(SetExerciseEditor),
+        await tester.tap(find.byType(ExerciseSelectionButton));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final topModal = tester.widget<SetExerciseSearchModal>(
+          find.byType(SetExerciseSearchModal),
         );
-        editor.onExerciseChanged!(inclinePress);
+        topModal.onExerciseSelected(inclinePress);
         await tester.pumpAndSettle();
-        final updatedEditor = tester.widget<SetExerciseEditor>(
-          find.byType(SetExerciseEditor),
+
+        final topAlternatives = tester.widget<AlternativeExercisesInput>(
+          find.byType(AlternativeExercisesInput),
         );
-        updatedEditor.onAlternativeExercisesChanged!({
+        topAlternatives.onAlternativesChanged!({
           AlternativeExerciseData(id: 4, name: 'Cable Fly'),
         });
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('DONE'));
         await tester.pumpAndSettle();
 
         expect(current.exercises[0].exerciseId, 2);
@@ -575,6 +612,19 @@ void main() {
         expect(current.exercises[1].alternativeExercises.map((a) => a.id), [4]);
         expect(current.exercises[1].targets, isEmpty);
         expect(current.exercises[1].targetsModified, isTrue);
+
+        // Drain async SQLite selection queries launched by the picker modals.
+        for (int i = 0; i < 10; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 25)),
+          );
+          await tester.pump();
+          if (!exerciseCubit.state.isSelectionLoading &&
+              !exerciseCubit.state.isLoading) {
+            break;
+          }
+        }
+        await tester.pumpAndSettle();
       },
     );
 

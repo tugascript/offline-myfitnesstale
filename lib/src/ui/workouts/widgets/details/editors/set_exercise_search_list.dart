@@ -24,12 +24,14 @@ import '../../../../core/design_system/design_system.dart';
 class SetExerciseSearchList extends StatelessWidget {
   final bool isLoading;
   final List<ExerciseDto> exercises;
+  final Set<int> selectedIds;
   final ValueChanged<ExerciseDto> onExerciseSelected;
 
   const SetExerciseSearchList({
     super.key,
     required this.isLoading,
     required this.exercises,
+    this.selectedIds = const {},
     required this.onExerciseSelected,
   });
 
@@ -45,6 +47,7 @@ class SetExerciseSearchList extends StatelessWidget {
         return ModalSearchCard(
           name: exercise.name,
           isFavorite: exercise.isFavorite,
+          isSelected: selectedIds.contains(exercise.id),
           onTap: () => onExerciseSelected(exercise),
         );
       },
