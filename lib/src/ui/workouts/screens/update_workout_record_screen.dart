@@ -71,6 +71,7 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
         if (workoutState.isLoading) {
           return const AppScaffold(
             title: 'Update Workout Record',
+            showHomeButton: false,
             isEntity: false,
             scrollable: true,
             body: AppSkeleton(
@@ -94,6 +95,7 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
         if (hasNoSets) {
           return AppScaffold(
             title: workout.name,
+            showHomeButton: false,
             isEntity: true,
             scrollable: true,
             body: Padding(
@@ -111,6 +113,7 @@ class _UpdateWorkoutRecordScreenState extends State<UpdateWorkoutRecordScreen> {
 
         return AppScaffold(
           title: workout.name,
+          showHomeButton: false,
           isEntity: true,
           scrollable: true,
           body: Padding(

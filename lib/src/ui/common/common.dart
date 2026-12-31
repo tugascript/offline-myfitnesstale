@@ -39,11 +39,13 @@ export 'controls/favorite_icon_button.dart';
 
 export 'editors/draft_form_scaffold.dart';
 export 'editors/editor_choice_modal.dart';
+export 'editors/editor_delete_helpers.dart';
 export 'editors/editor_draft_metadata_helpers.dart';
 export 'editors/editor_form_route.dart';
 export 'editors/editor_item.dart';
 export 'editors/editor_rows_controller.dart';
 export 'editors/editor_workspace.dart';
+export 'editors/editor_workspace_scope.dart';
 export 'editors/unpublished_editors.dart';
 
 export 'history/chart_point_details_modal.dart';

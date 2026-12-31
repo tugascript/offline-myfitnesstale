@@ -25,6 +25,7 @@ import '../../../view_models/workout_cubit.dart';
 import './workout_draft_metadata.dart';
 
 class WorkoutEditorWorkspace extends StatelessWidget {
+  final EditorWorkspaceController? controller;
   final int workoutId;
   final String? draftScope;
   final int revision;
@@ -39,6 +40,11 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final ValueChanged<Map<String, dynamic>>? restoreMetadata;
   final String sectionTitle;
   final int? itemCount;
+  final Widget Function(BuildContext context, bool disabled)?
+  sectionTrailingBuilder;
+  final Widget Function(BuildContext context, bool disabled)? bottomBarBuilder;
+  final VoidCallback? onBackOverride;
+  final VoidCallback? onBeforeSave;
   final String addLabel;
   final VoidCallback onAdd;
   final Future<bool> Function() onSave;
@@ -52,6 +58,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
 
   const WorkoutEditorWorkspace({
     super.key,
+    this.controller,
     required this.workoutId,
     this.draftScope,
     required this.revision,
@@ -66,6 +73,10 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     this.restoreMetadata,
     required this.sectionTitle,
     this.itemCount,
+    this.sectionTrailingBuilder,
+    this.bottomBarBuilder,
+    this.onBackOverride,
+    this.onBeforeSave,
     required this.addLabel,
     required this.onAdd,
     required this.onSave,
@@ -84,10 +95,15 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     final resolvedScope = draftScope ?? existingWorkoutScope(workoutId);
 
     return EditorWorkspace(
+      controller: controller,
       scope: resolvedScope,
       title: workoutId == 0 ? 'Create Workout' : 'Edit Workout',
       sectionTitle: sectionTitle,
       itemCount: itemCount,
+      sectionTrailingBuilder: sectionTrailingBuilder,
+      bottomBarBuilder: bottomBarBuilder,
+      onBackOverride: onBackOverride,
+      onBeforeSave: onBeforeSave,
       header: header,
       editingHeader: editingHeader,
       autoResume: autoResume,

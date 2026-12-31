@@ -125,6 +125,7 @@ class _ActiveWorkoutPlanScreenState extends State<ActiveWorkoutPlanScreen> {
 
         return AppScaffold(
           title: current.workoutPlan?.name ?? 'Active Workout Plan',
+          homeEnabled: !isBusy,
           isEntity: false,
           actions: [
             ActivePlanAppBarMenu(

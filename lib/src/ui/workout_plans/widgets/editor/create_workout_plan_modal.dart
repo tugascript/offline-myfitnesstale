@@ -115,7 +115,10 @@ class _CreateWorkoutPlanModalState extends State<CreateWorkoutPlanModal> {
       }
       if (!mounted) return;
       final id = cubit.state.selectedWorkoutPlan?.id;
-      Navigator.of(context).pop();
+      final route = ModalRoute.of(context);
+      if (route?.isActive == true && route?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
       if (saved == true && id != null) router.push('/workout-plans/$id');
     } finally {
       if (mounted) {

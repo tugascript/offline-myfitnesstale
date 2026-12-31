@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/design_system/design_system.dart';
 import 'editor_choice_modal.dart';
 import 'editor_draft_session.dart';
+import 'editor_workspace_scope.dart';
 
 enum _DraftRecoveryChoice { resume, discard, leave }
 
@@ -35,11 +36,17 @@ enum _Phase { loading, loadFailed, idle, leaving, saving, closing }
 enum _RestoreOutcome { restored, discarded, left, failed }
 
 class EditorWorkspace extends StatefulWidget {
+  final EditorWorkspaceController? controller;
   final String scope;
   final String title;
   final String addLabel;
   final String? sectionTitle;
   final int? itemCount;
+  final Widget Function(BuildContext context, bool disabled)?
+  sectionTrailingBuilder;
+  final Widget Function(BuildContext context, bool disabled)? bottomBarBuilder;
+  final VoidCallback? onBackOverride;
+  final VoidCallback? onBeforeSave;
   final Widget header;
   final Widget sliver;
   final ScrollController? scrollController;
@@ -64,6 +71,7 @@ class EditorWorkspace extends StatefulWidget {
 
   const EditorWorkspace({
     super.key,
+    this.controller,
     this.metadata,
     this.baselineMetadata,
     this.restoreMetadata,
@@ -71,6 +79,10 @@ class EditorWorkspace extends StatefulWidget {
     this.revision = '',
     this.sectionTitle,
     this.itemCount,
+    this.sectionTrailingBuilder,
+    this.bottomBarBuilder,
+    this.onBackOverride,
+    this.onBeforeSave,
     this.autoResume = false,
     this.isUnpublished = false,
     this.startsDirty = false,
@@ -97,7 +109,8 @@ class EditorWorkspace extends StatefulWidget {
 }
 
 class _EditorWorkspaceState extends State<EditorWorkspace>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver
+    implements EditorWorkspaceHomeBridge {
   static final Logger _logger = Logger('EditorWorkspace');
   late final EditorDraftSession _draft = EditorDraftSession(
     scope: widget.scope,
@@ -114,8 +127,94 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   bool _lastCanPop = true;
 
   bool get _canPop =>
-      (!_dirty && !_draft.hasPending && !widget.busy && _interactive) ||
-      _phase == _Phase.loadFailed;
+      widget.onBackOverride == null &&
+      ((!_dirty &&
+              !_draft.hasPending &&
+              !widget.busy &&
+              !widget.editingHeader &&
+              _interactive) ||
+          _phase == _Phase.loadFailed);
+
+  @override
+  bool get isMounted => mounted && !_disposing;
+
+  @override
+  bool get isInteractive =>
+      isMounted && _interactive && !widget.busy && !widget.editingHeader;
+
+  @override
+  bool get isDirtyOrPending =>
+      _dirty ||
+      _draft.hasPending ||
+      _draft.hasWriteFailure ||
+      _itemsStale ||
+      _metadataStale;
+
+  @override
+  Future<void> leaveToHome(BuildContext dialogContext) =>
+      _leave(goHome: true, dialogContext: dialogContext);
+
+  @override
+  Future<bool> flushDraftForHome(BuildContext feedbackContext) async {
+    if (!isInteractive) return false;
+    final hadPending = _draft.hasPending;
+    _draft.cancelPending();
+    setState(() => _phase = _Phase.leaving);
+    try {
+      _syncSnapshot(scheduleAutosave: false);
+      _materializeSnapshot(notifyUi: false);
+      final flushed = await _draft.flush(
+        _materializePayload(),
+        retryOnFailure: true,
+      );
+      if (flushed) {
+        _phase = _Phase.closing;
+        return true;
+      }
+      if (hadPending || _dirty) {
+        _draft.scheduleLazy(_materializePayload);
+      }
+      if (feedbackContext.mounted) {
+        AppSnackBar.showError(feedbackContext, 'Could not update draft.');
+      } else if (mounted) {
+        AppSnackBar.showError(context, 'Could not update draft.');
+      }
+      return false;
+    } finally {
+      if (mounted && _phase != _Phase.closing) {
+        setState(() => _phase = _Phase.idle);
+      }
+    }
+  }
+
+  @override
+  Future<bool> discardDraftForHome(BuildContext feedbackContext) async {
+    if (!isInteractive) return false;
+    final hadPending = _draft.hasPending;
+    _draft.cancelPending();
+    setState(() => _phase = _Phase.leaving);
+    try {
+      final cleared = await _draft.flush(null, retryOnFailure: false);
+      if (cleared) {
+        _phase = _Phase.closing;
+        return true;
+      }
+      if (hadPending || _dirty) {
+        _draft.scheduleLazy(_materializePayload);
+      }
+      if (feedbackContext.mounted) {
+        AppSnackBar.showError(feedbackContext, 'Could not update draft.');
+      } else if (mounted) {
+        AppSnackBar.showError(context, 'Could not update draft.');
+      }
+      return false;
+    } finally {
+      if (mounted && _phase != _Phase.closing) {
+        setState(() => _phase = _Phase.idle);
+      }
+    }
+  }
+
   late String _baseSnapshot;
   late String _baseHash;
   String? _legacyBaseSnapshot;
@@ -210,7 +309,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
         : Map<String, Object?>.of(widget.baselineMetadata!);
   }
 
-  void _exitEditor() {
+  void _exitEditor({bool goHome = false}) {
+    if (goHome) {
+      _phase = _Phase.closing;
+      AppScaffold.navigateHome(context);
+      return;
+    }
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
       _phase = _Phase.closing;
@@ -315,6 +419,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _legacyBaseHash = _hashSnapshot(legacySnap);
     }
     _dirty = _forceFullSave || _baseSnapshot != _current;
+    widget.controller?.attach(this);
     widget.dataVersion.addListener(_onDataVersionChanged);
     WidgetsBinding.instance.addObserver(this);
     _resume();
@@ -471,6 +576,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void didUpdateWidget(EditorWorkspace old) {
     super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      old.controller?.detach(this);
+      widget.controller?.attach(this);
+    }
     if (old.dataVersion != widget.dataVersion) {
       old.dataVersion.removeListener(_onDataVersionChanged);
       widget.dataVersion.addListener(_onDataVersionChanged);
@@ -486,24 +595,32 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     }
   }
 
-  Future<_LeaveEditorChoice?> _promptLeaveChoice() {
+  Future<_LeaveEditorChoice?> _promptLeaveChoice({
+    required bool goHome,
+    BuildContext? dialogContext,
+  }) {
+    final effectiveContext = (dialogContext != null && dialogContext.mounted)
+        ? dialogContext
+        : context;
     return showEditorChoiceModal<_LeaveEditorChoice>(
-      context,
-      title: 'Leave editor?',
-      message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
-      icon: Icons.exit_to_app,
+      effectiveContext,
+      title: goHome ? 'Go to Home?' : 'Leave editor?',
+      message: goHome
+          ? 'Keep a local draft to resume later, continue editing, or discard your changes.'
+          : 'Keep a local draft to resume later, continue editing, or discard your changes.',
+      icon: goHome ? Icons.home_outlined : Icons.exit_to_app,
       dismissible: false,
-      options: const [
+      options: [
         EditorChoiceOption(
-          label: 'Keep draft and leave',
+          label: goHome ? 'Keep draft & go Home' : 'Keep draft and leave',
           value: _LeaveEditorChoice.keepDraft,
           isPrimary: true,
         ),
-        EditorChoiceOption(
+        const EditorChoiceOption(
           label: 'Continue editing',
           value: _LeaveEditorChoice.continueEditing,
         ),
-        EditorChoiceOption(
+        const EditorChoiceOption(
           label: 'Discard',
           value: _LeaveEditorChoice.discard,
           isDestructive: true,
@@ -518,12 +635,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     _resume();
   }
 
-  Future<void> _leave() async {
+  Future<void> _leave({
+    bool goHome = false,
+    BuildContext? dialogContext,
+  }) async {
     if (_phase == _Phase.loadFailed) {
-      _exitEditor();
+      _exitEditor(goHome: goHome);
       return;
     }
-    if (!_interactive || widget.busy) return;
+    if (!_interactive || widget.busy || widget.editingHeader) return;
     final hadPending = _draft.hasPending;
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
@@ -531,7 +651,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       _syncSnapshot(scheduleAutosave: false);
       _materializeSnapshot(notifyUi: false);
       if (_dirty) {
-        final choice = await _promptLeaveChoice();
+        final choice = await _promptLeaveChoice(
+          goHome: goHome,
+          dialogContext: dialogContext,
+        );
         if (!mounted) return;
         if (choice == null || choice == _LeaveEditorChoice.continueEditing) {
           if (hadPending || _draft.hasPending) {
@@ -545,7 +668,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           retryOnFailure: !isDiscard,
         );
         if (!flushed) {
-          if (mounted) {
+          if (isDiscard && (hadPending || _dirty)) {
+            _draft.scheduleLazy(_materializePayload);
+          }
+          if (dialogContext != null && dialogContext.mounted) {
+            AppSnackBar.showError(dialogContext, 'Could not update draft.');
+          } else if (mounted) {
             AppSnackBar.showError(context, 'Could not update draft.');
           }
           return;
@@ -553,14 +681,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       } else if (hadPending) {
         final cleared = await _draft.flush(null);
         if (!cleared) {
-          if (mounted) {
+          if (dialogContext != null && dialogContext.mounted) {
+            AppSnackBar.showError(dialogContext, 'Could not update draft.');
+          } else if (mounted) {
             AppSnackBar.showError(context, 'Could not update draft.');
           }
           return;
         }
       }
       if (mounted) {
-        _exitEditor();
+        _exitEditor(goHome: goHome);
       }
     } finally {
       if (mounted && _phase != _Phase.closing) {
@@ -571,6 +701,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
 
   Future<void> _save() async {
     if (!_interactive || widget.busy) return;
+    widget.onBeforeSave?.call();
     _draft.cancelPending();
     setState(() => _phase = _Phase.saving);
     try {
@@ -643,6 +774,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   @override
   void dispose() {
     _disposing = true;
+    widget.controller?.detach(this);
     widget.dataVersion.removeListener(_onDataVersionChanged);
     WidgetsBinding.instance.removeObserver(this);
     _draft.dispose();
@@ -676,16 +808,45 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     );
   }
 
-  Widget _buildSectionHeader(AppColorsExtension colors) {
+  Widget _buildSectionHeader(
+    BuildContext context,
+    AppSizes sizes,
+    AppColorsExtension colors,
+    bool effectiveDisabled,
+  ) {
+    final trailingAction = widget.sectionTrailingBuilder?.call(
+      context,
+      effectiveDisabled,
+    );
+    Widget? trailing;
+    if (widget.itemCount != null && trailingAction != null) {
+      trailing = Wrap(
+        spacing: sizes.quarterSpacing,
+        runSpacing: sizes.quarterSpacing,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.end,
+        children: [
+          AppBadge(
+            label: '${widget.itemCount}',
+            color: colors.textSubtle,
+            isCompact: true,
+          ),
+          trailingAction,
+        ],
+      );
+    } else if (widget.itemCount != null) {
+      trailing = AppBadge(
+        label: '${widget.itemCount}',
+        color: colors.textSubtle,
+        isCompact: true,
+      );
+    } else {
+      trailing = trailingAction;
+    }
+
     return AppFormSectionHeader(
       title: widget.sectionTitle!,
-      trailing: widget.itemCount != null
-          ? AppBadge(
-              label: '${widget.itemCount}',
-              color: colors.textSubtle,
-              isCompact: true,
-            )
-          : null,
+      trailing: trailing,
     );
   }
 
@@ -742,6 +903,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     AppSizes sizes,
     AppColorsExtension colors,
     bool disabled,
+    bool effectiveDisabled,
   ) {
     return CustomScrollView(
       controller: widget.scrollController,
@@ -768,7 +930,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 if (widget.sectionTitle != null) ...[
                   SliverToBoxAdapter(
                     key: const ValueKey('editor_section_header'),
-                    child: _buildSectionHeader(colors),
+                    child: _buildSectionHeader(
+                      context,
+                      sizes,
+                      colors,
+                      effectiveDisabled,
+                    ),
                   ),
                   SliverToBoxAdapter(
                     key: const ValueKey('editor_section_gap'),
@@ -777,7 +944,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
                 ],
                 SliverIgnorePointer(
                   key: const ValueKey('editor_sliver_body'),
-                  ignoring: disabled,
+                  ignoring: effectiveDisabled,
                   sliver: widget.sliver,
                 ),
               ] else if (_phase == _Phase.loadFailed)
@@ -830,24 +997,50 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     final sizes = context.appSizes;
     final colors = context.appColors;
     final disabled = widget.busy || !_interactive;
+    final effectiveDisabled = disabled || widget.editingHeader;
     final emphasizeSave = _dirty || widget.startsDirty || widget.isUnpublished;
     _lastWriteFailure = _draft.hasWriteFailure;
     _lastCanPop = _canPop;
 
-    return PopScope(
-      canPop: _lastCanPop,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _leave();
-      },
-      child: AppScaffold(
-        title: widget.title,
-        onBack: _leave,
-        showBackButton: true,
-        scrollable: false,
-        isEntity: true,
-        actions: [_buildSaveAction(sizes, colors, emphasizeSave, disabled)],
-        bottomNavigationBar: _buildBottomAddBar(sizes, colors, disabled),
-        body: _buildSliverBody(sizes, colors, disabled),
+    final bottomBar = widget.bottomBarBuilder != null
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(top: BorderSide(color: colors.divider, width: 1)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: widget.bottomBarBuilder!(context, effectiveDisabled),
+            ),
+          )
+        : _buildBottomAddBar(sizes, colors, disabled);
+
+    return EditorWorkspaceScope(
+      bridge: this,
+      hasDirtyNestedAncestor: false,
+      child: PopScope(
+        canPop: _lastCanPop,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          final backOverride = widget.onBackOverride;
+          if (backOverride != null) {
+            backOverride();
+            return;
+          }
+          _leave();
+        },
+        child: AppScaffold(
+          title: widget.title,
+          onBack: widget.onBackOverride ?? _leave,
+          onHome: () => _leave(goHome: true),
+          homeEnabled: !effectiveDisabled,
+          showBackButton: true,
+          scrollable: false,
+          isEntity: true,
+          actions: [_buildSaveAction(sizes, colors, emphasizeSave, disabled)],
+          bottomNavigationBar: bottomBar,
+          body: _buildSliverBody(sizes, colors, disabled, effectiveDisabled),
+        ),
       ),
     );
   }

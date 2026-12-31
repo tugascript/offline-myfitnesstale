@@ -71,6 +71,7 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
         if (workoutState.isLoading) {
           return const AppScaffold(
             title: 'Log Past Workout',
+            showHomeButton: false,
             isEntity: false,
             scrollable: true,
             body: AppSkeleton(
@@ -94,6 +95,7 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
         if (hasNoSets) {
           return AppScaffold(
             title: workout.name,
+            showHomeButton: false,
             isEntity: true,
             scrollable: true,
             body: Padding(
@@ -111,6 +113,7 @@ class _CreateWorkoutRecordScreenState extends State<CreateWorkoutRecordScreen> {
 
         return AppScaffold(
           title: workout.name,
+          showHomeButton: false,
           isEntity: true,
           scrollable: true,
           body: Padding(

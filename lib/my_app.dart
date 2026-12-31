@@ -16,6 +16,7 @@
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,7 +37,8 @@ import 'src/data/repositories/workouts/workout_record_repository.dart';
 import 'src/data/repositories/workouts/workout_repository.dart';
 import 'src/data/services/notifications/local_notifications_service.dart';
 import 'src/routing/app_router.dart';
-import 'src/ui/core/design_system/tokens/app_sizes.dart';
+import 'src/routing/routes.dart';
+import 'src/ui/core/design_system/design_system.dart';
 import 'src/ui/core/themes/theme_generator.dart';
 import 'src/ui/core/view_models/editor_draft_cubit.dart';
 import 'src/ui/exercises/view_models/exercise_cubit.dart';
@@ -199,10 +201,20 @@ class MyApp extends StatelessWidget {
               final screenSize = AppScreenSize.fromWidth(
                 MediaQuery.sizeOf(context).width,
               );
-              return AppSizesScope(
-                sizes: AppSizes.forScreenSize(screenSize),
-                appBarTokens: AppBarTokens.forScreenSize(screenSize),
-                child: child ?? const SizedBox.shrink(),
+              return AppHomeNavigationScope(
+                canShowHomeButton: (ctx) {
+                  final router = GoRouter.maybeOf(ctx);
+                  if (router == null) return true;
+                  return !router.routerDelegate.currentConfiguration.matches
+                      .any(
+                        (m) => m.matchedLocation == Routes.macroTrackerLog.name,
+                      );
+                },
+                child: AppSizesScope(
+                  sizes: AppSizes.forScreenSize(screenSize),
+                  appBarTokens: AppBarTokens.forScreenSize(screenSize),
+                  child: child ?? const SizedBox.shrink(),
+                ),
               );
             },
           );

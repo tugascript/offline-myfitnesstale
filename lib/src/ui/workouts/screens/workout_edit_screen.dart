@@ -231,6 +231,7 @@ class _WorkoutEditScreenState extends State<WorkoutEditScreen> {
     return AppScaffold(
       title: 'Edit Workout',
       showBackButton: true,
+      homeEnabled: false,
       isEntity: true,
       scrollable: true,
       body: AppSkeleton(

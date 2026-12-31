@@ -119,7 +119,11 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       _allowPop ||
       _lifecycle == _DraftLifecycle.completed ||
       (_isUnavailable && !_isActionInFlight) ||
-      (_isEditable && !widget.isDirty && !_isBusy);
+      (_isEditable &&
+          !widget.isDirty &&
+          !_isBusy &&
+          !_draft.isWriting &&
+          !_draft.hasWriteFailure);
 
   void _onDraftStatusChanged() {
     if (mounted && !_disposed) {
@@ -515,7 +519,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     }
   }
 
-  Future<void> _handlePopAttempt() async {
+  Future<void> _handlePopAttempt({bool goHome = false}) async {
     if (_isHandlingPop || _isBusy) return;
     if (_lifecycle == _DraftLifecycle.cleanupPending) {
       setState(() {
@@ -523,33 +527,62 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       });
       return;
     }
-    if (_isUnavailable ||
-        _lifecycle == _DraftLifecycle.completed ||
-        !widget.isDirty) {
+
+    void exitRoute() {
+      if (goHome) {
+        AppScaffold.navigateHome(context);
+      } else {
+        Navigator.of(context).pop();
+      }
+    }
+
+    if (_isUnavailable || _lifecycle == _DraftLifecycle.completed) {
       setState(() => _allowPop = true);
-      if (mounted) Navigator.of(context).maybePop();
+      if (mounted) {
+        if (goHome) {
+          AppScaffold.navigateHome(context);
+        } else {
+          Navigator.of(context).maybePop();
+        }
+      }
       return;
     }
 
     _isHandlingPop = true;
     try {
+      if (!widget.isDirty) {
+        if (_draft.isWriting) {
+          setState(() => _isActionInFlight = true);
+          await _draft.awaitPendingWrites();
+          if (!mounted || _disposed) return;
+          setState(() => _isActionInFlight = false);
+        }
+        if (widget.isDirty || _draft.hasWriteFailure) {
+          if (mounted && !_disposed) setState(() {});
+          return;
+        }
+        setState(() => _allowPop = true);
+        if (mounted) exitRoute();
+        return;
+      }
+
       final choice = await showEditorChoiceModal<_DraftLeaveChoice>(
         context,
-        title: 'Unsaved changes',
+        title: goHome ? 'Go to Home?' : 'Unsaved changes',
         message: 'Save your draft locally to continue later, or discard it?',
-        icon: Icons.edit_note,
+        icon: goHome ? Icons.home_outlined : Icons.edit_note,
         dismissible: true,
-        options: const [
+        options: [
           EditorChoiceOption(
-            label: 'Keep draft and leave',
+            label: goHome ? 'Keep draft & go Home' : 'Keep draft and leave',
             value: _DraftLeaveChoice.keepAndLeave,
             isPrimary: true,
           ),
-          EditorChoiceOption(
+          const EditorChoiceOption(
             label: 'Continue editing',
             value: _DraftLeaveChoice.continueEditing,
           ),
-          EditorChoiceOption(
+          const EditorChoiceOption(
             label: 'Discard',
             value: _DraftLeaveChoice.discard,
             isDestructive: true,
@@ -560,33 +593,40 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       switch (choice) {
         case _DraftLeaveChoice.keepAndLeave:
           if (!_isEditable) return;
+          setState(() => _isActionInFlight = true);
           final flushed = await _draft.flush(widget.encodeDraft());
           if (!mounted || _disposed) return;
           if (!flushed) {
-            setState(() {});
+            setState(() => _isActionInFlight = false);
             return;
           }
-          setState(() => _allowPop = true);
-          Navigator.of(context).pop();
+          setState(() {
+            _isActionInFlight = false;
+            _allowPop = true;
+          });
+          exitRoute();
         case _DraftLeaveChoice.discard:
           if (!_isEditable) return;
+          setState(() => _isActionInFlight = true);
           _draft.cancelPending();
           final cleared = await _draft.flush(null, retryOnFailure: false);
           if (!mounted || _disposed) return;
           if (!cleared) {
             setState(() {
+              _isActionInFlight = false;
               _draftErrorMessage =
                   'Could not discard local draft. Please try again.';
             });
             return;
           }
           setState(() {
+            _isActionInFlight = false;
             _lifecycle = _DraftLifecycle.completed;
             _draftErrorMessage = null;
             _allowPop = true;
           });
           widget.onDraftCleared?.call();
-          Navigator.of(context).pop();
+          exitRoute();
         case _DraftLeaveChoice.continueEditing:
         case null:
           break;
@@ -618,6 +658,10 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       child: AppScaffold(
         title: widget.title,
         showBackButton: true,
+        showHomeButton: _lifecycle == _DraftLifecycle.cleanupPending
+            ? false
+            : null,
+        homeEnabled: _isEditable && !_isBusy,
         scrollable: true,
         onBack: () {
           if (_canPopDirectly) {
@@ -627,6 +671,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
           }
           unawaited(_handlePopAttempt());
         },
+        onHome: () => unawaited(_handlePopAttempt(goHome: true)),
         actions: _lifecycle == _DraftLifecycle.cleanupPending
             ? const []
             : [

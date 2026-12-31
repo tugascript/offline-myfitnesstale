@@ -247,6 +247,7 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
 
         return AppScaffold(
           title: isSkeletonLoading ? 'Workout Plan details' : plan.name,
+          homeEnabled: !isSkeletonLoading && !_isDeleting,
           isEntity: !isSkeletonLoading,
           scrollable: true,
           body: AppSkeleton(
@@ -315,11 +316,19 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                             isDestructive: true,
                             content: 'Are you sure you want to delete this workout plan? This action cannot be undone.',
                             onConfirm: () async {
-                              _isDeleting = true;
+                              if (mounted) {
+                                setState(() => _isDeleting = true);
+                              } else {
+                                _isDeleting = true;
+                              }
                               final deleted = await workoutPlanCubit
                                   .deleteWorkoutPlan(plan.id);
                               if (!deleted) {
-                                _isDeleting = false;
+                                if (mounted) {
+                                  setState(() => _isDeleting = false);
+                                } else {
+                                  _isDeleting = false;
+                                }
                                 return;
                               }
                               await workoutPlanRecordCubit

@@ -311,6 +311,7 @@ class _FoodEditScreenState extends State<FoodEditScreen> {
             return AppScaffold(
               title: 'Edit Food',
               showBackButton: true,
+              homeEnabled: false,
               scrollable: true,
               body: Padding(
                 padding: EdgeInsets.all(context.appSizes.viewPadding),
