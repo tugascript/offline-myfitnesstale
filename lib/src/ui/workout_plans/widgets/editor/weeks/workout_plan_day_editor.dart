@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
@@ -46,8 +48,8 @@ class WorkoutPlanDayEditor extends StatefulWidget {
 }
 
 class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
+  final _undoSnackBar = EditorUndoSnackBarController();
   late WorkoutPlanDayEditorData _workingDay;
-  VoidCallback? _dismissUndoSnackBar;
 
   bool get _canAddWorkout =>
       !_workingDay.isRestDay &&
@@ -61,8 +63,7 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
 
   @override
   void dispose() {
-    _dismissUndoSnackBar?.call();
-    _dismissUndoSnackBar = null;
+    _undoSnackBar.dispose();
     super.dispose();
   }
 
@@ -70,6 +71,9 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
   void didUpdateWidget(covariant WorkoutPlanDayEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.day, widget.day)) {
+      if (oldWidget.day.isRestDay != widget.day.isRestDay) {
+        _undoSnackBar.dismiss();
+      }
       _workingDay = widget.day;
     }
   }
@@ -90,6 +94,9 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
       );
       if (yes != true || !context.mounted) return;
     }
+    if (value) {
+      _undoSnackBar.dismiss();
+    }
     _emitDayChange(
       _workingDay.copyWith(
         isRestDay: value,
@@ -101,6 +108,7 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
 
   Future<void> _openAddWorkoutPicker(BuildContext context) async {
     if (widget.isLoading || !_canAddWorkout) return;
+    _undoSnackBar.dismiss();
 
     final selected = await showAppModal<WorkoutDto>(
       context: context,
@@ -131,56 +139,38 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
     );
   }
 
-  Future<bool> _confirmAndRemoveWorkout(
-    WorkoutPlanWorkoutEditorData entry,
-  ) async {
-    final confirmed = await showAppConfirmationDialog(
-      context: context,
-      title: 'Delete workout?',
-      content: 'Remove this workout from this day?',
-      confirmLabel: 'Delete',
-      isDestructive: true,
-    );
-    if (confirmed != true || !mounted) return false;
-
-    final removedIndex = _workingDay.workouts.indexWhere(
-      (w) => w.internalId == entry.internalId,
-    );
-    final restoreLimit = _workingDay.workouts.length > maxWorkoutsPerPlanDay
-        ? _workingDay.workouts.length
-        : maxWorkoutsPerPlanDay;
-    _dismissUndoSnackBar = AppSnackBar.showInfo(
+  void _handleWorkoutDeleted(int oldIndex, WorkoutPlanWorkoutEditorData entry) {
+    final snapshot = entry.copy();
+    final postDeleteLength = _workingDay.workouts.length;
+    final restoreLimit = math.max(maxWorkoutsPerPlanDay, postDeleteLength + 1);
+    _undoSnackBar.show(
       context,
-      'Workout removed',
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () {
-          _dismissUndoSnackBar = null;
-          if (!mounted ||
-              _workingDay.isRestDay ||
-              _workingDay.workouts.length >= restoreLimit ||
-              _workingDay.workouts.any(
-                (w) => w.internalId == entry.internalId,
-              )) {
-            return;
-          }
-          final restored = entry.copy()
-            ..isOptional = WorkoutPlanScheduleUtils.effectiveOptional(
-              isDayOptional: _workingDay.isOptional,
-              isWorkoutOptional: entry.isOptional,
-            );
-          final nextWorkouts = List<WorkoutPlanWorkoutEditorData>.of(
-            _workingDay.workouts,
+      message: 'Workout removed',
+      onUndo: () {
+        if (!mounted ||
+            widget.isLoading ||
+            _workingDay.isRestDay ||
+            _workingDay.workouts.length >= restoreLimit ||
+            _workingDay.workouts.any(
+              (w) =>
+                  w.internalId == snapshot.internalId ||
+                  (snapshot.id != null && w.id == snapshot.id),
+            )) {
+          return;
+        }
+        final restored = snapshot.copy()
+          ..isOptional = WorkoutPlanScheduleUtils.effectiveOptional(
+            isDayOptional: _workingDay.isOptional,
+            isWorkoutOptional: snapshot.isOptional,
           );
-          final insertIndex = removedIndex < 0
-              ? nextWorkouts.length
-              : removedIndex.clamp(0, nextWorkouts.length);
-          nextWorkouts.insert(insertIndex, restored);
-          _emitDayChange(_workingDay.copyWith(workouts: nextWorkouts));
-        },
-      ),
+        final nextWorkouts = List<WorkoutPlanWorkoutEditorData>.of(
+          _workingDay.workouts,
+        );
+        final insertIndex = oldIndex.clamp(0, nextWorkouts.length);
+        nextWorkouts.insert(insertIndex, restored);
+        _emitDayChange(_workingDay.copyWith(workouts: nextWorkouts));
+      },
     );
-    return true;
   }
 
   Widget _buildWorkoutItem(WorkoutPlanWorkoutEditorData item) {
@@ -304,7 +294,13 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
             keyBuilder: (item) => ValueKey(item.internalId),
             addEnabled: _canAddWorkout,
             duplicate: (item) => item.copy(clearIds: true),
-            confirmDelete: _confirmAndRemoveWorkout,
+            confirmDelete: (_) => confirmEditorItemDelete(
+              context,
+              title: 'Delete workout?',
+              content: 'Remove this workout from this day?',
+            ),
+            onDeleted: _handleWorkoutDeleted,
+            onReorder: (_, _) => _undoSnackBar.dismiss(),
             onAdd: () => _openAddWorkoutPicker(context),
             onChanged: (items) {
               if (items.length > maxWorkoutsPerPlanDay &&

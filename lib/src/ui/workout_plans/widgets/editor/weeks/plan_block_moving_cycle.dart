@@ -30,6 +30,13 @@ class PlanBlockMovingCycle extends StatelessWidget {
   final ValueChanged<List<EditorRowNotifier<WorkoutPlanDayEditorData>>>
   onReorder;
   final void Function(
+    int oldIndex,
+    EditorRowNotifier<WorkoutPlanDayEditorData> removed,
+  )?
+  onDayDeleted;
+  final VoidCallback? onDayReordered;
+  final VoidCallback? onBeforeEditDay;
+  final void Function(
     EditorRowNotifier<WorkoutPlanDayEditorData> row,
     WorkoutPlanDayEditorData updated,
   )
@@ -42,6 +49,9 @@ class PlanBlockMovingCycle extends StatelessWidget {
     required this.advanced,
     required this.onAddDay,
     required this.onReorder,
+    this.onDayDeleted,
+    this.onDayReordered,
+    this.onBeforeEditDay,
     required this.onCommitDay,
   });
 
@@ -64,22 +74,21 @@ class PlanBlockMovingCycle extends StatelessWidget {
       addEnabled: rows.length < maxDays,
       onAdd: onAddDay,
       onChanged: onReorder,
+      onReorder: (_, _) => onDayReordered?.call(),
       duplicate: (row) => rows.createRow(row.value.copy(clearIds: true)),
-      confirmDelete: (_) async =>
-          await showAppConfirmationDialog(
-            context: context,
-            title: 'Delete day?',
-            content: 'Remove this day from the cycle?',
-            confirmLabel: 'Delete',
-            isDestructive: true,
-          ) ??
-          false,
+      confirmDelete: (_) => confirmEditorItemDelete(
+        context,
+        title: 'Delete day?',
+        content: 'Remove this day from the cycle?',
+      ),
+      onDeleted: onDayDeleted,
       itemBuilder: (_, _, row) => PlanBlockDayItem(
         dayNumber: row.value.day,
         current: row.value,
         advanced: advanced,
         moving: true,
         hasError: rows.isRowInvalid(row.value),
+        onBeforeOpen: onBeforeEditDay,
         onCommit: (updated) => onCommitDay(row, updated),
       ),
     );

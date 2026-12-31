@@ -55,6 +55,7 @@ class PlanBlockDayItem extends StatelessWidget {
   final bool moving;
   final bool hasError;
   final ValueChanged<WorkoutPlanDayEditorData> onCommit;
+  final VoidCallback? onBeforeOpen;
   final Map<int, WorkoutPlanDayEditorData>? fixedDaysByNumber;
   final ValueChanged<int>? onCopyToDay;
   final VoidCallback? onDeleteFixedDay;
@@ -67,6 +68,7 @@ class PlanBlockDayItem extends StatelessWidget {
     required this.moving,
     required this.hasError,
     required this.onCommit,
+    this.onBeforeOpen,
     this.fixedDaysByNumber,
     this.onCopyToDay,
     this.onDeleteFixedDay,
@@ -137,7 +139,7 @@ class PlanBlockDayItem extends StatelessWidget {
       badge = null;
     }
 
-    final item = EditorItem<WorkoutPlanDayEditorData>(
+    final item = EditorItem<WorkoutPlanDayEditorData>.action(
       index: moving ? dayNumber : null,
       title: dayLabel,
       trailingBadge: badge,
@@ -146,23 +148,32 @@ class PlanBlockDayItem extends StatelessWidget {
       error: hasError
           ? (current?.validationError ?? 'Choose a workout or mark as Rest Day')
           : null,
-      style: advanced ? EditorFormStyle.page : EditorFormStyle.sheet,
       chevronIcon: current == null ? Icons.add : null,
-      canSubmit: (v) => v.isValidForSubmit,
-      copy: () =>
-          current?.copy() ??
-          WorkoutPlanDayEditorData(
-            day: dayNumber,
-            isRestDay: false,
-            workouts: const [],
+      onTap: (tapContext) async {
+        onBeforeOpen?.call();
+        final result = await openEditorForm<WorkoutPlanDayEditorData>(
+          tapContext,
+          title: dayLabel,
+          initialValue:
+              current?.copy() ??
+              WorkoutPlanDayEditorData(
+                day: dayNumber,
+                isRestDay: false,
+                workouts: const [],
+              ),
+          style: advanced ? EditorFormStyle.page : EditorFormStyle.sheet,
+          canSubmit: (v) => v.isValidForSubmit,
+          builder: (_, value, replace) => WorkoutPlanDayEditor(
+            advanced: advanced,
+            isLoading: false,
+            day: value,
+            onChanged: replace,
           ),
-      form: (_, value, replace) => WorkoutPlanDayEditor(
-        advanced: advanced,
-        isLoading: false,
-        day: value,
-        onChanged: replace,
-      ),
-      commit: onCommit,
+        );
+        if (result != null && tapContext.mounted) {
+          onCommit(result);
+        }
+      },
     );
 
     if (moving || current == null || fixedDaysByNumber == null) {

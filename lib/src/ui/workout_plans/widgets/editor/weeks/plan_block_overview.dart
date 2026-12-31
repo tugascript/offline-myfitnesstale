@@ -50,6 +50,9 @@ class PlanBlockOverview extends StatefulWidget {
 }
 
 class _PlanBlockOverviewState extends State<PlanBlockOverview> {
+  final _undoSnackBar = EditorUndoSnackBarController();
+  bool _isClearingDay = false;
+  int? _lastClearedFixedDayNumber;
   late WorkoutPlanWeekEditorData _week;
   final ValueNotifier<int> _settingsVersion = ValueNotifier<int>(0);
   late final ValueNotifier<int> _cycleLimit = ValueNotifier<int>(
@@ -74,6 +77,8 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
   void didUpdateWidget(covariant PlanBlockOverview oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.week, widget.week) && widget.week != _week) {
+      _undoSnackBar.dismiss();
+      _lastClearedFixedDayNumber = null;
       _week = widget.week;
       if (widget.moving) {
         _movingRows.replaceAll(_orderedDays(_week.days));
@@ -81,6 +86,8 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
       _cycleLimit.value = _cycleLimitFor(_duration);
       _settingsVersion.value++;
     } else if (oldWidget.moving != widget.moving && widget.moving) {
+      _undoSnackBar.dismiss();
+      _lastClearedFixedDayNumber = null;
       _movingRows.replaceAll(_orderedDays(_week.days));
       _cycleLimit.value = _cycleLimitFor(_duration);
     }
@@ -88,6 +95,7 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
 
   @override
   void dispose() {
+    _undoSnackBar.dispose();
     _settingsVersion.dispose();
     _cycleLimit.dispose();
     _movingRows.dispose();
@@ -152,6 +160,10 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
             labelBuilder: (i) => i == 1 ? '1 week' : '$i weeks',
             onChanged: (i) {
               if (i != null) {
+                final nextDuration = i;
+                if (nextDuration != _duration) {
+                  _undoSnackBar.dismiss();
+                }
                 _emitWeek(
                   _week.copyWith(endWeek: _week.startWeek + i - 1),
                   updateSettings: true,
@@ -177,7 +189,124 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     );
   }
 
+  List<WorkoutPlanDayEditorData> _upsertFixedDay(
+    List<WorkoutPlanDayEditorData> currentDays,
+    WorkoutPlanDayEditorData updated,
+  ) {
+    final next = List<WorkoutPlanDayEditorData>.of(currentDays);
+    final idx = next.indexWhere((d) => d.day == updated.day);
+    if (idx == -1) {
+      next.add(updated);
+      next.sort((a, b) => a.day.compareTo(b.day));
+    } else {
+      next[idx] = updated;
+    }
+    return next;
+  }
+
+  Future<void> _confirmAndClearFixedDay(
+    BuildContext context,
+    int dayNumber,
+  ) async {
+    if (_isClearingDay) return;
+    _isClearingDay = true;
+    try {
+      final confirmed = await confirmEditorItemDelete(
+        context,
+        title: 'Clear Day $dayNumber?',
+        content: 'Remove all scheduled workouts from Day $dayNumber?',
+        confirmLabel: 'Clear',
+      );
+      if (!confirmed || !mounted) return;
+      final existingIndex = _week.days.indexWhere((d) => d.day == dayNumber);
+      if (existingIndex == -1) return;
+      final clearedSnapshot = _week.days[existingIndex].copy();
+      final nextDays = _week.days.where((d) => d.day != dayNumber).toList();
+      _lastClearedFixedDayNumber = dayNumber;
+      setState(() {
+        _emitWeek(_week.copyWith(days: nextDays));
+      });
+      if (!context.mounted) return;
+      _undoSnackBar.show(
+        context,
+        message: 'Day $dayNumber cleared',
+        onUndo: () {
+          if (!mounted ||
+              widget.moving ||
+              _week.days.any(
+                (d) =>
+                    d.day == clearedSnapshot.day ||
+                    d.internalId == clearedSnapshot.internalId ||
+                    (clearedSnapshot.id != null && d.id == clearedSnapshot.id),
+              )) {
+            return;
+          }
+          _lastClearedFixedDayNumber = null;
+          final restored = List<WorkoutPlanDayEditorData>.of(_week.days)
+            ..add(clearedSnapshot.copy())
+            ..sort((a, b) => a.day.compareTo(b.day));
+          setState(() {
+            _emitWeek(_week.copyWith(days: restored));
+          });
+        },
+      );
+    } finally {
+      _isClearingDay = false;
+    }
+  }
+
+  void _renumberMovingRows() {
+    for (int i = 0; i < _movingRows.rows.length; i++) {
+      final current = _movingRows.rows[i].value;
+      final expectedDay = i + 1;
+      if (current.day != expectedDay) {
+        _movingRows.rows[i].update(current.copyWith(day: expectedDay));
+      }
+    }
+  }
+
+  void _handleMovingDayDeleted(
+    BuildContext context,
+    int oldIndex,
+    EditorRowNotifier<WorkoutPlanDayEditorData> removedRow,
+  ) {
+    final snapshot = removedRow.value.copy();
+    final capturedDuration = _duration;
+    final postDeleteLength = _movingRows.length;
+    final restoreLimit = math.max(
+      _cycleLimitFor(capturedDuration),
+      postDeleteLength + 1,
+    );
+    _undoSnackBar.show(
+      context,
+      message: 'Day removed',
+      onUndo: () {
+        if (!mounted || !widget.moving) return;
+        final liveLimit = _duration == capturedDuration
+            ? restoreLimit
+            : _cycleLimitFor(_duration);
+        if (_movingRows.length >= liveLimit ||
+            _movingRows.values.any(
+              (d) =>
+                  d.internalId == snapshot.internalId ||
+                  (snapshot.id != null && d.id == snapshot.id),
+            )) {
+          return;
+        }
+        setState(() {
+          _movingRows.insertData(oldIndex, snapshot.copy());
+          _renumberMovingRows();
+        });
+        _emitWeek(
+          _week.copyWith(days: _movingRows.values),
+          updateSettings: true,
+        );
+      },
+    );
+  }
+
   Future<void> _addMovingDay(BuildContext context, int limit) async {
+    _undoSnackBar.dismiss();
     if (_movingRows.length >= limit) {
       AppSnackBar.showError(context, 'Cycle is full.');
       return;
@@ -269,10 +398,46 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
                     child: PlanBlockFixedSchedule(
                       days: _orderedDays(_week.days),
                       advanced: widget.advanced,
+                      onBeforeOpenDay: _undoSnackBar.dismiss,
                       onDaysChanged: (next) {
                         _emitWeek(_week.copyWith(days: next));
                         setState(() {});
                       },
+                      onCommitDay: (updated) {
+                        if (_lastClearedFixedDayNumber == updated.day) {
+                          _undoSnackBar.dismiss();
+                          _lastClearedFixedDayNumber = null;
+                        }
+                        setState(() {
+                          _emitWeek(
+                            _week.copyWith(
+                              days: _upsertFixedDay(_week.days, updated),
+                            ),
+                          );
+                        });
+                      },
+                      onCopyDay: (sourceDay, targetDay) {
+                        final source = _week.days
+                            .where((d) => d.day == sourceDay)
+                            .firstOrNull;
+                        if (source == null) return;
+                        if (_lastClearedFixedDayNumber == targetDay) {
+                          _undoSnackBar.dismiss();
+                          _lastClearedFixedDayNumber = null;
+                        }
+                        final copied = source
+                            .copy(clearIds: true)
+                            .copyWith(day: targetDay);
+                        setState(() {
+                          _emitWeek(
+                            _week.copyWith(
+                              days: _upsertFixedDay(_week.days, copied),
+                            ),
+                          );
+                        });
+                      },
+                      onRequestClearDay: (dayNumber) =>
+                          _confirmAndClearFixedDay(context, dayNumber),
                     ),
                   ),
                 )
@@ -308,6 +473,10 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
                       onAddDay: () => _addMovingDay(context, limit),
                       onReorder: (next) =>
                           _reorderMovingDays(context, limit, next),
+                      onDayDeleted: (oldIndex, removed) =>
+                          _handleMovingDayDeleted(context, oldIndex, removed),
+                      onDayReordered: _undoSnackBar.dismiss,
+                      onBeforeEditDay: _undoSnackBar.dismiss,
                       onCommitDay: (row, updated) {
                         _movingRows.updateRow(row, updated, bumpVersion: false);
                         _emitWeek(_week.copyWith(days: _movingRows.values));

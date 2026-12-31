@@ -75,6 +75,8 @@ class WorkoutPlanWeeksEditor extends StatefulWidget {
 class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
     with EditorRowsHost<WorkoutPlanWeeksEditor, WorkoutPlanWeekEditorData> {
   static final Logger _logger = Logger('WorkoutPlanWeeksEditor');
+  final _workspaceController = EditorWorkspaceController();
+  final _undoSnackBar = EditorUndoSnackBarController();
   late final _rows = EditorRowsController<WorkoutPlanWeekEditorData>(
     isInvalid: (week) => week.isIncompleteFor(widget.scheduleType.isMoving),
     idOf: (week) => week.internalId,
@@ -105,6 +107,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
 
   @override
   void dispose() {
+    _undoSnackBar.dispose();
     _rows.dispose();
     super.dispose();
   }
@@ -194,6 +197,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
   }
 
   Future<void> _openAddBlock(bool effectiveAdvanced) async {
+    _undoSnackBar.dismiss();
     final start = (_rows.lastOrNull?.endWeek ?? 0) + 1;
     final initial = WorkoutPlanWeekEditorData(
       startWeek: start,
@@ -206,6 +210,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       initialValue: initial,
       style: EditorFormStyle.ownedPage,
       isNew: true,
+      workspaceBridge: _workspaceController.bridge,
       builder: (_, draft, replace) => PlanBlockOverview(
         week: draft,
         advanced: effectiveAdvanced,
@@ -263,15 +268,39 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       keyBuilder: (row) => ValueKey(row.value.internalId),
       isLoading: busy,
       duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
-      confirmDelete: (_) async =>
-          await showAppConfirmationDialog(
-            context: context,
-            title: 'Delete block?',
-            content: 'Remove the block and all scheduled days?',
-            confirmLabel: 'Delete',
-            isDestructive: true,
-          ) ??
-          false,
+      confirmDelete: (_) => confirmEditorItemDelete(
+        context,
+        title: 'Delete block?',
+        content: 'Remove the block and all scheduled days?',
+      ),
+      onDeleted: (oldIndex, removedRow) {
+        final snapshot = removedRow.value.copy();
+        final capturedScheduleType = widget.scheduleType;
+        _undoSnackBar.show(
+          context,
+          message: 'Block removed',
+          onUndo: () {
+            if (!mounted ||
+                _isSaving ||
+                context.read<WorkoutPlanCubit>().state.isLoading ||
+                widget.scheduleType != capturedScheduleType ||
+                _rows.values.any(
+                  (w) =>
+                      w.internalId == snapshot.internalId ||
+                      (snapshot.id != null && w.id == snapshot.id),
+                )) {
+              return;
+            }
+            final hadWeeks = _rows.isNotEmpty;
+            mutateRows(() {
+              _rows.insertData(oldIndex, snapshot.copy());
+              _renumberFrom(0);
+            });
+            _notifyMetaChanges(hadWeeks: hadWeeks);
+          },
+        );
+      },
+      onReorder: (_, _) => _undoSnackBar.dismiss(),
       onChanged: (items) {
         final hadWeeks = _rows.isNotEmpty;
         mutateRows(() {
@@ -282,7 +311,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       },
       itemBuilder: (context, index, row) {
         final week = row.value;
-        return EditorItem<WorkoutPlanWeekEditorData>(
+        return EditorItem<WorkoutPlanWeekEditorData>.action(
           key: _rows.keyIfFirstInvalid(week),
           index: index + 1,
           title: week.label,
@@ -291,15 +320,25 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
               : null,
           error: _rows.isRowInvalid(week) ? week.errorMessage : null,
           summary: week.summary(),
-          style: EditorFormStyle.ownedPage,
-          copy: () => week.copy(),
-          form: (_, draft, replace) => PlanBlockOverview(
-            week: draft,
-            advanced: effectiveAdvanced,
-            moving: widget.scheduleType.isMoving,
-            onChanged: replace,
-          ),
-          commit: (updated) => _commitBlock(row, updated),
+          onTap: (_) async {
+            _undoSnackBar.dismiss();
+            final updated = await openEditorForm<WorkoutPlanWeekEditorData>(
+              context,
+              title: week.label,
+              initialValue: week.copy(),
+              style: EditorFormStyle.ownedPage,
+              workspaceBridge: _workspaceController.bridge,
+              builder: (_, draft, replace) => PlanBlockOverview(
+                week: draft,
+                advanced: effectiveAdvanced,
+                moving: widget.scheduleType.isMoving,
+                onChanged: replace,
+              ),
+            );
+            if (updated != null && mounted) {
+              _commitBlock(row, updated);
+            }
+          },
         );
       },
     );
@@ -311,6 +350,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
     final details = widget.creation;
 
     return EditorWorkspace(
+      controller: _workspaceController,
       editingHeader: widget.editingHeader,
       autoResume: widget.autoResume,
       isUnpublished: widget.workoutPlanId == 0,
@@ -338,11 +378,14 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       header: widget.header,
       dataVersion: _rows.dataVersion,
       buildItems: () => [for (final row in _rows.rows) row.value.toDraft()],
-      restore: (rows) =>
-          _replace(rows.map(WorkoutPlanWeekEditorData.fromDraft).toList()),
+      restore: (rows) {
+        _undoSnackBar.dismiss();
+        _replace(rows.map(WorkoutPlanWeekEditorData.fromDraft).toList());
+      },
       add: () => _openAddBlock(effectiveAdvanced),
       addLabel: 'Add block',
       busy: busy,
+      onBeforeSave: _undoSnackBar.dismiss,
       save: () => _savePlan(effectiveAdvanced),
       sliver: _rows.isEmpty
           ? const SliverToBoxAdapter(
@@ -377,6 +420,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
   void didUpdateWidget(covariant WorkoutPlanWeeksEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.scheduleType != widget.scheduleType) {
+      _undoSnackBar.dismiss();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           widget.onRequiresAdvancedChanged?.call(_computeRequiresAdvanced());

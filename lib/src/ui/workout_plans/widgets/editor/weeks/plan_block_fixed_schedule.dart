@@ -26,12 +26,20 @@ class PlanBlockFixedSchedule extends StatelessWidget {
   final List<WorkoutPlanDayEditorData> days;
   final bool advanced;
   final ValueChanged<List<WorkoutPlanDayEditorData>> onDaysChanged;
+  final ValueChanged<int>? onRequestClearDay;
+  final VoidCallback? onBeforeOpenDay;
+  final void Function(int sourceDay, int targetDay)? onCopyDay;
+  final ValueChanged<WorkoutPlanDayEditorData>? onCommitDay;
 
   const PlanBlockFixedSchedule({
     super.key,
     required this.days,
     required this.advanced,
     required this.onDaysChanged,
+    this.onRequestClearDay,
+    this.onBeforeOpenDay,
+    this.onCopyDay,
+    this.onCommitDay,
   });
 
   List<WorkoutPlanDayEditorData> _upsertDay(
@@ -77,17 +85,35 @@ class PlanBlockFixedSchedule extends StatelessWidget {
                   daysByNumber[dayNumber] != null &&
                   daysByNumber[dayNumber]!.isIncomplete,
               fixedDaysByNumber: daysByNumber,
-              onCommit: (v) => onDaysChanged(_upsertDay(days, v)),
-              onCopyToDay: (targetDay) => onDaysChanged(
-                _upsertDay(
-                  days,
-                  daysByNumber[dayNumber]!
-                      .copy(clearIds: true)
-                      .copyWith(day: targetDay),
-                ),
-              ),
-              onDeleteFixedDay: () =>
-                  onDaysChanged(_removeDay(days, dayNumber)),
+              onBeforeOpen: onBeforeOpenDay,
+              onCommit: (v) {
+                if (onCommitDay != null) {
+                  onCommitDay!(v);
+                } else {
+                  onDaysChanged(_upsertDay(days, v));
+                }
+              },
+              onCopyToDay: (targetDay) {
+                if (onCopyDay != null) {
+                  onCopyDay!(dayNumber, targetDay);
+                } else {
+                  onDaysChanged(
+                    _upsertDay(
+                      days,
+                      daysByNumber[dayNumber]!
+                          .copy(clearIds: true)
+                          .copyWith(day: targetDay),
+                    ),
+                  );
+                }
+              },
+              onDeleteFixedDay: () {
+                if (onRequestClearDay != null) {
+                  onRequestClearDay!(dayNumber);
+                } else {
+                  onDaysChanged(_removeDay(days, dayNumber));
+                }
+              },
             ),
           ],
         ],
