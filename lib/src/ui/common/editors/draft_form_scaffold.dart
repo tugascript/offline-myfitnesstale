@@ -528,9 +528,11 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
       return;
     }
 
-    void exitRoute() {
+    void exitRoute({bool maybePop = false}) {
       if (goHome) {
         AppScaffold.navigateHome(context);
+      } else if (maybePop) {
+        Navigator.of(context).maybePop();
       } else {
         Navigator.of(context).pop();
       }
@@ -539,11 +541,7 @@ class _DraftFormScaffoldState extends State<DraftFormScaffold>
     if (_isUnavailable || _lifecycle == _DraftLifecycle.completed) {
       setState(() => _allowPop = true);
       if (mounted) {
-        if (goHome) {
-          AppScaffold.navigateHome(context);
-        } else {
-          Navigator.of(context).maybePop();
-        }
+        exitRoute(maybePop: true);
       }
       return;
     }

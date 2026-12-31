@@ -154,31 +154,38 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   Future<void> leaveToHome(BuildContext dialogContext) =>
       _leave(goHome: true, dialogContext: dialogContext);
 
-  @override
-  Future<bool> flushDraftForHome(BuildContext feedbackContext) async {
+  void _showDraftUpdateError(BuildContext? preferredContext) {
+    if (preferredContext != null && preferredContext.mounted) {
+      AppSnackBar.showError(preferredContext, 'Could not update draft.');
+    } else if (mounted) {
+      AppSnackBar.showError(context, 'Could not update draft.');
+    }
+  }
+
+  Future<bool> _updateDraftForHome(
+    BuildContext feedbackContext, {
+    required bool discard,
+  }) async {
     if (!isInteractive) return false;
     final hadPending = _draft.hasPending;
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
     try {
-      _syncSnapshot(scheduleAutosave: false);
-      _materializeSnapshot(notifyUi: false);
-      final flushed = await _draft.flush(
-        _materializePayload(),
-        retryOnFailure: true,
-      );
-      if (flushed) {
+      String? payload;
+      if (!discard) {
+        _syncSnapshot(scheduleAutosave: false);
+        _materializeSnapshot(notifyUi: false);
+        payload = _materializePayload();
+      }
+      final updated = await _draft.flush(payload, retryOnFailure: !discard);
+      if (updated) {
         _phase = _Phase.closing;
         return true;
       }
       if (hadPending || _dirty) {
         _draft.scheduleLazy(_materializePayload);
       }
-      if (feedbackContext.mounted) {
-        AppSnackBar.showError(feedbackContext, 'Could not update draft.');
-      } else if (mounted) {
-        AppSnackBar.showError(context, 'Could not update draft.');
-      }
+      _showDraftUpdateError(feedbackContext);
       return false;
     } finally {
       if (mounted && _phase != _Phase.closing) {
@@ -188,32 +195,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   @override
-  Future<bool> discardDraftForHome(BuildContext feedbackContext) async {
-    if (!isInteractive) return false;
-    final hadPending = _draft.hasPending;
-    _draft.cancelPending();
-    setState(() => _phase = _Phase.leaving);
-    try {
-      final cleared = await _draft.flush(null, retryOnFailure: false);
-      if (cleared) {
-        _phase = _Phase.closing;
-        return true;
-      }
-      if (hadPending || _dirty) {
-        _draft.scheduleLazy(_materializePayload);
-      }
-      if (feedbackContext.mounted) {
-        AppSnackBar.showError(feedbackContext, 'Could not update draft.');
-      } else if (mounted) {
-        AppSnackBar.showError(context, 'Could not update draft.');
-      }
-      return false;
-    } finally {
-      if (mounted && _phase != _Phase.closing) {
-        setState(() => _phase = _Phase.idle);
-      }
-    }
-  }
+  Future<bool> flushDraftForHome(BuildContext feedbackContext) =>
+      _updateDraftForHome(feedbackContext, discard: false);
+
+  @override
+  Future<bool> discardDraftForHome(BuildContext feedbackContext) =>
+      _updateDraftForHome(feedbackContext, discard: true);
 
   late String _baseSnapshot;
   late String _baseHash;
@@ -605,9 +592,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     return showEditorChoiceModal<_LeaveEditorChoice>(
       effectiveContext,
       title: goHome ? 'Go to Home?' : 'Leave editor?',
-      message: goHome
-          ? 'Keep a local draft to resume later, continue editing, or discard your changes.'
-          : 'Keep a local draft to resume later, continue editing, or discard your changes.',
+      message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
       icon: goHome ? Icons.home_outlined : Icons.exit_to_app,
       dismissible: false,
       options: [
@@ -671,21 +656,13 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           if (isDiscard && (hadPending || _dirty)) {
             _draft.scheduleLazy(_materializePayload);
           }
-          if (dialogContext != null && dialogContext.mounted) {
-            AppSnackBar.showError(dialogContext, 'Could not update draft.');
-          } else if (mounted) {
-            AppSnackBar.showError(context, 'Could not update draft.');
-          }
+          _showDraftUpdateError(dialogContext);
           return;
         }
       } else if (hadPending) {
         final cleared = await _draft.flush(null);
         if (!cleared) {
-          if (dialogContext != null && dialogContext.mounted) {
-            AppSnackBar.showError(dialogContext, 'Could not update draft.');
-          } else if (mounted) {
-            AppSnackBar.showError(context, 'Could not update draft.');
-          }
+          _showDraftUpdateError(dialogContext);
           return;
         }
       }
@@ -818,31 +795,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       context,
       effectiveDisabled,
     );
-    Widget? trailing;
-    if (widget.itemCount != null && trailingAction != null) {
-      trailing = Wrap(
-        spacing: sizes.quarterSpacing,
-        runSpacing: sizes.quarterSpacing,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        alignment: WrapAlignment.end,
-        children: [
-          AppBadge(
+    final countBadge = widget.itemCount != null
+        ? AppBadge(
             label: '${widget.itemCount}',
             color: colors.textSubtle,
             isCompact: true,
-          ),
-          trailingAction,
-        ],
-      );
-    } else if (widget.itemCount != null) {
-      trailing = AppBadge(
-        label: '${widget.itemCount}',
-        color: colors.textSubtle,
-        isCompact: true,
-      );
-    } else {
-      trailing = trailingAction;
-    }
+          )
+        : null;
+    final Widget? trailing = (countBadge != null && trailingAction != null)
+        ? Wrap(
+            spacing: sizes.quarterSpacing,
+            runSpacing: sizes.quarterSpacing,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.end,
+            children: [countBadge, trailingAction],
+          )
+        : (countBadge ?? trailingAction);
 
     return AppFormSectionHeader(
       title: widget.sectionTitle!,

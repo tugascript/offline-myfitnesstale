@@ -316,19 +316,13 @@ class _WorkoutPlanDetailScreenState extends State<WorkoutPlanDetailScreen> {
                             isDestructive: true,
                             content: 'Are you sure you want to delete this workout plan? This action cannot be undone.',
                             onConfirm: () async {
-                              if (mounted) {
-                                setState(() => _isDeleting = true);
-                              } else {
-                                _isDeleting = true;
-                              }
+                              _isDeleting = true;
+                              if (mounted) setState(() {});
                               final deleted = await workoutPlanCubit
                                   .deleteWorkoutPlan(plan.id);
                               if (!deleted) {
-                                if (mounted) {
-                                  setState(() => _isDeleting = false);
-                                } else {
-                                  _isDeleting = false;
-                                }
+                                _isDeleting = false;
+                                if (mounted) setState(() {});
                                 return;
                               }
                               await workoutPlanRecordCubit

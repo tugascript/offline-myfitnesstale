@@ -131,9 +131,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
   bool _isSingleExercisePickerSetType(WorkoutSetType type) =>
       type == WorkoutSetType.standard || _isSharedExerciseSetType(type);
 
-  void _syncSharedExercise(ComplexSetEditorData setData) =>
-      syncSharedExercise(setData);
-
   Widget _buildExerciseEditor(
     ComplexSetEditorData setData,
     int index,
@@ -286,7 +283,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       step1.alternativeExercises = Set<AlternativeExerciseData>.from(
         step1.alternativeExercises,
       )..removeWhere((alt) => alt.id == value.id);
-      _syncSharedExercise(next);
+      syncSharedExercise(next);
     });
   }
 
@@ -325,7 +322,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               _emitSetChange((next) {
                 if (next.exercises.isEmpty) return;
                 next.exercises.first.alternativeExercises = alternatives;
-                _syncSharedExercise(next);
+                syncSharedExercise(next);
               });
             },
           ),
@@ -446,7 +443,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               _undoSnackBar.dismiss();
               final nextSet = _workingSetData.copy();
               nextSet.setType = setType;
-              _syncSharedExercise(nextSet);
+              syncSharedExercise(nextSet);
               setState(() => _setTypeResetCount++);
               widget.onPromoteToPage!(nextSet);
               return;
@@ -454,7 +451,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
             _undoSnackBar.dismiss();
             _emitSetChange((setData) {
               setData.setType = setType;
-              _syncSharedExercise(setData);
+              syncSharedExercise(setData);
             });
           },
           filled: true,
@@ -592,7 +589,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               final insertIdx = oldIndex.clamp(0, next.exercises.length);
               next.exercises.insert(insertIdx, restored);
               _normalizeExercisePositions(next.exercises);
-              _syncSharedExercise(next);
+              syncSharedExercise(next);
             });
           },
         );
@@ -628,7 +625,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               if (targetIndex != -1) {
                 group.exercises[targetIndex] = entry;
                 if (targetIndex == 0) {
-                  _syncSharedExercise(group);
+                  syncSharedExercise(group);
                 }
               }
             });

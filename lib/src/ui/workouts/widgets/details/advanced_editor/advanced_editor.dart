@@ -148,6 +148,18 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     );
   }
 
+  void _insertGroupsAfter(int insertAt, List<ComplexSetEditorData> groups) {
+    var cursor = insertAt;
+    mutateRows(() {
+      for (final group in groups) {
+        _rows.insertData(cursor++, group);
+      }
+      _normalizeSetPositions(_rows.values);
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+  }
+
   Future<void> _cloneGroupIndicesForExercises(List<int> rawIndices) async {
     final indices = List<int>.of(rawIndices)..sort();
     if (!_canCloneIndices(indices)) return;
@@ -173,16 +185,8 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       templateGroups: templates,
       exercises: chosen,
     );
-    mutateRows(() {
-      final anchorIdx = _rows.rows.indexOf(anchorRow);
-      var insertAt = anchorIdx >= 0 ? anchorIdx + 1 : _rows.length;
-      for (final group in cloned) {
-        _rows.insertData(insertAt++, group);
-      }
-      _normalizeSetPositions(_rows.values);
-      _selectionMode = false;
-      _selectedIds.clear();
-    });
+    final anchorIdx = _rows.rows.indexOf(anchorRow);
+    _insertGroupsAfter(anchorIdx >= 0 ? anchorIdx + 1 : _rows.length, cloned);
   }
 
   void _duplicateSelected() {
@@ -192,15 +196,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     final copies = [
       for (final i in indices) _rows.values[i].copy(clearIds: true),
     ];
-    mutateRows(() {
-      var insertAt = indices.last + 1;
-      for (final group in copies) {
-        _rows.insertData(insertAt++, group);
-      }
-      _normalizeSetPositions(_rows.values);
-      _selectionMode = false;
-      _selectedIds.clear();
-    });
+    _insertGroupsAfter(indices.last + 1, copies);
   }
 
   @override

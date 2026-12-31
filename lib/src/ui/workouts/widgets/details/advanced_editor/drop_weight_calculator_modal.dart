@@ -87,24 +87,16 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
         : Converters.kgToGrams(parsed);
   }
 
-  double? _parsePercent(TextEditingController controller) {
+  ({double? value, String? error}) _validatePercent(
+    TextEditingController controller,
+  ) {
     final text = controller.text.trim();
-    if (text.isEmpty) return null;
+    if (text.isEmpty) return (value: null, error: 'Required');
     final parsed = double.tryParse(text);
     if (parsed == null || !parsed.isFinite || parsed < 0 || parsed > 100) {
-      return null;
+      return (value: null, error: '0–100%');
     }
-    return parsed;
-  }
-
-  String? _percentError(TextEditingController controller) {
-    final text = controller.text.trim();
-    if (text.isEmpty) return 'Required';
-    final parsed = double.tryParse(text);
-    if (parsed == null || !parsed.isFinite || parsed < 0 || parsed > 100) {
-      return '0–100%';
-    }
-    return null;
+    return (value: parsed, error: null);
   }
 
   String _formatGrams(int grams) {
@@ -120,15 +112,15 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
     final colors = context.appColors;
 
     final workingGrams = _parseWorkingWeightGrams();
-    final parsedPercents = [
-      for (final c in _percentControllers) _parsePercent(c),
+    final percentResults = [
+      for (final c in _percentControllers) _validatePercent(c),
     ];
-    final allPercentsValid = parsedPercents.every((p) => p != null);
+    final allPercentsValid = percentResults.every((r) => r.value != null);
     final canApply = workingGrams > 0 && allPercentsValid;
     final previewWeights = canApply
         ? computeDropWeightsGrams(
             workingWeightGrams: workingGrams,
-            dropPercents: [for (final p in parsedPercents) p!],
+            dropPercents: [for (final r in percentResults) r.value!],
             units: widget.units,
             compounding: _compounding,
           )
@@ -177,7 +169,7 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
                   hintText: '0–100',
                   filled: true,
                   autovalidateMode: AutovalidateMode.always,
-                  validator: (_) => _percentError(controller),
+                  validator: (_) => percentResults[index].error,
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),

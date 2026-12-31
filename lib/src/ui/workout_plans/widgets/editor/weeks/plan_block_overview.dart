@@ -189,6 +189,16 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     );
   }
 
+  void _applyFixedDay(WorkoutPlanDayEditorData updated) {
+    if (_lastClearedFixedDayNumber == updated.day) {
+      _undoSnackBar.dismiss();
+      _lastClearedFixedDayNumber = null;
+    }
+    setState(() {
+      _emitWeek(_week.copyWith(days: _upsertFixedDay(_week.days, updated)));
+    });
+  }
+
   List<WorkoutPlanDayEditorData> _upsertFixedDay(
     List<WorkoutPlanDayEditorData> currentDays,
     WorkoutPlanDayEditorData updated,
@@ -399,42 +409,15 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
                       days: _orderedDays(_week.days),
                       advanced: widget.advanced,
                       onBeforeOpenDay: _undoSnackBar.dismiss,
-                      onDaysChanged: (next) {
-                        _emitWeek(_week.copyWith(days: next));
-                        setState(() {});
-                      },
-                      onCommitDay: (updated) {
-                        if (_lastClearedFixedDayNumber == updated.day) {
-                          _undoSnackBar.dismiss();
-                          _lastClearedFixedDayNumber = null;
-                        }
-                        setState(() {
-                          _emitWeek(
-                            _week.copyWith(
-                              days: _upsertFixedDay(_week.days, updated),
-                            ),
-                          );
-                        });
-                      },
+                      onCommitDay: _applyFixedDay,
                       onCopyDay: (sourceDay, targetDay) {
                         final source = _week.days
                             .where((d) => d.day == sourceDay)
                             .firstOrNull;
                         if (source == null) return;
-                        if (_lastClearedFixedDayNumber == targetDay) {
-                          _undoSnackBar.dismiss();
-                          _lastClearedFixedDayNumber = null;
-                        }
-                        final copied = source
-                            .copy(clearIds: true)
-                            .copyWith(day: targetDay);
-                        setState(() {
-                          _emitWeek(
-                            _week.copyWith(
-                              days: _upsertFixedDay(_week.days, copied),
-                            ),
-                          );
-                        });
+                        _applyFixedDay(
+                          source.copy(clearIds: true).copyWith(day: targetDay),
+                        );
                       },
                       onRequestClearDay: (dayNumber) =>
                           _confirmAndClearFixedDay(context, dayNumber),

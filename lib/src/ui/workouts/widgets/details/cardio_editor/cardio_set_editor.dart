@@ -299,35 +299,7 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
               : () => _openAddExerciseModal(context),
         );
       }
-      final editor = CardioSetExerciseEditor(
-        exerciseData: setData.exercises.first,
-        setType: setData.setType,
-        isLoading: widget.isLoading,
-        onExerciseChanged: (exercise) {
-          _updateExerciseAtIndex(0, (target) {
-            _applyExerciseDto(target, exercise);
-          });
-        },
-        onModeChanged: (mode) {
-          _updateExerciseAtIndex(0, (target) {
-            if (target.mode == mode) return;
-            target.mode = mode;
-            target.quantity = mode == CardioBaseMode.time
-                ? _defaultTimeQuantitySecs
-                : _defaultUnitsQuantity;
-          });
-        },
-        onQuantityChanged: (quantity) {
-          _updateExerciseAtIndex(0, (target) {
-            target.quantity = quantity;
-          });
-        },
-        onRestSecsChanged: (restSecs) {
-          _updateExerciseAtIndex(0, (target) {
-            target.restSecs = restSecs;
-          });
-        },
-      );
+      final editor = _buildExerciseEditor(setData, 0, setData.exercises.first);
       return widget.wrapInCard
           ? AppCard(fullWidth: true, child: editor)
           : editor;
@@ -405,36 +377,43 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
           );
         });
       },
-      itemBuilder: (context, index, exerciseData) {
-        return CardioSetExerciseEditor(
-          exerciseData: exerciseData,
-          setType: setData.setType,
-          isLoading: widget.isLoading,
-          onExerciseChanged: (exercise) {
-            _updateExerciseAtIndex(index, (target) {
-              _applyExerciseDto(target, exercise);
-            });
-          },
-          onModeChanged: (mode) {
-            _updateExerciseAtIndex(index, (target) {
-              if (target.mode == mode) return;
-              target.mode = mode;
-              target.quantity = mode == CardioBaseMode.time
-                  ? _defaultTimeQuantitySecs
-                  : _defaultUnitsQuantity;
-            });
-          },
-          onQuantityChanged: (quantity) {
-            _updateExerciseAtIndex(index, (target) {
-              target.quantity = quantity;
-            });
-          },
-          onRestSecsChanged: (restSecs) {
-            _updateExerciseAtIndex(index, (target) {
-              target.restSecs = restSecs;
-            });
-          },
-        );
+      itemBuilder: (context, index, exerciseData) =>
+          _buildExerciseEditor(setData, index, exerciseData),
+    );
+  }
+
+  Widget _buildExerciseEditor(
+    CardioSetEditorData setData,
+    int index,
+    CardioSetExerciseEditorData exerciseData,
+  ) {
+    return CardioSetExerciseEditor(
+      exerciseData: exerciseData,
+      setType: setData.setType,
+      isLoading: widget.isLoading,
+      onExerciseChanged: (exercise) {
+        _updateExerciseAtIndex(index, (target) {
+          _applyExerciseDto(target, exercise);
+        });
+      },
+      onModeChanged: (mode) {
+        _updateExerciseAtIndex(index, (target) {
+          if (target.mode == mode) return;
+          target.mode = mode;
+          target.quantity = mode == CardioBaseMode.time
+              ? _defaultTimeQuantitySecs
+              : _defaultUnitsQuantity;
+        });
+      },
+      onQuantityChanged: (quantity) {
+        _updateExerciseAtIndex(index, (target) {
+          target.quantity = quantity;
+        });
+      },
+      onRestSecsChanged: (restSecs) {
+        _updateExerciseAtIndex(index, (target) {
+          target.restSecs = restSecs;
+        });
       },
     );
   }
