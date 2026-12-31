@@ -22,16 +22,7 @@ import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
 import 'workout_plan_day_editor.dart';
 import 'workout_plan_editor_data.dart';
-
-const List<String> planWeekdayNames = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-];
+import 'workout_plan_editor_rules.dart';
 
 Color? planDayAccentColor(
   AppColorsExtension colors,
@@ -65,7 +56,7 @@ class PlanBlockDayItem extends StatelessWidget {
   final bool hasError;
   final ValueChanged<WorkoutPlanDayEditorData> onCommit;
   final Map<int, WorkoutPlanDayEditorData>? fixedDaysByNumber;
-  final ValueChanged<int>? onCopyToWeekday;
+  final ValueChanged<int>? onCopyToDay;
   final VoidCallback? onDeleteFixedDay;
 
   const PlanBlockDayItem({
@@ -77,7 +68,7 @@ class PlanBlockDayItem extends StatelessWidget {
     required this.hasError,
     required this.onCommit,
     this.fixedDaysByNumber,
-    this.onCopyToWeekday,
+    this.onCopyToDay,
     this.onDeleteFixedDay,
   });
 
@@ -108,7 +99,7 @@ class PlanBlockDayItem extends StatelessWidget {
       onSelected: (action) {
         switch (action) {
           case _CopyToDayAction(:final targetDay):
-            onCopyToWeekday?.call(targetDay);
+            onCopyToDay?.call(targetDay);
           case _DeleteDayAction():
             onDeleteFixedDay?.call();
         }
@@ -120,8 +111,8 @@ class PlanBlockDayItem extends StatelessWidget {
               value: _CopyToDayAction(target),
               child: Text(
                 daysByNumber.containsKey(target)
-                    ? 'Replace ${planWeekdayNames[target - 1]}'
-                    : 'Copy to ${planWeekdayNames[target - 1]}',
+                    ? 'Replace Day $target'
+                    : 'Copy to Day $target',
               ),
             ),
         const PopupMenuDivider(),
@@ -136,16 +127,7 @@ class PlanBlockDayItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
-    final dayLabel = moving
-        ? 'Day $dayNumber'
-        : planWeekdayNames[dayNumber - 1];
-    final initial =
-        current ??
-        WorkoutPlanDayEditorData(
-          day: dayNumber,
-          isRestDay: false,
-          workouts: const [],
-        );
+    final dayLabel = 'Day $dayNumber';
     final Widget? badge;
     if (current != null && current!.isRestDay) {
       badge = AppBadge(label: 'Rest', color: colors.textMuted, isCompact: true);
@@ -161,14 +143,19 @@ class PlanBlockDayItem extends StatelessWidget {
       trailingBadge: badge,
       summary: _formatDaySummary(current),
       isMuted: current == null,
-      error: hasError ? 'Choose a workout or mark as Rest Day' : null,
+      error: hasError
+          ? (current?.validationError ?? 'Choose a workout or mark as Rest Day')
+          : null,
       style: advanced ? EditorFormStyle.page : EditorFormStyle.sheet,
       chevronIcon: current == null ? Icons.add : null,
-      canSubmit: (v) =>
-          v.isRestDay ||
-          (v.workouts.isNotEmpty &&
-              v.workouts.every((w) => w.workoutId != null)),
-      copy: () => initial.copy(),
+      canSubmit: (v) => v.isValidForSubmit,
+      copy: () =>
+          current?.copy() ??
+          WorkoutPlanDayEditorData(
+            day: dayNumber,
+            isRestDay: false,
+            workouts: const [],
+          ),
       form: (_, value, replace) => WorkoutPlanDayEditor(
         advanced: advanced,
         isLoading: false,
@@ -194,7 +181,9 @@ class PlanBlockDayItem extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border(left: BorderSide(color: accentColor, width: 3)),
+        border: BorderDirectional(
+          start: BorderSide(color: accentColor, width: 3),
+        ),
       ),
       child: row,
     );

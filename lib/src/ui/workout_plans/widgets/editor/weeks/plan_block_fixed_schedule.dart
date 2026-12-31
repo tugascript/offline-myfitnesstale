@@ -78,7 +78,7 @@ class PlanBlockFixedSchedule extends StatelessWidget {
                   daysByNumber[dayNumber]!.isIncomplete,
               fixedDaysByNumber: daysByNumber,
               onCommit: (v) => onDaysChanged(_upsertDay(days, v)),
-              onCopyToWeekday: (targetDay) => onDaysChanged(
+              onCopyToDay: (targetDay) => onDaysChanged(
                 _upsertDay(
                   days,
                   daysByNumber[dayNumber]!

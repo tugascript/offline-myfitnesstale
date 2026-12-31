@@ -151,20 +151,24 @@ class WorkoutPlanDayEditorData {
     'workouts': workouts.map((v) => v.toDraft()).toList(),
   };
 
-  factory WorkoutPlanDayEditorData.fromDraft(Map<String, dynamic> map) =>
-      WorkoutPlanDayEditorData(
-        id: map['id'] as int?,
-        day: map['day'] as int,
-        isRestDay: map['isRestDay'] as bool,
-        isOptional: map['isOptional'] as bool,
-        workouts: (map['workouts'] as List)
-            .map(
-              (v) => WorkoutPlanWorkoutEditorData.fromDraft(
-                v as Map<String, dynamic>,
-              ),
-            )
-            .toList(),
-      );
+  factory WorkoutPlanDayEditorData.fromDraft(Map<String, dynamic> map) {
+    final isRestDay = map['isRestDay'] as bool;
+    return WorkoutPlanDayEditorData(
+      id: map['id'] as int?,
+      day: map['day'] as int,
+      isRestDay: isRestDay,
+      isOptional: isRestDay ? false : map['isOptional'] as bool,
+      workouts: isRestDay
+          ? const []
+          : (map['workouts'] as List)
+                .map(
+                  (v) => WorkoutPlanWorkoutEditorData.fromDraft(
+                    v as Map<String, dynamic>,
+                  ),
+                )
+                .toList(),
+    );
+  }
 }
 
 class WorkoutPlanWeekEditorData {

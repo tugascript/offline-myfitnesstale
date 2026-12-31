@@ -17,11 +17,17 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedule_utils.dart';
+import '../../../../../data/repositories/workouts/dtos/workout_dto.dart';
+import '../../../../../data/utils/display_names.dart';
+import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
+import '../workout_search/workout_plan_workout_search_modal.dart';
 import './workout_plan_editor_data.dart';
+import './workout_plan_editor_rules.dart';
 import './workout_plan_workout_row_editor.dart';
 
-class WorkoutPlanDayEditor extends StatelessWidget {
+class WorkoutPlanDayEditor extends StatefulWidget {
   final bool advanced;
   final bool isLoading;
   final WorkoutPlanDayEditorData day;
@@ -35,8 +41,38 @@ class WorkoutPlanDayEditor extends StatelessWidget {
     required this.onChanged,
   });
 
+  @override
+  State<WorkoutPlanDayEditor> createState() => _WorkoutPlanDayEditorState();
+}
+
+class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
+  late WorkoutPlanDayEditorData _workingDay;
+
+  bool get _canAddWorkout =>
+      !_workingDay.isRestDay &&
+      _workingDay.workouts.length < maxWorkoutsPerPlanDay;
+
+  @override
+  void initState() {
+    super.initState();
+    _workingDay = widget.day;
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkoutPlanDayEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.day, widget.day)) {
+      _workingDay = widget.day;
+    }
+  }
+
+  void _emitDayChange(WorkoutPlanDayEditorData next) {
+    _workingDay = next;
+    widget.onChanged(next);
+  }
+
   Future<void> _handleRestDayChanged(BuildContext context, bool value) async {
-    if (value && day.workouts.any((w) => w.workoutId != null)) {
+    if (value && _workingDay.workouts.any((w) => w.workoutId != null)) {
       final yes = await showAppConfirmationDialog(
         context: context,
         title: 'Make this a rest day?',
@@ -46,100 +82,295 @@ class WorkoutPlanDayEditor extends StatelessWidget {
       );
       if (yes != true || !context.mounted) return;
     }
-    onChanged(
-      day.copyWith(
+    _emitDayChange(
+      _workingDay.copyWith(
         isRestDay: value,
-        isOptional: value ? false : day.isOptional,
-        workouts: value ? const [] : day.workouts,
+        isOptional: value ? false : _workingDay.isOptional,
+        workouts: value ? const [] : _workingDay.workouts,
       ),
     );
   }
 
-  Widget _buildWorkoutsSection(AppSizes sizes) {
-    if (!advanced) {
-      return AppCard(
-        fullWidth: true,
-        padding: EdgeInsets.zero,
-        child: WorkoutPlanWorkoutRowEditor(
-          advanced: false,
-          isLoading: isLoading,
-          isDayOptional: day.isOptional,
-          workout:
-              day.workouts.firstOrNull ??
-              WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
-          onChanged: (updatedWorkout) =>
-              onChanged(day.copyWith(workouts: [updatedWorkout])),
-        ),
-      );
-    }
+  Future<void> _openAddWorkoutPicker(BuildContext context) async {
+    if (widget.isLoading || !_canAddWorkout) return;
 
-    return AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
-      filled: true,
-      stackControlsOnCompact: true,
-      items: day.workouts,
-      isLoading: isLoading,
-      addLabel: 'Add Workout',
-      keyBuilder: (item) => ValueKey(item.internalId),
-      addEnabled: day.workouts.length < (advanced ? 3 : 1),
-      onAdd: () => onChanged(
-        day.copyWith(
-          workouts: [
-            ...day.workouts,
-            WorkoutPlanWorkoutEditorData(isOptional: day.isOptional),
-          ],
-        ),
-      ),
-      onChanged: (items) => onChanged(day.copyWith(workouts: List.from(items))),
-      itemBuilder: (context, index, item) {
-        return WorkoutPlanWorkoutRowEditor(
-          advanced: advanced,
-          isLoading: isLoading,
-          isDayOptional: day.isOptional,
-          workout: item,
-          onChanged: (updatedWorkout) {
-            final workouts = List<WorkoutPlanWorkoutEditorData>.from(
-              day.workouts,
-            );
-            workouts[index] = updatedWorkout;
-            onChanged(day.copyWith(workouts: workouts));
+    final selected = await showAppModal<WorkoutDto>(
+      context: context,
+      builder: (dialogContext) {
+        return WorkoutPlanWorkoutSearchModal(
+          isLoading: widget.isLoading,
+          onWorkoutSelected: (workoutDto) {
+            Navigator.of(dialogContext).pop(workoutDto);
           },
         );
       },
     );
+
+    if (!mounted || selected == null || !_canAddWorkout) return;
+
+    _emitDayChange(
+      _workingDay.copyWith(
+        workouts: [
+          ..._workingDay.workouts,
+          WorkoutPlanWorkoutEditorData(
+            workoutId: selected.id,
+            workoutName: selected.name,
+            isCardio: selected.isCardio,
+            isOptional: _workingDay.isOptional,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool> _confirmAndRemoveWorkout(
+    WorkoutPlanWorkoutEditorData entry,
+  ) async {
+    final confirmed = await showAppConfirmationDialog(
+      context: context,
+      title: 'Delete workout?',
+      content: 'Remove this workout from this day?',
+      confirmLabel: 'Delete',
+      isDestructive: true,
+    );
+    if (confirmed != true || !mounted) return false;
+
+    final removedIndex = _workingDay.workouts.indexWhere(
+      (w) => w.internalId == entry.internalId,
+    );
+    AppSnackBar.showInfo(
+      context,
+      'Workout removed',
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () {
+          if (!mounted ||
+              !_canAddWorkout ||
+              _workingDay.workouts.any(
+                (w) => w.internalId == entry.internalId,
+              )) {
+            return;
+          }
+          final restored = entry.copy()
+            ..isOptional = WorkoutPlanScheduleUtils.effectiveOptional(
+              isDayOptional: _workingDay.isOptional,
+              isWorkoutOptional: entry.isOptional,
+            );
+          final nextWorkouts = List<WorkoutPlanWorkoutEditorData>.of(
+            _workingDay.workouts,
+          );
+          final insertIndex = removedIndex < 0
+              ? nextWorkouts.length
+              : removedIndex.clamp(0, nextWorkouts.length);
+          nextWorkouts.insert(insertIndex, restored);
+          _emitDayChange(_workingDay.copyWith(workouts: nextWorkouts));
+        },
+      ),
+    );
+    return true;
+  }
+
+  Widget _buildWorkoutItem(WorkoutPlanWorkoutEditorData item) {
+    final effectiveOptional = WorkoutPlanScheduleUtils.effectiveOptional(
+      isDayOptional: _workingDay.isOptional,
+      isWorkoutOptional: item.isOptional,
+    );
+    final timeLabel = item.timeOfDay != null
+        ? EnumDisplayNames.getTimeOfDayDisplayName(item.timeOfDay!)
+        : 'Anytime';
+
+    return EditorItem<WorkoutPlanWorkoutEditorData>(
+      title: item.workoutName ?? 'Select workout',
+      trailingBadge: effectiveOptional
+          ? const OptionalBadge(isCompact: true)
+          : null,
+      summary: timeLabel,
+      isMuted: item.workoutId == null,
+      error: item.workoutId == null ? 'Choose a workout' : null,
+      style: EditorFormStyle.sheet,
+      guardSheetDismiss: true,
+      canSubmit: (w) => w.workoutId != null,
+      copy: () => item.copy(),
+      form: (_, current, replace) => WorkoutPlanWorkoutRowEditor(
+        advanced: true,
+        isLoading: widget.isLoading,
+        isDayOptional: _workingDay.isOptional,
+        workout: current,
+        onChanged: replace,
+      ),
+      commit: (updated) {
+        final idx = _workingDay.workouts.indexWhere(
+          (w) => w.internalId == item.internalId,
+        );
+        if (idx == -1) return;
+        final next = List<WorkoutPlanWorkoutEditorData>.of(
+          _workingDay.workouts,
+        );
+        next[idx] = updated;
+        _emitDayChange(_workingDay.copyWith(workouts: next));
+      },
+    );
+  }
+
+  Widget _buildWorkoutsSection(BuildContext context) {
+    final colors = context.appColors;
+    final sizes = context.appSizes;
+
+    if (!widget.advanced) {
+      return AppCard(
+        fullWidth: true,
+        borderColor: colors.borderSubtle,
+        child: WorkoutPlanWorkoutRowEditor(
+          advanced: false,
+          isLoading: widget.isLoading,
+          isDayOptional: _workingDay.isOptional,
+          workout:
+              _workingDay.workouts.firstOrNull ??
+              WorkoutPlanWorkoutEditorData(isOptional: _workingDay.isOptional),
+          onChanged: (updatedWorkout) =>
+              _emitDayChange(_workingDay.copyWith(workouts: [updatedWorkout])),
+        ),
+      );
+    }
+
+    final workoutCount = _workingDay.workouts.length;
+    return AppFormSection(
+      wrapInCard: false,
+      title: 'Workouts',
+      icon: Icons.fitness_center,
+      trailing: AppBadge(
+        label: '$workoutCount/$maxWorkoutsPerPlanDay',
+        color: workoutCount > maxWorkoutsPerPlanDay
+            ? colors.danger
+            : colors.textSubtle,
+        isCompact: true,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_workingDay.workouts.isEmpty) ...[
+            AppCard(
+              fullWidth: true,
+              borderColor: colors.borderSubtle,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'No workouts scheduled yet',
+                    style: TextStyle(
+                      fontSize: sizes.fontSize,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textMuted,
+                    ),
+                  ),
+                  SizedBox(height: sizes.quarterSpacing),
+                  Text(
+                    'Tap "Add Workout" below to schedule a workout.',
+                    style: TextStyle(
+                      fontSize: sizes.smallFontSize,
+                      color: colors.textSubtle,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: sizes.halfSpacing),
+          ],
+          AppDynamicListInput<WorkoutPlanWorkoutEditorData>(
+            filled: true,
+            cardWrapped: true,
+            itemBorderColor: (item) =>
+                item.workoutId == null ? colors.danger : colors.borderSubtle,
+            itemAccentColor: (item) =>
+                item.workoutId == null ? colors.danger : null,
+            items: _workingDay.workouts,
+            isLoading: widget.isLoading,
+            addLabel: 'Add Workout',
+            keyBuilder: (item) => ValueKey(item.internalId),
+            addEnabled: _canAddWorkout,
+            duplicate: (item) => item.copy(clearIds: true),
+            confirmDelete: _confirmAndRemoveWorkout,
+            onAdd: () => _openAddWorkoutPicker(context),
+            onChanged: (items) {
+              if (items.length > maxWorkoutsPerPlanDay &&
+                  items.length > _workingDay.workouts.length) {
+                AppSnackBar.showError(
+                  context,
+                  'A day can have at most $maxWorkoutsPerPlanDay workouts.',
+                );
+                return;
+              }
+              _emitDayChange(_workingDay.copyWith(workouts: items));
+            },
+            itemBuilder: (_, _, item) => _buildWorkoutItem(item),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildDayToggles(
+    BuildContext context, {
+    EdgeInsetsGeometry? contentPadding,
+  }) {
+    return [
+      _buildDayToggle(
+        context: context,
+        icon: Icons.snooze,
+        title: 'Rest day',
+        value: _workingDay.isRestDay,
+        contentPadding: contentPadding,
+        onChanged: (value) => _handleRestDayChanged(context, value),
+      ),
+      if (!_workingDay.isRestDay) ...[
+        const AppDivider(height: 1),
+        _buildDayToggle(
+          context: context,
+          icon: Icons.event_available_outlined,
+          title: 'Optional day',
+          value: _workingDay.isOptional,
+          contentPadding: contentPadding,
+          onChanged: (value) => _emitDayChange(
+            _workingDay.copyWith(
+              isOptional: value,
+              workouts: _workingDay.workouts
+                  .map((w) => w.copy()..isOptional = value)
+                  .toList(),
+            ),
+          ),
+        ),
+      ],
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
+    final toggles = _buildDayToggles(
+      context,
+      contentPadding: widget.advanced
+          ? null
+          : EdgeInsets.symmetric(vertical: sizes.quarterPadding),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildDayToggle(
-          context: context,
-          icon: Icons.snooze,
-          title: 'Rest day',
-          value: day.isRestDay,
-          onChanged: (value) => _handleRestDayChanged(context, value),
-        ),
-        if (!day.isRestDay) ...[
-          _buildDayToggle(
-            context: context,
-            icon: Icons.event_available_outlined,
-            title: 'Optional day',
-            value: day.isOptional,
-            onChanged: (value) => onChanged(
-              day.copyWith(
-                isOptional: value,
-                workouts: day.workouts
-                    .map((w) => w.copy()..isOptional = value)
-                    .toList(),
-              ),
-            ),
-          ),
-          SizedBox(height: sizes.halfSpacing),
-          _buildWorkoutsSection(sizes),
+        if (widget.advanced)
+          AppFormSection(
+            title: 'Day Settings',
+            icon: Icons.tune,
+            cardPadding: EdgeInsets.zero,
+            child: Column(mainAxisSize: MainAxisSize.min, children: toggles),
+          )
+        else
+          ...toggles,
+        if (!_workingDay.isRestDay) ...[
+          SizedBox(height: widget.advanced ? sizes.spacing : sizes.halfSpacing),
+          _buildWorkoutsSection(context),
         ],
       ],
     );
@@ -150,25 +381,26 @@ class WorkoutPlanDayEditor extends StatelessWidget {
     required IconData icon,
     required String title,
     required bool value,
+    required EdgeInsetsGeometry? contentPadding,
     required ValueChanged<bool> onChanged,
   }) {
     final theme = context.appTheme;
+    final colors = context.appColors;
     final sizes = context.appSizes;
+    final fgColor = widget.isLoading
+        ? colors.disabled
+        : theme.colorScheme.onSurface;
 
     return AppSwitchTile(
       title: title,
       value: value,
-      enabled: !isLoading,
-      leading: Icon(
-        icon,
-        color: theme.colorScheme.onSurface,
-        size: sizes.iconSm,
-      ),
-      contentPadding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
+      enabled: !widget.isLoading,
+      leading: Icon(icon, color: fgColor, size: sizes.iconSm),
+      contentPadding: contentPadding,
       titleStyle: TextStyle(
         fontSize: sizes.fontSize,
         fontWeight: FontWeight.w500,
-        color: theme.colorScheme.onSurface,
+        color: fgColor,
       ),
       onChanged: onChanged,
     );

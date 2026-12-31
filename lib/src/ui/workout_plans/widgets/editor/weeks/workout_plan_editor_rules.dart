@@ -22,21 +22,28 @@ import '../../../../../data/repositories/workout_plans/utils/workout_plan_schedu
 import '../../../../../data/utils/enums.dart';
 import 'workout_plan_editor_data.dart';
 
-const List<String> _shortWeekdayNames = [
-  'Mon',
-  'Tue',
-  'Wed',
-  'Thu',
-  'Fri',
-  'Sat',
-  'Sun',
-];
+const int maxWorkoutsPerPlanDay = 3;
 
 /// Pure validation and formatting rules for a plan day draft.
 extension WorkoutPlanDayEditorRules on WorkoutPlanDayEditorData {
-  bool get isIncomplete =>
-      !isRestDay &&
-      (workouts.isEmpty || workouts.any((w) => w.workoutId == null));
+  bool get isValidForSubmit => validationError == null;
+
+  bool get isIncomplete => !isValidForSubmit;
+
+  String? get validationError {
+    if (isRestDay) {
+      if (isOptional) return 'Rest days cannot be optional';
+      if (workouts.isNotEmpty) return 'Rest days cannot have workouts';
+      return null;
+    }
+    if (workouts.length > maxWorkoutsPerPlanDay) {
+      return 'A day can have at most $maxWorkoutsPerPlanDay workouts';
+    }
+    if (workouts.isEmpty || workouts.any((w) => w.workoutId == null)) {
+      return 'Choose a workout or mark as Rest Day';
+    }
+    return null;
+  }
 }
 
 /// Pure validation, formatting, and fingerprinting rules for a plan week block.
@@ -44,9 +51,20 @@ extension WorkoutPlanWeekEditorRules on WorkoutPlanWeekEditorData {
   bool isIncompleteFor(bool isMoving) =>
       (isMoving && days.isEmpty) || days.any((d) => d.isIncomplete);
 
-  String get errorMessage => days.isEmpty
-      ? 'Add at least one day to this block'
-      : 'Check days without a workout';
+  String get errorMessage {
+    if (days.isEmpty) return 'Add at least one day to this block';
+    if (days.any(
+      (d) => !d.isRestDay && d.workouts.length > maxWorkoutsPerPlanDay,
+    )) {
+      return 'Check days with more than $maxWorkoutsPerPlanDay workouts';
+    }
+    if (days.any(
+      (d) => d.isRestDay && (d.isOptional || d.workouts.isNotEmpty),
+    )) {
+      return 'Check rest day settings';
+    }
+    return 'Check days without a workout';
+  }
 
   bool get requiresAdvanced => days.any(
     (d) =>
@@ -57,7 +75,7 @@ extension WorkoutPlanWeekEditorRules on WorkoutPlanWeekEditorData {
   String get label =>
       startWeek == endWeek ? 'Week $startWeek' : 'Weeks $startWeek–$endWeek';
 
-  String summary({required bool isMoving}) {
+  String summary() {
     if (days.isEmpty) return 'No days scheduled yet';
     final trainingDays = days.where((d) => !d.isRestDay).toList()
       ..sort((a, b) => a.day.compareTo(b.day));
@@ -73,9 +91,7 @@ extension WorkoutPlanWeekEditorRules on WorkoutPlanWeekEditorData {
     final preview = trainingDays
         .take(3)
         .map((d) {
-          final dayLabel = isMoving
-              ? 'Day ${d.day}'
-              : _shortWeekdayNames[(d.day - 1).clamp(0, 6)];
+          final dayLabel = 'Day ${d.day}';
           final workoutName =
               d.workouts.firstOrNull?.workoutName ?? 'Unselected';
           final extra = d.workouts.length > 1
@@ -193,8 +209,10 @@ String? validatePlanWeeks(
       if (day.isRestDay && day.workouts.isNotEmpty) {
         return 'Rest days cannot have workouts';
       }
-      if (!day.isRestDay && (day.workouts.isEmpty || day.workouts.length > 3)) {
-        return 'Workout days must include between 1 and 3 workouts';
+      if (!day.isRestDay &&
+          (day.workouts.isEmpty ||
+              day.workouts.length > maxWorkoutsPerPlanDay)) {
+        return 'Workout days must include between 1 and $maxWorkoutsPerPlanDay workouts';
       }
       if (!day.isRestDay && day.workouts.any((w) => w.workoutId == null)) {
         return 'All workouts must be selected before saving';

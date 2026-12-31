@@ -87,64 +87,61 @@ class _WorkoutPlanWorkoutRowEditorState
     );
     final canToggleOptional = !widget.isLoading && !widget.isDayOptional;
 
-    return Padding(
-      padding: EdgeInsets.all(sizes.halfPadding),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          WorkoutSelectionButton(
-            onPressed: () {
-              if (widget.isLoading) {
-                return;
-              }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        WorkoutSelectionButton(
+          onPressed: () {
+            if (widget.isLoading) {
+              return;
+            }
 
-              _openWorkoutPicker(context);
-            },
-            workoutName: widget.workout.workoutName,
-            isCardio: widget.workout.isCardio,
-          ),
+            _openWorkoutPicker(context);
+          },
+          workoutName: widget.workout.workoutName,
+          isCardio: widget.workout.isCardio,
+        ),
+        SizedBox(height: sizes.spacing),
+        AppDropdown<WorkoutTimeOfDay>(
+          isLoading: widget.isLoading,
+          filled: true,
+          value: widget.workout.timeOfDay,
+          emptyLabel: 'Anytime',
+          labelText: 'Time Of Day',
+          items: WorkoutTimeOfDay.values,
+          labelBuilder: EnumDisplayNames.getTimeOfDayDisplayName,
+          onChanged: widget.isLoading
+              ? (_) {}
+              : (value) {
+                  final updated = widget.workout.copy()..timeOfDay = value;
+                  widget.onChanged(updated);
+                },
+        ),
+        if (widget.advanced) ...[
           SizedBox(height: sizes.halfSpacing),
-          AppDropdown<WorkoutTimeOfDay>(
-            isLoading: widget.isLoading,
-            filled: true,
-            value: widget.workout.timeOfDay,
-            emptyLabel: 'Anytime',
-            labelText: 'Time Of Day',
-            items: WorkoutTimeOfDay.values,
-            labelBuilder: EnumDisplayNames.getTimeOfDayDisplayName,
-            onChanged: widget.isLoading
-                ? (_) {}
-                : (value) {
-                    final updated = widget.workout.copy()..timeOfDay = value;
-                    widget.onChanged(updated);
-                  },
-          ),
-          if (widget.advanced) ...[
-            SizedBox(height: sizes.halfSpacing),
-            AppSwitchTile(
-              title: widget.isDayOptional
-                  ? 'Optional (inherited from day)'
-                  : 'Optional Workout',
-              titleStyle: TextStyle(
-                fontSize: sizes.smallFontSize,
-                fontWeight: FontWeight.w500,
-                color: canToggleOptional
-                    ? theme.colorScheme.onSurface
-                    : colors.textMuted,
-              ),
-              value: effectiveOptional,
-              enabled: canToggleOptional,
-              contentPadding: EdgeInsets.symmetric(
-                vertical: sizes.quarterPadding,
-              ),
-              onChanged: (value) {
-                final updated = widget.workout.copy()..isOptional = value;
-                widget.onChanged(updated);
-              },
+          AppSwitchTile(
+            title: widget.isDayOptional
+                ? 'Optional (inherited from day)'
+                : 'Optional Workout',
+            titleStyle: TextStyle(
+              fontSize: sizes.smallFontSize,
+              fontWeight: FontWeight.w500,
+              color: canToggleOptional
+                  ? theme.colorScheme.onSurface
+                  : colors.textMuted,
             ),
-          ],
+            value: effectiveOptional,
+            enabled: canToggleOptional,
+            contentPadding: EdgeInsets.symmetric(
+              vertical: sizes.quarterPadding,
+            ),
+            onChanged: (value) {
+              final updated = widget.workout.copy()..isOptional = value;
+              widget.onChanged(updated);
+            },
+          ),
         ],
-      ),
+      ],
     );
   }
 }

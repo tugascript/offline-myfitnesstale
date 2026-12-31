@@ -212,9 +212,9 @@ void main() {
       await harness.pumpUntilFound(tester, find.text('ADD BLOCK'));
       await tester.ensureVisible(find.text('ADD BLOCK'));
       await tester.tap(find.text('ADD BLOCK'));
-      await harness.pumpUntilFound(tester, find.text('Monday'));
-      await tester.ensureVisible(find.text('Monday'));
-      await tester.tap(find.text('Monday'));
+      await harness.pumpUntilFound(tester, find.text('Day 1'));
+      await tester.ensureVisible(find.text('Day 1'));
+      await tester.tap(find.text('Day 1'));
       await _pickWorkoutForDay(tester, harness, workoutNames[0]);
       await _pickWorkoutForDay(tester, harness, workoutNames[1]);
 
@@ -325,9 +325,6 @@ Future<void> _pickWorkoutForDay(
   await harness.pumpUntilFound(tester, find.text('Add Workout'));
   await tester.ensureVisible(find.text('Add Workout'));
   await tester.tap(find.text('Add Workout'));
-  await harness.pumpUntilFound(tester, find.text('Select Workout'));
-  await tester.ensureVisible(find.text('Select Workout').last);
-  await tester.tap(find.text('Select Workout').last);
   await harness.pumpUntilFound(tester, find.text(workoutName));
   await tester.tap(find.text(workoutName).last);
   await harness.pumpUntilAbsent(tester, find.byType(Dialog));
