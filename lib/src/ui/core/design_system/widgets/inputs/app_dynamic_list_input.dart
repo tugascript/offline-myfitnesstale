@@ -110,18 +110,21 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
       child: Semantics(
         label: 'Reorder item',
         enabled: !isLoading,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minWidth: sizes.minTapTarget,
-            minHeight: sizes.minTapTarget,
-          ),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: Icon(
-              Icons.drag_indicator,
-              size: sizes.iconSm,
-              color: isLoading ? colors.disabled : colors.textMuted,
+        child: ColoredBox(
+          color: Colors.transparent,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: sizes.minTapTarget,
+              minHeight: sizes.minTapTarget,
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: Icon(
+                Icons.drag_indicator,
+                size: sizes.iconSm,
+                color: isLoading ? colors.disabled : colors.textMuted,
+              ),
             ),
           ),
         ),
@@ -291,8 +294,8 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
             ? row
             : DecoratedBox(
                 decoration: BoxDecoration(
-                  border: Border(
-                    left: BorderSide(color: accentColor, width: 3),
+                  border: BorderDirectional(
+                    start: BorderSide(color: accentColor, width: 3),
                   ),
                 ),
                 child: row,
@@ -458,34 +461,28 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
       );
     }
 
+    final needsResponsiveStacking = !cardWrapped && duplicate == null;
+    Widget buildList(bool useStackedControls) => ReorderableListView.builder(
+      shrinkWrap: true,
+      buildDefaultDragHandles: false,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: items.length,
+      onReorderItem: _handleReorder,
+      itemBuilder: (context, index) =>
+          _buildListItem(context, sizes, colors, index, useStackedControls),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (items.isNotEmpty)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final useStackedControls = _shouldStackControls(
-                context,
-                sizes,
-                constraints.maxWidth,
-              );
-
-              return ReorderableListView.builder(
-                shrinkWrap: true,
-                buildDefaultDragHandles: false,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: items.length,
-                onReorderItem: _handleReorder,
-                itemBuilder: (context, index) => _buildListItem(
-                  context,
-                  sizes,
-                  colors,
-                  index,
-                  useStackedControls,
-                ),
-              );
-            },
-          ),
+          needsResponsiveStacking
+              ? LayoutBuilder(
+                  builder: (context, constraints) => buildList(
+                    _shouldStackControls(context, sizes, constraints.maxWidth),
+                  ),
+                )
+              : buildList(false),
         if (showAdd) _buildAddButton(theme, sizes, addBtnColor),
       ],
     );
