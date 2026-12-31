@@ -292,7 +292,14 @@ reminder preferences to `LocalNotificationsService`.
 - Supports local picture upload, cropping/compression, and sandboxed file
   storage (`LocalFileStorageService`) for equipment, and validated YouTube
   video IDs for exercises.
-- Maintains exercise/equipment relationships.
+- Maintains exercise/equipment relationships. `ExerciseForm` shows a mandatory
+  Muscle Group requirement callout until a group is selected and opens
+  `EquipmentSearchModal` for multi-select live equipment search with inline
+  creation (`ExerciseCubit.createEquipmentInline`, preserving
+  `selectedEquipment`), cached merged-catalog sorting, a constrained-height
+  layout that collapses selected chips to a bottom `Apply` button, and a
+  bounded catalog-load retry that skips stale snapshots after repeated
+  mutations.
 - Strength exercise details use a reusable, swipeable Diagram/Data carousel.
   Its clean front/back anatomical SVG dynamically paints primary target muscles
   in dark orange and secondary targets in light orange; the companion page lists
@@ -631,7 +638,9 @@ above a keyboard inset.
   the full-screen `LogNutritionScreen` (`/macro-tracker/log`), which prefills the selected date/hour, allows time
   adjustment, requires no meal-category selection, and provides three tabs: searchable/filterable/paginated **Food**
   (`LogFoodSearchTab` with `LogFoodQuantitySheet`), searchable/filterable/paginated **Recipe** (`LogRecipeSearchTab`
-  with `LogRecipeQuantitySheet`), and **Quick Add** (`QuickAddFoodForm`, kept alive across tab switches). Each search
+  with `LogRecipeQuantitySheet`), and **Quick Add** (`QuickAddFoodForm`, kept alive across tab switches). The screen
+  uses a single `NestedScrollView` with `SliverPersistentHeader` tabs (pinned only when viewport height allows) so
+  Android `adjustResize` keyboard resizing does not reparent `TabBarView` or drop Quick Add IME focus. Each search
   tab uses isolated page-20 cubit queries with a 250 ms debounce, a Create shortcut on empty states, and a session
   badge opening `LoggedSessionItemsSheet` to review or delete items logged during the visit. Post-log feedback uses a
   route-scoped `ScaffoldMessenger` with `AppSnackBar.showOnMessenger` (`persist: false`, close icon, and `Finish`
