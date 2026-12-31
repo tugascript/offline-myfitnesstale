@@ -33,6 +33,7 @@ class EditorItem<T> extends StatelessWidget {
   final Widget? trailingBadge;
   final int? index;
   final bool isMuted;
+  final bool guardSheetDismiss;
   final bool Function(T value)? canSubmit;
 
   const EditorItem({
@@ -49,6 +50,7 @@ class EditorItem<T> extends StatelessWidget {
     this.trailingBadge,
     this.index,
     this.isMuted = false,
+    this.guardSheetDismiss = false,
     this.canSubmit,
   }) : assert(
          (onTap != null &&
@@ -56,6 +58,7 @@ class EditorItem<T> extends StatelessWidget {
                  style == null &&
                  form == null &&
                  commit == null &&
+                 !guardSheetDismiss &&
                  canSubmit == null) ||
              (onTap == null &&
                  copy != null &&
@@ -74,6 +77,7 @@ class EditorItem<T> extends StatelessWidget {
       title: title,
       initialValue: copy!(),
       style: style!,
+      guardSheetDismiss: guardSheetDismiss,
       canSubmit: canSubmit,
       builder: form!,
     );

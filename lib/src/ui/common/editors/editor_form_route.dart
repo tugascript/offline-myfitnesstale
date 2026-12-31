@@ -28,6 +28,7 @@ Future<T?> openEditorForm<T>(
   required EditorFormStyle style,
   bool isNew = false,
   bool initialDirty = false,
+  bool guardSheetDismiss = false,
   bool Function(T value)? canSubmit,
   required Widget Function(
     BuildContext formContext,
@@ -37,6 +38,7 @@ Future<T?> openEditorForm<T>(
   builder,
 }) {
   final isSheet = style == EditorFormStyle.sheet;
+  final trackDirty = !isSheet || guardSheetDismiss;
   final scrollable = style == EditorFormStyle.page;
   final rebuildOnChange = style != EditorFormStyle.ownedPage;
   var value = initialValue;
@@ -50,8 +52,8 @@ Future<T?> openEditorForm<T>(
       final submitEnabled = canSubmit?.call(value) ?? true;
       final formChild = builder(formContext, value, (next) {
         if (!formContext.mounted) return;
-        final becameDirty = !isSheet && !dirty;
-        if (!isSheet) dirty = true;
+        final becameDirty = trackDirty && !dirty;
+        if (trackDirty) dirty = true;
         if (rebuildOnChange) {
           refresh(() => value = next);
         } else {
@@ -64,8 +66,33 @@ Future<T?> openEditorForm<T>(
         }
       });
 
+      Future<void> confirmDiscard() async {
+        if (confirmingDiscard) return;
+        if (!dirty) {
+          Navigator.of(formContext).pop();
+          return;
+        }
+        confirmingDiscard = true;
+        try {
+          final discard = await showAppConfirmationDialog(
+            context: formContext,
+            title: 'Discard changes?',
+            content: 'Your edits to this item will be lost.',
+            confirmLabel: 'Discard',
+            cancelLabel: 'Keep editing',
+            isDestructive: true,
+            icon: Icons.warning_amber_outlined,
+          );
+          if (discard == true && formContext.mounted) {
+            Navigator.of(formContext).pop();
+          }
+        } finally {
+          confirmingDiscard = false;
+        }
+      }
+
       if (isSheet) {
-        return Builder(
+        final sheetContent = Builder(
           builder: (insetsContext) => Padding(
             padding: EdgeInsets.only(
               bottom: MediaQuery.viewInsetsOf(insetsContext).bottom,
@@ -92,31 +119,16 @@ Future<T?> openEditorForm<T>(
             ),
           ),
         );
-      }
-
-      Future<void> confirmDiscard() async {
-        if (confirmingDiscard) return;
-        if (!dirty) {
-          Navigator.of(formContext).pop();
-          return;
-        }
-        confirmingDiscard = true;
-        try {
-          final discard = await showAppConfirmationDialog(
-            context: formContext,
-            title: 'Discard changes?',
-            content: 'Your edits to this item will be lost.',
-            confirmLabel: 'Discard',
-            cancelLabel: 'Keep editing',
-            isDestructive: true,
-            icon: Icons.warning_amber_outlined,
-          );
-          if (discard == true && formContext.mounted) {
-            Navigator.of(formContext).pop();
-          }
-        } finally {
-          confirmingDiscard = false;
-        }
+        if (!guardSheetDismiss) return sheetContent;
+        return PopScope(
+          canPop: !dirty,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) {
+              confirmDiscard();
+            }
+          },
+          child: sheetContent,
+        );
       }
 
       return PopScope(
@@ -160,7 +172,12 @@ Future<T?> openEditorForm<T>(
   );
 
   if (isSheet) {
-    return showAppBottomSheet<T>(context: context, builder: buildContent);
+    return showAppBottomSheet<T>(
+      context: context,
+      builder: buildContent,
+      isDismissible: !guardSheetDismiss,
+      enableDrag: !guardSheetDismiss,
+    );
   }
   return Navigator.of(context)
       .push<T>(MaterialPageRoute(builder: buildContent));

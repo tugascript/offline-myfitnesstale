@@ -50,6 +50,8 @@ import 'package:myfitnesstale/src/ui/macros/view_models/macro_tracking_cubit.dar
 import 'package:myfitnesstale/src/ui/recipes/view_models/recipe_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/advanced_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/set_exercise_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/editors/sets_input.dart';
 import 'package:myfitnesstale/src/utils/nullable.dart';
 
 import '../../support/test_database.dart';
@@ -645,6 +647,76 @@ void main() {
         expect(find.text('Trap Bar'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'EquipmentSearchModal keeps search results reachable at 320x480, 2.0x text scale, and 240px keyboard inset',
+      (tester) async {
+        final cubit = _StubExerciseCubit(
+          initialCatalog: const {1: 'Adjustable Dumbbell', 2: 'Trap Bar'},
+        );
+        addTearDown(cubit.close);
+
+        tester.view.devicePixelRatio = 1.0;
+        tester.view.physicalSize = const Size(320, 480);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetViewInsets);
+
+        Set<int>? returnedIds;
+        await tester.pumpWidget(
+          BlocProvider<ExerciseCubit>.value(
+            value: cubit,
+            child: _wrapApp(
+              Builder(
+                builder: (context) => Scaffold(
+                  body: ElevatedButton(
+                    onPressed: () async {
+                      returnedIds = await showAppModal<Set<int>>(
+                        context: context,
+                        builder: (_) =>
+                            const EquipmentSearchModal(initialSelectedIds: {1}),
+                      );
+                    },
+                    child: const Text('OPEN'),
+                  ),
+                ),
+              ),
+              textScaler: const TextScaler.linear(2.0),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('OPEN'));
+        await tester.pumpAndSettle();
+
+        final searchInput = find.byKey(
+          const ValueKey('equipment-search-modal-input'),
+        );
+        await tester.tap(searchInput);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 240);
+        await tester.enterText(searchInput, 'Trap');
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        final listHeight = tester.getSize(find.byType(ListView)).height;
+        expect(listHeight, greaterThan(0));
+
+        final trapRow = find.byKey(const ValueKey('equipment-search-row-2'));
+        expect(trapRow, findsOneWidget);
+        await tester.tap(trapRow);
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const ValueKey('equipment-search-modal-apply-btn')),
+        );
+        await tester.pumpAndSettle();
+
+        expect(returnedIds, {1, 2});
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('Bug #3 — AdvancedEditor bottom sheets & sheet-to-page promotion', () {
@@ -737,6 +809,299 @@ void main() {
         await tester.tap(find.byTooltip('Back'));
         await tester.pumpAndSettle();
         expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Standard group sheet guards unsaved edits on Back, Close, swipe, and barrier dismissal',
+      (tester) async {
+        final workoutCubit = _StubWorkoutCubit();
+        final exerciseCubit = _StubExerciseCubit();
+        addTearDown(workoutCubit.close);
+        addTearDown(exerciseCubit.close);
+
+        const benchPress = ExerciseDto(
+          id: 1,
+          name: 'Bench Press',
+          description: '',
+          createdBy: CreatedBy.system,
+          isFavorite: false,
+          details: StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+            ],
+            child: _wrapApp(
+              const Scaffold(
+                body: AdvancedEditor(
+                  header: Text('Header'),
+                  workoutId: 1,
+                  skipResume: true,
+                  initialSets: [
+                    WorkoutSetDto(
+                      id: 1,
+                      position: 1,
+                      setType: WorkoutSetType.standard,
+                      minSets: 3,
+                      recommendedRestSecs: 90,
+                      totalExercises: 1,
+                      totalReps: 30,
+                      exercises: [
+                        WorkoutSetExerciseDto(
+                          id: 10,
+                          position: 1,
+                          minReps: 8,
+                          maxReps: 12,
+                          exerciseId: 1,
+                          toMaxReps: false,
+                          exercise: benchPress,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+
+        // Clean Back closes directly without a confirmation dialog.
+        await tester.tap(find.text('Standard').first);
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsOneWidget);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('DISCARD CHANGES?'), findsNothing);
+        expect(find.byType(AppBottomSheet), findsNothing);
+
+        // Edit Sets from 3 to 5.
+        await tester.tap(find.text('Standard').first);
+        await tester.pumpAndSettle();
+        final setsInput = tester.widget<SetsInput>(
+          find.descendant(
+            of: find.byType(AppBottomSheet),
+            matching: find.byType(SetsInput),
+          ),
+        );
+        setsInput.onSetsChanged!(5, 5);
+        await tester.pumpAndSettle();
+
+        // Barrier tap and downward drag must not bypass the guard while dirty.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsOneWidget);
+        await tester.drag(find.byType(AppBottomSheet), const Offset(0, 300));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsOneWidget);
+
+        // System Back prompts discard; Keep editing retains 5.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+        await tester.tap(find.text('KEEP EDITING'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsOneWidget);
+        expect(
+          tester
+              .widget<SetsInput>(
+                find.descendant(
+                  of: find.byType(AppBottomSheet),
+                  matching: find.byType(SetsInput),
+                ),
+              )
+              .initialMinSets,
+          5,
+        );
+
+        // Close button also prompts discard; Discard restores 3.
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
+        expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+        await tester.tap(find.text('DISCARD'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsNothing);
+
+        await tester.tap(find.text('Standard').first);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<SetsInput>(
+                find.descendant(
+                  of: find.byType(AppBottomSheet),
+                  matching: find.byType(SetsInput),
+                ),
+              )
+              .initialMinSets,
+          3,
+        );
+
+        // Edit to 5 and Done commits once.
+        tester
+            .widget<SetsInput>(
+              find.descendant(
+                of: find.byType(AppBottomSheet),
+                matching: find.byType(SetsInput),
+              ),
+            )
+            .onSetsChanged!(5, 5);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DONE'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsNothing);
+
+        await tester.tap(find.text('Standard').first);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<SetsInput>(
+                find.descendant(
+                  of: find.byType(AppBottomSheet),
+                  matching: find.byType(SetsInput),
+                ),
+              )
+              .initialMinSets,
+          5,
+        );
+      },
+    );
+
+    testWidgets(
+      'Multi-exercise group row sheet guards unsaved edits on Back, swipe, and barrier dismissal',
+      (tester) async {
+        final workoutCubit = _StubWorkoutCubit();
+        final exerciseCubit = _StubExerciseCubit();
+        addTearDown(workoutCubit.close);
+        addTearDown(exerciseCubit.close);
+
+        const benchPress = ExerciseDto(
+          id: 1,
+          name: 'Bench Press',
+          description: '',
+          createdBy: CreatedBy.system,
+          isFavorite: false,
+          details: StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.push,
+            muscles: TargetMuscles(primary: {Muscle.chest}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        );
+        const row = ExerciseDto(
+          id: 2,
+          name: 'Barbell Row',
+          description: '',
+          createdBy: CreatedBy.system,
+          isFavorite: false,
+          details: StrengthExerciseDetails(
+            muscleGroup: MuscleGroup.pull,
+            muscles: TargetMuscles(primary: {Muscle.lats}, secondary: {}),
+            weightProgress: ExerciseWeightProgress.positive,
+          ),
+        );
+
+        await tester.pumpWidget(
+          MultiBlocProvider(
+            providers: [
+              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+              BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+            ],
+            child: _wrapApp(
+              const Scaffold(
+                body: AdvancedEditor(
+                  header: Text('Header'),
+                  workoutId: 1,
+                  skipResume: true,
+                  initialSets: [
+                    WorkoutSetDto(
+                      id: 1,
+                      position: 1,
+                      setType: WorkoutSetType.superSet,
+                      minSets: 3,
+                      recommendedRestSecs: 90,
+                      totalExercises: 2,
+                      totalReps: 20,
+                      exercises: [
+                        WorkoutSetExerciseDto(
+                          id: 10,
+                          position: 1,
+                          minReps: 8,
+                          maxReps: 12,
+                          exerciseId: 1,
+                          toMaxReps: false,
+                          exercise: benchPress,
+                        ),
+                        WorkoutSetExerciseDto(
+                          id: 11,
+                          position: 2,
+                          minReps: 8,
+                          maxReps: 12,
+                          exerciseId: 2,
+                          toMaxReps: false,
+                          exercise: row,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+
+        // Open Super group page, then tap Bench Press row to open sheet.
+        await tester.tap(find.text('Super').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Bench Press').first);
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsOneWidget);
+
+        // Clean Back closes sheet directly.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('DISCARD CHANGES?'), findsNothing);
+        expect(find.byType(AppBottomSheet), findsNothing);
+
+        // Reopen, edit reps to mark dirty, then check guard.
+        await tester.tap(find.text('Bench Press').first);
+        await tester.pumpAndSettle();
+        tester
+            .widget<SetExerciseEditor>(
+              find.descendant(
+                of: find.byType(AppBottomSheet),
+                matching: find.byType(SetExerciseEditor),
+              ),
+            )
+            .onRepsChanged!(6, 10, false);
+        await tester.pumpAndSettle();
+
+        // Barrier tap & swipe must not dismiss while dirty.
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsOneWidget);
+        await tester.drag(find.byType(AppBottomSheet), const Offset(0, 300));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsOneWidget);
+
+        // System Back prompts discard; Discard closes sheet cleanly.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+        await tester.tap(find.text('DISCARD'));
+        await tester.pumpAndSettle();
+        expect(find.byType(AppBottomSheet), findsNothing);
       },
     );
   });
