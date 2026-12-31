@@ -70,10 +70,12 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
   late final Set<int> _selectedIds = {...widget.initialSelectedIds};
   final Map<int, String> _locallyCreatedNames = {};
   bool _isOpeningCreateModal = false;
-  Map<int, String>? _cachedCatalogSource;
+  Map<int, String>? _cachedStateSelection;
+  Map<int, String>? _cachedExtraNames;
   bool? _cachedIsLoaded;
   int _cachedLocalVersion = 0;
   int _localVersion = 0;
+  Map<int, String> _cachedKnownMap = const {};
   String? _cachedQuery;
   List<({MapEntry<int, String> entry, String lowerName})> _cachedSortedEntries =
       const [];
@@ -163,15 +165,27 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
     }
   }
 
-  void _ensureSortedCatalog(Map<int, String> knownMap, bool isLoaded) {
-    if (identical(_cachedCatalogSource, knownMap) &&
+  Map<int, String> _resolveKnownMap(
+    Map<int, String> stateSelection,
+    bool isLoaded,
+  ) {
+    final extraNames = widget.extraEquipmentNames;
+    if (identical(_cachedStateSelection, stateSelection) &&
+        identical(_cachedExtraNames, extraNames) &&
         _cachedIsLoaded == isLoaded &&
         _cachedLocalVersion == _localVersion) {
-      return;
+      return _cachedKnownMap;
     }
-    _cachedCatalogSource = knownMap;
+    final knownMap = isLoaded
+        ? (_locallyCreatedNames.isEmpty
+              ? stateSelection
+              : {...stateSelection, ..._locallyCreatedNames})
+        : {...extraNames, ...stateSelection, ..._locallyCreatedNames};
+    _cachedStateSelection = stateSelection;
+    _cachedExtraNames = extraNames;
     _cachedIsLoaded = isLoaded;
     _cachedLocalVersion = _localVersion;
+    _cachedKnownMap = knownMap;
     _cachedQuery = null;
     final items = knownMap.entries
         .map((entry) => (entry: entry, lowerName: entry.value.toLowerCase()))
@@ -184,6 +198,7 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
       return a.entry.key.compareTo(b.entry.key);
     });
     _cachedSortedEntries = items;
+    return knownMap;
   }
 
   List<MapEntry<int, String>> _filteredEntries() {
@@ -228,16 +243,7 @@ class _EquipmentSearchModalState extends State<EquipmentSearchModal> {
         final isLoaded =
             state.hasLoadedEquipmentSelection &&
             !state.equipmentSelectionLoadFailed;
-        final knownMap = isLoaded
-            ? (_locallyCreatedNames.isEmpty
-                  ? state.equipmentSelection
-                  : {...state.equipmentSelection, ..._locallyCreatedNames})
-            : {
-                ...widget.extraEquipmentNames,
-                ...state.equipmentSelection,
-                ..._locallyCreatedNames,
-              };
-        _ensureSortedCatalog(knownMap, isLoaded);
+        final knownMap = _resolveKnownMap(state.equipmentSelection, isLoaded);
         final knownSelectedIds = _selectedIds
             .where(knownMap.containsKey)
             .toSet();
