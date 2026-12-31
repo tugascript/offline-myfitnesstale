@@ -19,7 +19,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
 import 'editor_form_route.dart';
-import 'editor_workspace_scope.dart';
 
 class EditorItem<T> extends StatelessWidget {
   final T Function()? _copy;
@@ -37,7 +36,6 @@ class EditorItem<T> extends StatelessWidget {
   final bool isMuted;
   final bool _guardSheetDismiss;
   final bool Function(T value)? _canSubmit;
-  final EditorWorkspaceHomeBridge? _workspaceBridge;
 
   const EditorItem({
     super.key,
@@ -55,7 +53,6 @@ class EditorItem<T> extends StatelessWidget {
     this.isMuted = false,
     this._guardSheetDismiss = false,
     this._canSubmit,
-    this._workspaceBridge,
   }) : _onTap = null;
 
   const EditorItem.action({
@@ -74,8 +71,7 @@ class EditorItem<T> extends StatelessWidget {
        _form = null,
        _commit = null,
        _guardSheetDismiss = false,
-       _canSubmit = null,
-       _workspaceBridge = null;
+       _canSubmit = null;
 
   Future<void> _edit(BuildContext context) async {
     final onTap = _onTap;
@@ -90,7 +86,6 @@ class EditorItem<T> extends StatelessWidget {
       style: _style!,
       guardSheetDismiss: _guardSheetDismiss,
       canSubmit: _canSubmit,
-      workspaceBridge: _workspaceBridge,
       builder: _form!,
     );
     if (result != null && context.mounted) _commit!(result);

@@ -129,9 +129,10 @@ final class EditorUndoSnackBarController {
         ];
         if (toRestore.isEmpty) return;
         mutateRows(() {
-          for (final entry in toRestore) {
-            rows.insertData(entry.oldIndex, copy(entry.data));
-          }
+          rows.restoreEntries([
+            for (final entry in toRestore)
+              (index: entry.oldIndex, data: copy(entry.data)),
+          ]);
           onAfterInsert?.call();
         });
         onAfterRestore?.call();

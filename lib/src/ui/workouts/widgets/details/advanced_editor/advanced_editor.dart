@@ -119,6 +119,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       mounted &&
       !_isCompleting &&
       !widget.editingHeader &&
+      (_workspaceController.bridge?.isInteractive ?? true) &&
       !context.read<WorkoutCubit>().state.isLoading;
 
   void _toggleSelectionMode() {
@@ -184,21 +185,10 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     return result;
   }
 
-  void _normalizeRowPositions() {
-    final liveRows = _rows.rows;
-    for (int i = 0; i < liveRows.length; i++) {
-      final group = liveRows[i].value;
-      group.position = i + 1;
-      for (int j = 0; j < group.exercises.length; j++) {
-        group.exercises[j].position = j + 1;
-      }
-    }
-  }
-
   void _insertGroupsAfter(int insertAt, List<ComplexSetEditorData> groups) {
     mutateRows(() {
       _rows.insertAllData(insertAt, groups);
-      _normalizeRowPositions();
+      _normalizeSetPositions(_rows.rows.map((row) => row.value));
       _selectionMode = false;
       _selectedIds.clear();
     });
@@ -285,7 +275,8 @@ class _AdvancedEditorState extends State<AdvancedEditor>
       copy: (group) => group.copy(),
       canRestore: () => _canMutateAfterAwait() && !_isBatchMutating,
       mutateRows: mutateRows,
-      onAfterInsert: _normalizeRowPositions,
+      onAfterInsert: () =>
+          _normalizeSetPositions(_rows.rows.map((row) => row.value)),
     );
   }
 
@@ -361,7 +352,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
 
     mutateRows(() {
       _rows.replaceRows(remaining);
-      _normalizeRowPositions();
+      _normalizeSetPositions(_rows.rows.map((row) => row.value));
       _selectionMode = false;
       _selectedIds.clear();
     });
@@ -425,16 +416,14 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     }).toList();
   }
 
-  List<ComplexSetEditorData> _normalizeSetPositions(
-    List<ComplexSetEditorData> sets,
-  ) {
-    for (int i = 0; i < sets.length; i++) {
-      sets[i].position = i + 1;
-      for (int j = 0; j < sets[i].exercises.length; j++) {
-        sets[i].exercises[j].position = j + 1;
+  void _normalizeSetPositions(Iterable<ComplexSetEditorData> sets) {
+    var groupPosition = 1;
+    for (final group in sets) {
+      group.position = groupPosition++;
+      for (int j = 0; j < group.exercises.length; j++) {
+        group.exercises[j].position = j + 1;
       }
     }
-    return sets;
   }
 
   bool _isGroupInvalid(ComplexSetEditorData group) =>
@@ -489,8 +478,8 @@ class _AdvancedEditorState extends State<AdvancedEditor>
 
     setState(() => _isCompleting = true);
 
-    final normalizedSets = _normalizeSetPositions(values);
-    for (final set in normalizedSets) {
+    _normalizeSetPositions(values);
+    for (final set in values) {
       syncSharedExercise(set);
     }
 
@@ -498,7 +487,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     final success = await workoutCubit.batchUpsertComplexWorkoutSets(
       creation: widget.creation,
       workoutId: widget.workoutId,
-      sets: normalizedSets.map((set) {
+      sets: values.map((set) {
         return ComplexSetInput(
           id: set.id,
           setType: set.setType,
@@ -871,6 +860,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
               _exitSelectionMode();
             }
           },
+          onBeforeLeave: _undoSnackBar.dismiss,
           addLabel: 'Add group',
           onAdd: _addGroup,
           onSave: _onComplete,

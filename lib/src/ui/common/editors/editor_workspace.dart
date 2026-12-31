@@ -47,6 +47,7 @@ class EditorWorkspace extends StatefulWidget {
   final Widget Function(BuildContext context, bool disabled)? bottomBarBuilder;
   final VoidCallback? onBackOverride;
   final VoidCallback? onBeforeSave;
+  final VoidCallback? onBeforeLeave;
   final Widget header;
   final Widget sliver;
   final ScrollController? scrollController;
@@ -83,6 +84,7 @@ class EditorWorkspace extends StatefulWidget {
     this.bottomBarBuilder,
     this.onBackOverride,
     this.onBeforeSave,
+    this.onBeforeLeave,
     this.autoResume = false,
     this.isUnpublished = false,
     this.startsDirty = false,
@@ -167,6 +169,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     required bool discard,
   }) async {
     if (!isInteractive) return false;
+    widget.onBeforeLeave?.call();
     final hadPending = _draft.hasPending;
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
@@ -185,7 +188,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       if (hadPending || _dirty) {
         _draft.scheduleLazy(_materializePayload);
       }
-      _showDraftUpdateError(feedbackContext);
+      _showDraftUpdateError(feedbackContext.mounted ? feedbackContext : null);
       return false;
     } finally {
       if (mounted && _phase != _Phase.closing) {
@@ -629,6 +632,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       return;
     }
     if (!_interactive || widget.busy || widget.editingHeader) return;
+    widget.onBeforeLeave?.call();
     final hadPending = _draft.hasPending;
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
@@ -656,13 +660,21 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
           if (isDiscard && (hadPending || _dirty)) {
             _draft.scheduleLazy(_materializePayload);
           }
-          _showDraftUpdateError(dialogContext);
+          _showDraftUpdateError(
+            dialogContext != null && dialogContext.mounted
+                ? dialogContext
+                : null,
+          );
           return;
         }
       } else if (hadPending) {
         final cleared = await _draft.flush(null);
         if (!cleared) {
-          _showDraftUpdateError(dialogContext);
+          _showDraftUpdateError(
+            dialogContext != null && dialogContext.mounted
+                ? dialogContext
+                : null,
+          );
           return;
         }
       }

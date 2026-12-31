@@ -228,6 +228,31 @@ final class EditorRowsController<T> {
     _recomputeInvalid();
   }
 
+  /// Merges [entries] back into `_rows` in a single linear pass while
+  /// preserving surviving [EditorRowNotifier] instances and recomputing
+  /// invalidity exactly once.
+  void restoreEntries(Iterable<({int index, T data})> entries) {
+    final sorted = entries.toList()..sort((a, b) => a.index.compareTo(b.index));
+    if (sorted.isEmpty) return;
+    final merged = <EditorRowNotifier<T>>[];
+    var existingCursor = 0;
+    for (final entry in sorted) {
+      final targetIndex = entry.index.clamp(
+        0,
+        merged.length + (_rows.length - existingCursor),
+      );
+      while (merged.length < targetIndex && existingCursor < _rows.length) {
+        merged.add(_rows[existingCursor++]);
+      }
+      merged.add(createRow(entry.data));
+    }
+    while (existingCursor < _rows.length) {
+      merged.add(_rows[existingCursor++]);
+    }
+    _rows = merged;
+    _recomputeInvalid();
+  }
+
   void insertRow(int index, EditorRowNotifier<T> row) {
     _ownedNotifiers.add(row);
     _rows.insert(index.clamp(0, _rows.length), row);

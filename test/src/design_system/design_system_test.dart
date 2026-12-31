@@ -2371,6 +2371,178 @@ void main() {
     );
 
     testWidgets(
+      'AppSnackBar settled A -> B -> immediate dismiss B -> later C survives without assertions',
+      (tester) async {
+        VoidCallback? dismissB;
+        var aUndid = false;
+        var bUndid = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'ShowA',
+                      onPressed: () {
+                        AppSnackBar.showInfo(
+                          context,
+                          'Snack A',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () => aUndid = true,
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'ShowB',
+                      onPressed: () {
+                        dismissB = AppSnackBar.showInfo(
+                          context,
+                          'Snack B',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () => bUndid = true,
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'DismissB',
+                      onPressed: () => dismissB?.call(),
+                    ),
+                    AppElevatedButton(
+                      label: 'ShowC',
+                      onPressed: () {
+                        AppSnackBar.showInfo(context, 'Snack C');
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Settle A visibly first (NOT a single zero-duration pump).
+        await tester.tap(find.text('SHOWA'));
+        await tester.pumpAndSettle();
+        expect(find.text('Snack A'), findsOneWidget);
+
+        // Replace A with B, immediately dismiss B, pump post-frame callback.
+        await tester.tap(find.text('SHOWB'));
+        await tester.pump();
+        await tester.tap(find.text('DISMISSB'));
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Snack A'), findsNothing);
+        expect(find.text('Snack B'), findsNothing);
+        expect(aUndid, isFalse);
+        expect(bUndid, isFalse);
+
+        // Show B again, show later C before dismissing stale B -> C survives.
+        await tester.tap(find.text('SHOWB'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('SHOWC'));
+        await tester.pump();
+        dismissB?.call();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Snack C'), findsOneWidget);
+
+        // Let C time out; calling stale dismiss afterwards is a safe no-op.
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        dismissB?.call();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput removes reorder semantics actions in selectionMode and isLoading',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          var items = ['Alpha', 'Beta', 'Gamma'];
+
+          Widget buildList({
+            required bool asSliver,
+            required bool selectionMode,
+            required bool isLoading,
+          }) {
+            final list = AppDynamicListInput<String>(
+              items: items,
+              asSliver: asSliver,
+              selectionMode: selectionMode,
+              isLoading: isLoading,
+              keyBuilder: (item) => ValueKey(item),
+              onChanged: (next) => items = next,
+              onAdd: () {},
+              addLabel: 'Add',
+              itemBuilder: (_, _, item) => Text(item),
+            );
+            return MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: asSliver
+                    ? CustomScrollView(slivers: [list])
+                    : SingleChildScrollView(child: list),
+              ),
+            );
+          }
+
+          for (final asSliver in [false, true]) {
+            await tester.pumpWidget(
+              buildList(
+                asSliver: asSliver,
+                selectionMode: false,
+                isLoading: false,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              asSliver
+                  ? find.byType(SliverReorderableList)
+                  : find.byType(ReorderableListView),
+              findsOneWidget,
+            );
+
+            await tester.pumpWidget(
+              buildList(
+                asSliver: asSliver,
+                selectionMode: true,
+                isLoading: false,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(SliverReorderableList), findsNothing);
+            expect(find.byType(ReorderableListView), findsNothing);
+            expect(find.text('Alpha'), findsOneWidget);
+
+            await tester.pumpWidget(
+              buildList(
+                asSliver: asSliver,
+                selectionMode: false,
+                isLoading: true,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(SliverReorderableList), findsNothing);
+            expect(find.byType(ReorderableListView), findsNothing);
+            expect(find.text('Alpha'), findsOneWidget);
+          }
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
       'AppDynamicListInput transparent drag proxy, popup onReorder, and post-removal onDeleted work properly',
       (tester) async {
         var items = ['Alpha', 'Beta', 'Gamma'];

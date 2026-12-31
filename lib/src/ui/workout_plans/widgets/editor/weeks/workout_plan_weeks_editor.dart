@@ -282,6 +282,8 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
           onUndo: () {
             if (!mounted ||
                 _isSaving ||
+                widget.editingHeader ||
+                !(_workspaceController.bridge?.isInteractive ?? true) ||
                 context.read<WorkoutPlanCubit>().state.isLoading ||
                 widget.scheduleType != capturedScheduleType ||
                 _rows.values.any(
@@ -353,6 +355,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
     return EditorWorkspace(
       controller: _workspaceController,
       editingHeader: widget.editingHeader,
+      onBeforeLeave: _undoSnackBar.dismiss,
       autoResume: widget.autoResume,
       isUnpublished: widget.workoutPlanId == 0,
       revision: widget.currentVersion.toString(),
@@ -420,6 +423,9 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
   @override
   void didUpdateWidget(covariant WorkoutPlanWeeksEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!oldWidget.editingHeader && widget.editingHeader) {
+      _undoSnackBar.dismiss();
+    }
     if (oldWidget.scheduleType != widget.scheduleType) {
       _undoSnackBar.dismiss();
       WidgetsBinding.instance.addPostFrameCallback((_) {

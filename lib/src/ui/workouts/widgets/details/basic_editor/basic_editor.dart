@@ -73,6 +73,7 @@ class BasicEditor extends StatefulWidget {
 
 class _BasicEditorState extends State<BasicEditor>
     with EditorRowsHost<BasicEditor, SetEditorData> {
+  final _workspaceController = EditorWorkspaceController();
   final _undoSnackBar = EditorUndoSnackBarController();
   late final _rows = EditorRowsController<SetEditorData>(
     isInvalid: _isSetInvalid,
@@ -82,6 +83,14 @@ class _BasicEditorState extends State<BasicEditor>
 
   @override
   EditorRowsController<SetEditorData> get rows => _rows;
+
+  @override
+  void didUpdateWidget(covariant BasicEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.editingHeader && widget.editingHeader) {
+      _undoSnackBar.dismiss();
+    }
+  }
 
   @override
   void dispose() {
@@ -382,6 +391,8 @@ class _BasicEditorState extends State<BasicEditor>
           canRestore: () =>
               mounted &&
               !_isCompleting &&
+              !widget.editingHeader &&
+              (_workspaceController.bridge?.isInteractive ?? true) &&
               !context.read<WorkoutCubit>().state.isLoading,
           mutateRows: mutateRows,
           onAfterRestore: _notifyDraftSetsChanged,
@@ -436,6 +447,7 @@ class _BasicEditorState extends State<BasicEditor>
         final list = _buildSetsList(isLoading, isBusy);
 
         return WorkoutEditorWorkspace(
+          controller: _workspaceController,
           workoutId: widget.workoutId,
           draftScope: widget.draftScope,
           revision: widget.revision,
@@ -452,6 +464,7 @@ class _BasicEditorState extends State<BasicEditor>
           addLabel: 'Add exercise',
           onAdd: () => _addSet(isLoading),
           onBeforeSave: _undoSnackBar.dismiss,
+          onBeforeLeave: _undoSnackBar.dismiss,
           onSave: _onComplete,
           busy: isBusy,
           dataVersion: _rows.dataVersion,

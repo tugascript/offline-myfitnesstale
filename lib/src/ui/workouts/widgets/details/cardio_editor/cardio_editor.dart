@@ -80,6 +80,14 @@ class _CardioEditorState extends State<CardioEditor>
   EditorRowsController<CardioSetEditorData> get rows => _rows;
 
   @override
+  void didUpdateWidget(covariant CardioEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.editingHeader && widget.editingHeader) {
+      _undoSnackBar.dismiss();
+    }
+  }
+
+  @override
   void dispose() {
     _undoSnackBar.dispose();
     _rows.dispose();
@@ -383,6 +391,8 @@ class _CardioEditorState extends State<CardioEditor>
           canRestore: () =>
               mounted &&
               !_isCompleting &&
+              !widget.editingHeader &&
+              (_workspaceController.bridge?.isInteractive ?? true) &&
               !context.read<WorkoutCubit>().state.isLoading,
           mutateRows: mutateRows,
           onAfterInsert: () => _normalizeSetPositions(_rows.values),
@@ -452,6 +462,7 @@ class _CardioEditorState extends State<CardioEditor>
           addLabel: 'Add activity',
           onAdd: _addActivity,
           onBeforeSave: _undoSnackBar.dismiss,
+          onBeforeLeave: _undoSnackBar.dismiss,
           onSave: _onComplete,
           busy: isBusy,
           dataVersion: _rows.dataVersion,

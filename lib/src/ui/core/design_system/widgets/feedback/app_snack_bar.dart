@@ -61,9 +61,10 @@ sealed class AppSnackBar {
 
     final token = (_messengerTokens[messenger] ?? 0) + 1;
     _messengerTokens[messenger] = token;
-    // Clear queued snackbars globally so rapid sequential calls (e.g. deletes
-    // with Undo) never trip Flutter's controller.close() assertion.
+    // Clear queued entries and remove any currently visible/reversing snackbar
+    // synchronously so the new bar becomes head immediately instead of queueing.
     messenger.clearSnackBars();
+    messenger.removeCurrentSnackBar();
     final controller = messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -81,19 +82,25 @@ sealed class AppSnackBar {
     );
 
     var isClosed = false;
+    var dismissScheduled = false;
     controller.closed.whenComplete(() {
       isClosed = true;
     });
     return () {
       if (isClosed ||
+          dismissScheduled ||
           !messenger.mounted ||
           _messengerTokens[messenger] != token) {
         return;
       }
-      isClosed = true;
+      dismissScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (messenger.mounted && _messengerTokens[messenger] == token) {
-          controller.close();
+        if (!isClosed &&
+            messenger.mounted &&
+            _messengerTokens[messenger] == token) {
+          isClosed = true;
+          messenger.clearSnackBars();
+          messenger.removeCurrentSnackBar();
         }
       });
     };

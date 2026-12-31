@@ -45,6 +45,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
   final Widget Function(BuildContext context, bool disabled)? bottomBarBuilder;
   final VoidCallback? onBackOverride;
   final VoidCallback? onBeforeSave;
+  final VoidCallback? onBeforeLeave;
   final String addLabel;
   final VoidCallback onAdd;
   final Future<bool> Function() onSave;
@@ -77,6 +78,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
     this.bottomBarBuilder,
     this.onBackOverride,
     this.onBeforeSave,
+    this.onBeforeLeave,
     required this.addLabel,
     required this.onAdd,
     required this.onSave,
@@ -104,6 +106,7 @@ class WorkoutEditorWorkspace extends StatelessWidget {
       bottomBarBuilder: bottomBarBuilder,
       onBackOverride: onBackOverride,
       onBeforeSave: onBeforeSave,
+      onBeforeLeave: onBeforeLeave,
       header: header,
       editingHeader: editingHeader,
       autoResume: autoResume,

@@ -165,6 +165,98 @@ void main() {
       },
     );
 
+    test('computeDropWeightsGrams guarantees non-increasing loads for small and zero drops', () {
+      // 1.40 kg - 5% = 1.33 kg (nearest 0.5 kg grid is 1.50 kg -> must clamp <= 1.40 kg).
+      final smallMetric = computeDropWeightsGrams(
+        workingWeightGrams: Converters.kgToGrams(1.40),
+        dropPercents: const [5],
+        units: Units.metric,
+        compounding: true,
+      );
+      expect(smallMetric[1], lessThanOrEqualTo(smallMetric[0]));
+
+      // 10.30 kg - 0.1% and 0% must never exceed 10.30 kg.
+      final tinyMetric = computeDropWeightsGrams(
+        workingWeightGrams: Converters.kgToGrams(10.30),
+        dropPercents: const [0.1, 0, 10],
+        units: Units.metric,
+        compounding: true,
+      );
+      for (int i = 1; i < tinyMetric.length; i++) {
+        expect(tinyMetric[i], lessThanOrEqualTo(tinyMetric[i - 1]));
+      }
+
+      // 10.30 kg cumulative 0% keeps exact working grams.
+      final zeroCumulative = computeDropWeightsGrams(
+        workingWeightGrams: Converters.kgToGrams(10.30),
+        dropPercents: const [0, 0.1, 100],
+        units: Units.metric,
+        compounding: false,
+      );
+      expect(zeroCumulative[1], zeroCumulative[0]);
+      expect(zeroCumulative[2], lessThanOrEqualTo(zeroCumulative[1]));
+      expect(zeroCumulative[3], 0);
+
+      // 0.40 kg - 10% clamps down to 0 kg instead of rounding up to 0.5 kg.
+      final subGridMetric = computeDropWeightsGrams(
+        workingWeightGrams: Converters.kgToGrams(0.40),
+        dropPercents: const [10],
+        units: Units.metric,
+        compounding: true,
+      );
+      expect(subGridMetric[1], lessThanOrEqualTo(subGridMetric[0]));
+
+      // Imperial 10.4 lb - 0% and 0.1% never exceed 10.4 lb.
+      final tinyImperial = computeDropWeightsGrams(
+        workingWeightGrams: Converters.lbsToGrams(10.4),
+        dropPercents: const [0, 0.1, 10],
+        units: Units.imperial,
+        compounding: true,
+      );
+      expect(tinyImperial[1], tinyImperial[0]);
+      expect(tinyImperial[2], lessThanOrEqualTo(tinyImperial[1]));
+      expect(tinyImperial[3], lessThanOrEqualTo(tinyImperial[2]));
+    });
+
+    test(
+      'EditorRowsController.restoreEntries merges in a single validation pass',
+      () {
+        var invalidCalls = 0;
+        final controller = EditorRowsController<int>(
+          isInvalid: (v) {
+            invalidCalls++;
+            return v.isEven;
+          },
+          idOf: (v) => v,
+        );
+        addTearDown(controller.dispose);
+
+        // Restore 50 non-contiguous entries into 50 surviving rows.
+        controller.replaceAll([for (int i = 0; i < 100; i += 2) i]);
+        final surviving = Map<int, EditorRowNotifier<int>>.fromEntries(
+          controller.rows.map((r) => MapEntry(r.value, r)),
+        );
+        invalidCalls = 0;
+        controller.restoreEntries([
+          for (int i = 1; i < 100; i += 2) (index: i, data: i),
+        ]);
+        expect(invalidCalls, 100);
+        expect(controller.values, [for (int i = 0; i < 100; i++) i]);
+        for (final entry in surviving.entries) {
+          expect(controller.rows[entry.key], same(entry.value));
+        }
+
+        // Restore all 100 entries into an empty controller.
+        controller.replaceAll(const []);
+        invalidCalls = 0;
+        controller.restoreEntries([
+          for (int i = 0; i < 100; i++) (index: i, data: i),
+        ]);
+        expect(invalidCalls, 100);
+        expect(controller.values, [for (int i = 0; i < 100; i++) i]);
+      },
+    );
+
     test('canCloneToDifferentExercises checks step 1 on shared-exercise types and all steps otherwise', () {
       final unassignedStandard = ComplexSetEditorData(
         position: 1,
@@ -737,6 +829,53 @@ void main() {
     );
 
     testWidgets(
+      'DropWeightCalculatorModal rejects oversized finite numbers without throwing in metric and imperial',
+      (tester) async {
+        final hugeNumber = '9' * 310;
+        for (final unit in [Units.metric, Units.imperial]) {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: DropWeightCalculatorModal(dropCount: 2, units: unit),
+              ),
+            ),
+          );
+
+          final weightField = find.byKey(
+            const ValueKey('drop-calc-working-weight'),
+          );
+          final applyBtn = find.byKey(const ValueKey('drop-calc-apply'));
+
+          await tester.enterText(weightField, hugeNumber);
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+          expect(tester.widget<AppElevatedButton>(applyBtn).onPressed, isNull);
+
+          final overCap = unit == Units.imperial ? '22001' : '10001';
+          await tester.enterText(weightField, overCap);
+          await tester.pumpAndSettle();
+          expect(
+            find.text(
+              unit == Units.imperial
+                  ? 'Enter a weight up to 22,000 lb'
+                  : 'Enter a weight up to 10,000 kg',
+            ),
+            findsOneWidget,
+          );
+          expect(tester.widget<AppElevatedButton>(applyBtn).onPressed, isNull);
+
+          await tester.enterText(weightField, '100');
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<AppElevatedButton>(applyBtn).onPressed,
+            isNotNull,
+          );
+        }
+      },
+    );
+
+    testWidgets(
       'AdvancedSetEditor Drop Weight calculator preserves per-step reps',
       (tester) async {
         var current = ComplexSetEditorData(
@@ -905,7 +1044,48 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Bench Press'), findsOneWidget);
 
-        // Delete again, then dispose — Undo snackbar must dismiss cleanly.
+        // Delete again, then enter editingHeader -> Undo must dismiss.
+        Widget buildBasic({required bool editingHeader}) => MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+            BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+          ],
+          child: MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: BasicEditor(
+              header: const Text('Header'),
+              editingHeader: editingHeader,
+              workoutId: 1,
+              initialSets: [
+                WorkoutSetDto(
+                  id: 10,
+                  position: 1,
+                  setType: WorkoutSetType.standard,
+                  minSets: 3,
+                  recommendedRestSecs: 60,
+                  totalExercises: 1,
+                  totalReps: 24,
+                  exercises: [
+                    WorkoutSetExerciseDto(
+                      id: 100,
+                      position: 1,
+                      minReps: 8,
+                      maxReps: 10,
+                      exerciseId: 1,
+                      toMaxReps: false,
+                      exercise: strengthExercise(
+                        1,
+                        'Bench Press',
+                        MuscleGroup.push,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+
         await tester.tap(find.byTooltip('Item actions'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Delete'));
@@ -913,6 +1093,10 @@ void main() {
         await tester.tap(find.text('DELETE'));
         await tester.pumpAndSettle();
         expect(find.text('Exercise removed'), findsOneWidget);
+
+        await tester.pumpWidget(buildBasic(editingHeader: true));
+        await tester.pumpAndSettle();
+        expect(find.text('Exercise removed'), findsNothing);
 
         await tester.pumpWidget(
           const MaterialApp(home: Scaffold(body: Text('Away'))),

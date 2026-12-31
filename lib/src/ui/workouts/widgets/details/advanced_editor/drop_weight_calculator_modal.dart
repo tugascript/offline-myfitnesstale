@@ -45,6 +45,9 @@ class DropWeightCalculatorModal extends StatefulWidget {
 }
 
 class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
+  static const double _maxMetricKg = 10000.0;
+  static const double _maxImperialLbs = 22000.0;
+
   late final TextEditingController _workingController;
   late final List<TextEditingController> _percentControllers;
   bool _compounding = true;
@@ -79,12 +82,31 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
 
   String get _unitLabel => widget.units == Units.imperial ? 'LB' : 'KG';
 
-  int _parseWorkingWeightGrams() {
-    final parsed = double.tryParse(_workingController.text.trim());
-    if (parsed == null || !parsed.isFinite || parsed <= 0) return 0;
-    return widget.units == Units.imperial
+  ({int? grams, String? error}) _validateWorkingWeight() {
+    final text = _workingController.text.trim();
+    if (text.isEmpty) return (grams: null, error: null);
+    final parsed = double.tryParse(text);
+    if (parsed == null || !parsed.isFinite || parsed <= 0) {
+      return (grams: null, error: 'Enter a weight above 0');
+    }
+    final isImperial = widget.units == Units.imperial;
+    final maxDisplay = isImperial ? _maxImperialLbs : _maxMetricKg;
+    if (parsed > maxDisplay) {
+      return (
+        grams: null,
+        error: isImperial
+            ? 'Enter a weight up to 22,000 lb'
+            : 'Enter a weight up to 10,000 kg',
+      );
+    }
+    final rawGrams = isImperial ? parsed * 453.592 : parsed * 1000.0;
+    if (!rawGrams.isFinite || rawGrams <= 0) {
+      return (grams: null, error: 'Enter a valid weight');
+    }
+    final grams = isImperial
         ? Converters.lbsToGrams(parsed)
         : Converters.kgToGrams(parsed);
+    return (grams: grams, error: null);
   }
 
   ({double? value, String? error}) _validatePercent(
@@ -111,12 +133,13 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
     final sizes = context.appSizes;
     final colors = context.appColors;
 
-    final workingGrams = _parseWorkingWeightGrams();
+    final workingResult = _validateWorkingWeight();
+    final workingGrams = workingResult.grams;
     final percentResults = [
       for (final c in _percentControllers) _validatePercent(c),
     ];
     final allPercentsValid = percentResults.every((r) => r.value != null);
-    final canApply = workingGrams > 0 && allPercentsValid;
+    final canApply = workingGrams != null && allPercentsValid;
     final previewWeights = canApply
         ? computeDropWeightsGrams(
             workingWeightGrams: workingGrams,
@@ -125,10 +148,7 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
             compounding: _compounding,
           )
         : const <int>[];
-    final workingError =
-        _workingController.text.trim().isNotEmpty && workingGrams <= 0
-        ? 'Enter a weight above 0'
-        : null;
+    final workingError = workingResult.error;
 
     return AppModal(
       title: 'Weight Drops (%)',

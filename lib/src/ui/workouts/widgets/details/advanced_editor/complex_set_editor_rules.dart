@@ -278,6 +278,13 @@ List<int> computeDropWeightsGrams({
         : ((value * 2.0) + 1e-9).round() / 2.0;
   }
 
+  double floorToGrid(double value) {
+    if (value <= 0) return 0.0;
+    return isImperial
+        ? (value + 1e-9).floorToDouble()
+        : ((value * 2.0) + 1e-9).floor() / 2.0;
+  }
+
   int toGrams(double displayValue) {
     if (displayValue <= 0) return 0;
     return isImperial
@@ -286,20 +293,40 @@ List<int> computeDropWeightsGrams({
   }
 
   var currentDisplay = workingDisplay;
+  var previousDisplay = workingDisplay;
+  var previousGrams = safeWorking;
   var cumulativePct = 0.0;
 
   for (final rawPct in dropPercents) {
     final pct = rawPct.isFinite ? rawPct.clamp(0.0, 100.0) : 0.0;
+    if (pct == 0.0 && compounding) {
+      result.add(previousGrams);
+      continue;
+    }
     final double nextRaw;
     if (compounding) {
       nextRaw = currentDisplay * (100.0 - pct) / 100.0;
     } else {
       cumulativePct = (cumulativePct + pct).clamp(0.0, 100.0);
+      if (cumulativePct == 0.0) {
+        result.add(safeWorking);
+        continue;
+      }
       nextRaw = workingDisplay * (100.0 - cumulativePct) / 100.0;
     }
-    final rounded = roundToGrid(nextRaw);
+    var rounded = roundToGrid(nextRaw);
+    var grams = toGrams(rounded);
+    if (grams > previousGrams) {
+      rounded = floorToGrid(previousDisplay);
+      grams = toGrams(rounded);
+      if (grams > previousGrams) {
+        grams = previousGrams;
+      }
+    }
     currentDisplay = rounded;
-    result.add(toGrams(rounded));
+    previousDisplay = rounded;
+    previousGrams = grams;
+    result.add(grams);
   }
 
   return result;

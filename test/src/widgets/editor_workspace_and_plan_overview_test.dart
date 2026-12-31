@@ -2215,6 +2215,77 @@ void main() {
   );
 
   testWidgets(
+    'EditorWorkspace invokes onBeforeLeave and marks bridge non-interactive during leave flow',
+    (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final scope = 'test-leave-gate-${DateTime.now().microsecondsSinceEpoch}';
+      final controller = EditorWorkspaceController();
+      final version = ValueNotifier<int>(0);
+      addTearDown(version.dispose);
+      var beforeLeaveCalls = 0;
+
+      final router = GoRouter(
+        initialLocation: '/mid/edit',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('Home Root')),
+            routes: [
+              GoRoute(
+                path: 'mid',
+                builder: (_, _) => const Scaffold(body: Text('Mid')),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (_, _) => EditorWorkspace(
+                      controller: controller,
+                      scope: scope,
+                      title: 'Edit',
+                      dataVersion: version,
+                      startsDirty: true,
+                      onBeforeLeave: () => beforeLeaveCalls++,
+                      header: const Text('Header'),
+                      buildItems: () => const [
+                        {'id': 1},
+                      ],
+                      restore: (_) {},
+                      add: () {},
+                      addLabel: 'Add',
+                      save: () async => true,
+                      busy: false,
+                      sliver: const SliverToBoxAdapter(child: Text('Body')),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: ThemeGenerator.lightTheme,
+          routerConfig: router,
+        ),
+      );
+      await pumpUntilFound(tester, find.text('Body'));
+      expect(controller.bridge!.isInteractive, isTrue);
+
+      await tester.tap(find.byTooltip('Go to Home'));
+      await tester.pumpAndSettle();
+      expect(beforeLeaveCalls, 1);
+      expect(controller.bridge!.isInteractive, isFalse);
+      expect(find.text('Go to Home?'), findsOneWidget);
+
+      await tester.tap(find.text('CONTINUE EDITING'));
+      await tester.pumpAndSettle();
+      expect(controller.bridge!.isInteractive, isTrue);
+    },
+  );
+
+  testWidgets(
     'WorkoutPlanWeeksEditor confirms block delete, restores on Undo, and dismisses cleanly on dispose',
     (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;

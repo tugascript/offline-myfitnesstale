@@ -130,33 +130,9 @@ class AppDynamicListInput<T> extends StatefulWidget {
 class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   bool _isDeleting = false;
 
-  bool get showAdd => widget.showAdd;
-  T Function(T)? get duplicate => widget.duplicate;
-  Future<bool> Function(T)? get confirmDelete => widget.confirmDelete;
-  void Function(int oldIndex, T item)? get onDeleted => widget.onDeleted;
-  VoidCallback? get onDuplicated => widget.onDuplicated;
-  bool get selectionMode => widget.selectionMode;
-  bool Function(T item)? get isSelected => widget.isSelected;
-  ValueChanged<T>? get onToggleSelected => widget.onToggleSelected;
-  bool get _hasMenu => duplicate != null;
-  bool get filled => widget.filled;
-  bool get cardWrapped => widget.cardWrapped;
-  Color? Function(T item)? get itemBorderColor => widget.itemBorderColor;
-  Color? Function(T item)? get itemAccentColor => widget.itemAccentColor;
-  List<T> get items => widget.items;
-  Widget Function(BuildContext context, int index, T item) get itemBuilder =>
-      widget.itemBuilder;
-  ValueChanged<List<T>> get onChanged => widget.onChanged;
-  VoidCallback get onAdd => widget.onAdd;
-  Key Function(T item)? get keyBuilder => widget.keyBuilder;
-  String get addLabel => widget.addLabel;
-  bool get addEnabled => widget.addEnabled;
-  bool get isLoading => widget.isLoading;
-  double? get addButtonHeight => widget.addButtonHeight;
-  void Function(int oldIndex, int newIndex)? get onReorder => widget.onReorder;
-  bool get stackControlsOnCompact => widget.stackControlsOnCompact;
-  bool get asSliver => widget.asSliver;
-  Listenable? Function(T item)? get itemListenable => widget.itemListenable;
+  bool get _hasMenu => widget.duplicate != null;
+  bool get _canMutate => !widget.isLoading && !_isDeleting;
+  bool get _canReorder => _canMutate && !widget.selectionMode;
 
   Widget _proxyDecorator(Widget child, int index, Animation<double> animation) {
     return _DragProxyScope(
@@ -173,10 +149,10 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   ) {
     return ReorderableDragStartListener(
       index: index,
-      enabled: !isLoading,
+      enabled: _canReorder,
       child: Semantics(
         label: 'Reorder item',
-        enabled: !isLoading,
+        enabled: _canReorder,
         child: ColoredBox(
           color: Colors.transparent,
           child: ConstrainedBox(
@@ -190,7 +166,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
               child: Icon(
                 Icons.drag_indicator,
                 size: sizes.iconSm,
-                color: isLoading ? colors.disabled : colors.textMuted,
+                color: _canReorder ? colors.textMuted : colors.disabled,
               ),
             ),
           ),
@@ -200,14 +176,14 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   }
 
   Widget _buildSelectionCheckbox(T item) {
-    final selected = isSelected?.call(item) ?? false;
+    final selected = widget.isSelected?.call(item) ?? false;
     return AppCheckbox(
       value: selected,
-      enabled: !isLoading,
+      enabled: !widget.isLoading,
       semanticLabel: 'Select item',
-      onChanged: onToggleSelected == null
+      onChanged: widget.onToggleSelected == null
           ? null
-          : (_) => onToggleSelected!(item),
+          : (_) => widget.onToggleSelected!(item),
     );
   }
 
@@ -245,11 +221,12 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   }
 
   Future<void> _deleteItem(BuildContext context, T item) async {
-    if (_isDeleting || isLoading) return;
+    if (!_canMutate || widget.selectionMode) return;
     _isDeleting = true;
     try {
-      if (confirmDelete != null && !await confirmDelete!(item)) return;
-      if (!mounted || widget.isLoading) return;
+      final confirm = widget.confirmDelete;
+      if (confirm != null && !await confirm(item)) return;
+      if (!mounted || widget.isLoading || widget.selectionMode) return;
       final currentIndex = _resolveIndex(item);
       if (currentIndex == -1) return;
       final next = List<T>.of(widget.items);
@@ -266,15 +243,16 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     _ListItemAction action,
     T item,
   ) async {
-    if (isLoading || _isDeleting) return;
+    if (!_canMutate || widget.selectionMode) return;
     switch (action) {
       case _ListItemAction.duplicate:
         final currentIndex = _resolveIndex(item);
+        final duplicate = widget.duplicate;
         if (currentIndex == -1 || duplicate == null) return;
-        final next = List<T>.of(items);
-        next.insert(currentIndex + 1, duplicate!(item));
-        onChanged(next);
-        onDuplicated?.call();
+        final next = List<T>.of(widget.items);
+        next.insert(currentIndex + 1, duplicate(item));
+        widget.onChanged(next);
+        widget.onDuplicated?.call();
       case _ListItemAction.delete:
         await _deleteItem(context, item);
       case _ListItemAction.moveUp:
@@ -283,12 +261,12 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
         if (currentIndex == -1) return;
         final targetIndex =
             currentIndex + (action == _ListItemAction.moveUp ? -1 : 1);
-        if (targetIndex < 0 || targetIndex >= items.length) return;
-        final next = List<T>.of(items);
+        if (targetIndex < 0 || targetIndex >= widget.items.length) return;
+        final next = List<T>.of(widget.items);
         next.removeAt(currentIndex);
         next.insert(targetIndex, item);
-        onChanged(next);
-        onReorder?.call(currentIndex, targetIndex);
+        widget.onChanged(next);
+        widget.onReorder?.call(currentIndex, targetIndex);
     }
   }
 
@@ -298,16 +276,16 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     AppColorsExtension colors,
     T item,
   ) {
-    if (selectionMode) {
+    if (widget.selectionMode) {
       return const SizedBox.shrink();
     }
 
     if (_hasMenu) {
       return PopupMenuButton<_ListItemAction>(
         tooltip: 'Item actions',
-        enabled: !isLoading,
+        enabled: !widget.isLoading,
         iconSize: sizes.iconSm,
-        iconColor: isLoading ? colors.disabled : colors.textMuted,
+        iconColor: widget.isLoading ? colors.disabled : colors.textMuted,
         itemBuilder: (_) {
           final liveIndex = _resolveIndex(item);
           return [
@@ -318,14 +296,14 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
                 icon: Icons.arrow_upward,
                 label: 'Move up',
               ),
-            if (liveIndex != -1 && liveIndex + 1 < items.length)
+            if (liveIndex != -1 && liveIndex + 1 < widget.items.length)
               _buildMenuItem(
                 sizes,
                 value: _ListItemAction.moveDown,
                 icon: Icons.arrow_downward,
                 label: 'Move down',
               ),
-            if (addEnabled && duplicate != null)
+            if (widget.addEnabled && widget.duplicate != null)
               _buildMenuItem(
                 sizes,
                 value: _ListItemAction.duplicate,
@@ -342,7 +320,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
           ];
         },
         onSelected: (action) {
-          if (isLoading || _isDeleting || !mounted) return;
+          if (!_canMutate || widget.selectionMode || !mounted) return;
           _handleMenuAction(this.context, action, item);
         },
       );
@@ -350,10 +328,10 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
 
     return Semantics(
       button: true,
-      enabled: !isLoading,
+      enabled: !widget.isLoading,
       label: 'Remove item',
       child: InkWell(
-        onTap: isLoading ? null : () => _deleteItem(context, item),
+        onTap: widget.isLoading ? null : () => _deleteItem(context, item),
         child: ConstrainedBox(
           constraints: BoxConstraints(
             minWidth: sizes.minTapTarget,
@@ -364,7 +342,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
             heightFactor: 1,
             child: Icon(
               Icons.close,
-              color: isLoading ? colors.disabled : colors.danger,
+              color: widget.isLoading ? colors.disabled : colors.danger,
               size: sizes.iconSm,
             ),
           ),
@@ -381,8 +359,8 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     required T item,
     required bool useStackedControls,
   }) {
-    if (cardWrapped) {
-      final accentColor = itemAccentColor?.call(item);
+    if (widget.cardWrapped) {
+      final accentColor = widget.itemAccentColor?.call(item);
       final row = Padding(
         padding: EdgeInsets.symmetric(vertical: sizes.quarterPadding),
         child: Row(
@@ -406,7 +384,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
             );
     }
 
-    if (useStackedControls && !_hasMenu && !selectionMode) {
+    if (useStackedControls && !_hasMenu && !widget.selectionMode) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -429,15 +407,22 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   }
 
   Key _keyForItem(T item) =>
-      keyBuilder?.call(item) ??
+      widget.keyBuilder?.call(item) ??
       (item is Object ? ObjectKey(item) : ValueKey(item));
 
   void _handleReorder(int oldIndex, int newIndex) {
-    final newItems = List<T>.from(items);
+    if (!_canReorder) return;
+    if (oldIndex < 0 ||
+        oldIndex >= widget.items.length ||
+        newIndex < 0 ||
+        newIndex >= widget.items.length) {
+      return;
+    }
+    final newItems = List<T>.from(widget.items);
     final item = newItems.removeAt(oldIndex);
     newItems.insert(newIndex, item);
-    onChanged(newItems);
-    onReorder?.call(oldIndex, newIndex);
+    widget.onChanged(newItems);
+    widget.onReorder?.call(oldIndex, newIndex);
   }
 
   bool _shouldStackControls(
@@ -447,7 +432,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   ) {
     final textScaler = MediaQuery.textScalerOf(context);
     final minContentWidth = textScaler.scale(
-      stackControlsOnCompact
+      widget.stackControlsOnCompact
           ? sizes.formFieldMinWidth * 2
           : sizes.formFieldMinWidth,
     );
@@ -465,7 +450,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     required Widget child,
   }) {
     final elevation = _dragElevation * t;
-    if (cardWrapped) {
+    if (widget.cardWrapped) {
       final effectiveBorder = t == 0
           ? baseBorder
           : (baseBorder == colors.danger
@@ -523,24 +508,26 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     int index,
     bool useStackedControls,
   ) {
-    final item = items[index];
+    final item = widget.items[index];
     final itemKey = _keyForItem(item);
-    final leadingControl = selectionMode
+    final leadingControl = widget.selectionMode
         ? _buildSelectionCheckbox(item)
         : _buildDragHandle(sizes, colors, index);
     final actionButton = _buildItemAction(context, sizes, colors, item);
-    final listenable = itemListenable?.call(item);
+    final listenable = widget.itemListenable?.call(item);
 
     Widget buildRow(BuildContext rowContext) {
       final rowContent = _buildItemContent(
         sizes: sizes,
         leadingControl: leadingControl,
-        child: itemBuilder(rowContext, index, item),
+        child: widget.itemBuilder(rowContext, index, item),
         actionButton: actionButton,
         item: item,
         useStackedControls: useStackedControls,
       );
-      final baseBorder = cardWrapped ? itemBorderColor?.call(item) : null;
+      final baseBorder = widget.cardWrapped
+          ? widget.itemBorderColor?.call(item)
+          : null;
       return Builder(
         builder: (proxyContext) {
           final dragAnimation = _DragProxyScope.maybeOf(proxyContext, this);
@@ -570,7 +557,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
             builder: (rowContext, _) => buildRow(rowContext),
           );
 
-    if (asSliver) {
+    if (widget.asSliver) {
       body = KeyedSubtree(
         key: _SliverDragChildGlobalKey(itemKey, this),
         child: body,
@@ -587,17 +574,17 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   Widget _buildAddButton(ThemeData theme, AppSizes sizes, Color addBtnColor) {
     return ConstrainedBox(
       constraints: BoxConstraints(
-        minHeight: math.max(addButtonHeight ?? 0, sizes.minTapTarget),
+        minHeight: math.max(widget.addButtonHeight ?? 0, sizes.minTapTarget),
       ),
       child: FilledButton.icon(
-        onPressed: isLoading || !addEnabled ? null : onAdd,
+        onPressed: widget.isLoading || !widget.addEnabled ? null : widget.onAdd,
         icon: Icon(Icons.add, size: sizes.fontSize, color: addBtnColor),
         label: Text(
-          addLabel,
+          widget.addLabel,
           style: TextStyle(fontSize: sizes.fontSize, color: addBtnColor),
         ),
         style: FilledButton.styleFrom(
-          backgroundColor: !filled
+          backgroundColor: !widget.filled
               ? theme.colorScheme.surface
               : theme.scaffoldBackgroundColor,
           side: BorderSide(color: addBtnColor, width: 0.5),
@@ -612,48 +599,64 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     final theme = context.appTheme;
     final colors = context.appColors;
     final sizes = context.appSizes;
-    final addBtnColor = addEnabled && !isLoading
+    final addBtnColor = widget.addEnabled && !widget.isLoading
         ? theme.colorScheme.secondary
         : colors.disabled;
 
-    if (asSliver) {
+    if (widget.asSliver) {
       final useStackedControls =
-          !cardWrapped &&
+          !widget.cardWrapped &&
           !_hasMenu &&
-          !selectionMode &&
+          !widget.selectionMode &&
           _shouldStackControls(
             context,
             sizes,
             MediaQuery.sizeOf(context).width - sizes.viewPadding * 2,
           );
       Map<Key, int>? keyToIndex;
+      int? findIndex(Key key) {
+        keyToIndex ??= <Key, int>{
+          for (int i = 0; i < widget.items.length; i++)
+            _keyForItem(widget.items[i]): i,
+        };
+        return keyToIndex![key];
+      }
 
       return SliverMainAxisGroup(
         slivers: [
-          if (items.isNotEmpty)
-            SliverReorderableList(
-              itemCount: items.length,
-              onReorderItem: _handleReorder,
-              proxyDecorator: _proxyDecorator,
-              findChildIndexCallback: (key) {
-                keyToIndex ??= <Key, int>{
-                  for (int i = 0; i < items.length; i++)
-                    _keyForItem(items[i]): i,
-                };
-                return keyToIndex![key];
-              },
-              itemBuilder: (context, index) => _buildListItem(
-                context,
-                theme,
-                sizes,
-                colors,
-                index,
-                useStackedControls,
-              ),
-            ),
-          if (items.isNotEmpty && showAdd)
+          if (widget.items.isNotEmpty)
+            _canReorder
+                ? SliverReorderableList(
+                    itemCount: widget.items.length,
+                    onReorderItem: _handleReorder,
+                    proxyDecorator: _proxyDecorator,
+                    findChildIndexCallback: findIndex,
+                    itemBuilder: (context, index) => _buildListItem(
+                      context,
+                      theme,
+                      sizes,
+                      colors,
+                      index,
+                      useStackedControls,
+                    ),
+                  )
+                : SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => _buildListItem(
+                        context,
+                        theme,
+                        sizes,
+                        colors,
+                        index,
+                        useStackedControls,
+                      ),
+                      childCount: widget.items.length,
+                      findChildIndexCallback: findIndex,
+                    ),
+                  ),
+          if (widget.items.isNotEmpty && widget.showAdd)
             SliverToBoxAdapter(child: SizedBox(height: sizes.halfSpacing)),
-          if (showAdd)
+          if (widget.showAdd)
             SliverToBoxAdapter(
               child: _buildAddButton(theme, sizes, addBtnColor),
             ),
@@ -661,29 +664,45 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
       );
     }
 
-    final needsResponsiveStacking = !cardWrapped && !_hasMenu && !selectionMode;
-    Widget buildList(bool useStackedControls) => ReorderableListView.builder(
-      shrinkWrap: true,
-      primary: false,
-      buildDefaultDragHandles: false,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      proxyDecorator: _proxyDecorator,
-      onReorderItem: _handleReorder,
-      itemBuilder: (context, index) => _buildListItem(
-        context,
-        theme,
-        sizes,
-        colors,
-        index,
-        useStackedControls,
-      ),
-    );
+    final needsResponsiveStacking =
+        !widget.cardWrapped && !_hasMenu && !widget.selectionMode;
+    Widget buildList(bool useStackedControls) => _canReorder
+        ? ReorderableListView.builder(
+            shrinkWrap: true,
+            primary: false,
+            buildDefaultDragHandles: false,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: widget.items.length,
+            proxyDecorator: _proxyDecorator,
+            onReorderItem: _handleReorder,
+            itemBuilder: (context, index) => _buildListItem(
+              context,
+              theme,
+              sizes,
+              colors,
+              index,
+              useStackedControls,
+            ),
+          )
+        : ListView.builder(
+            shrinkWrap: true,
+            primary: false,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: widget.items.length,
+            itemBuilder: (context, index) => _buildListItem(
+              context,
+              theme,
+              sizes,
+              colors,
+              index,
+              useStackedControls,
+            ),
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (items.isNotEmpty)
+        if (widget.items.isNotEmpty)
           needsResponsiveStacking
               ? LayoutBuilder(
                   builder: (context, constraints) => buildList(
@@ -691,8 +710,9 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
                   ),
                 )
               : buildList(false),
-        if (items.isNotEmpty && showAdd) SizedBox(height: sizes.halfSpacing),
-        if (showAdd) _buildAddButton(theme, sizes, addBtnColor),
+        if (widget.items.isNotEmpty && widget.showAdd)
+          SizedBox(height: sizes.halfSpacing),
+        if (widget.showAdd) _buildAddButton(theme, sizes, addBtnColor),
       ],
     );
   }
