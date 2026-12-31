@@ -47,6 +47,8 @@ class _DragProxyScope extends InheritedWidget {
   }
 }
 
+/// Owner-scoped key that preserves child `State` (e.g. text controllers)
+/// across `SliverReorderableList` drag proxy reparenting.
 class _SliverDragChildGlobalKey extends GlobalObjectKey {
   final Key itemKey;
   final State owner;
@@ -452,6 +454,9 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     return maxWidth < minContentWidth + sizes.minTapTarget * 2;
   }
 
+  static const double _dragElevation = 6.0;
+  static const double _dragBorderWidth = 1.0;
+
   Widget _buildSurface({
     required ThemeData theme,
     required AppColorsExtension colors,
@@ -459,7 +464,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     required double t,
     required Widget child,
   }) {
-    final elevation = 6.0 * t;
+    final elevation = _dragElevation * t;
     if (cardWrapped) {
       final effectiveBorder = t == 0
           ? baseBorder
@@ -472,7 +477,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
                   ));
       final shape = effectiveBorder != null
           ? BeveledRectangleBorder(
-              side: BorderSide(color: effectiveBorder, width: 1.0),
+              side: BorderSide(color: effectiveBorder, width: _dragBorderWidth),
             )
           : const BeveledRectangleBorder();
       return Material(

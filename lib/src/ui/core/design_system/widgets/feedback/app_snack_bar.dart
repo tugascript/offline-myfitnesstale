@@ -61,6 +61,8 @@ sealed class AppSnackBar {
 
     final token = (_messengerTokens[messenger] ?? 0) + 1;
     _messengerTokens[messenger] = token;
+    // Clear queued snackbars globally so rapid sequential calls (e.g. deletes
+    // with Undo) never trip Flutter's controller.close() assertion.
     messenger.clearSnackBars();
     final controller = messenger.showSnackBar(
       SnackBar(
@@ -120,7 +122,7 @@ sealed class AppSnackBar {
     );
   }
 
-  static Object? messengerTokenOf(BuildContext context) {
+  static Object? messengerOf(BuildContext context) {
     return ScaffoldMessenger.maybeOf(context);
   }
 

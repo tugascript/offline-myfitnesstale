@@ -174,7 +174,7 @@ Future<T?> openEditorForm<T>(
 
           if (outerDirty) {
             await resolvedBridge.leaveToHome(formContext);
-            didExit = !formContext.mounted || !resolvedBridge.isInteractive;
+            didExit = !formContext.mounted;
             return;
           }
 

@@ -372,24 +372,19 @@ class _BasicEditorState extends State<BasicEditor>
         content: 'Remove this exercise from the workout?',
       ),
       onDeleted: (oldIndex, removedRow) {
-        final snapshot = removedRow.value.copy();
-        _undoSnackBar.show(
+        _undoSnackBar.showRowsUndo<SetEditorData>(
           context,
           message: 'Exercise removed',
-          onUndo: () {
-            if (!mounted ||
-                _isCompleting ||
-                context.read<WorkoutCubit>().state.isLoading ||
-                _rows.values.any(
-                  (s) =>
-                      s.internalId == snapshot.internalId ||
-                      (snapshot.id != null && s.id == snapshot.id),
-                )) {
-              return;
-            }
-            mutateRows(() => _rows.insertData(oldIndex, snapshot.copy()));
-            _notifyDraftSetsChanged();
-          },
+          removedEntries: [(oldIndex: oldIndex, data: removedRow.value.copy())],
+          rows: _rows,
+          dbIdOf: (set) => set.id,
+          copy: (set) => set.copy(),
+          canRestore: () =>
+              mounted &&
+              !_isCompleting &&
+              !context.read<WorkoutCubit>().state.isLoading,
+          mutateRows: mutateRows,
+          onAfterRestore: _notifyDraftSetsChanged,
         );
       },
       onReorder: (_, _) => _undoSnackBar.dismiss(),

@@ -274,36 +274,18 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     List<({int oldIndex, ComplexSetEditorData data})> removedEntries,
   ) {
     final removedCount = removedEntries.length;
-    _undoSnackBar.show(
+    _undoSnackBar.showRowsUndo<ComplexSetEditorData>(
       context,
       message: removedCount == 1
           ? 'Set group removed'
           : '$removedCount set groups removed',
-      onUndo: () {
-        if (!_canMutateAfterAwait() || _isBatchMutating) return;
-        final liveInternalIds = <int>{};
-        final liveDbIds = <int>{};
-        for (final row in _rows.rows) {
-          final group = row.value;
-          liveInternalIds.add(group.internalId);
-          if (group.id != null) {
-            liveDbIds.add(group.id!);
-          }
-        }
-        final toRestore = [
-          for (final entry in removedEntries)
-            if (!liveInternalIds.contains(entry.data.internalId) &&
-                (entry.data.id == null || !liveDbIds.contains(entry.data.id!)))
-              entry,
-        ];
-        if (toRestore.isEmpty) return;
-        mutateRows(() {
-          for (final entry in toRestore) {
-            _rows.insertData(entry.oldIndex, entry.data.copy());
-          }
-          _normalizeRowPositions();
-        });
-      },
+      removedEntries: removedEntries,
+      rows: _rows,
+      dbIdOf: (group) => group.id,
+      copy: (group) => group.copy(),
+      canRestore: () => _canMutateAfterAwait() && !_isBatchMutating,
+      mutateRows: mutateRows,
+      onAfterInsert: _normalizeRowPositions,
     );
   }
 

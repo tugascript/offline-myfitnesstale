@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
+import 'editor_rows_controller.dart';
 
 /// Shows a destructive confirmation dialog before removing an editor list item.
 Future<bool> confirmEditorItemDelete(
@@ -37,6 +38,14 @@ Future<bool> confirmEditorItemDelete(
 }
 
 /// Manages a single one-shot, dispose-safe Undo snackbar per editor surface.
+///
+/// State invariants:
+/// - `_generation` increments on every `show` / `dismiss`, invalidating any
+///   earlier snackbar callback even if Flutter delivers a stale tap.
+/// - `_consumed` guarantees `onUndo` runs at most once per shown snackbar.
+/// - `_disposed` prevents showing or firing Undo after `State.dispose`.
+/// - Undo is ignored unless `context` is mounted and its route is current, so
+///   tapping a lingering bar from a nested route never mutates hidden state.
 final class EditorUndoSnackBarController {
   VoidCallback? _dismiss;
   Object? _messenger;
@@ -50,7 +59,7 @@ final class EditorUndoSnackBarController {
     required VoidCallback onUndo,
   }) {
     if (_disposed) return;
-    final nextMessenger = AppSnackBar.messengerTokenOf(context);
+    final nextMessenger = AppSnackBar.messengerOf(context);
     if (_messenger != null && !identical(_messenger, nextMessenger)) {
       _dismiss?.call();
     }
@@ -79,6 +88,54 @@ final class EditorUndoSnackBarController {
           onUndo();
         },
       ),
+    );
+  }
+
+  /// Shows an Undo snackbar that restores [removedEntries] in order, skipping
+  /// entries whose row `idOf` or non-null [dbIdOf] is already present in [rows].
+  void showRowsUndo<T>(
+    BuildContext context, {
+    required String message,
+    required List<({int oldIndex, T data})> removedEntries,
+    required EditorRowsController<T> rows,
+    required int? Function(T item) dbIdOf,
+    required T Function(T item) copy,
+    required bool Function() canRestore,
+    required void Function(VoidCallback change) mutateRows,
+    VoidCallback? onAfterInsert,
+    VoidCallback? onAfterRestore,
+  }) {
+    show(
+      context,
+      message: message,
+      onUndo: () {
+        if (!canRestore()) return;
+        final liveInternalIds = <Object>{};
+        final liveDbIds = <int>{};
+        for (final row in rows.rows) {
+          final item = row.value;
+          liveInternalIds.add(rows.idOf(item));
+          final dbId = dbIdOf(item);
+          if (dbId != null) {
+            liveDbIds.add(dbId);
+          }
+        }
+        final toRestore = [
+          for (final entry in removedEntries)
+            if (!liveInternalIds.contains(rows.idOf(entry.data)) &&
+                (dbIdOf(entry.data) == null ||
+                    !liveDbIds.contains(dbIdOf(entry.data))))
+              entry,
+        ];
+        if (toRestore.isEmpty) return;
+        mutateRows(() {
+          for (final entry in toRestore) {
+            rows.insertData(entry.oldIndex, copy(entry.data));
+          }
+          onAfterInsert?.call();
+        });
+        onAfterRestore?.call();
+      },
     );
   }
 

@@ -231,16 +231,20 @@ List<ComplexSetEditorData> cloneGroupsWithExerciseMapping({
   return _applyReplacementMap(templateGroups, replacementsBySourceId);
 }
 
+const double _firstDropPercent = 20.0;
+const double _secondDropPercent = 15.0;
+const double _subsequentDropPercent = 10.0;
+
 /// Returns default drop-set reduction percentages of exact length [dropCount].
 List<double> defaultDropPercents(int dropCount) {
   if (dropCount <= 0) return const [];
   return [
     for (int i = 0; i < dropCount; i++)
       i == 0
-          ? 20.0
+          ? _firstDropPercent
           : i == 1
-          ? 15.0
-          : 10.0,
+          ? _secondDropPercent
+          : _subsequentDropPercent,
   ];
 }
 

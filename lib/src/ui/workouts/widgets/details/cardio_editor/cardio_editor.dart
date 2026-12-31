@@ -373,26 +373,19 @@ class _CardioEditorState extends State<CardioEditor>
         content: 'Remove this activity from the workout?',
       ),
       onDeleted: (oldIndex, removedRow) {
-        final snapshot = removedRow.value.copy();
-        _undoSnackBar.show(
+        _undoSnackBar.showRowsUndo<CardioSetEditorData>(
           context,
           message: 'Activity removed',
-          onUndo: () {
-            if (!mounted ||
-                _isCompleting ||
-                context.read<WorkoutCubit>().state.isLoading ||
-                _rows.values.any(
-                  (a) =>
-                      a.internalId == snapshot.internalId ||
-                      (snapshot.id != null && a.id == snapshot.id),
-                )) {
-              return;
-            }
-            mutateRows(() {
-              _rows.insertData(oldIndex, snapshot.copy());
-              _normalizeSetPositions(_rows.values);
-            });
-          },
+          removedEntries: [(oldIndex: oldIndex, data: removedRow.value.copy())],
+          rows: _rows,
+          dbIdOf: (activity) => activity.id,
+          copy: (activity) => activity.copy(),
+          canRestore: () =>
+              mounted &&
+              !_isCompleting &&
+              !context.read<WorkoutCubit>().state.isLoading,
+          mutateRows: mutateRows,
+          onAfterInsert: () => _normalizeSetPositions(_rows.values),
         );
       },
       onReorder: (_, _) => _undoSnackBar.dismiss(),
