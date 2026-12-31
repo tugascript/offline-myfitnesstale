@@ -2135,6 +2135,74 @@ void main() {
       );
       expect(widget.textBoneBorderRadius.borderRadius, BorderRadius.zero);
     });
+
+    testWidgets(
+      'AppDynamicListInput cardWrapped supports full 48x48 handle drag in LTR and RTL',
+      (tester) async {
+        for (final direction in [TextDirection.ltr, TextDirection.rtl]) {
+          var items = ['First Item', 'Second Item'];
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Directionality(
+                textDirection: direction,
+                child: AppSizesScope(
+                  sizes: AppSizes.xs,
+                  child: Scaffold(
+                    body: SingleChildScrollView(
+                      child: StatefulBuilder(
+                        builder: (context, setState) {
+                          final sizes = context.appSizes;
+                          return AppDynamicListInput<String>(
+                            filled: true,
+                            cardWrapped: true,
+                            itemBorderColor: (_) =>
+                                context.appColors.borderSubtle,
+                            itemAccentColor: (_) => context.appColors.primary,
+                            items: items,
+                            keyBuilder: (item) => ValueKey(item),
+                            addLabel: 'Add',
+                            onAdd: () {},
+                            onChanged: (next) => setState(() => items = next),
+                            itemBuilder: (_, _, item) => Padding(
+                              padding: EdgeInsets.all(sizes.padding),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: Text(item),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final handleRect = tester.getRect(
+            find.bySemanticsLabel('Reorder item').first,
+          );
+          expect(handleRect.width, greaterThanOrEqualTo(48));
+          expect(handleRect.height, greaterThanOrEqualTo(48));
+
+          // Drag from near the top-left corner of the 48x48 handle (not center)
+          // to verify full-box hit-testing.
+          final startCorner = Offset(handleRect.left + 4, handleRect.top + 4);
+          final secondCenter = tester.getCenter(find.text('Second Item'));
+          final dragDelta = Offset(0, secondCenter.dy - startCorner.dy + 20);
+          await tester.timedDragFrom(
+            startCorner,
+            dragDelta,
+            const Duration(milliseconds: 300),
+          );
+          await tester.pumpAndSettle();
+          expect(items, ['Second Item', 'First Item']);
+        }
+      },
+    );
   });
 }
 
