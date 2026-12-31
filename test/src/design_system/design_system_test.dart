@@ -15,6 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
 import 'dart:ui' show CheckedState, Tristate;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -2538,6 +2539,83 @@ void main() {
           }
         } finally {
           semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput stays reorderable after rebuild and canceled confirmDelete',
+      (tester) async {
+        for (final asSliver in [false, true]) {
+          var items = ['Alpha', 'Beta', 'Gamma'];
+          var rebuildTick = 0;
+          Completer<bool>? pendingConfirm;
+          late StateSetter triggerRebuild;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) {
+                    triggerRebuild = setState;
+                    final list = AppDynamicListInput<String>(
+                      items: items,
+                      asSliver: asSliver,
+                      keyBuilder: (item) => ValueKey('$asSliver-$item'),
+                      onChanged: (next) => setState(() => items = next),
+                      onAdd: () {},
+                      addLabel: 'Add ($rebuildTick)',
+                      confirmDelete: (_) {
+                        pendingConfirm = Completer<bool>();
+                        return pendingConfirm!.future;
+                      },
+                      itemBuilder: (_, _, item) => Text(item),
+                    );
+                    return asSliver
+                        ? CustomScrollView(slivers: [list])
+                        : SingleChildScrollView(child: list);
+                  },
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final listFinder = asSliver
+              ? find.byType(SliverReorderableList)
+              : find.byType(ReorderableListView);
+          expect(listFinder, findsOneWidget);
+
+          // Start delete confirmation (sets _isDeleting = true).
+          await tester.tap(find.byIcon(Icons.close).first);
+          await tester.pump();
+          expect(pendingConfirm, isNotNull);
+
+          // Trigger a parent rebuild while confirmation is pending.
+          triggerRebuild(() => rebuildTick = 1);
+          await tester.pump();
+          expect(listFinder, findsOneWidget);
+
+          // Attempt reorder during confirmation -> blocked by _canReorder.
+          final onReorderDuring = asSliver
+              ? tester.widget<SliverReorderableList>(listFinder).onReorderItem
+              : tester.widget<ReorderableListView>(listFinder).onReorderItem;
+          onReorderDuring!(0, 1);
+          await tester.pump();
+          expect(items, ['Alpha', 'Beta', 'Gamma']);
+
+          // Cancel confirmation -> list stays reorderable and moves work again.
+          pendingConfirm!.complete(false);
+          await tester.pumpAndSettle();
+          expect(listFinder, findsOneWidget);
+
+          final onReorderAfter = asSliver
+              ? tester.widget<SliverReorderableList>(listFinder).onReorderItem
+              : tester.widget<ReorderableListView>(listFinder).onReorderItem;
+          onReorderAfter!(0, 1);
+          await tester.pumpAndSettle();
+          expect(items, ['Beta', 'Alpha', 'Gamma']);
         }
       },
     );

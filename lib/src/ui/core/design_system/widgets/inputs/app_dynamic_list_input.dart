@@ -131,6 +131,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   bool _isDeleting = false;
 
   bool get _hasMenu => widget.duplicate != null;
+  bool get _renderReorderable => !widget.isLoading && !widget.selectionMode;
   bool get _canMutate => !widget.isLoading && !_isDeleting;
   bool get _canReorder => _canMutate && !widget.selectionMode;
 
@@ -149,10 +150,10 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   ) {
     return ReorderableDragStartListener(
       index: index,
-      enabled: _canReorder,
+      enabled: _renderReorderable,
       child: Semantics(
         label: 'Reorder item',
-        enabled: _canReorder,
+        enabled: _renderReorderable,
         child: ColoredBox(
           color: Colors.transparent,
           child: ConstrainedBox(
@@ -166,7 +167,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
               child: Icon(
                 Icons.drag_indicator,
                 size: sizes.iconSm,
-                color: _canReorder ? colors.textMuted : colors.disabled,
+                color: _renderReorderable ? colors.textMuted : colors.disabled,
               ),
             ),
           ),
@@ -625,7 +626,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
       return SliverMainAxisGroup(
         slivers: [
           if (widget.items.isNotEmpty)
-            _canReorder
+            _renderReorderable
                 ? SliverReorderableList(
                     itemCount: widget.items.length,
                     onReorderItem: _handleReorder,
@@ -666,7 +667,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
 
     final needsResponsiveStacking =
         !widget.cardWrapped && !_hasMenu && !widget.selectionMode;
-    Widget buildList(bool useStackedControls) => _canReorder
+    Widget buildList(bool useStackedControls) => _renderReorderable
         ? ReorderableListView.builder(
             shrinkWrap: true,
             primary: false,
