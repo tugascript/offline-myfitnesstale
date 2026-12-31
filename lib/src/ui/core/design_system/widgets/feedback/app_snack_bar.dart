@@ -33,7 +33,7 @@ typedef AppSnackBarReporter = void Function(
 /// Centralized toast/snackbar feedback helper replacing raw `ScaffoldMessenger`
 /// + `SnackBar` boilerplate.
 sealed class AppSnackBar {
-  static void _showOnMessenger(
+  static VoidCallback _showOnMessenger(
     ScaffoldMessengerState messenger,
     AppColorsExtension colors,
     String message, {
@@ -55,23 +55,36 @@ sealed class AppSnackBar {
       AppSnackBarTone.error => colors.onDanger,
     };
 
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            message,
-            style: textColor != null ? TextStyle(color: textColor) : null,
-          ),
-          backgroundColor: backgroundColor,
-          duration: duration,
-          shape: const BeveledRectangleBorder(),
-          action: action,
-          showCloseIcon: showCloseIcon,
-          closeIconColor: textColor,
-          persist: persist,
+    messenger.hideCurrentSnackBar();
+    final controller = messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: textColor != null ? TextStyle(color: textColor) : null,
         ),
-      );
+        backgroundColor: backgroundColor,
+        duration: duration,
+        shape: const BeveledRectangleBorder(),
+        action: action,
+        showCloseIcon: showCloseIcon,
+        closeIconColor: textColor,
+        persist: persist,
+      ),
+    );
+
+    var isClosed = false;
+    controller.closed.whenComplete(() {
+      isClosed = true;
+    });
+    return () {
+      if (isClosed || !messenger.mounted) return;
+      isClosed = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (messenger.mounted) {
+          controller.close();
+        }
+      });
+    };
   }
 
   static void showOnMessenger(
@@ -101,7 +114,10 @@ sealed class AppSnackBar {
     ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
   }
 
-  static void show(
+  /// Shows a snackbar and returns a callback that dismisses this specific
+  /// snackbar (safe to call from `State.dispose`), or `null` when no
+  /// `ScaffoldMessenger` is available.
+  static VoidCallback? show(
     BuildContext context,
     String message, {
     AppSnackBarTone tone = AppSnackBarTone.info,
@@ -112,10 +128,10 @@ sealed class AppSnackBar {
   }) {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) {
-      return;
+      return null;
     }
 
-    _showOnMessenger(
+    return _showOnMessenger(
       messenger,
       context.appColors,
       message,
@@ -127,7 +143,9 @@ sealed class AppSnackBar {
     );
   }
 
-  static void showInfo(
+  /// Shows an info snackbar and returns a dismiss callback safe to call from
+  /// `State.dispose`.
+  static VoidCallback? showInfo(
     BuildContext context,
     String message, {
     Duration duration = const Duration(seconds: 4),
@@ -135,7 +153,7 @@ sealed class AppSnackBar {
     bool showCloseIcon = true,
     bool? persist,
   }) {
-    show(
+    return show(
       context,
       message,
       tone: AppSnackBarTone.info,

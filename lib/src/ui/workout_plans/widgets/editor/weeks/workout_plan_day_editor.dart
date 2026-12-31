@@ -47,6 +47,7 @@ class WorkoutPlanDayEditor extends StatefulWidget {
 
 class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
   late WorkoutPlanDayEditorData _workingDay;
+  VoidCallback? _dismissUndoSnackBar;
 
   bool get _canAddWorkout =>
       !_workingDay.isRestDay &&
@@ -56,6 +57,13 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
   void initState() {
     super.initState();
     _workingDay = widget.day;
+  }
+
+  @override
+  void dispose() {
+    _dismissUndoSnackBar?.call();
+    _dismissUndoSnackBar = null;
+    super.dispose();
   }
 
   @override
@@ -138,14 +146,19 @@ class _WorkoutPlanDayEditorState extends State<WorkoutPlanDayEditor> {
     final removedIndex = _workingDay.workouts.indexWhere(
       (w) => w.internalId == entry.internalId,
     );
-    AppSnackBar.showInfo(
+    final restoreLimit = _workingDay.workouts.length > maxWorkoutsPerPlanDay
+        ? _workingDay.workouts.length
+        : maxWorkoutsPerPlanDay;
+    _dismissUndoSnackBar = AppSnackBar.showInfo(
       context,
       'Workout removed',
       action: SnackBarAction(
         label: 'Undo',
         onPressed: () {
+          _dismissUndoSnackBar = null;
           if (!mounted ||
-              !_canAddWorkout ||
+              _workingDay.isRestDay ||
+              _workingDay.workouts.length >= restoreLimit ||
               _workingDay.workouts.any(
                 (w) => w.internalId == entry.internalId,
               )) {
