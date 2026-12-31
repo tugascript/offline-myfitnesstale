@@ -186,17 +186,14 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     final initial = WorkoutPlanDayEditorData(
       day: nextDay,
       isRestDay: false,
-      workouts: [],
+      workouts: const [],
     );
     final result = await openEditorForm<WorkoutPlanDayEditorData>(
       context,
       title: 'Day $nextDay',
       initialValue: initial,
       style: widget.advanced ? EditorFormStyle.page : EditorFormStyle.sheet,
-      canSubmit: (v) =>
-          v.isRestDay ||
-          (v.workouts.isNotEmpty &&
-              v.workouts.every((w) => w.workoutId != null)),
+      canSubmit: (v) => v.isValidForSubmit,
       builder: (_, value, replace) => WorkoutPlanDayEditor(
         advanced: widget.advanced,
         isLoading: false,
@@ -245,13 +242,6 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
     _emitWeek(_week.copyWith(days: normalized), updateSettings: true);
   }
 
-  Widget _buildSectionTitle() {
-    return AppFormSectionHeader(
-      title: widget.moving ? 'Cycle Days' : 'Weekly Schedule',
-      icon: Icons.calendar_month,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
@@ -269,20 +259,31 @@ class _PlanBlockOverviewState extends State<PlanBlockOverview> {
                 ),
               ),
               SliverToBoxAdapter(child: SizedBox(height: sizes.spacing)),
-              SliverToBoxAdapter(child: _buildSectionTitle()),
-              SliverToBoxAdapter(child: SizedBox(height: sizes.halfSpacing)),
               if (!widget.moving)
                 SliverToBoxAdapter(
-                  child: PlanBlockFixedSchedule(
-                    days: _orderedDays(_week.days),
-                    advanced: widget.advanced,
-                    onDaysChanged: (next) {
-                      _emitWeek(_week.copyWith(days: next));
-                      setState(() {});
-                    },
+                  child: AppFormSection(
+                    wrapInCard: false,
+                    title: 'Weekly Schedule',
+                    icon: Icons.calendar_month,
+                    subtitle: 'Days 1–7 repeat weekly from the day you start the plan.',
+                    child: PlanBlockFixedSchedule(
+                      days: _orderedDays(_week.days),
+                      advanced: widget.advanced,
+                      onDaysChanged: (next) {
+                        _emitWeek(_week.copyWith(days: next));
+                        setState(() {});
+                      },
+                    ),
                   ),
                 )
               else ...[
+                const SliverToBoxAdapter(
+                  child: AppFormSectionHeader(
+                    title: 'Cycle Days',
+                    icon: Icons.calendar_month,
+                  ),
+                ),
+                SliverToBoxAdapter(child: SizedBox(height: sizes.halfSpacing)),
                 if (_movingRows.isEmpty) ...[
                   const SliverToBoxAdapter(
                     child: AppEmptyState(

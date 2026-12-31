@@ -290,7 +290,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
               ? WorkoutPhaseBadge(phase: week.phase)
               : null,
           error: _rows.isRowInvalid(week) ? week.errorMessage : null,
-          summary: week.summary(isMoving: widget.scheduleType.isMoving),
+          summary: week.summary(),
           style: EditorFormStyle.ownedPage,
           copy: () => week.copy(),
           form: (_, draft, replace) => PlanBlockOverview(

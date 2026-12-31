@@ -205,4 +205,136 @@ void main() {
       expect(inputs.single.days[1].workouts.single.workoutId, 7);
     },
   );
+
+  test('summary formats days as Day N without weekday names', () {
+    final week = makeWeek(
+      startWeek: 1,
+      endWeek: 1,
+      days: [
+        WorkoutPlanDayEditorData(
+          day: 1,
+          isRestDay: false,
+          workouts: [
+            WorkoutPlanWorkoutEditorData(workoutId: 1, workoutName: 'Push A'),
+            WorkoutPlanWorkoutEditorData(workoutId: 2, workoutName: 'Core'),
+          ],
+        ),
+        WorkoutPlanDayEditorData(
+          day: 3,
+          isRestDay: false,
+          workouts: [
+            WorkoutPlanWorkoutEditorData(workoutId: 3, workoutName: 'Pull A'),
+          ],
+        ),
+        WorkoutPlanDayEditorData(day: 2, isRestDay: true, workouts: const []),
+      ],
+    );
+
+    final text = week.summary();
+    expect(text, contains('Day 1: Push A (+1)'));
+    expect(text, contains('Day 3: Pull A'));
+    expect(text, isNot(contains('Mon')));
+    expect(text, isNot(contains('Wed')));
+  });
+
+  test(
+    'day isValidForSubmit, isIncomplete, and validationError stay in lockstep',
+    () {
+      final validRest = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: true,
+        workouts: const [],
+      );
+      expect(validRest.isValidForSubmit, isTrue);
+      expect(validRest.isIncomplete, isFalse);
+      expect(validRest.validationError, isNull);
+
+      final optionalRest = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: true,
+        isOptional: true,
+        workouts: const [],
+      );
+      expect(optionalRest.isValidForSubmit, isFalse);
+      expect(optionalRest.isIncomplete, isTrue);
+      expect(optionalRest.validationError, 'Rest days cannot be optional');
+
+      final restWithWorkouts = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: true,
+        workouts: [WorkoutPlanWorkoutEditorData(workoutId: 1)],
+      );
+      expect(restWithWorkouts.isValidForSubmit, isFalse);
+      expect(restWithWorkouts.isIncomplete, isTrue);
+      expect(
+        restWithWorkouts.validationError,
+        'Rest days cannot have workouts',
+      );
+
+      final emptyDay = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        workouts: const [],
+      );
+      expect(emptyDay.isValidForSubmit, isFalse);
+      expect(emptyDay.isIncomplete, isTrue);
+      expect(emptyDay.validationError, 'Choose a workout or mark as Rest Day');
+
+      final unselectedWorkout = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        workouts: [WorkoutPlanWorkoutEditorData()],
+      );
+      expect(unselectedWorkout.isValidForSubmit, isFalse);
+      expect(unselectedWorkout.isIncomplete, isTrue);
+      expect(
+        unselectedWorkout.validationError,
+        'Choose a workout or mark as Rest Day',
+      );
+
+      final validThree = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        workouts: [
+          WorkoutPlanWorkoutEditorData(workoutId: 1),
+          WorkoutPlanWorkoutEditorData(workoutId: 2),
+          WorkoutPlanWorkoutEditorData(workoutId: 3),
+        ],
+      );
+      expect(validThree.isValidForSubmit, isTrue);
+      expect(validThree.isIncomplete, isFalse);
+      expect(validThree.validationError, isNull);
+
+      final fourWorkouts = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        workouts: [
+          WorkoutPlanWorkoutEditorData(workoutId: 1),
+          WorkoutPlanWorkoutEditorData(workoutId: 2),
+          WorkoutPlanWorkoutEditorData(workoutId: 3),
+          WorkoutPlanWorkoutEditorData(workoutId: 4),
+        ],
+      );
+      expect(fourWorkouts.isValidForSubmit, isFalse);
+      expect(fourWorkouts.isIncomplete, isTrue);
+      expect(fourWorkouts.validationError, 'A day can have at most 3 workouts');
+
+      final overLimitWeek = makeWeek(
+        startWeek: 1,
+        endWeek: 1,
+        days: [fourWorkouts],
+      );
+      expect(
+        overLimitWeek.errorMessage,
+        'Check days with more than 3 workouts',
+      );
+
+      final badRestWeek = makeWeek(
+        startWeek: 1,
+        endWeek: 1,
+        days: [optionalRest],
+      );
+      expect(badRestWeek.errorMessage, 'Check rest day settings');
+    },
+  );
 }

@@ -360,7 +360,7 @@ records.
   advanced strength groups and cardio intervals use full-page screens
   (`EditorFormStyle.page`). Strength targets use numeric input with optional per-set
   exceptions. Legacy inline editor modes have been removed.
-- Basic plans use fixed weekdays and one workout per day (edited in a bottom sheet).
+- Basic plans use week-agnostic fixed 7-day schedules (Day 1–Day 7) and one workout per day (edited in a bottom sheet).
   Advanced mode also supports multiple daily workouts (edited in a full-page screen) and
   moving cycles. The plan overview displays lazy Week Block cards that open a full-page
   Block Schedule screen (`EditorFormStyle.ownedPage`, modularized across

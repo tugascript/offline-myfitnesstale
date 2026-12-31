@@ -371,13 +371,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Optional day'), findsOneWidget);
-    expect(find.text('Optional Workout'), findsOneWidget);
+    expect(find.text('Optional'), findsNothing);
 
     await tester.tap(find.text('Optional day'));
     await tester.pumpAndSettle();
 
     expect(day.isOptional, isTrue);
     expect(day.workouts.single.isOptional, isTrue);
+    expect(find.text('Optional'), findsOneWidget);
+
+    await tester.tap(find.text(day.workouts.single.workoutName!));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
     expect(find.text('Optional (inherited from day)'), findsOneWidget);
   });
 
@@ -512,7 +517,7 @@ void main() {
 
         await tester.tap(find.text('Week 1'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Monday'));
+        await tester.tap(find.text('Day 1'));
         await tester.pumpAndSettle();
 
         expect(tester.takeException(), isNull);
@@ -526,6 +531,318 @@ void main() {
           tester.getSize(rowEditorFinder).width,
           greaterThanOrEqualTo(180),
         );
+      }
+    },
+  );
+
+  testWidgets(
+    'Advanced WorkoutPlanDayEditor renders compact SUPER-style EditorItem cards with guarded sheet and fits 320x568 at 2.0x scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var day = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        isOptional: true,
+        workouts: [
+          WorkoutPlanWorkoutEditorData(
+            workoutId: 1,
+            workoutName: 'Push Day',
+            isOptional: true,
+          ),
+          WorkoutPlanWorkoutEditorData(
+            workoutId: 2,
+            workoutName: 'Core Work',
+            isOptional: true,
+          ),
+          WorkoutPlanWorkoutEditorData(
+            workoutId: 3,
+            workoutName: 'Cardio Finisher',
+            isOptional: true,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 568),
+            textScaler: TextScaler.linear(2.0),
+          ),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(8),
+                child: StatefulBuilder(
+                  builder: (context, setState) => WorkoutPlanDayEditor(
+                    advanced: true,
+                    isLoading: false,
+                    day: day,
+                    onChanged: (next) => setState(() => day = next),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Day Settings'), findsOneWidget);
+      expect(find.text('Workouts'), findsOneWidget);
+      expect(find.text('3/3'), findsOneWidget);
+      expect(find.text('Push Day'), findsOneWidget);
+      expect(find.text('Core Work'), findsOneWidget);
+      expect(find.text('Cardio Finisher'), findsOneWidget);
+      expect(find.text('Optional'), findsNWidgets(3));
+      expect(find.text('Anytime'), findsNWidgets(3));
+
+      // Verify overflow menu exposes move/delete actions (duplicate disabled at 3/3).
+      await tester.ensureVisible(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Move down'), findsOneWidget);
+      expect(find.text('Delete'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      // Tapping a workout card opens a guarded bottom sheet.
+      await tester.ensureVisible(find.text('Push Day'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Push Day'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Anytime').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Morning').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text('DISCARD CHANGES?'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Advanced WorkoutPlanDayEditor supports 3-dot move/duplicate/delete with confirm + undo snackbar, drag reorder, and empty state',
+    (tester) async {
+      final workoutCubit = WorkoutCubit(
+        workoutRepository: WorkoutRepository.create(),
+      );
+      addTearDown(workoutCubit.close);
+
+      var day = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        workouts: [
+          WorkoutPlanWorkoutEditorData(workoutId: 1, workoutName: 'Push A'),
+          WorkoutPlanWorkoutEditorData(workoutId: 2, workoutName: 'Pull A'),
+        ],
+      );
+
+      await tester.pumpWidget(
+        BlocProvider.value(
+          value: workoutCubit,
+          child: MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: StatefulBuilder(
+                  builder: (context, setState) => WorkoutPlanDayEditor(
+                    advanced: true,
+                    isLoading: false,
+                    day: day,
+                    onChanged: (next) => setState(() => day = next),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 3-dot menu -> Move down.
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move down'));
+      await tester.pumpAndSettle();
+      expect(day.workouts.map((w) => w.workoutName).toList(), [
+        'Pull A',
+        'Push A',
+      ]);
+
+      // 3-dot menu -> Duplicate.
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Duplicate'));
+      await tester.pumpAndSettle();
+      expect(day.workouts.map((w) => w.workoutName).toList(), [
+        'Pull A',
+        'Pull A',
+        'Push A',
+      ]);
+      expect(find.text('3/3'), findsOneWidget);
+
+      // 3-dot menu -> Delete -> Cancel keeps the workout.
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('DELETE WORKOUT?'), findsOneWidget);
+      await tester.tap(find.text('CANCEL'));
+      await tester.pumpAndSettle();
+      expect(day.workouts.length, 3);
+
+      // 3-dot menu -> Delete -> Confirm removes and shows Undo snackbar.
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DELETE'));
+      await tester.pumpAndSettle();
+      expect(day.workouts.map((w) => w.workoutName).toList(), [
+        'Pull A',
+        'Push A',
+      ]);
+      expect(find.text('Workout removed'), findsOneWidget);
+      expect(find.text('Undo'), findsOneWidget);
+
+      // Undo restores it at index 0.
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(day.workouts.length, 3);
+      expect(day.workouts.first.workoutName, 'Pull A');
+
+      // Remove remaining workouts until empty notice renders.
+      for (int i = 0; i < 3; i++) {
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DELETE'));
+        await tester.pumpAndSettle();
+      }
+      expect(day.workouts, isEmpty);
+      expect(find.text('No workouts scheduled yet'), findsOneWidget);
+      expect(find.text('0/3'), findsOneWidget);
+
+      // Add Workout opens WorkoutPlanWorkoutSearchModal directly.
+      await tester.tap(find.text('Add Workout'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(Dialog), findsOneWidget);
+    },
+  );
+
+  testWidgets('Advanced WorkoutPlanDayEditor supports pointer drag reorder', (
+    tester,
+  ) async {
+    var day = WorkoutPlanDayEditorData(
+      day: 1,
+      isRestDay: false,
+      workouts: [
+        WorkoutPlanWorkoutEditorData(workoutId: 1, workoutName: 'Push A'),
+        WorkoutPlanWorkoutEditorData(workoutId: 2, workoutName: 'Pull A'),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: StatefulBuilder(
+              builder: (context, setState) => WorkoutPlanDayEditor(
+                advanced: true,
+                isLoading: false,
+                day: day,
+                onChanged: (next) => setState(() => day = next),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final firstHandle = tester.getCenter(
+      find.byIcon(Icons.drag_indicator).first,
+    );
+    final secondCardCenter = tester.getCenter(find.text('Pull A'));
+    await tester.timedDragFrom(
+      firstHandle,
+      Offset(0, secondCardCenter.dy - firstHandle.dy + 40),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    expect(day.workouts.map((w) => w.workoutName).toList(), [
+      'Pull A',
+      'Push A',
+    ]);
+  });
+
+  testWidgets(
+    'Advanced WorkoutPlanDayEditor allows deleting down and reordering malformed >3 workout days',
+    (tester) async {
+      var day = WorkoutPlanDayEditorData(
+        day: 1,
+        isRestDay: false,
+        workouts: [
+          for (int i = 1; i <= 5; i++)
+            WorkoutPlanWorkoutEditorData(workoutId: i, workoutName: 'W$i'),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: StatefulBuilder(
+                builder: (context, setState) => WorkoutPlanDayEditor(
+                  advanced: true,
+                  isLoading: false,
+                  day: day,
+                  onChanged: (next) => setState(() => day = next),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('5/3'), findsOneWidget);
+      final badgeText = tester.widget<Text>(find.text('5/3'));
+      expect(badgeText.style, isNotNull);
+
+      // Reordering a 5-workout malformed day must succeed.
+      await tester.tap(find.byTooltip('Item actions').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move down'));
+      await tester.pumpAndSettle();
+      expect(day.workouts.take(2).map((w) => w.workoutName).toList(), [
+        'W2',
+        'W1',
+      ]);
+
+      // Deleting from 5 down to 3 must succeed without max-workout error.
+      for (int expectedCount = 4; expectedCount >= 3; expectedCount--) {
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DELETE'));
+        await tester.pumpAndSettle();
+        expect(day.workouts.length, expectedCount);
+        expect(find.text('$expectedCount/3'), findsOneWidget);
+        expect(find.text('A day can have at most 3 workouts.'), findsNothing);
       }
     },
   );

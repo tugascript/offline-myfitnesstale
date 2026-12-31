@@ -38,6 +38,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/view_models/workout_plan_cubit.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/plan_block_overview.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_editor_data.dart';
+import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_editor_rules.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/weeks/workout_plan_weeks_editor.dart';
 import 'package:myfitnesstale/src/ui/workout_plans/widgets/editor/workout_plan_header_edit_card.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
@@ -223,7 +224,7 @@ void main() {
   }
 
   testWidgets(
-    'PlanBlockOverview handles >12 week duration at 320px/200% scale and uses weekday names in copy menu',
+    'PlanBlockOverview handles >12 week duration at 320px/200% scale and uses week-agnostic day labels',
     (tester) async {
       tester.view.physicalSize = const Size(320, 568);
       tester.view.devicePixelRatio = 1.0;
@@ -244,11 +245,17 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('16 weeks'), findsOneWidget);
+      expect(
+        find.text('Days 1–7 repeat weekly from the day you start the plan.'),
+        findsOneWidget,
+      );
 
+      await tester.ensureVisible(find.byTooltip('Day actions'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Day actions'));
       await tester.pumpAndSettle();
-      expect(find.text('Copy to Tuesday'), findsOneWidget);
-      expect(find.text('Copy to day 2'), findsNothing);
+      expect(find.text('Copy to Day 2'), findsOneWidget);
+      expect(find.text('Copy to Tuesday'), findsNothing);
     },
   );
 
@@ -585,15 +592,15 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('3'), findsOneWidget);
-      expect(find.text('Rest'), findsOneWidget);
-      expect(find.text('Recovery day'), findsOneWidget);
-      expect(find.text('Push Day'), findsOneWidget);
-      expect(find.text('Unscheduled'), findsNWidgets(5));
+      expect(find.text('Rest', skipOffstage: false), findsOneWidget);
+      expect(find.text('Recovery day', skipOffstage: false), findsOneWidget);
+      expect(find.text('Push Day', skipOffstage: false), findsOneWidget);
+      expect(find.text('Unscheduled', skipOffstage: false), findsNWidgets(5));
     },
   );
 
   testWidgets(
-    'WorkoutPlanWeeksEditor saves sparse fixed weekdays as manual without collisions on reload',
+    'WorkoutPlanWeeksEditor saves sparse fixed 7-day schedules as manual without collisions on reload',
     (tester) async {
       final planRepo = WorkoutPlanRepository.create();
       final workoutId = (await tester.runAsync(() async {
@@ -615,7 +622,7 @@ void main() {
           ),
         ],
       );
-      // Schedule only Tuesday (day 2) and Thursday (day 4)
+      // Schedule only Day 2 and Day 4
       final planCubit = await pumpWeeksEditor(
         tester,
         workoutPlanId: 0,
@@ -720,7 +727,7 @@ void main() {
 
       // 1. Basic mode -> Bottom sheet with direct single-workout row (no Add Workout button)
       await tester.pumpWidget(buildBlockApp(week));
-      await tester.tap(find.text('Monday'));
+      await tester.tap(find.text('Day 1'));
       await tester.pumpAndSettle();
 
       expect(find.byType(BottomSheet), findsOneWidget);
@@ -730,7 +737,7 @@ void main() {
 
       // 2. Advanced mode -> Full page with Add Workout list
       await tester.pumpWidget(buildBlockApp(week, advanced: true));
-      await tester.tap(find.text('Monday'));
+      await tester.tap(find.text('Day 1'));
       await tester.pumpAndSettle();
 
       expect(find.byType(BottomSheet), findsNothing);
@@ -900,7 +907,7 @@ void main() {
 
       await tester.pumpWidget(buildBlockApp(week));
 
-      // Tap the + icon directly on unscheduled Monday
+      // Tap the + icon directly on unscheduled Day 1
       await tester.tap(find.byIcon(Icons.add).first);
       await tester.pumpAndSettle();
       expect(find.byType(BottomSheet), findsOneWidget);
@@ -1722,4 +1729,170 @@ void main() {
       expect(restoredDetails?['name'], 'Leg Day Draft');
     },
   );
+
+  testWidgets(
+    'Unscheduled Advanced day starts empty (0/3) with Done disabled and clean Back',
+    (tester) async {
+      var week = WorkoutPlanWeekEditorData(
+        startWeek: 1,
+        endWeek: 1,
+        days: const [],
+      );
+
+      await tester.pumpWidget(
+        buildBlockApp(week, advanced: true, onChanged: (next) => week = next),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Day 1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(' Day 1'), findsOneWidget);
+      expect(find.text('0/3'), findsOneWidget);
+      expect(find.text('No workouts scheduled yet'), findsOneWidget);
+      expect(find.text('Add Workout'), findsOneWidget);
+
+      final doneButton = tester.widget<TextButton>(
+        find.ancestor(of: find.text('DONE'), matching: find.byType(TextButton)),
+      );
+      expect(doneButton.onPressed, isNull);
+
+      // Backing out without edits pops immediately with no discard dialog
+      // and leaves Day 1 unscheduled.
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('DISCARD CHANGES?'), findsNothing);
+      expect(find.text('Weekly Schedule'), findsOneWidget);
+      expect(week.days, isEmpty);
+    },
+  );
+
+  testWidgets('Canceling Add day on moving cycle leaves count unchanged', (
+    tester,
+  ) async {
+    var week = WorkoutPlanWeekEditorData(
+      startWeek: 1,
+      endWeek: 1,
+      days: [
+        WorkoutPlanDayEditorData(day: 1, isRestDay: true, workouts: const []),
+      ],
+    );
+
+    await tester.pumpWidget(
+      buildBlockApp(
+        week,
+        advanced: true,
+        moving: true,
+        onChanged: (next) => week = next,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add day'));
+    await tester.pumpAndSettle();
+    expect(find.text(' Day 2'), findsOneWidget);
+    expect(find.text('0/3'), findsOneWidget);
+    expect(find.text('No workouts scheduled yet'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('DISCARD CHANGES?'), findsNothing);
+    expect(find.text('Cycle Days'), findsOneWidget);
+    expect(week.days.length, 1);
+  });
+
+  testWidgets(
+    'Malformed >3 workout day flags error in PlanBlockOverview and disables Done',
+    (tester) async {
+      final week = WorkoutPlanWeekEditorData(
+        startWeek: 1,
+        endWeek: 1,
+        days: [
+          WorkoutPlanDayEditorData(
+            day: 1,
+            isRestDay: false,
+            workouts: [
+              WorkoutPlanWorkoutEditorData(workoutId: 1, workoutName: 'W1'),
+              WorkoutPlanWorkoutEditorData(workoutId: 2, workoutName: 'W2'),
+              WorkoutPlanWorkoutEditorData(workoutId: 3, workoutName: 'W3'),
+              WorkoutPlanWorkoutEditorData(workoutId: 4, workoutName: 'W4'),
+            ],
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(buildBlockApp(week, advanced: true));
+      await tester.pumpAndSettle();
+
+      expect(find.text('A day can have at most 3 workouts'), findsOneWidget);
+      await tester.tap(find.text('Day 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('4/3'), findsOneWidget);
+      final doneButton = tester.widget<TextButton>(
+        find.ancestor(of: find.text('DONE'), matching: find.byType(TextButton)),
+      );
+      expect(doneButton.onPressed, isNull);
+    },
+  );
+
+  test('WorkoutPlanDayEditorData.fromDraft normalizes malformed rest days', () {
+    final normalized = WorkoutPlanDayEditorData.fromDraft({
+      'id': 5,
+      'day': 2,
+      'isRestDay': true,
+      'isOptional': true,
+      'workouts': [
+        {
+          'id': 1,
+          'workoutId': 42,
+          'workoutName': 'Push',
+          'isCardio': false,
+          'isOptional': false,
+          'timeOfDay': 'morning',
+        },
+      ],
+    });
+
+    expect(normalized.isRestDay, isTrue);
+    expect(normalized.isOptional, isFalse);
+    expect(normalized.workouts, isEmpty);
+    expect(normalized.isValidForSubmit, isTrue);
+  });
+
+  test('WorkoutPlanWeekEditorData draft round-trip preserves order, timeOfDay, and optionality', () {
+    final original = WorkoutPlanWeekEditorData(
+      startWeek: 1,
+      endWeek: 2,
+      days: [
+        WorkoutPlanDayEditorData(
+          day: 1,
+          isRestDay: false,
+          isOptional: false,
+          workouts: [
+            WorkoutPlanWorkoutEditorData(
+              workoutId: 10,
+              workoutName: 'Evening Pull',
+              timeOfDay: WorkoutTimeOfDay.evening,
+              isOptional: true,
+            ),
+            WorkoutPlanWorkoutEditorData(
+              workoutId: 20,
+              workoutName: 'Morning Push',
+              timeOfDay: WorkoutTimeOfDay.morning,
+              isOptional: false,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final restored = WorkoutPlanWeekEditorData.fromDraft(original.toDraft());
+    final workouts = restored.days.single.workouts;
+    expect(workouts.map((w) => w.workoutId).toList(), [10, 20]);
+    expect(workouts.map((w) => w.timeOfDay).toList(), [
+      WorkoutTimeOfDay.evening,
+      WorkoutTimeOfDay.morning,
+    ]);
+    expect(workouts.map((w) => w.isOptional).toList(), [true, false]);
+  });
 }
