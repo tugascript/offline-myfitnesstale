@@ -1295,12 +1295,39 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byTooltip('Item actions'), findsNWidgets(8));
 
-        // Entering editingHeader exits Select mode and dismisses Undo.
+        // Select all / Deselect all toggle + 320px/200% layout safety.
         await tester.tap(
           find.byKey(const ValueKey('advanced-editor-select-toggle')),
         );
         await tester.pumpAndSettle();
         expect(find.text('0 selected'), findsOneWidget);
+        expect(find.text('SELECT ALL'), findsOneWidget);
+
+        final selectAllBtn = find.byKey(
+          const ValueKey('advanced-editor-select-all'),
+        );
+        await tester.tap(selectAllBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('8 selected'), findsOneWidget);
+        expect(find.text('DESELECT ALL'), findsOneWidget);
+
+        tester.view.physicalSize = const Size(320, 640);
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+
+        await tester.ensureVisible(selectAllBtn);
+        await tester.tap(selectAllBtn);
+        await tester.pumpAndSettle();
+        expect(find.text('0 selected'), findsOneWidget);
+        expect(find.text('SELECT ALL'), findsOneWidget);
+
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+        tester.view.physicalSize = const Size(800, 1800);
+        await tester.pumpAndSettle();
+
+        // Entering editingHeader exits Select mode and dismisses Undo.
         await tester.pumpWidget(buildEditor(editingHeader: true));
         await tester.pumpAndSettle();
         expect(find.text('0 selected'), findsNothing);

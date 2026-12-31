@@ -147,6 +147,22 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     });
   }
 
+  void _toggleSelectAll() {
+    if (_isBatchMutating || _rows.isEmpty) return;
+    final allIds = {for (final row in _rows.rows) row.value.internalId};
+    final allSelected =
+        allIds.isNotEmpty && allIds.every(_selectedIds.contains);
+    setState(() {
+      if (allSelected) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(allIds);
+      }
+    });
+  }
+
   List<int> _selectedIndicesInOrder() {
     final result = <int>[];
     for (int i = 0; i < _rows.rows.length; i++) {
@@ -669,6 +685,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     final indices = _selectedIndicesInOrder();
     final isBarDisabled = disabled || _isBatchMutating;
     final canAct = !isBarDisabled && indices.isNotEmpty;
+    final allSelected = _rows.isNotEmpty && indices.length == _rows.length;
 
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -679,17 +696,27 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: sizes.halfSpacing,
+            runSpacing: sizes.quarterSpacing,
             children: [
-              Expanded(
-                child: Text(
-                  '${indices.length} selected',
-                  style: TextStyle(
-                    fontSize: sizes.smallFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textPrimary,
-                  ),
+              Text(
+                '${indices.length} selected',
+                style: TextStyle(
+                  fontSize: sizes.smallFontSize,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
                 ),
+              ),
+              AppTextButton(
+                key: const ValueKey('advanced-editor-select-all'),
+                label: allSelected ? 'Deselect all' : 'Select all',
+                isDense: true,
+                onPressed: (isBarDisabled || _rows.isEmpty)
+                    ? null
+                    : _toggleSelectAll,
               ),
               AppTextButton(
                 label: 'Cancel',
