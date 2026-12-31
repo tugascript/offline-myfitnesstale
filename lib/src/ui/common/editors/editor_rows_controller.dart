@@ -221,6 +221,13 @@ final class EditorRowsController<T> {
     _recomputeInvalid();
   }
 
+  void insertAllData(int index, Iterable<T> items) {
+    final created = [for (final item in items) createRow(item)];
+    if (created.isEmpty) return;
+    _rows.insertAll(index.clamp(0, _rows.length), created);
+    _recomputeInvalid();
+  }
+
   void insertRow(int index, EditorRowNotifier<T> row) {
     _ownedNotifiers.add(row);
     _rows.insert(index.clamp(0, _rows.length), row);

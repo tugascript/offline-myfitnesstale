@@ -65,6 +65,12 @@ void syncSharedExercise(ComplexSetEditorData setData) {
   }
 }
 
+Iterable<ComplexSetExerciseEditorData> _effectiveSteps(
+  ComplexSetEditorData group,
+) => group.setType.sharesSingleExercise
+    ? group.exercises.take(1)
+    : group.exercises;
+
 void _stripSelfAlternatives(ComplexSetExerciseEditorData step) {
   if (step.exerciseId == null || step.alternativeExercises.isEmpty) return;
   step.alternativeExercises = step.alternativeExercises
@@ -72,20 +78,13 @@ void _stripSelfAlternatives(ComplexSetExerciseEditorData step) {
       .toSet();
 }
 
-List<ComplexSetEditorData> _normalizeTemplatesForClone(
-  List<ComplexSetEditorData> templateGroups,
-) {
-  return [
-    for (final template in templateGroups)
-      () {
-        final copy = template.copy(clearIds: true);
-        syncSharedExercise(copy);
-        for (final step in copy.exercises) {
-          _stripSelfAlternatives(step);
-        }
-        return copy;
-      }(),
-  ];
+ComplexSetEditorData _normalizeTemplateForClone(ComplexSetEditorData template) {
+  final copy = template.copy(clearIds: true);
+  syncSharedExercise(copy);
+  for (final step in copy.exercises) {
+    _stripSelfAlternatives(step);
+  }
+  return copy;
 }
 
 void _applyExerciseToStep(
@@ -107,32 +106,50 @@ void _applyExerciseToStep(
   step.targetsModified = true;
 }
 
+List<ComplexSetEditorData> _applyReplacementMap(
+  List<ComplexSetEditorData> templateGroups,
+  Map<int, ExerciseDto> replacementsBySourceId,
+) {
+  final normalized = cloneGroupsWithSameExercises(templateGroups);
+  for (final copy in normalized) {
+    for (final step in copy.exercises) {
+      final originalId = step.exerciseId;
+      final replacement = originalId == null
+          ? null
+          : replacementsBySourceId[originalId];
+      if (replacement != null) {
+        _applyExerciseToStep(
+          step,
+          replacement,
+          clearTargetsAndAlternatives: replacement.id != originalId,
+        );
+      }
+    }
+    syncSharedExercise(copy);
+  }
+  return normalized;
+}
+
 /// Returns `true` when [groups] is non-empty and every group has at least one
 /// step with an assigned primary exercise (checking step 1 for shared-exercise
 /// types after normalization, and every step otherwise).
-bool canCloneToDifferentExercises(List<ComplexSetEditorData> groups) {
-  if (groups.isEmpty) return false;
-  for (final group in groups) {
-    if (group.exercises.isEmpty) return false;
-    if (group.setType.sharesSingleExercise) {
-      if (group.exercises.first.exerciseId == null) return false;
-    } else if (group.exercises.any((step) => step.exerciseId == null)) {
-      return false;
-    }
-  }
-  return true;
-}
+bool canCloneToDifferentExercises(List<ComplexSetEditorData> groups) =>
+    groups.isNotEmpty &&
+    groups.every(
+      (group) =>
+          group.exercises.isNotEmpty &&
+          _effectiveSteps(group).every((step) => step.exerciseId != null),
+    );
 
-/// Extracts unique primary exercises from [groups] in first-seen order after
-/// normalizing shared-exercise groups, backfilling non-null name/muscle group
-/// metadata when available.
+/// Extracts unique primary exercises from [groups] in first-seen order without
+/// copying, matching shared-exercise normalization and backfilling non-null
+/// name/muscle group metadata when available.
 List<CloneSourceExercise> extractCloneSourceExercises(
   List<ComplexSetEditorData> groups,
 ) {
-  final normalized = _normalizeTemplatesForClone(groups);
   final seen = <int, ({String? name, MuscleGroup? muscleGroup})>{};
-  for (final group in normalized) {
-    for (final step in group.exercises) {
+  for (final group in groups) {
+    for (final step in _effectiveSteps(group)) {
       final id = step.exerciseId;
       if (id == null) continue;
       final trimmedName = step.exerciseName?.trim();
@@ -140,14 +157,10 @@ List<CloneSourceExercise> extractCloneSourceExercises(
           ? trimmedName
           : null;
       final existing = seen[id];
-      if (existing == null) {
-        seen[id] = (name: stepName, muscleGroup: step.exerciseMuscleGroup);
-      } else {
-        seen[id] = (
-          name: existing.name ?? stepName,
-          muscleGroup: existing.muscleGroup ?? step.exerciseMuscleGroup,
-        );
-      }
+      seen[id] = (
+        name: existing?.name ?? stepName,
+        muscleGroup: existing?.muscleGroup ?? step.exerciseMuscleGroup,
+      );
     }
   }
   return [
@@ -165,7 +178,9 @@ List<CloneSourceExercise> extractCloneSourceExercises(
 List<ComplexSetEditorData> cloneGroupsWithSameExercises(
   List<ComplexSetEditorData> templateGroups,
 ) {
-  return _normalizeTemplatesForClone(templateGroups);
+  return [
+    for (final template in templateGroups) _normalizeTemplateForClone(template),
+  ];
 }
 
 /// Clones single-source [templateGroups] once per strength exercise in
@@ -189,23 +204,11 @@ List<ComplexSetEditorData> cloneGroupsForExercises({
   if (exercises.any((e) => e.type != ExerciseType.strength)) {
     throw ArgumentError('Target exercises must be strength exercises.');
   }
-  final cloned = <ComplexSetEditorData>[];
-  for (final exercise in exercises) {
-    final copies = _normalizeTemplatesForClone(templateGroups);
-    for (final copy in copies) {
-      for (final step in copy.exercises) {
-        final changed = exercise.id != step.exerciseId;
-        _applyExerciseToStep(
-          step,
-          exercise,
-          clearTargetsAndAlternatives: changed,
-        );
-      }
-      syncSharedExercise(copy);
-      cloned.add(copy);
-    }
-  }
-  return cloned;
+  final sourceId = sources.single.exerciseId;
+  return [
+    for (final exercise in exercises)
+      ..._applyReplacementMap(templateGroups, {sourceId: exercise}),
+  ];
 }
 
 /// Clones [templateGroups] applying [replacementsBySourceId] once per step
@@ -225,27 +228,7 @@ List<ComplexSetEditorData> cloneGroupsWithExerciseMapping({
   )) {
     throw ArgumentError('Target exercises must be strength exercises.');
   }
-  final normalized = _normalizeTemplatesForClone(templateGroups);
-  for (final copy in normalized) {
-    for (final step in copy.exercises) {
-      final originalId = step.exerciseId;
-      final replacement = originalId == null
-          ? null
-          : replacementsBySourceId[originalId];
-      if (replacement != null && replacement.id != originalId) {
-        _applyExerciseToStep(
-          step,
-          replacement,
-          clearTargetsAndAlternatives: true,
-        );
-      } else {
-        _stripSelfAlternatives(step);
-        step.targetsModified = true;
-      }
-    }
-    syncSharedExercise(copy);
-  }
-  return normalized;
+  return _applyReplacementMap(templateGroups, replacementsBySourceId);
 }
 
 /// Returns default drop-set reduction percentages of exact length [dropCount].

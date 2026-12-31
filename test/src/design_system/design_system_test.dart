@@ -15,7 +15,7 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
-import 'dart:ui' show CheckedState;
+import 'dart:ui' show CheckedState, Tristate;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -2645,57 +2645,110 @@ void main() {
     );
 
     testWidgets(
-      'AppCheckboxTile composes AppCheckbox, toggles on tap, and supports trailing affinity',
+      'AppCheckboxTile composes AppCheckbox, toggles on tap, respects disabled state, and supports trailing affinity',
       (tester) async {
-        var leadingValue = false;
-        var trailingValue = true;
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ThemeGenerator.lightTheme,
-            home: Scaffold(
-              body: StatefulBuilder(
-                builder: (_, setState) => Column(
-                  children: [
-                    AppCheckboxTile(
-                      key: const ValueKey('tile-leading'),
-                      title: 'Leading item',
-                      subtitle: 'Subtitle text',
-                      value: leadingValue,
-                      onChanged: (next) =>
-                          setState(() => leadingValue = next ?? false),
-                    ),
-                    AppCheckboxTile(
-                      key: const ValueKey('tile-trailing'),
-                      title: 'Trailing item',
-                      value: trailingValue,
-                      controlAffinity: ListTileControlAffinity.trailing,
-                      onChanged: (next) =>
-                          setState(() => trailingValue = next ?? false),
-                    ),
-                  ],
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          var leadingValue = false;
+          var trailingValue = true;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (_, setState) => Column(
+                    children: [
+                      AppCheckboxTile(
+                        key: const ValueKey('tile-leading'),
+                        title: 'Leading item',
+                        subtitle: 'Subtitle text',
+                        value: leadingValue,
+                        onChanged: (next) =>
+                            setState(() => leadingValue = next ?? false),
+                      ),
+                      AppCheckboxTile(
+                        key: const ValueKey('tile-trailing'),
+                        title: 'Trailing item',
+                        value: trailingValue,
+                        controlAffinity: ListTileControlAffinity.trailing,
+                        onChanged: (next) =>
+                            setState(() => trailingValue = next ?? false),
+                      ),
+                      AppCheckboxTile(
+                        key: const ValueKey('tile-disabled'),
+                        title: 'Disabled item',
+                        value: true,
+                        enabled: false,
+                        onChanged: (_) => fail('Disabled tile should not fire'),
+                      ),
+                      const AppCheckboxTile(
+                        key: ValueKey('tile-null'),
+                        title: 'Read-only item',
+                        value: false,
+                        onChanged: null,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        );
+          );
 
-        expect(find.byType(CheckboxListTile), findsNothing);
-        expect(find.byType(AppCheckbox), findsNWidgets(2));
+          expect(find.byType(CheckboxListTile), findsNothing);
+          expect(find.byType(AppCheckbox), findsNWidgets(4));
 
-        await tester.tap(find.text('Leading item'));
-        await tester.pumpAndSettle();
-        expect(leadingValue, isTrue);
+          final leadingTile = find.byKey(const ValueKey('tile-leading'));
+          expect(
+            tester.getSemantics(leadingTile).flagsCollection.isChecked,
+            CheckedState.isFalse,
+          );
+          expect(
+            tester.getSemantics(leadingTile).flagsCollection.isEnabled,
+            Tristate.isTrue,
+          );
 
-        final trailingTile = find.byKey(const ValueKey('tile-trailing'));
-        final trailingCheckboxCenter = tester.getCenter(
-          find.descendant(of: trailingTile, matching: find.byType(AppCheckbox)),
-        );
-        final trailingTextCenter = tester.getCenter(find.text('Trailing item'));
-        expect(trailingCheckboxCenter.dx, greaterThan(trailingTextCenter.dx));
+          await tester.tap(find.text('Leading item'));
+          await tester.pumpAndSettle();
+          expect(leadingValue, isTrue);
+          expect(
+            tester.getSemantics(leadingTile).flagsCollection.isChecked,
+            CheckedState.isTrue,
+          );
 
-        await tester.tap(find.text('Trailing item'));
-        await tester.pumpAndSettle();
-        expect(trailingValue, isFalse);
+          final trailingTile = find.byKey(const ValueKey('tile-trailing'));
+          final trailingCheckboxCenter = tester.getCenter(
+            find.descendant(
+              of: trailingTile,
+              matching: find.byType(AppCheckbox),
+            ),
+          );
+          final trailingTextCenter = tester.getCenter(
+            find.text('Trailing item'),
+          );
+          expect(trailingCheckboxCenter.dx, greaterThan(trailingTextCenter.dx));
+
+          await tester.tap(find.text('Trailing item'));
+          await tester.pumpAndSettle();
+          expect(trailingValue, isFalse);
+
+          final disabledTile = find.byKey(const ValueKey('tile-disabled'));
+          expect(
+            tester.getSemantics(disabledTile).flagsCollection.isEnabled,
+            Tristate.isFalse,
+          );
+          await tester.tap(find.text('Disabled item'));
+          await tester.pumpAndSettle();
+
+          final readOnlyTile = find.byKey(const ValueKey('tile-null'));
+          expect(
+            tester.getSemantics(readOnlyTile).flagsCollection.isEnabled,
+            Tristate.isFalse,
+          );
+          await tester.tap(find.text('Read-only item'));
+          await tester.pumpAndSettle();
+        } finally {
+          semanticsHandle.dispose();
+        }
       },
     );
   });

@@ -203,7 +203,9 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
       value: selected,
       enabled: !isLoading,
       semanticLabel: 'Select item',
-      onChanged: isLoading ? null : (_) => onToggleSelected?.call(item),
+      onChanged: onToggleSelected == null
+          ? null
+          : (_) => onToggleSelected!(item),
     );
   }
 

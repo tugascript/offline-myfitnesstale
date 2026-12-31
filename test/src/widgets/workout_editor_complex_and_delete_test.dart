@@ -556,6 +556,95 @@ void main() {
         ),
         throwsArgumentError,
       );
+
+      // Multi-source and unassigned templates rejected by cloneGroupsForExercises.
+      expect(
+        () => cloneGroupsForExercises(
+          templateGroups: template,
+          exercises: [curls],
+        ),
+        throwsArgumentError,
+      );
+      final unassignedGroup = ComplexSetEditorData(
+        position: 1,
+        setType: WorkoutSetType.standard,
+        minSets: 1,
+        recommendedRestSecs: 60,
+        exercises: [
+          ComplexSetExerciseEditorData(
+            position: 1,
+            minReps: 10,
+            toMaxReps: false,
+          ),
+        ],
+      );
+      expect(
+        () => cloneGroupsForExercises(
+          templateGroups: [unassignedGroup],
+          exercises: [curls],
+        ),
+        throwsArgumentError,
+      );
+
+      // Shared-exercise drop group syncs all steps & clears targets on swap,
+      // while identity mapping keeps targets & sanitized alternatives.
+      final dropGroup = ComplexSetEditorData(
+        id: 30,
+        position: 1,
+        setType: WorkoutSetType.drop,
+        minSets: 1,
+        recommendedRestSecs: 90,
+        exercises: [
+          ComplexSetExerciseEditorData(
+            id: 300,
+            position: 1,
+            minReps: 10,
+            toMaxReps: false,
+            exerciseId: curls.id,
+            exerciseName: curls.name,
+            alternativeExercises: {
+              AlternativeExerciseData(id: curls.id, name: curls.name),
+              const AlternativeExerciseData(id: 60, name: 'Alt D'),
+            },
+            targets: [targetA],
+            targetsModified: false,
+          ),
+          ComplexSetExerciseEditorData(
+            id: 301,
+            position: 2,
+            minReps: 8,
+            toMaxReps: true,
+            exerciseId: curls.id,
+            exerciseName: curls.name,
+            targets: [targetB],
+            targetsModified: false,
+          ),
+        ],
+      );
+      final mappedDrop = cloneGroupsWithExerciseMapping(
+        templateGroups: [dropGroup],
+        replacementsBySourceId: {curls.id: shoulder},
+      );
+      expect(mappedDrop.single.exercises[0].exerciseId, shoulder.id);
+      expect(mappedDrop.single.exercises[1].exerciseId, shoulder.id);
+      expect(mappedDrop.single.exercises[0].targets, isEmpty);
+      expect(mappedDrop.single.exercises[1].targets, isEmpty);
+      expect(mappedDrop.single.exercises[0].alternativeExercises, isEmpty);
+      expect(mappedDrop.single.exercises[1].alternativeExercises, isEmpty);
+
+      final identityDrop = cloneGroupsWithExerciseMapping(
+        templateGroups: [dropGroup],
+        replacementsBySourceId: {curls.id: curls},
+      );
+      expect(identityDrop.single.exercises[0].exerciseId, curls.id);
+      expect(
+        identityDrop.single.exercises[0].targets.single.targetWeight,
+        20000,
+      );
+      expect(identityDrop.single.exercises[0].targetsModified, isTrue);
+      expect(identityDrop.single.exercises[0].alternativeExercises, {
+        const AlternativeExerciseData(id: 60, name: 'Alt D'),
+      });
     });
   });
 
@@ -1264,7 +1353,7 @@ void main() {
         expect(find.textContaining('Face-Pulls'), findsOneWidget);
         expect(find.byTooltip('Item actions'), findsNWidgets(8));
 
-        // Select 2 rows -> Delete with confirmation + Undo.
+        // Select 2 non-contiguous rows (0 and 2) -> Delete with confirmation + Undo.
         await tester.tap(
           find.byKey(const ValueKey('advanced-editor-select-toggle')),
         );
@@ -1273,8 +1362,9 @@ void main() {
           find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(0),
         );
         await tester.pumpAndSettle();
+        // After checking row 0, original index 2 is unchecked index 1.
         await tester.tap(
-          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(0),
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).at(1),
         );
         await tester.pumpAndSettle();
         await tester.tap(
@@ -1291,6 +1381,33 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byTooltip('Item actions'), findsNWidgets(6));
         expect(find.text('2 set groups removed'), findsOneWidget);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Item actions'), findsNWidgets(8));
+
+        // Select 1 row -> singular bulk delete copy + Undo.
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-select-toggle')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byWidgetPredicate((w) => w is AppCheckbox && !w.value).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-delete-selected')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('DELETE SET GROUP?'), findsOneWidget);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AppConfirmationDialog),
+            matching: find.text('DELETE'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Item actions'), findsNWidgets(7));
+        expect(find.text('Set group removed'), findsOneWidget);
         await tester.tap(find.text('Undo'));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Item actions'), findsNWidgets(8));

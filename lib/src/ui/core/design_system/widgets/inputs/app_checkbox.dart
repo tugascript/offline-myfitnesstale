@@ -52,25 +52,23 @@ class AppCheckbox extends StatelessWidget {
 
     final Color fillColor;
     final Color borderColor;
-    final Color resolvedCheckColor;
+    final Color resolvedCheckColor = isInteractive
+        ? (checkColor ?? colors.onPrimary)
+        : colors.surface;
 
     if (!isInteractive) {
       fillColor = value ? colors.disabled : Colors.transparent;
       borderColor = colors.disabled;
-      resolvedCheckColor = colors.surface;
     } else if (value) {
       fillColor = activeColor ?? colors.primary;
       borderColor = fillColor;
-      resolvedCheckColor = checkColor ?? colors.onPrimary;
     } else {
       fillColor = Colors.transparent;
       borderColor = colors.textMuted;
-      resolvedCheckColor = checkColor ?? colors.onPrimary;
     }
 
     return Semantics(
       checked: value,
-      button: true,
       enabled: isInteractive,
       label: semanticLabel,
       child: InkWell(

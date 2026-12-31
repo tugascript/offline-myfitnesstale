@@ -46,10 +46,14 @@ class AppCheckboxTile extends StatelessWidget {
     final colors = context.appColors;
     final isInteractive = enabled && onChanged != null;
     final checkbox = ExcludeSemantics(
-      child: AppCheckbox(
-        value: value,
-        enabled: enabled,
-        onChanged: onChanged == null ? null : (next) => onChanged!(next),
+      child: ExcludeFocus(
+        child: IgnorePointer(
+          child: AppCheckbox(
+            value: value,
+            enabled: enabled,
+            onChanged: onChanged,
+          ),
+        ),
       ),
     );
     final isTrailing = controlAffinity == ListTileControlAffinity.trailing;

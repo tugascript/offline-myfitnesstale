@@ -59,6 +59,10 @@ Future<T?> showEditorChoiceModal<T>(
         (option) => option.leading != null || option.subtitle != null,
       );
 
+      VoidCallback? popOption(EditorChoiceOption<T> option) => option.enabled
+          ? () => Navigator.of(modalContext).pop(option.value)
+          : null;
+
       return PopScope(
         canPop: dismissible,
         child: AppModal(
@@ -79,26 +83,22 @@ Future<T?> showEditorChoiceModal<T>(
                 ),
                 SizedBox(height: sizes.betweenSpacing),
               ],
-              for (int i = 0; i < options.length; i++) ...[
+              for (final (i, option) in options.indexed) ...[
                 if (i > 0) SizedBox(height: sizes.halfSpacing),
                 if (hasCards)
-                  _ChoiceOptionCard<T>(option: options[i])
-                else if (options[i].isPrimary)
+                  _ChoiceOptionCard<T>(option: option)
+                else if (option.isPrimary)
                   AppElevatedButton(
-                    label: options[i].label,
+                    label: option.label,
                     fullWidth: true,
-                    onPressed: options[i].enabled
-                        ? () => Navigator.of(modalContext).pop(options[i].value)
-                        : null,
+                    onPressed: popOption(option),
                   )
                 else
                   AppOutlinedButton(
-                    label: options[i].label,
+                    label: option.label,
                     fullWidth: true,
-                    isDestructive: options[i].isDestructive,
-                    onPressed: options[i].enabled
-                        ? () => Navigator.of(modalContext).pop(options[i].value)
-                        : null,
+                    isDestructive: option.isDestructive,
+                    onPressed: popOption(option),
                   ),
               ],
             ],
@@ -136,12 +136,13 @@ class _ChoiceOptionCard<T> extends StatelessWidget {
           child: Row(
             children: [
               if (option.leading != null) ...[
-                IconTheme.merge(
-                  data: isEnabled
-                      ? const IconThemeData()
-                      : IconThemeData(color: colors.disabled),
-                  child: option.leading!,
-                ),
+                if (isEnabled)
+                  option.leading!
+                else
+                  IconTheme.merge(
+                    data: IconThemeData(color: colors.disabled),
+                    child: option.leading!,
+                  ),
                 SizedBox(width: sizes.halfSpacing),
               ],
               Expanded(

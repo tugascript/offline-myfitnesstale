@@ -103,7 +103,8 @@ class _AdvancedEditorState extends State<AdvancedEditor>
     super.didUpdateWidget(oldWidget);
     if (!oldWidget.editingHeader && widget.editingHeader) {
       _undoSnackBar.dismiss();
-      _exitSelectionMode();
+      _selectionMode = false;
+      _selectedIds.clear();
     }
   }
 
@@ -140,6 +141,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
   }
 
   void _toggleRowSelected(int internalId) {
+    if (_isBatchMutating) return;
     setState(() {
       if (!_selectedIds.remove(internalId)) {
         _selectedIds.add(internalId);
@@ -149,234 +151,241 @@ class _AdvancedEditorState extends State<AdvancedEditor>
 
   void _toggleSelectAll() {
     if (_isBatchMutating || _rows.isEmpty) return;
-    final allIds = {for (final row in _rows.rows) row.value.internalId};
-    final allSelected =
-        allIds.isNotEmpty && allIds.every(_selectedIds.contains);
+    final liveRows = _rows.rows;
+    final allSelected = liveRows.every(
+      (row) => _selectedIds.contains(row.value.internalId),
+    );
     setState(() {
-      if (allSelected) {
-        _selectedIds.clear();
-      } else {
-        _selectedIds
-          ..clear()
-          ..addAll(allIds);
+      _selectedIds.clear();
+      if (!allSelected) {
+        for (final row in liveRows) {
+          _selectedIds.add(row.value.internalId);
+        }
       }
     });
   }
 
+  int _selectedCount() {
+    var count = 0;
+    for (final row in _rows.rows) {
+      if (_selectedIds.contains(row.value.internalId)) count++;
+    }
+    return count;
+  }
+
   List<int> _selectedIndicesInOrder() {
     final result = <int>[];
-    for (int i = 0; i < _rows.rows.length; i++) {
-      if (_selectedIds.contains(_rows.rows[i].value.internalId)) {
+    final liveRows = _rows.rows;
+    for (int i = 0; i < liveRows.length; i++) {
+      if (_selectedIds.contains(liveRows[i].value.internalId)) {
         result.add(i);
       }
     }
     return result;
   }
 
-  void _insertGroupsAfter(int insertAt, List<ComplexSetEditorData> groups) {
-    var cursor = insertAt;
-    mutateRows(() {
-      for (final group in groups) {
-        _rows.insertData(cursor++, group);
+  void _normalizeRowPositions() {
+    final liveRows = _rows.rows;
+    for (int i = 0; i < liveRows.length; i++) {
+      final group = liveRows[i].value;
+      group.position = i + 1;
+      for (int j = 0; j < group.exercises.length; j++) {
+        group.exercises[j].position = j + 1;
       }
-      _normalizeSetPositions(_rows.values);
+    }
+  }
+
+  void _insertGroupsAfter(int insertAt, List<ComplexSetEditorData> groups) {
+    mutateRows(() {
+      _rows.insertAllData(insertAt, groups);
+      _normalizeRowPositions();
       _selectionMode = false;
       _selectedIds.clear();
     });
   }
 
-  Future<void> _cloneSelected() async {
-    if (_isBatchMutating || _isCompleting || widget.editingHeader) return;
+  Future<void> _runBatchSelectionAction(
+    Future<void> Function(List<int> indices) action,
+  ) async {
+    if (_isBatchMutating || !_canMutateAfterAwait()) return;
     final indices = _selectedIndicesInOrder();
-    if (indices.isEmpty || context.read<WorkoutCubit>().state.isLoading) {
-      return;
-    }
+    if (indices.isEmpty) return;
     setState(() => _isBatchMutating = true);
     _undoSnackBar.dismiss();
     try {
-      final templates = [for (final i in indices) _rows.values[i].copy()];
-      final anchorRow = _rows.rows[indices.last];
-      final canMapDifferent = canCloneToDifferentExercises(templates);
-      final groupLabel = templates.length == 1
-          ? '1 group'
-          : '${templates.length} groups';
-
-      final mode = await showEditorChoiceModal<_CloneSelectionMode>(
-        context,
-        title: 'Clone $groupLabel',
-        icon: Icons.copy_all,
-        options: [
-          const EditorChoiceOption(
-            label: 'Same exercise(s)',
-            subtitle: 'Keep current exercises and targets',
-            value: _CloneSelectionMode.sameExercises,
-            leading: Icon(Icons.copy),
-          ),
-          EditorChoiceOption(
-            label: 'Different exercise(s)',
-            subtitle: canMapDifferent
-                ? 'Pick replacement exercises for the cloned copy'
-                : 'Assign exercises to all selected groups first',
-            value: _CloneSelectionMode.differentExercises,
-            leading: const Icon(Icons.swap_horiz),
-            enabled: canMapDifferent,
-          ),
-        ],
-      );
-      if (!mounted || !_canMutateAfterAwait() || mode == null) return;
-
-      List<ComplexSetEditorData>? cloned;
-      switch (mode) {
-        case _CloneSelectionMode.sameExercises:
-          cloned = cloneGroupsWithSameExercises(templates);
-        case _CloneSelectionMode.differentExercises:
-          final sources = extractCloneSourceExercises(templates);
-          if (sources.isEmpty) return;
-          final isLoading = context.read<WorkoutCubit>().state.isLoading;
-          if (sources.length == 1) {
-            final chosen = await showAppModal<List<ExerciseDto>>(
-              context: context,
-              builder: (dialogContext) => SetExerciseSearchModal(
-                isLoading: isLoading || _isCompleting,
-                capacity: 20,
-                title: 'Clone to exercises',
-                confirmLabel: 'Clone selected',
-                onSelected: (exercises) =>
-                    Navigator.of(dialogContext).pop(exercises),
-                onExerciseSelected: (exercise) =>
-                    Navigator.of(dialogContext).pop([exercise]),
-              ),
-            );
-            if (!mounted ||
-                !_canMutateAfterAwait() ||
-                chosen == null ||
-                chosen.isEmpty) {
-              return;
-            }
-            cloned = cloneGroupsForExercises(
-              templateGroups: templates,
-              exercises: chosen,
-            );
-          } else {
-            final replacements = await showAppModal<Map<int, ExerciseDto>>(
-              context: context,
-              builder: (_) => CloneExerciseMappingModal(
-                sources: sources,
-                isLoading: isLoading || _isCompleting,
-              ),
-            );
-            if (!mounted ||
-                !_canMutateAfterAwait() ||
-                replacements == null ||
-                replacements.isEmpty) {
-              return;
-            }
-            cloned = cloneGroupsWithExerciseMapping(
-              templateGroups: templates,
-              replacementsBySourceId: replacements,
-            );
-          }
-      }
-
-      if (cloned.isEmpty) return;
-      final anchorIdx = _rows.rows.indexOf(anchorRow);
-      _insertGroupsAfter(anchorIdx >= 0 ? anchorIdx + 1 : _rows.length, cloned);
+      await action(indices);
     } finally {
       if (mounted) {
         setState(() => _isBatchMutating = false);
-      } else {
-        _isBatchMutating = false;
       }
     }
   }
 
-  Future<void> _deleteSelected() async {
-    if (_isBatchMutating || _isCompleting || widget.editingHeader) return;
-    final indices = _selectedIndicesInOrder();
-    if (indices.isEmpty || context.read<WorkoutCubit>().state.isLoading) {
-      return;
-    }
-    setState(() => _isBatchMutating = true);
-    _undoSnackBar.dismiss();
-    try {
-      final selectedIdSet = Set<int>.of(_selectedIds);
-      final count = indices.length;
-      final confirmed = await confirmEditorItemDelete(
-        context,
-        title: count == 1 ? 'Delete set group?' : 'Delete $count set groups?',
-        content: count == 1
-            ? 'Remove this set group from the workout?'
-            : 'Remove these $count set groups from the workout?',
+  Future<List<ComplexSetEditorData>?> _pickDifferentExerciseClones(
+    List<ComplexSetEditorData> templates,
+  ) async {
+    final sources = extractCloneSourceExercises(templates);
+    if (sources.isEmpty) return null;
+    if (sources.length == 1) {
+      final chosen = await showAppModal<List<ExerciseDto>>(
+        context: context,
+        builder: (dialogContext) => SetExerciseSearchModal(
+          isLoading: false,
+          capacity: 20,
+          title: 'Clone to exercises',
+          confirmLabel: 'Clone selected',
+          onSelected: (exercises) {
+            if (ModalRoute.of(dialogContext)?.isCurrent == true) {
+              Navigator.of(dialogContext).pop(exercises);
+            }
+          },
+          onExerciseSelected: (exercise) {
+            if (ModalRoute.of(dialogContext)?.isCurrent == true) {
+              Navigator.of(dialogContext).pop([exercise]);
+            }
+          },
+        ),
       );
-      if (!mounted || !_canMutateAfterAwait() || !confirmed) return;
+      if (!_canMutateAfterAwait() || chosen == null || chosen.isEmpty) {
+        return null;
+      }
+      return cloneGroupsForExercises(
+        templateGroups: templates,
+        exercises: chosen,
+      );
+    }
+    final replacements = await showAppModal<Map<int, ExerciseDto>>(
+      context: context,
+      builder: (_) =>
+          CloneExerciseMappingModal(sources: sources, isLoading: false),
+    );
+    if (!_canMutateAfterAwait() ||
+        replacements == null ||
+        replacements.isEmpty) {
+      return null;
+    }
+    return cloneGroupsWithExerciseMapping(
+      templateGroups: templates,
+      replacementsBySourceId: replacements,
+    );
+  }
 
-      final removedEntries = <({int oldIndex, ComplexSetEditorData data})>[];
-      final remaining = <EditorRowNotifier<ComplexSetEditorData>>[];
-      final liveRows = _rows.rows;
-      for (int i = 0; i < liveRows.length; i++) {
-        final row = liveRows[i];
-        if (selectedIdSet.contains(row.value.internalId)) {
-          removedEntries.add((oldIndex: i, data: row.value.copy()));
-        } else {
-          remaining.add(row);
+  void _showDeleteUndo(
+    List<({int oldIndex, ComplexSetEditorData data})> removedEntries,
+  ) {
+    final removedCount = removedEntries.length;
+    _undoSnackBar.show(
+      context,
+      message: removedCount == 1
+          ? 'Set group removed'
+          : '$removedCount set groups removed',
+      onUndo: () {
+        if (!_canMutateAfterAwait() || _isBatchMutating) return;
+        final liveInternalIds = <int>{};
+        final liveDbIds = <int>{};
+        for (final row in _rows.rows) {
+          final group = row.value;
+          liveInternalIds.add(group.internalId);
+          if (group.id != null) {
+            liveDbIds.add(group.id!);
+          }
         }
-      }
-      if (removedEntries.isEmpty) return;
-
-      mutateRows(() {
-        _rows.replaceRows(remaining);
-        _normalizeSetPositions(_rows.values);
-        _selectionMode = false;
-        _selectedIds.clear();
-      });
-
-      final removedCount = removedEntries.length;
-      _undoSnackBar.show(
-        context,
-        message: removedCount == 1
-            ? 'Set group removed'
-            : '$removedCount set groups removed',
-        onUndo: () {
-          if (!mounted ||
-              _isCompleting ||
-              _isBatchMutating ||
-              widget.editingHeader ||
-              context.read<WorkoutCubit>().state.isLoading) {
-            return;
+        final toRestore = [
+          for (final entry in removedEntries)
+            if (!liveInternalIds.contains(entry.data.internalId) &&
+                (entry.data.id == null || !liveDbIds.contains(entry.data.id!)))
+              entry,
+        ];
+        if (toRestore.isEmpty) return;
+        mutateRows(() {
+          for (final entry in toRestore) {
+            _rows.insertData(entry.oldIndex, entry.data.copy());
           }
-          final liveInternalIds = {for (final g in _rows.values) g.internalId};
-          final liveDbIds = {
-            for (final g in _rows.values)
-              if (g.id != null) g.id!,
-          };
-          final toRestore =
-              removedEntries
-                  .where(
-                    (entry) =>
-                        !liveInternalIds.contains(entry.data.internalId) &&
-                        (entry.data.id == null ||
-                            !liveDbIds.contains(entry.data.id!)),
-                  )
-                  .toList()
-                ..sort((a, b) => a.oldIndex.compareTo(b.oldIndex));
-          if (toRestore.isEmpty) return;
-          mutateRows(() {
-            for (final entry in toRestore) {
-              final insertAt = entry.oldIndex.clamp(0, _rows.length);
-              _rows.insertData(insertAt, entry.data.copy());
-            }
-            _normalizeSetPositions(_rows.values);
-          });
-        },
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _isBatchMutating = false);
+          _normalizeRowPositions();
+        });
+      },
+    );
+  }
+
+  Future<void> _cloneSelected() => _runBatchSelectionAction((indices) async {
+    final liveRows = _rows.rows;
+    final templates = [for (final i in indices) liveRows[i].value.copy()];
+    final anchorRow = liveRows[indices.last];
+    final canMapDifferent = canCloneToDifferentExercises(templates);
+    final groupLabel = templates.length == 1
+        ? '1 group'
+        : '${templates.length} groups';
+
+    final mode = await showEditorChoiceModal<_CloneSelectionMode>(
+      context,
+      title: 'Clone $groupLabel',
+      icon: Icons.copy_all,
+      options: [
+        const EditorChoiceOption(
+          label: 'Same exercise(s)',
+          subtitle: 'Keep current exercises and targets',
+          value: _CloneSelectionMode.sameExercises,
+          leading: Icon(Icons.copy),
+        ),
+        EditorChoiceOption(
+          label: 'Different exercise(s)',
+          subtitle: canMapDifferent
+              ? 'Pick replacement exercises for the cloned copy'
+              : 'Assign exercises to all selected groups first',
+          value: _CloneSelectionMode.differentExercises,
+          leading: const Icon(Icons.swap_horiz),
+          enabled: canMapDifferent,
+        ),
+      ],
+    );
+    if (!mounted || !_canMutateAfterAwait() || mode == null) return;
+
+    final cloned = switch (mode) {
+      _CloneSelectionMode.sameExercises => cloneGroupsWithSameExercises(
+        templates,
+      ),
+      _CloneSelectionMode.differentExercises =>
+        await _pickDifferentExerciseClones(templates),
+    };
+    if (cloned == null || cloned.isEmpty) return;
+    final anchorIdx = _rows.rows.indexOf(anchorRow);
+    _insertGroupsAfter(anchorIdx >= 0 ? anchorIdx + 1 : _rows.length, cloned);
+  });
+
+  Future<void> _deleteSelected() => _runBatchSelectionAction((indices) async {
+    final selectedIdSet = Set<int>.of(_selectedIds);
+    final count = indices.length;
+    final confirmed = await confirmEditorItemDelete(
+      context,
+      title: count == 1 ? 'Delete set group?' : 'Delete $count set groups?',
+      content: count == 1
+          ? 'Remove this set group from the workout?'
+          : 'Remove these $count set groups from the workout?',
+    );
+    if (!mounted || !_canMutateAfterAwait() || !confirmed) return;
+
+    final removedEntries = <({int oldIndex, ComplexSetEditorData data})>[];
+    final remaining = <EditorRowNotifier<ComplexSetEditorData>>[];
+    final liveRows = _rows.rows;
+    for (int i = 0; i < liveRows.length; i++) {
+      final row = liveRows[i];
+      if (selectedIdSet.contains(row.value.internalId)) {
+        removedEntries.add((oldIndex: i, data: row.value.copy()));
       } else {
-        _isBatchMutating = false;
+        remaining.add(row);
       }
     }
-  }
+    if (removedEntries.isEmpty) return;
+
+    mutateRows(() {
+      _rows.replaceRows(remaining);
+      _normalizeRowPositions();
+      _selectionMode = false;
+      _selectedIds.clear();
+    });
+
+    _showDeleteUndo(removedEntries);
+  });
 
   @override
   void initState() {
@@ -682,10 +691,10 @@ class _AdvancedEditorState extends State<AdvancedEditor>
   Widget _buildSelectionBottomBar(BuildContext context, bool disabled) {
     final sizes = context.appSizes;
     final colors = context.appColors;
-    final indices = _selectedIndicesInOrder();
+    final selectedCount = _selectedCount();
     final isBarDisabled = disabled || _isBatchMutating;
-    final canAct = !isBarDisabled && indices.isNotEmpty;
-    final allSelected = _rows.isNotEmpty && indices.length == _rows.length;
+    final canAct = !isBarDisabled && selectedCount > 0;
+    final allSelected = _rows.isNotEmpty && selectedCount == _rows.length;
 
     return Padding(
       padding: EdgeInsets.symmetric(
@@ -703,7 +712,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
             runSpacing: sizes.quarterSpacing,
             children: [
               Text(
-                '${indices.length} selected',
+                '$selectedCount selected',
                 style: TextStyle(
                   fontSize: sizes.smallFontSize,
                   fontWeight: FontWeight.w600,
@@ -786,35 +795,7 @@ class _AdvancedEditorState extends State<AdvancedEditor>
         content: 'Remove this set group from the workout?',
       ),
       onDeleted: (oldIndex, removedRow) {
-        final snapshot = removedRow.value.copy();
-        if (_rows.isEmpty && _selectionMode) {
-          setState(() {
-            _selectionMode = false;
-            _selectedIds.clear();
-          });
-        }
-        _undoSnackBar.show(
-          context,
-          message: 'Set group removed',
-          onUndo: () {
-            if (!mounted ||
-                _isCompleting ||
-                _isBatchMutating ||
-                widget.editingHeader ||
-                context.read<WorkoutCubit>().state.isLoading ||
-                _rows.values.any(
-                  (g) =>
-                      g.internalId == snapshot.internalId ||
-                      (snapshot.id != null && g.id == snapshot.id),
-                )) {
-              return;
-            }
-            mutateRows(() {
-              _rows.insertData(oldIndex, snapshot.copy());
-              _normalizeSetPositions(_rows.values);
-            });
-          },
-        );
+        _showDeleteUndo([(oldIndex: oldIndex, data: removedRow.value.copy())]);
       },
       onReorder: (_, _) => _undoSnackBar.dismiss(),
       onDuplicated: _undoSnackBar.dismiss,

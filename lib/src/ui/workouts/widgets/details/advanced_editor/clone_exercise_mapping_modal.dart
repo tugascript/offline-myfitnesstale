@@ -46,30 +46,39 @@ class _CloneExerciseMappingModalState extends State<CloneExerciseMappingModal> {
   Future<void> _pickReplacement(CloneSourceExercise source) async {
     if (widget.isLoading || _isPicking) return;
     setState(() => _isPicking = true);
+    ExerciseDto? picked;
     try {
-      final picked = await showAppModal<ExerciseDto>(
+      picked = await showAppModal<ExerciseDto>(
         context: context,
         builder: (dialogContext) => SetExerciseSearchModal(
           isLoading: widget.isLoading,
           title: 'Replace ${source.name}',
-          onExerciseSelected: (exercise) =>
-              Navigator.of(dialogContext).pop(exercise),
+          onExerciseSelected: (exercise) {
+            if (ModalRoute.of(dialogContext)?.isCurrent == true) {
+              Navigator.of(dialogContext).pop(exercise);
+            }
+          },
         ),
       );
-      if (!mounted || picked == null) return;
-      setState(() {
-        if (picked.id == source.exerciseId) {
-          _replacements.remove(source.exerciseId);
-        } else {
-          _replacements[source.exerciseId] = picked;
-        }
-      });
     } finally {
       if (mounted) {
-        setState(() => _isPicking = false);
-      } else {
-        _isPicking = false;
+        setState(() {
+          if (picked != null) {
+            if (picked.id == source.exerciseId) {
+              _replacements.remove(source.exerciseId);
+            } else {
+              _replacements[source.exerciseId] = picked;
+            }
+          }
+          _isPicking = false;
+        });
       }
+    }
+  }
+
+  void _popIfCurrent([Map<int, ExerciseDto>? result]) {
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(result);
     }
   }
 
@@ -82,6 +91,7 @@ class _CloneExerciseMappingModalState extends State<CloneExerciseMappingModal> {
     return AppModal(
       title: 'Clone & swap exercises',
       icon: Icons.swap_horiz,
+      canClose: !_isPicking,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -94,15 +104,9 @@ class _CloneExerciseMappingModalState extends State<CloneExerciseMappingModal> {
             ),
           ),
           SizedBox(height: sizes.betweenSpacing),
-          for (int i = 0; i < widget.sources.length; i++) ...[
+          for (final (i, source) in widget.sources.indexed) ...[
             if (i > 0) SizedBox(height: sizes.halfSpacing),
-            _buildSourceCard(
-              context,
-              sizes,
-              colors,
-              widget.sources[i],
-              isLocked,
-            ),
+            _buildSourceCard(sizes, colors, source, isLocked),
           ],
           SizedBox(height: sizes.spacing),
           AppButtonRow(
@@ -110,9 +114,7 @@ class _CloneExerciseMappingModalState extends State<CloneExerciseMappingModal> {
               AppOutlinedButton(
                 label: 'Cancel',
                 isDense: true,
-                onPressed: _isPicking
-                    ? null
-                    : () => Navigator.of(context).pop(),
+                onPressed: _isPicking ? null : () => _popIfCurrent(),
               ),
               AppElevatedButton(
                 key: const ValueKey('clone-map-apply'),
@@ -121,9 +123,9 @@ class _CloneExerciseMappingModalState extends State<CloneExerciseMappingModal> {
                 isDense: true,
                 onPressed: (_replacements.isEmpty || isLocked)
                     ? null
-                    : () =>
-                          Navigator.of(context)
-                              .pop(Map<int, ExerciseDto>.of(_replacements)),
+                    : () => _popIfCurrent(
+                        Map<int, ExerciseDto>.of(_replacements),
+                      ),
               ),
             ],
           ),
@@ -133,7 +135,6 @@ class _CloneExerciseMappingModalState extends State<CloneExerciseMappingModal> {
   }
 
   Widget _buildSourceCard(
-    BuildContext context,
     AppSizes sizes,
     AppColorsExtension colors,
     CloneSourceExercise source,
