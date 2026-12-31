@@ -23,38 +23,7 @@ import '../../tokens/app_colors.dart';
 import '../../tokens/app_sizes.dart';
 import '../../tokens/build_context_tokens.dart';
 
-/// Optional contextual action injected into [AppDynamicListInput]'s item menu.
-final class AppDynamicListMenuAction<T> {
-  final String label;
-  final IconData icon;
-  final Color? color;
-  final void Function(BuildContext context, int index, T item) onSelected;
-
-  const AppDynamicListMenuAction({
-    required this.label,
-    required this.icon,
-    this.color,
-    required this.onSelected,
-  });
-}
-
 enum _ListItemAction { moveUp, moveDown, duplicate, delete }
-
-sealed class _MenuSelection {
-  const _MenuSelection();
-}
-
-final class _BuiltInMenuSelection extends _MenuSelection {
-  final _ListItemAction action;
-
-  const _BuiltInMenuSelection(this.action);
-}
-
-final class _ExtraMenuSelection extends _MenuSelection {
-  final int index;
-
-  const _ExtraMenuSelection(this.index);
-}
 
 class _DragProxyScope extends InheritedWidget {
   final Object owner;
@@ -101,8 +70,6 @@ class AppDynamicListInput<T> extends StatefulWidget {
   final Future<bool> Function(T)? confirmDelete;
   final void Function(int oldIndex, T item)? onDeleted;
   final VoidCallback? onDuplicated;
-  final List<AppDynamicListMenuAction<T>> Function(int index, T item)?
-  extraMenuActions;
   final bool selectionMode;
   final bool Function(T item)? isSelected;
   final ValueChanged<T>? onToggleSelected;
@@ -135,7 +102,6 @@ class AppDynamicListInput<T> extends StatefulWidget {
     this.confirmDelete,
     this.onDeleted,
     this.onDuplicated,
-    this.extraMenuActions,
     this.selectionMode = false,
     this.isSelected,
     this.onToggleSelected,
@@ -166,12 +132,10 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
   Future<bool> Function(T)? get confirmDelete => widget.confirmDelete;
   void Function(int oldIndex, T item)? get onDeleted => widget.onDeleted;
   VoidCallback? get onDuplicated => widget.onDuplicated;
-  List<AppDynamicListMenuAction<T>> Function(int index, T item)?
-  get extraMenuActions => widget.extraMenuActions;
   bool get selectionMode => widget.selectionMode;
   bool Function(T item)? get isSelected => widget.isSelected;
   ValueChanged<T>? get onToggleSelected => widget.onToggleSelected;
-  bool get _hasMenu => duplicate != null || extraMenuActions != null;
+  bool get _hasMenu => duplicate != null;
   bool get filled => widget.filled;
   bool get cardWrapped => widget.cardWrapped;
   Color? Function(T item)? get itemBorderColor => widget.itemBorderColor;
@@ -266,14 +230,14 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     );
   }
 
-  PopupMenuItem<_MenuSelection> _buildMenuItem(
+  PopupMenuItem<_ListItemAction> _buildMenuItem(
     AppSizes sizes, {
-    required _MenuSelection value,
+    required _ListItemAction value,
     required IconData icon,
     required String label,
     Color? color,
   }) {
-    return PopupMenuItem<_MenuSelection>(
+    return PopupMenuItem<_ListItemAction>(
       value: value,
       child: Row(
         children: [
@@ -358,67 +322,47 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
     }
 
     if (_hasMenu) {
-      List<AppDynamicListMenuAction<T>> latestExtras = const [];
-      return PopupMenuButton<_MenuSelection>(
+      return PopupMenuButton<_ListItemAction>(
         tooltip: 'Item actions',
         enabled: !isLoading,
         iconSize: sizes.iconSm,
         iconColor: isLoading ? colors.disabled : colors.textMuted,
         itemBuilder: (_) {
           final liveIndex = _resolveIndex(item);
-          latestExtras = liveIndex == -1
-              ? const []
-              : (extraMenuActions?.call(liveIndex, item) ?? const []);
           return [
             if (liveIndex > 0)
               _buildMenuItem(
                 sizes,
-                value: const _BuiltInMenuSelection(_ListItemAction.moveUp),
+                value: _ListItemAction.moveUp,
                 icon: Icons.arrow_upward,
                 label: 'Move up',
               ),
             if (liveIndex != -1 && liveIndex + 1 < items.length)
               _buildMenuItem(
                 sizes,
-                value: const _BuiltInMenuSelection(_ListItemAction.moveDown),
+                value: _ListItemAction.moveDown,
                 icon: Icons.arrow_downward,
                 label: 'Move down',
               ),
             if (addEnabled && duplicate != null)
               _buildMenuItem(
                 sizes,
-                value: const _BuiltInMenuSelection(_ListItemAction.duplicate),
+                value: _ListItemAction.duplicate,
                 icon: Icons.copy,
                 label: 'Duplicate',
               ),
-            for (final (extraIdx, extra) in latestExtras.indexed)
-              _buildMenuItem(
-                sizes,
-                value: _ExtraMenuSelection(extraIdx),
-                icon: extra.icon,
-                label: extra.label,
-                color: extra.color,
-              ),
             _buildMenuItem(
               sizes,
-              value: const _BuiltInMenuSelection(_ListItemAction.delete),
+              value: _ListItemAction.delete,
               icon: Icons.delete_outline,
               label: 'Delete',
               color: colors.danger,
             ),
           ];
         },
-        onSelected: (selection) {
+        onSelected: (action) {
           if (isLoading || _isDeleting || !mounted) return;
-          switch (selection) {
-            case _BuiltInMenuSelection(:final action):
-              _handleMenuAction(this.context, action, item);
-            case _ExtraMenuSelection(:final index):
-              if (index < 0 || index >= latestExtras.length) return;
-              final liveIndex = _resolveIndex(item);
-              if (liveIndex == -1) return;
-              latestExtras[index].onSelected(this.context, liveIndex, item);
-          }
+          _handleMenuAction(this.context, action, item);
         },
       );
     }

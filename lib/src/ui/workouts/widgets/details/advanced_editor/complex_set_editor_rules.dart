@@ -15,11 +15,30 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'package:equatable/equatable.dart';
+
 import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
 import '../../../../../data/utils/enums.dart';
 import '../../../../../data/utils/exercise_details.dart';
 import '../../../../core/utils/converters.dart';
 import './complex_set_editor_data.dart';
+
+/// Unique primary exercise extracted from selected workout set groups for
+/// clone-and-swap mapping.
+final class CloneSourceExercise extends Equatable {
+  final int exerciseId;
+  final String name;
+  final MuscleGroup? muscleGroup;
+
+  const CloneSourceExercise({
+    required this.exerciseId,
+    required this.name,
+    this.muscleGroup,
+  });
+
+  @override
+  List<Object?> get props => [exerciseId, name, muscleGroup];
+}
 
 /// Synchronizes exercise identity and alternatives from step 1 onto all
 /// subsequent steps when [setData.setType] shares a single exercise (drop /
@@ -46,32 +65,125 @@ void syncSharedExercise(ComplexSetEditorData setData) {
   }
 }
 
-/// Returns `true` when [group] is a valid single-exercise group (`standard`
-/// with exactly 1 assigned exercise, or `drop`/`pyramid` where every step
-/// shares the same non-null primary exercise).
-bool isCloneableSingleExerciseGroup(ComplexSetEditorData group) {
-  if (group.exercises.isEmpty) return false;
-  final firstId = group.exercises.first.exerciseId;
-  if (firstId == null) return false;
-  if (group.setType == WorkoutSetType.standard) {
-    return group.exercises.length == 1;
-  }
-  if (group.setType.sharesSingleExercise) {
-    return group.exercises.every((step) => step.exerciseId == firstId);
-  }
-  return false;
+void _stripSelfAlternatives(ComplexSetExerciseEditorData step) {
+  if (step.exerciseId == null || step.alternativeExercises.isEmpty) return;
+  step.alternativeExercises = step.alternativeExercises
+      .where((alt) => alt.id != step.exerciseId)
+      .toSet();
 }
 
-/// Clones [templateGroups] once per strength exercise in [exercises], clearing
-/// database/internal IDs, exercise-specific targets, and alternatives on every
-/// step unconditionally.
+List<ComplexSetEditorData> _normalizeTemplatesForClone(
+  List<ComplexSetEditorData> templateGroups,
+) {
+  return [
+    for (final template in templateGroups)
+      () {
+        final copy = template.copy(clearIds: true);
+        syncSharedExercise(copy);
+        for (final step in copy.exercises) {
+          _stripSelfAlternatives(step);
+        }
+        return copy;
+      }(),
+  ];
+}
+
+void _applyExerciseToStep(
+  ComplexSetExerciseEditorData step,
+  ExerciseDto exercise, {
+  required bool clearTargetsAndAlternatives,
+}) {
+  step.exerciseId = exercise.id;
+  step.exerciseName = exercise.name;
+  step.exerciseMuscleGroup = exercise
+      .getDetails<StrengthExerciseDetails>()
+      ?.muscleGroup;
+  if (clearTargetsAndAlternatives) {
+    step.alternativeExercises = {};
+    step.targets = [];
+  } else {
+    _stripSelfAlternatives(step);
+  }
+  step.targetsModified = true;
+}
+
+/// Returns `true` when [groups] is non-empty and every group has at least one
+/// step with an assigned primary exercise (checking step 1 for shared-exercise
+/// types after normalization, and every step otherwise).
+bool canCloneToDifferentExercises(List<ComplexSetEditorData> groups) {
+  if (groups.isEmpty) return false;
+  for (final group in groups) {
+    if (group.exercises.isEmpty) return false;
+    if (group.setType.sharesSingleExercise) {
+      if (group.exercises.first.exerciseId == null) return false;
+    } else if (group.exercises.any((step) => step.exerciseId == null)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Extracts unique primary exercises from [groups] in first-seen order after
+/// normalizing shared-exercise groups, backfilling non-null name/muscle group
+/// metadata when available.
+List<CloneSourceExercise> extractCloneSourceExercises(
+  List<ComplexSetEditorData> groups,
+) {
+  final normalized = _normalizeTemplatesForClone(groups);
+  final seen = <int, ({String? name, MuscleGroup? muscleGroup})>{};
+  for (final group in normalized) {
+    for (final step in group.exercises) {
+      final id = step.exerciseId;
+      if (id == null) continue;
+      final trimmedName = step.exerciseName?.trim();
+      final stepName = (trimmedName != null && trimmedName.isNotEmpty)
+          ? trimmedName
+          : null;
+      final existing = seen[id];
+      if (existing == null) {
+        seen[id] = (name: stepName, muscleGroup: step.exerciseMuscleGroup);
+      } else {
+        seen[id] = (
+          name: existing.name ?? stepName,
+          muscleGroup: existing.muscleGroup ?? step.exerciseMuscleGroup,
+        );
+      }
+    }
+  }
+  return [
+    for (final entry in seen.entries)
+      CloneSourceExercise(
+        exerciseId: entry.key,
+        name: entry.value.name ?? 'Exercise #${entry.key}',
+        muscleGroup: entry.value.muscleGroup,
+      ),
+  ];
+}
+
+/// Clones [templateGroups] keeping the same exercises, targets (with
+/// `targetsModified = true`), and sanitized alternatives while clearing IDs.
+List<ComplexSetEditorData> cloneGroupsWithSameExercises(
+  List<ComplexSetEditorData> templateGroups,
+) {
+  return _normalizeTemplatesForClone(templateGroups);
+}
+
+/// Clones single-source [templateGroups] once per strength exercise in
+/// [exercises]. Keeps targets and sanitized alternatives when an exercise ID
+/// matches the original step; clears them when the exercise changed.
 List<ComplexSetEditorData> cloneGroupsForExercises({
   required List<ComplexSetEditorData> templateGroups,
   required List<ExerciseDto> exercises,
 }) {
-  if (templateGroups.any((g) => !isCloneableSingleExerciseGroup(g))) {
+  if (!canCloneToDifferentExercises(templateGroups)) {
     throw ArgumentError(
-      'All template groups must be valid single-exercise groups.',
+      'All template groups must have assigned exercises to clone.',
+    );
+  }
+  final sources = extractCloneSourceExercises(templateGroups);
+  if (sources.length != 1) {
+    throw ArgumentError(
+      'Template groups must share exactly one unique source exercise.',
     );
   }
   if (exercises.any((e) => e.type != ExerciseType.strength)) {
@@ -79,58 +191,61 @@ List<ComplexSetEditorData> cloneGroupsForExercises({
   }
   final cloned = <ComplexSetEditorData>[];
   for (final exercise in exercises) {
-    final muscleGroup = exercise
-        .getDetails<StrengthExerciseDetails>()
-        ?.muscleGroup;
-    for (final template in templateGroups) {
-      final copy = template.copy(clearIds: true);
+    final copies = _normalizeTemplatesForClone(templateGroups);
+    for (final copy in copies) {
       for (final step in copy.exercises) {
-        step.exerciseId = exercise.id;
-        step.exerciseName = exercise.name;
-        step.exerciseMuscleGroup = muscleGroup;
-        step.alternativeExercises = {};
-        step.targets = [];
-        step.targetsModified = true;
+        final changed = exercise.id != step.exerciseId;
+        _applyExerciseToStep(
+          step,
+          exercise,
+          clearTargetsAndAlternatives: changed,
+        );
       }
+      syncSharedExercise(copy);
       cloned.add(copy);
     }
   }
   return cloned;
 }
 
-/// Returns the contiguous range of indices around [anchorIndex] whose groups
-/// are cloneable single-exercise groups sharing the same primary `exerciseId`.
-List<int> findAdjacentSameExerciseGroupIndices(
-  List<ComplexSetEditorData> groups,
-  int anchorIndex,
-) {
-  if (anchorIndex < 0 || anchorIndex >= groups.length) {
-    return const [];
+/// Clones [templateGroups] applying [replacementsBySourceId] once per step
+/// against each step's original `exerciseId` (preventing swap/chain
+/// corruption). Clears targets and alternatives only on changed slots.
+List<ComplexSetEditorData> cloneGroupsWithExerciseMapping({
+  required List<ComplexSetEditorData> templateGroups,
+  required Map<int, ExerciseDto> replacementsBySourceId,
+}) {
+  if (!canCloneToDifferentExercises(templateGroups)) {
+    throw ArgumentError(
+      'All template groups must have assigned exercises to clone.',
+    );
   }
-  final anchor = groups[anchorIndex];
-  if (!isCloneableSingleExerciseGroup(anchor)) {
-    return const [];
+  if (replacementsBySourceId.values.any(
+    (e) => e.type != ExerciseType.strength,
+  )) {
+    throw ArgumentError('Target exercises must be strength exercises.');
   }
-  final exerciseId = anchor.exercises.first.exerciseId;
-  var start = anchorIndex;
-  while (start > 0) {
-    final prev = groups[start - 1];
-    if (!isCloneableSingleExerciseGroup(prev) ||
-        prev.exercises.first.exerciseId != exerciseId) {
-      break;
+  final normalized = _normalizeTemplatesForClone(templateGroups);
+  for (final copy in normalized) {
+    for (final step in copy.exercises) {
+      final originalId = step.exerciseId;
+      final replacement = originalId == null
+          ? null
+          : replacementsBySourceId[originalId];
+      if (replacement != null && replacement.id != originalId) {
+        _applyExerciseToStep(
+          step,
+          replacement,
+          clearTargetsAndAlternatives: true,
+        );
+      } else {
+        _stripSelfAlternatives(step);
+        step.targetsModified = true;
+      }
     }
-    start--;
+    syncSharedExercise(copy);
   }
-  var end = anchorIndex;
-  while (end + 1 < groups.length) {
-    final next = groups[end + 1];
-    if (!isCloneableSingleExerciseGroup(next) ||
-        next.exercises.first.exerciseId != exerciseId) {
-      break;
-    }
-    end++;
-  }
-  return [for (int i = start; i <= end; i++) i];
+  return normalized;
 }
 
 /// Returns default drop-set reduction percentages of exact length [dropCount].

@@ -29,6 +29,7 @@ import 'package:myfitnesstale/src/data/repositories/workouts/workout_repository.
 import 'package:myfitnesstale/src/data/utils/enums.dart';
 import 'package:myfitnesstale/src/data/utils/exercise_details.dart';
 import 'package:myfitnesstale/src/data/utils/json_data.dart';
+import 'package:myfitnesstale/src/ui/common/common.dart';
 import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 import 'package:myfitnesstale/src/ui/core/themes/theme_generator.dart';
 import 'package:myfitnesstale/src/ui/core/utils/converters.dart';
@@ -36,6 +37,7 @@ import 'package:myfitnesstale/src/ui/exercises/view_models/exercise_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/view_models/workout_cubit.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/advanced_editor.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/advanced_set_editor.dart';
+import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/clone_exercise_mapping_modal.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/complex_set_editor_data.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/complex_set_editor_rules.dart';
 import 'package:myfitnesstale/src/ui/workouts/widgets/details/advanced_editor/drop_weight_calculator_modal.dart';
@@ -163,76 +165,225 @@ void main() {
       },
     );
 
-    test(
-      'findAdjacentSameExerciseGroupIndices groups Standard + Drop pairs',
-      () {
-        final groups = [
-          ComplexSetEditorData(
-            id: 1,
+    test('canCloneToDifferentExercises checks step 1 on shared-exercise types and all steps otherwise', () {
+      final unassignedStandard = ComplexSetEditorData(
+        position: 1,
+        setType: WorkoutSetType.standard,
+        minSets: 1,
+        recommendedRestSecs: 90,
+        exercises: [
+          ComplexSetExerciseEditorData(
             position: 1,
-            setType: WorkoutSetType.standard,
-            minSets: 1,
-            recommendedRestSecs: 90,
-            exercises: [
-              ComplexSetExerciseEditorData(
-                position: 1,
-                minReps: 12,
-                maxReps: 15,
-                toMaxReps: false,
-                exerciseId: curls.id,
-                exerciseName: curls.name,
-              ),
-            ],
+            minReps: 10,
+            toMaxReps: false,
           ),
-          ComplexSetEditorData(
-            id: 2,
+        ],
+      );
+      final desyncedDrop = ComplexSetEditorData(
+        position: 1,
+        setType: WorkoutSetType.drop,
+        minSets: 1,
+        recommendedRestSecs: 90,
+        exercises: [
+          ComplexSetExerciseEditorData(
+            position: 1,
+            minReps: 10,
+            toMaxReps: false,
+            exerciseId: curls.id,
+            exerciseName: curls.name,
+          ),
+          ComplexSetExerciseEditorData(
             position: 2,
-            setType: WorkoutSetType.drop,
-            minSets: 1,
-            recommendedRestSecs: 90,
-            exercises: [
-              ComplexSetExerciseEditorData(
-                position: 1,
-                minReps: 5,
-                toMaxReps: true,
-                exerciseId: curls.id,
-                exerciseName: curls.name,
-              ),
-            ],
+            minReps: 8,
+            toMaxReps: true,
+            exerciseId: null,
           ),
-          ComplexSetEditorData(
-            id: 3,
-            position: 3,
-            setType: WorkoutSetType.standard,
-            minSets: 1,
-            recommendedRestSecs: 90,
-            exercises: [
-              ComplexSetExerciseEditorData(
-                position: 1,
-                minReps: 10,
-                maxReps: 12,
-                toMaxReps: false,
-                exerciseId: shoulder.id,
-                exerciseName: shoulder.name,
-              ),
-            ],
+        ],
+      );
+      final emptyGroup = ComplexSetEditorData(
+        position: 1,
+        setType: WorkoutSetType.standard,
+        minSets: 1,
+        recommendedRestSecs: 90,
+      );
+      final partialSuperset = ComplexSetEditorData(
+        position: 1,
+        setType: WorkoutSetType.superSet,
+        minSets: 2,
+        recommendedRestSecs: 90,
+        exercises: [
+          ComplexSetExerciseEditorData(
+            position: 1,
+            minReps: 10,
+            toMaxReps: false,
+            exerciseId: curls.id,
+            exerciseName: curls.name,
           ),
-        ];
+          ComplexSetExerciseEditorData(
+            position: 2,
+            minReps: 10,
+            toMaxReps: false,
+          ),
+        ],
+      );
 
-        expect(findAdjacentSameExerciseGroupIndices(groups, 0), [0, 1]);
-        expect(findAdjacentSameExerciseGroupIndices(groups, 1), [0, 1]);
-        expect(findAdjacentSameExerciseGroupIndices(groups, 2), [2]);
-        expect(findAdjacentSameExerciseGroupIndices(groups, -1), isEmpty);
-        expect(findAdjacentSameExerciseGroupIndices(groups, 9), isEmpty);
-      },
-    );
+      expect(canCloneToDifferentExercises(const []), isFalse);
+      expect(canCloneToDifferentExercises([emptyGroup]), isFalse);
+      expect(canCloneToDifferentExercises([unassignedStandard]), isFalse);
+      expect(canCloneToDifferentExercises([partialSuperset]), isFalse);
+      expect(canCloneToDifferentExercises([desyncedDrop]), isTrue);
+    });
 
-    test('cloneGroupsForExercises validates and clears targets/alternatives unconditionally', () {
+    test('extractCloneSourceExercises normalizes shared types, preserves order, backfills, and falls back', () {
+      final groups = [
+        ComplexSetEditorData(
+          position: 1,
+          setType: WorkoutSetType.drop,
+          minSets: 1,
+          recommendedRestSecs: 90,
+          exercises: [
+            ComplexSetExerciseEditorData(
+              position: 1,
+              minReps: 10,
+              toMaxReps: false,
+              exerciseId: curls.id,
+              exerciseName: '   ',
+            ),
+            ComplexSetExerciseEditorData(
+              position: 2,
+              minReps: 8,
+              toMaxReps: true,
+              // Stale exerciseId on Drop step 2 must be ignored after sync.
+              exerciseId: facePull.id,
+              exerciseName: facePull.name,
+            ),
+          ],
+        ),
+        ComplexSetEditorData(
+          position: 2,
+          setType: WorkoutSetType.superSet,
+          minSets: 2,
+          recommendedRestSecs: 90,
+          exercises: [
+            ComplexSetExerciseEditorData(
+              position: 1,
+              minReps: 10,
+              toMaxReps: false,
+              exerciseId: shoulder.id,
+              exerciseName: null,
+            ),
+            ComplexSetExerciseEditorData(
+              position: 2,
+              minReps: 12,
+              toMaxReps: false,
+              exerciseId: curls.id,
+              exerciseName: curls.name,
+              exerciseMuscleGroup: MuscleGroup.pull,
+            ),
+          ],
+        ),
+      ];
+
+      final sources = extractCloneSourceExercises(groups);
+      expect(sources, [
+        CloneSourceExercise(
+          exerciseId: curls.id,
+          name: curls.name,
+          muscleGroup: MuscleGroup.pull,
+        ),
+        CloneSourceExercise(
+          exerciseId: shoulder.id,
+          name: 'Exercise #${shoulder.id}',
+          muscleGroup: null,
+        ),
+      ]);
+    });
+
+    test('cloneGroupsWithSameExercises preserves targets, marks targetsModified, strips self-refs, and syncs drops', () {
+      final groups = [
+        ComplexSetEditorData(
+          id: 50,
+          position: 1,
+          setType: WorkoutSetType.drop,
+          minSets: 1,
+          recommendedRestSecs: 90,
+          exercises: [
+            ComplexSetExerciseEditorData(
+              id: 500,
+              position: 1,
+              minReps: 10,
+              toMaxReps: false,
+              exerciseId: curls.id,
+              exerciseName: curls.name,
+              alternativeExercises: {
+                AlternativeExerciseData(id: curls.id, name: curls.name),
+                const AlternativeExerciseData(id: 55, name: 'Cable Curl'),
+              },
+              targets: [
+                ExerciseTargetEditorData(
+                  setNumber: null,
+                  targetReps: 10,
+                  targetWeight: 20000,
+                ),
+              ],
+              targetsModified: false,
+            ),
+            ComplexSetExerciseEditorData(
+              id: 501,
+              position: 2,
+              minReps: 8,
+              toMaxReps: true,
+              exerciseId: shoulder.id,
+              exerciseName: shoulder.name,
+              targets: [
+                ExerciseTargetEditorData(
+                  setNumber: null,
+                  targetReps: 8,
+                  targetWeight: 40000,
+                ),
+              ],
+            ),
+          ],
+        ),
+        ComplexSetEditorData(
+          id: 51,
+          position: 2,
+          setType: WorkoutSetType.standard,
+          minSets: 2,
+          recommendedRestSecs: 60,
+          exercises: [
+            ComplexSetExerciseEditorData(
+              position: 1,
+              minReps: 12,
+              toMaxReps: false,
+            ),
+          ],
+        ),
+      ];
+
+      final cloned = cloneGroupsWithSameExercises(groups);
+      expect(cloned, hasLength(2));
+      expect(cloned[0].id, isNull);
+      expect(cloned[0].exercises[0].id, isNull);
+      expect(cloned[0].exercises[0].targetsModified, isTrue);
+      expect(cloned[0].exercises[0].targets.single.targetWeight, 20000);
+      expect(cloned[0].exercises[0].alternativeExercises, {
+        const AlternativeExerciseData(id: 55, name: 'Cable Curl'),
+      });
+      // Desynced Drop step 2 gets synced to step 1 and stale target cleared.
+      expect(cloned[0].exercises[1].exerciseId, curls.id);
+      expect(cloned[0].exercises[1].targets, isEmpty);
+      // Unassigned groups are also cloned cleanly.
+      expect(cloned[1].id, isNull);
+      expect(cloned[1].exercises.single.exerciseId, isNull);
+    });
+
+    test('cloneGroupsForExercises accepts 1-exercise Superset, keeps targets on same id, clears on changed, rejects cardio', () {
       final template = [
         ComplexSetEditorData(
           id: 10,
           position: 1,
-          setType: WorkoutSetType.standard,
+          setType: WorkoutSetType.superSet,
           minSets: 1,
           recommendedRestSecs: 90,
           exercises: [
@@ -245,6 +396,7 @@ void main() {
               exerciseId: curls.id,
               exerciseName: curls.name,
               alternativeExercises: {
+                AlternativeExerciseData(id: curls.id, name: curls.name),
                 const AlternativeExerciseData(id: 50, name: 'Cable Curl'),
               },
               targets: [
@@ -254,30 +406,7 @@ void main() {
                   targetWeight: 20000,
                 ),
               ],
-            ),
-          ],
-        ),
-        ComplexSetEditorData(
-          id: 11,
-          position: 2,
-          setType: WorkoutSetType.drop,
-          minSets: 1,
-          recommendedRestSecs: 90,
-          exercises: [
-            ComplexSetExerciseEditorData(
-              id: 101,
-              position: 1,
-              minReps: 5,
-              toMaxReps: true,
-              exerciseId: curls.id,
-              exerciseName: curls.name,
-              targets: [
-                ExerciseTargetEditorData(
-                  setNumber: null,
-                  targetReps: 5,
-                  targetWeight: 15000,
-                ),
-              ],
+              targetsModified: false,
             ),
           ],
         ),
@@ -285,22 +414,145 @@ void main() {
 
       final cloned = cloneGroupsForExercises(
         templateGroups: template,
-        exercises: [shoulder, facePull, curls],
+        exercises: [shoulder, curls],
       );
-      expect(cloned, hasLength(6));
+      expect(cloned, hasLength(2));
       expect(cloned[0].id, isNull);
       expect(cloned[0].exercises.single.exerciseId, shoulder.id);
       expect(cloned[0].exercises.single.targets, isEmpty);
       expect(cloned[0].exercises.single.targetsModified, isTrue);
       expect(cloned[0].exercises.single.alternativeExercises, isEmpty);
-      // Even when cloning onto the same exercise, targets are cleared.
-      expect(cloned[4].exercises.single.exerciseId, curls.id);
-      expect(cloned[4].exercises.single.targets, isEmpty);
+
+      // Same exercise keeps targets + sanitized alternatives with targetsModified = true.
+      expect(cloned[1].exercises.single.exerciseId, curls.id);
+      expect(cloned[1].exercises.single.targets.single.targetWeight, 20000);
+      expect(cloned[1].exercises.single.targetsModified, isTrue);
+      expect(cloned[1].exercises.single.alternativeExercises, {
+        const AlternativeExerciseData(id: 50, name: 'Cable Curl'),
+      });
 
       expect(
         () => cloneGroupsForExercises(
           templateGroups: template,
           exercises: [running],
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('cloneGroupsWithExerciseMapping handles A<->B swap, A->B/B->C chain, and selective target clearing', () {
+      final targetA = ExerciseTargetEditorData(
+        setNumber: null,
+        targetReps: 10,
+        targetWeight: 20000,
+      );
+      final targetB = ExerciseTargetEditorData(
+        setNumber: null,
+        targetReps: 12,
+        targetWeight: 30000,
+      );
+      final targetC = ExerciseTargetEditorData(
+        setNumber: null,
+        targetReps: 15,
+        targetWeight: 10000,
+      );
+
+      final template = [
+        ComplexSetEditorData(
+          id: 20,
+          position: 1,
+          setType: WorkoutSetType.superSet,
+          minSets: 3,
+          recommendedRestSecs: 90,
+          exercises: [
+            ComplexSetExerciseEditorData(
+              id: 200,
+              position: 1,
+              minReps: 10,
+              toMaxReps: false,
+              exerciseId: curls.id,
+              exerciseName: curls.name,
+              alternativeExercises: {
+                const AlternativeExerciseData(id: 50, name: 'Alt A'),
+              },
+              targets: [targetA],
+            ),
+            ComplexSetExerciseEditorData(
+              id: 201,
+              position: 2,
+              minReps: 12,
+              toMaxReps: false,
+              exerciseId: shoulder.id,
+              exerciseName: shoulder.name,
+              alternativeExercises: {
+                const AlternativeExerciseData(id: 51, name: 'Alt B'),
+              },
+              targets: [targetB],
+            ),
+          ],
+        ),
+        ComplexSetEditorData(
+          id: 21,
+          position: 2,
+          setType: WorkoutSetType.standard,
+          minSets: 2,
+          recommendedRestSecs: 60,
+          exercises: [
+            ComplexSetExerciseEditorData(
+              id: 202,
+              position: 1,
+              minReps: 15,
+              toMaxReps: false,
+              exerciseId: facePull.id,
+              exerciseName: facePull.name,
+              alternativeExercises: {
+                AlternativeExerciseData(id: facePull.id, name: facePull.name),
+                const AlternativeExerciseData(id: 52, name: 'Alt C'),
+              },
+              targets: [targetC],
+              targetsModified: false,
+            ),
+          ],
+        ),
+      ];
+
+      // A <-> B swap, C left unchanged.
+      final swapped = cloneGroupsWithExerciseMapping(
+        templateGroups: template,
+        replacementsBySourceId: {curls.id: shoulder, shoulder.id: curls},
+      );
+      expect(swapped[0].id, isNull);
+      expect(swapped[0].exercises[0].exerciseId, shoulder.id);
+      expect(swapped[0].exercises[0].targets, isEmpty);
+      expect(swapped[0].exercises[0].alternativeExercises, isEmpty);
+      expect(swapped[0].exercises[0].targetsModified, isTrue);
+
+      expect(swapped[0].exercises[1].exerciseId, curls.id);
+      expect(swapped[0].exercises[1].targets, isEmpty);
+      expect(swapped[0].exercises[1].alternativeExercises, isEmpty);
+      expect(swapped[0].exercises[1].targetsModified, isTrue);
+
+      // Unchanged slot keeps targets & sanitized alternatives with targetsModified = true.
+      expect(swapped[1].exercises[0].exerciseId, facePull.id);
+      expect(swapped[1].exercises[0].targets.single.targetWeight, 10000);
+      expect(swapped[1].exercises[0].targetsModified, isTrue);
+      expect(swapped[1].exercises[0].alternativeExercises, {
+        const AlternativeExerciseData(id: 52, name: 'Alt C'),
+      });
+
+      // A -> B, B -> C chain must not double-rewrite A to C.
+      final chained = cloneGroupsWithExerciseMapping(
+        templateGroups: template,
+        replacementsBySourceId: {curls.id: shoulder, shoulder.id: facePull},
+      );
+      expect(chained[0].exercises[0].exerciseId, shoulder.id);
+      expect(chained[0].exercises[1].exerciseId, facePull.id);
+      expect(chained[1].exercises[0].exerciseId, facePull.id);
+
+      expect(
+        () => cloneGroupsWithExerciseMapping(
+          templateGroups: template,
+          replacementsBySourceId: {curls.id: running},
         ),
         throwsArgumentError,
       );
@@ -583,8 +835,231 @@ void main() {
     );
 
     testWidgets(
-      'AdvancedEditor supports Clone all N for exercises and multi-select Duplicate at 320px/200%',
+      'showEditorChoiceModal respects enabled: false on card and button options',
       (tester) async {
+        int? picked;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'Open Cards',
+                      onPressed: () async {
+                        picked = await showEditorChoiceModal<int>(
+                          context,
+                          title: 'Pick card',
+                          options: const [
+                            EditorChoiceOption(
+                              label: 'Allowed',
+                              subtitle: 'Enabled card',
+                              value: 1,
+                            ),
+                            EditorChoiceOption(
+                              label: 'Blocked',
+                              subtitle: 'Disabled card',
+                              value: 2,
+                              enabled: false,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'Open Buttons',
+                      onPressed: () async {
+                        picked = await showEditorChoiceModal<int>(
+                          context,
+                          title: 'Pick button',
+                          options: const [
+                            EditorChoiceOption(
+                              label: 'Blocked Btn',
+                              value: 3,
+                              isPrimary: true,
+                              enabled: false,
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('OPEN CARDS'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Blocked'));
+        await tester.pumpAndSettle();
+        expect(picked, isNull);
+        expect(find.text('Pick card'), findsOneWidget);
+        await tester.tap(find.text('Allowed'));
+        await tester.pumpAndSettle();
+        expect(picked, 1);
+
+        picked = null;
+        await tester.tap(find.text('OPEN BUTTONS'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('BLOCKED BTN'));
+        await tester.pumpAndSettle();
+        expect(picked, isNull);
+        expect(find.text('Pick button'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'CloneExerciseMappingModal supports pick, reset, same-exercise pick, and 320px/200%',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final exerciseCubit = ExerciseCubit(
+          exerciseRepository: ExerciseRepository.create(),
+        );
+        addTearDown(exerciseCubit.close);
+
+        final curls = strengthExercise(
+          1,
+          'Machine Preacher Curls',
+          MuscleGroup.pull,
+        );
+        final shoulder = strengthExercise(
+          2,
+          'Machine Shoulder Press',
+          MuscleGroup.push,
+        );
+        final facePull = strengthExercise(3, 'Face-Pulls', MuscleGroup.pull);
+
+        Map<int, ExerciseDto>? result;
+        await tester.pumpWidget(
+          BlocProvider<ExerciseCubit>.value(
+            value: exerciseCubit,
+            child: MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(2.0)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => AppElevatedButton(
+                    label: 'Open Map',
+                    onPressed: () async {
+                      result = await showAppModal<Map<int, ExerciseDto>>(
+                        context: context,
+                        builder: (_) => CloneExerciseMappingModal(
+                          sources: [
+                            CloneSourceExercise(
+                              exerciseId: curls.id,
+                              name: curls.name,
+                              muscleGroup: MuscleGroup.pull,
+                            ),
+                            CloneSourceExercise(
+                              exerciseId: shoulder.id,
+                              name: shoulder.name,
+                              muscleGroup: MuscleGroup.push,
+                            ),
+                          ],
+                          isLoading: false,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('OPEN MAP'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Unchanged'), findsNWidgets(2));
+
+        // Clone disabled while nothing is swapped.
+        final applyBtn = find.byKey(const ValueKey('clone-map-apply'));
+        await tester.ensureVisible(applyBtn);
+        expect(tester.widget<AppElevatedButton>(applyBtn).onPressed, isNull);
+
+        // Pick a replacement for slot 1.
+        await tester.ensureVisible(
+          find.byKey(ValueKey('clone-map-slot-${curls.id}')),
+        );
+        await tester.tap(find.byKey(ValueKey('clone-map-slot-${curls.id}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        tester
+            .widget<SetExerciseSearchModal>(find.byType(SetExerciseSearchModal))
+            .onExerciseSelected(facePull);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Swapped'), findsOneWidget);
+        expect(find.text('Face-Pulls'), findsOneWidget);
+
+        // Reset clears override and disables Clone again.
+        await tester.ensureVisible(
+          find.byKey(ValueKey('clone-map-reset-${curls.id}')),
+        );
+        await tester.tap(find.byKey(ValueKey('clone-map-reset-${curls.id}')));
+        await tester.pumpAndSettle();
+        expect(find.text('Unchanged'), findsNWidgets(2));
+
+        // Pick replacement then pick original -> clears override.
+        await tester.ensureVisible(
+          find.byKey(ValueKey('clone-map-slot-${curls.id}')),
+        );
+        await tester.tap(find.byKey(ValueKey('clone-map-slot-${curls.id}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        tester
+            .widget<SetExerciseSearchModal>(find.byType(SetExerciseSearchModal))
+            .onExerciseSelected(facePull);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(ValueKey('clone-map-slot-${curls.id}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        tester
+            .widget<SetExerciseSearchModal>(find.byType(SetExerciseSearchModal))
+            .onExerciseSelected(curls);
+        await tester.pumpAndSettle();
+        expect(find.text('Unchanged'), findsNWidgets(2));
+
+        // Swap slot 1 and apply.
+        await tester.tap(find.byKey(ValueKey('clone-map-slot-${curls.id}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        tester
+            .widget<SetExerciseSearchModal>(find.byType(SetExerciseSearchModal))
+            .onExerciseSelected(facePull);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(applyBtn);
+        await tester.tap(applyBtn);
+        await tester.pumpAndSettle();
+
+        expect(result, {curls.id: facePull});
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets(
+      'AdvancedEditor unified Select -> Clone (Same, Case A, Case B, unassigned) and Delete + Undo',
+      (tester) async {
+        tester.view.physicalSize = const Size(800, 1800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
         final workoutCubit = WorkoutCubit(
           workoutRepository: WorkoutRepository.create(),
         );
@@ -604,56 +1079,71 @@ void main() {
           'Machine Shoulder Press',
           MuscleGroup.push,
         );
+        final facePull = strengthExercise(3, 'Face-Pulls', MuscleGroup.pull);
 
-        await tester.pumpWidget(
-          MultiBlocProvider(
-            providers: [
-              BlocProvider<WorkoutCubit>.value(value: workoutCubit),
-              BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
-            ],
-            child: MaterialApp(
-              theme: ThemeGenerator.lightTheme,
-              home: AdvancedEditor(
-                header: const Text('Header'),
-                workoutId: 1,
-                initialSets: const [],
-                initialEditorSets: [
-                  ComplexSetEditorData(
-                    position: 1,
-                    setType: WorkoutSetType.standard,
-                    minSets: 1,
-                    recommendedRestSecs: 90,
-                    exercises: [
-                      ComplexSetExerciseEditorData(
-                        position: 1,
-                        minReps: 12,
-                        maxReps: 15,
-                        toMaxReps: false,
-                        exerciseId: curls.id,
-                        exerciseName: curls.name,
-                      ),
-                    ],
-                  ),
-                  ComplexSetEditorData(
-                    position: 2,
-                    setType: WorkoutSetType.drop,
-                    minSets: 1,
-                    recommendedRestSecs: 90,
-                    exercises: [
-                      ComplexSetExerciseEditorData(
-                        position: 1,
-                        minReps: 5,
-                        toMaxReps: true,
-                        exerciseId: curls.id,
-                        exerciseName: curls.name,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+        Widget buildEditor({required bool editingHeader}) => MultiBlocProvider(
+          providers: [
+            BlocProvider<WorkoutCubit>.value(value: workoutCubit),
+            BlocProvider<ExerciseCubit>.value(value: exerciseCubit),
+          ],
+          child: MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: AdvancedEditor(
+              header: const Text('Header'),
+              editingHeader: editingHeader,
+              workoutId: 1,
+              initialSets: const [],
+              initialEditorSets: [
+                ComplexSetEditorData(
+                  position: 1,
+                  setType: WorkoutSetType.standard,
+                  minSets: 1,
+                  recommendedRestSecs: 90,
+                  exercises: [
+                    ComplexSetExerciseEditorData(
+                      position: 1,
+                      minReps: 12,
+                      maxReps: 15,
+                      toMaxReps: false,
+                      exerciseId: curls.id,
+                      exerciseName: curls.name,
+                    ),
+                  ],
+                ),
+                ComplexSetEditorData(
+                  position: 2,
+                  setType: WorkoutSetType.drop,
+                  minSets: 1,
+                  recommendedRestSecs: 90,
+                  exercises: [
+                    ComplexSetExerciseEditorData(
+                      position: 1,
+                      minReps: 5,
+                      toMaxReps: true,
+                      exerciseId: curls.id,
+                      exerciseName: curls.name,
+                    ),
+                  ],
+                ),
+                ComplexSetEditorData(
+                  position: 3,
+                  setType: WorkoutSetType.standard,
+                  minSets: 1,
+                  recommendedRestSecs: 90,
+                  exercises: [
+                    ComplexSetExerciseEditorData(
+                      position: 1,
+                      minReps: 10,
+                      toMaxReps: false,
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         );
+
+        await tester.pumpWidget(buildEditor(editingHeader: false));
         for (int i = 0; i < 40; i++) {
           await tester.runAsync(
             () => Future<void>.delayed(const Duration(milliseconds: 25)),
@@ -676,40 +1166,130 @@ void main() {
         }
         await tester.pumpAndSettle();
 
-        // Single-combo clone via overflow menu.
+        // Overflow menu no longer contains removed clone actions.
         await tester.tap(find.byTooltip('Item actions').first);
         await tester.pumpAndSettle();
-        expect(find.text('Clone all 2 for exercises…'), findsOneWidget);
-        await tester.tap(find.text('Clone all 2 for exercises…'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 100));
-        final modal = tester.widget<SetExerciseSearchModal>(
-          find.byType(SetExerciseSearchModal),
-        );
-        modal.onSelected!([shoulder]);
+        expect(find.text('Clone for exercises…'), findsNothing);
+        expect(find.text('Clone all 2 for exercises…'), findsNothing);
+        expect(find.text('Duplicate'), findsOneWidget);
+        await tester.tapAt(Offset.zero);
         await tester.pumpAndSettle();
-        expect(find.textContaining('Machine Shoulder Press'), findsNWidgets(2));
 
-        // Multi-select mode Duplicate + 320px/200% layout safety.
-        tester.view.physicalSize = const Size(320, 640);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
+        // Select first 2 groups (same single source) -> Case A clone to Shoulder Press.
         await tester.tap(
           find.byKey(const ValueKey('advanced-editor-select-toggle')),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.byIcon(Icons.check_box_outline_blank).first);
+        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
         await tester.pumpAndSettle();
-        expect(find.text('1 selected'), findsOneWidget);
-        expect(tester.takeException(), isNull);
+        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.pumpAndSettle();
+        expect(find.text('2 selected'), findsOneWidget);
 
         await tester.tap(
-          find.byKey(const ValueKey('advanced-editor-duplicate-selected')),
+          find.byKey(const ValueKey('advanced-editor-clone-selected')),
         );
         await tester.pumpAndSettle();
+        expect(find.text('Clone 2 groups'), findsOneWidget);
+        await tester.tap(find.text('Different exercise(s)'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        tester
+            .widget<SetExerciseSearchModal>(find.byType(SetExerciseSearchModal))
+            .onSelected!([shoulder]);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Machine Shoulder Press'), findsNWidgets(2));
         expect(find.byTooltip('Item actions'), findsNWidgets(5));
+
+        // Select unassigned group (last row) -> Different exercise(s) disabled, Same works.
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-select-toggle')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.check_box_outline_blank).last);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-clone-selected')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Assign exercises to all selected groups first'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Different exercise(s)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Clone 1 group'), findsOneWidget);
+        await tester.tap(find.text('Same exercise(s)'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Item actions'), findsNWidgets(6));
+
+        // Select row 0 (Curls) + row 2 (Shoulder) -> Case B CloneExerciseMappingModal.
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-select-toggle')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.pumpAndSettle();
+        // Now rows 1..5 are unchecked, so Shoulder (original index 2) is unchecked at index 1.
+        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(1));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-clone-selected')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Different exercise(s)'));
+        await tester.pumpAndSettle();
+        expect(find.byType(CloneExerciseMappingModal), findsOneWidget);
+        await tester.tap(find.byKey(ValueKey('clone-map-slot-${curls.id}')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        tester
+            .widget<SetExerciseSearchModal>(find.byType(SetExerciseSearchModal))
+            .onExerciseSelected(facePull);
+        await tester.pumpAndSettle();
+        final mapApply = find.byKey(const ValueKey('clone-map-apply'));
+        await tester.ensureVisible(mapApply);
+        await tester.tap(mapApply);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Face-Pulls'), findsOneWidget);
+        expect(find.byTooltip('Item actions'), findsNWidgets(8));
+
+        // Select 2 rows -> Delete with confirmation + Undo.
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-select-toggle')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.check_box_outline_blank).at(0));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-delete-selected')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('DELETE 2 SET GROUPS?'), findsOneWidget);
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AppConfirmationDialog),
+            matching: find.text('DELETE'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Item actions'), findsNWidgets(6));
+        expect(find.text('2 set groups removed'), findsOneWidget);
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Item actions'), findsNWidgets(8));
+
+        // Entering editingHeader exits Select mode and dismisses Undo.
+        await tester.tap(
+          find.byKey(const ValueKey('advanced-editor-select-toggle')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('0 selected'), findsOneWidget);
+        await tester.pumpWidget(buildEditor(editingHeader: true));
+        await tester.pumpAndSettle();
+        expect(find.text('0 selected'), findsNothing);
 
         // Drain debounced EditorDraftDao write before test tearDown.
         for (int i = 0; i < 15; i++) {
