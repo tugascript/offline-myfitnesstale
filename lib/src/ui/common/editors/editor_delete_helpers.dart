@@ -44,8 +44,9 @@ Future<bool> confirmEditorItemDelete(
 ///   earlier snackbar callback even if Flutter delivers a stale tap.
 /// - `_consumed` guarantees `onUndo` runs at most once per shown snackbar.
 /// - `_disposed` prevents showing or firing Undo after `State.dispose`.
-/// - Undo is ignored unless `context` is mounted and its route is current, so
-///   tapping a lingering bar from a nested route never mutates hidden state.
+/// - Undo is deferred unless `context` is mounted and its route is current:
+///   tapping a lingering bar from a nested route never mutates hidden state,
+///   and the snackbar is re-shown so the restore path is not lost.
 final class EditorUndoSnackBarController {
   VoidCallback? _dismiss;
   Object? _messenger;
@@ -78,8 +79,21 @@ final class EditorUndoSnackBarController {
           if (_disposed ||
               _consumed ||
               gen != _generation ||
-              !context.mounted ||
-              ModalRoute.of(context)?.isCurrent != true) {
+              !context.mounted) {
+            return;
+          }
+          if (ModalRoute.of(context)?.isCurrent != true) {
+            // SnackBarAction always dismisses after onPressed; re-show so the
+            // user keeps the Undo path until returning to this route or dismissing.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (_disposed ||
+                  _consumed ||
+                  gen != _generation ||
+                  !context.mounted) {
+                return;
+              }
+              show(context, message: message, onUndo: onUndo);
+            });
             return;
           }
           _consumed = true;
