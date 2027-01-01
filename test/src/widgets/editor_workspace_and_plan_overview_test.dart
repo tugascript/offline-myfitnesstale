@@ -2158,6 +2158,171 @@ void main() {
   );
 
   testWidgets(
+    'Two-level nested openEditorForm Home flushes dirty ancestor draft when keeping draft',
+    (tester) async {
+      GoogleFonts.config.allowRuntimeFetching = false;
+      final dao = EditorDraftDao();
+      const scope = 'test:two-level-nested-home-workspace';
+      final controller = EditorWorkspaceController();
+      final version = ValueNotifier(0);
+      var rows = <Map<String, Object?>>[
+        {'id': 1, 'label': 'baseline'},
+      ];
+
+      GoRouter makeRouter() => GoRouter(
+        initialLocation: '/mid/edit',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const Scaffold(body: Text('Home Root')),
+            routes: [
+              GoRoute(
+                path: 'mid',
+                builder: (_, _) => const Scaffold(body: Text('Mid')),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (_, _) => EditorWorkspace(
+                      controller: controller,
+                      scope: scope,
+                      title: 'Plan',
+                      dataVersion: version,
+                      header: const Text('Header'),
+                      buildItems: () => rows,
+                      restore: (_) {},
+                      add: () {},
+                      addLabel: 'Add',
+                      save: () async => true,
+                      busy: false,
+                      sliver: SliverToBoxAdapter(
+                        child: Builder(
+                          builder: (outerCtx) => AppElevatedButton(
+                            label: 'Open Block',
+                            onPressed: () {
+                              openEditorForm<String>(
+                                outerCtx,
+                                title: 'Block 1',
+                                initialValue: 'baseline',
+                                style: EditorFormStyle.ownedPage,
+                                workspaceBridge: controller.bridge,
+                                stageForHome: (draft) {
+                                  final previous = rows;
+                                  rows = [
+                                    {'id': 1, 'label': draft},
+                                  ];
+                                  version.value++;
+                                  return () {
+                                    rows = previous;
+                                    version.value++;
+                                  };
+                                },
+                                builder: (_, value, replaceBlock) => Builder(
+                                  builder: (blockCtx) => Column(
+                                    children: [
+                                      Text('Block: $value'),
+                                      AppElevatedButton(
+                                        label: 'Confirm Day 1',
+                                        onPressed: () =>
+                                            replaceBlock('day1-saved'),
+                                      ),
+                                      AppElevatedButton(
+                                        label: 'Open Day 2',
+                                        onPressed: () => openEditorForm<String>(
+                                          blockCtx,
+                                          title: 'Day 2',
+                                          initialValue: 'day2-clean',
+                                          style: EditorFormStyle.page,
+                                          builder: (_, dayVal, replaceDay) =>
+                                              Column(
+                                                children: [
+                                                  Text('Day: $dayVal'),
+                                                  AppElevatedButton(
+                                                    label: 'Edit Day 2',
+                                                    onPressed: () => replaceDay(
+                                                      'day2-dirty',
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      );
+
+      // 1) Clean Day 2 + dirty Block Overview (Day 1 confirmed) + clean Plan ->
+      //    prompts "Go to Home?" and "Keep draft & go Home" flushes Day 1 edits.
+      final r1 = makeRouter();
+      addTearDown(r1.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(theme: ThemeGenerator.lightTheme, routerConfig: r1),
+      );
+      await pumpUntilFound(tester, find.text('OPEN BLOCK'));
+      await tester.tap(find.text('OPEN BLOCK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CONFIRM DAY 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN DAY 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Go to Home'));
+      await tester.pumpAndSettle();
+      expect(find.text('Go to Home?'), findsOneWidget);
+      await tester.tap(find.text('KEEP DRAFT & GO HOME'));
+      await pumpUntilFound(tester, find.text('Home Root'));
+      expect(
+        await tester.runAsync(() => dao.read(scope)),
+        contains('"label":"day1-saved"'),
+      );
+
+      // 2) Dirty Day 2 + dirty Block Overview -> "Discard form edits, keep outer draft"
+      //    flushes Block Overview's confirmed Day 1 edits and drops Day 2's uncommitted edit.
+      rows = [
+        {'id': 1, 'label': 'baseline'},
+      ];
+      await tester.runAsync(() => dao.delete(scope));
+      final r2 = makeRouter();
+      addTearDown(r2.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          key: UniqueKey(),
+          theme: ThemeGenerator.lightTheme,
+          routerConfig: r2,
+        ),
+      );
+      await pumpUntilFound(tester, find.text('OPEN BLOCK'));
+      await tester.tap(find.text('OPEN BLOCK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CONFIRM DAY 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OPEN DAY 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('EDIT DAY 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Go to Home'));
+      await tester.pumpAndSettle();
+      expect(find.text('Discard edits & go Home?'), findsOneWidget);
+      await tester.tap(find.text('DISCARD FORM EDITS, KEEP OUTER DRAFT'));
+      await pumpUntilFound(tester, find.text('Home Root'));
+      final savedDraft = await tester.runAsync(() => dao.read(scope));
+      expect(savedDraft, contains('"label":"day1-saved"'));
+      expect(savedDraft, isNot(contains('day2-dirty')));
+    },
+  );
+
+  testWidgets(
     'MainNavigationScreen resets tab index to Home when rebuilt with a new homeResetToken',
     (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;

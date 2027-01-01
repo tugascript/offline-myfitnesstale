@@ -52,11 +52,15 @@ final class EditorWorkspaceController {
 class EditorWorkspaceScope extends InheritedWidget {
   final EditorWorkspaceHomeBridge? bridge;
   final bool hasDirtyNestedAncestor;
+  final bool hasDirtyFlushableAncestor;
+  final VoidCallback? Function()? stageDirtyAncestorsForHome;
 
   const EditorWorkspaceScope({
     super.key,
     required this.bridge,
     this.hasDirtyNestedAncestor = false,
+    this.hasDirtyFlushableAncestor = false,
+    this.stageDirtyAncestorsForHome,
     required super.child,
   });
 
@@ -67,6 +71,8 @@ class EditorWorkspaceScope extends InheritedWidget {
   @override
   bool updateShouldNotify(covariant EditorWorkspaceScope oldWidget) {
     return bridge != oldWidget.bridge ||
-        hasDirtyNestedAncestor != oldWidget.hasDirtyNestedAncestor;
+        hasDirtyNestedAncestor != oldWidget.hasDirtyNestedAncestor ||
+        hasDirtyFlushableAncestor != oldWidget.hasDirtyFlushableAncestor ||
+        stageDirtyAncestorsForHome != oldWidget.stageDirtyAncestorsForHome;
   }
 }

@@ -305,6 +305,9 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                 return SetExerciseSearchModal(
                   isLoading: widget.isLoading,
                   onExerciseSelected: (exercise) {
+                    if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+                      return;
+                    }
                     _applyTopLevelExercise(exercise);
                     Navigator.of(dialogContext).pop();
                   },

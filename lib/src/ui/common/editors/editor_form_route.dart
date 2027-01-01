@@ -34,6 +34,7 @@ Future<T?> openEditorForm<T>(
   bool initialDirty = false,
   bool guardSheetDismiss = false,
   EditorWorkspaceHomeBridge? workspaceBridge,
+  VoidCallback? Function(T value)? stageForHome,
   bool Function(T value)? canSubmit,
   required Widget Function(
     BuildContext formContext,
@@ -103,18 +104,51 @@ Future<T?> openEditorForm<T>(
         }
       }
 
+      VoidCallback? stageCurrentAndAncestors() {
+        final rollbacks = <VoidCallback>[];
+        final ancestorRollback = parentScope?.stageDirtyAncestorsForHome
+            ?.call();
+        if (ancestorRollback != null) {
+          rollbacks.add(ancestorRollback);
+        }
+        if (dirty && stageForHome != null) {
+          final selfRollback = stageForHome(value);
+          if (selfRollback != null) {
+            rollbacks.add(selfRollback);
+          }
+        }
+        if (rollbacks.isEmpty) return null;
+        return () {
+          for (final rollback in rollbacks.reversed) {
+            rollback();
+          }
+        };
+      }
+
+      final ancestorHasDirtyUnflushable =
+          parentScope?.hasDirtyNestedAncestor ?? false;
+      final ancestorHasDirtyFlushable =
+          parentScope?.hasDirtyFlushableAncestor ?? false;
+      final canFlushSelf = stageForHome != null;
+      final nextDirtyUnflushable =
+          ancestorHasDirtyUnflushable || (dirty && !canFlushSelf);
+      final nextDirtyFlushable =
+          ancestorHasDirtyFlushable || (dirty && canFlushSelf);
+      final nextStageAncestors = nextDirtyFlushable
+          ? stageCurrentAndAncestors
+          : parentScope?.stageDirtyAncestorsForHome;
+
       Future<void> handleGoHome() async {
         if (isNavigatingOut) return;
         if (resolvedBridge != null &&
             (!resolvedBridge.isMounted || !resolvedBridge.isInteractive)) {
           return;
         }
-        final anyNestedDirty =
-            dirty || (parentScope?.hasDirtyNestedAncestor ?? false);
+        final anyNestedDirty = dirty || ancestorHasDirtyUnflushable;
         final outerDirty =
             resolvedBridge != null &&
             resolvedBridge.isMounted &&
-            resolvedBridge.isDirtyOrPending;
+            (resolvedBridge.isDirtyOrPending || ancestorHasDirtyFlushable);
 
         refresh(() => isNavigatingOut = true);
         var didExit = false;
@@ -162,10 +196,22 @@ Future<T?> openEditorForm<T>(
               return;
             }
             if (outerDirty) {
-              final ok = choice == _NestedHomeChoice.keepOuterDraft
-                  ? await resolvedBridge.flushDraftForHome(formContext)
-                  : await resolvedBridge.discardDraftForHome(formContext);
-              if (!ok || !formContext.mounted) return;
+              if (choice == _NestedHomeChoice.keepOuterDraft) {
+                final rollback = ancestorHasDirtyFlushable
+                    ? parentScope?.stageDirtyAncestorsForHome?.call()
+                    : null;
+                final ok = await resolvedBridge.flushDraftForHome(formContext);
+                if (!ok) {
+                  rollback?.call();
+                  return;
+                }
+                if (!formContext.mounted) return;
+              } else if (resolvedBridge.isDirtyOrPending) {
+                final ok = await resolvedBridge.discardDraftForHome(
+                  formContext,
+                );
+                if (!ok || !formContext.mounted) return;
+              }
             }
             didExit = true;
             AppScaffold.navigateHome(formContext);
@@ -173,6 +219,54 @@ Future<T?> openEditorForm<T>(
           }
 
           if (outerDirty) {
+            if (ancestorHasDirtyFlushable) {
+              final choice = await showEditorChoiceModal<_NestedHomeChoice>(
+                formContext,
+                title: 'Go to Home?',
+                message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
+                icon: Icons.home_outlined,
+                dismissible: false,
+                options: const [
+                  EditorChoiceOption(
+                    label: 'Keep draft & go Home',
+                    value: _NestedHomeChoice.keepOuterDraft,
+                    isPrimary: true,
+                  ),
+                  EditorChoiceOption(
+                    label: 'Continue editing',
+                    value: _NestedHomeChoice.continueEditing,
+                  ),
+                  EditorChoiceOption(
+                    label: 'Discard',
+                    value: _NestedHomeChoice.discardAll,
+                    isDestructive: true,
+                  ),
+                ],
+              );
+              if (!formContext.mounted ||
+                  choice == null ||
+                  choice == _NestedHomeChoice.continueEditing) {
+                return;
+              }
+              if (choice == _NestedHomeChoice.keepOuterDraft) {
+                final rollback = parentScope?.stageDirtyAncestorsForHome
+                    ?.call();
+                final ok = await resolvedBridge.flushDraftForHome(formContext);
+                if (!ok) {
+                  rollback?.call();
+                  return;
+                }
+                if (!formContext.mounted) return;
+              } else if (resolvedBridge.isDirtyOrPending) {
+                final ok = await resolvedBridge.discardDraftForHome(
+                  formContext,
+                );
+                if (!ok || !formContext.mounted) return;
+              }
+              didExit = true;
+              AppScaffold.navigateHome(formContext);
+              return;
+            }
             await resolvedBridge.leaveToHome(formContext);
             didExit = !formContext.mounted;
             return;
@@ -228,16 +322,18 @@ Future<T?> openEditorForm<T>(
               );
         return EditorWorkspaceScope(
           bridge: resolvedBridge,
-          hasDirtyNestedAncestor:
-              (parentScope?.hasDirtyNestedAncestor ?? false) || dirty,
+          hasDirtyNestedAncestor: nextDirtyUnflushable,
+          hasDirtyFlushableAncestor: nextDirtyFlushable,
+          stageDirtyAncestorsForHome: nextStageAncestors,
           child: guarded,
         );
       }
 
       return EditorWorkspaceScope(
         bridge: resolvedBridge,
-        hasDirtyNestedAncestor:
-            (parentScope?.hasDirtyNestedAncestor ?? false) || dirty,
+        hasDirtyNestedAncestor: nextDirtyUnflushable,
+        hasDirtyFlushableAncestor: nextDirtyFlushable,
+        stageDirtyAncestorsForHome: nextStageAncestors,
         child: PopScope(
           canPop: !dirty && !isNavigatingOut,
           onPopInvokedWithResult: (didPop, _) {

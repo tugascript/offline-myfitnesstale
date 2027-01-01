@@ -211,6 +211,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       style: EditorFormStyle.ownedPage,
       isNew: true,
       workspaceBridge: _workspaceController.bridge,
+      stageForHome: _stageNewBlockForHome,
       builder: (_, draft, replace) => PlanBlockOverview(
         week: draft,
         advanced: effectiveAdvanced,
@@ -226,6 +227,48 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       _renumberFrom(_rows.length - 1);
     });
     _notifyMetaChanges(hadWeeks: hadWeeks);
+  }
+
+  VoidCallback? _stageNewBlockForHome(WorkoutPlanWeekEditorData draft) {
+    if (!mounted) return null;
+    final previousRows = List<EditorRowNotifier<WorkoutPlanWeekEditorData>>.of(
+      _rows.rows,
+    );
+    final hadWeeks = _rows.isNotEmpty;
+    mutateRows(() {
+      _rows.add(draft);
+      _renumberFrom(_rows.length - 1);
+    });
+    _notifyMetaChanges(hadWeeks: hadWeeks);
+    return () {
+      if (!mounted) return;
+      final nowHadWeeks = _rows.isNotEmpty;
+      mutateRows(() {
+        _rows.replaceRows(previousRows);
+      });
+      _notifyMetaChanges(hadWeeks: nowHadWeeks);
+    };
+  }
+
+  VoidCallback? _stageBlockUpdateForHome(
+    EditorRowNotifier<WorkoutPlanWeekEditorData> row,
+    WorkoutPlanWeekEditorData updated,
+  ) {
+    if (!mounted) return null;
+    final previous = [
+      for (final existing in _rows.rows) (existing, existing.value),
+    ];
+    _commitBlock(row, updated);
+    return () {
+      if (!mounted) return;
+      for (final (existing, value) in previous) {
+        if (existing.value != value) {
+          existing.update(value);
+        }
+      }
+      _rows.bumpVersion();
+      widget.onRequiresAdvancedChanged?.call(_computeRequiresAdvanced());
+    };
   }
 
   void _commitBlock(
@@ -331,6 +374,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
               initialValue: week.copy(),
               style: EditorFormStyle.ownedPage,
               workspaceBridge: _workspaceController.bridge,
+              stageForHome: (draft) => _stageBlockUpdateForHome(row, draft),
               builder: (_, draft, replace) => PlanBlockOverview(
                 week: draft,
                 advanced: effectiveAdvanced,
