@@ -270,7 +270,11 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
               AppOutlinedButton(
                 label: 'Cancel',
                 isDense: true,
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () {
+                  if (ModalRoute.of(context)?.isCurrent == true) {
+                    Navigator.of(context).pop();
+                  }
+                },
               ),
               AppElevatedButton(
                 key: const ValueKey('drop-calc-apply'),
@@ -278,7 +282,11 @@ class _DropWeightCalculatorModalState extends State<DropWeightCalculatorModal> {
                 icon: Icons.check,
                 isDense: true,
                 onPressed: canApply
-                    ? () => Navigator.of(context).pop(previewWeights)
+                    ? () {
+                        if (ModalRoute.of(context)?.isCurrent == true) {
+                          Navigator.of(context).pop(previewWeights);
+                        }
+                      }
                     : null,
               ),
             ],
