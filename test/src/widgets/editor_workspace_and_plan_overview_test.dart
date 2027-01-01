@@ -2440,13 +2440,20 @@ void main() {
 
       await tester.tap(find.byTooltip('Go to Home'));
       await tester.pumpAndSettle();
-      expect(beforeLeaveCalls, 1);
+      expect(beforeLeaveCalls, 0);
       expect(controller.bridge!.isInteractive, isFalse);
       expect(find.text('Go to Home?'), findsOneWidget);
 
       await tester.tap(find.text('CONTINUE EDITING'));
       await tester.pumpAndSettle();
+      expect(beforeLeaveCalls, 0);
       expect(controller.bridge!.isInteractive, isTrue);
+
+      await tester.tap(find.byTooltip('Go to Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DISCARD'));
+      await pumpUntilFound(tester, find.text('Home Root'));
+      expect(beforeLeaveCalls, 1);
     },
   );
 

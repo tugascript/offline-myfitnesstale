@@ -169,7 +169,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
     required bool discard,
   }) async {
     if (!isInteractive) return false;
-    widget.onBeforeLeave?.call();
     final hadPending = _draft.hasPending;
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);
@@ -182,6 +181,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       }
       final updated = await _draft.flush(payload, retryOnFailure: !discard);
       if (updated) {
+        widget.onBeforeLeave?.call();
         _phase = _Phase.closing;
         return true;
       }
@@ -300,6 +300,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   void _exitEditor({bool goHome = false}) {
+    widget.onBeforeLeave?.call();
     if (goHome) {
       _phase = _Phase.closing;
       AppScaffold.navigateHome(context);
@@ -632,7 +633,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
       return;
     }
     if (!_interactive || widget.busy || widget.editingHeader) return;
-    widget.onBeforeLeave?.call();
     final hadPending = _draft.hasPending;
     _draft.cancelPending();
     setState(() => _phase = _Phase.leaving);

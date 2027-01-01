@@ -263,7 +263,7 @@ class _WorkoutPlanWeeksEditorState extends State<WorkoutPlanWeeksEditor>
       if (!mounted) return;
       for (final (existing, value) in previous) {
         if (existing.value != value) {
-          existing.update(value);
+          _rows.updateRow(existing, value, bumpVersion: false);
         }
       }
       _rows.bumpVersion();
