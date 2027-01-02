@@ -144,11 +144,11 @@ Future<T?> openEditorForm<T>(
             (!resolvedBridge.isMounted || !resolvedBridge.isInteractive)) {
           return;
         }
-        final anyNestedDirty = dirty || ancestorHasDirtyUnflushable;
+        final anyNestedDirty = nextDirtyUnflushable;
         final outerDirty =
             resolvedBridge != null &&
             resolvedBridge.isMounted &&
-            (resolvedBridge.isDirtyOrPending || ancestorHasDirtyFlushable);
+            (resolvedBridge.isDirtyOrPending || nextDirtyFlushable);
 
         refresh(() => isNavigatingOut = true);
         var didExit = false;
@@ -197,8 +197,8 @@ Future<T?> openEditorForm<T>(
             }
             if (outerDirty) {
               if (choice == _NestedHomeChoice.keepOuterDraft) {
-                final rollback = ancestorHasDirtyFlushable
-                    ? parentScope?.stageDirtyAncestorsForHome?.call()
+                final rollback = nextDirtyFlushable
+                    ? nextStageAncestors?.call()
                     : null;
                 final ok = await resolvedBridge.flushDraftForHome(formContext);
                 if (!ok) {
@@ -219,7 +219,7 @@ Future<T?> openEditorForm<T>(
           }
 
           if (outerDirty) {
-            if (ancestorHasDirtyFlushable) {
+            if (nextDirtyFlushable) {
               final choice = await showEditorChoiceModal<_NestedHomeChoice>(
                 formContext,
                 title: 'Go to Home?',
@@ -249,8 +249,7 @@ Future<T?> openEditorForm<T>(
                 return;
               }
               if (choice == _NestedHomeChoice.keepOuterDraft) {
-                final rollback = parentScope?.stageDirtyAncestorsForHome
-                    ?.call();
+                final rollback = nextStageAncestors?.call();
                 final ok = await resolvedBridge.flushDraftForHome(formContext);
                 if (!ok) {
                   rollback?.call();

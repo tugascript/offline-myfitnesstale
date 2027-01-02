@@ -2319,6 +2319,36 @@ void main() {
       final savedDraft = await tester.runAsync(() => dao.read(scope));
       expect(savedDraft, contains('"label":"day1-saved"'));
       expect(savedDraft, isNot(contains('day2-dirty')));
+
+      // 3) Dirty Block Overview itself + clean Plan -> "Go to Home?" ->
+      //    "Keep draft & go Home" calls stageForHome and flushes Day 1 edits.
+      rows = [
+        {'id': 1, 'label': 'baseline'},
+      ];
+      await tester.runAsync(() => dao.delete(scope));
+      final r3 = makeRouter();
+      addTearDown(r3.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          key: UniqueKey(),
+          theme: ThemeGenerator.lightTheme,
+          routerConfig: r3,
+        ),
+      );
+      await pumpUntilFound(tester, find.text('OPEN BLOCK'));
+      await tester.tap(find.text('OPEN BLOCK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('CONFIRM DAY 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Go to Home'));
+      await tester.pumpAndSettle();
+      expect(find.text('Go to Home?'), findsOneWidget);
+      await tester.tap(find.text('KEEP DRAFT & GO HOME'));
+      await pumpUntilFound(tester, find.text('Home Root'));
+      expect(
+        await tester.runAsync(() => dao.read(scope)),
+        contains('"label":"day1-saved"'),
+      );
     },
   );
 
