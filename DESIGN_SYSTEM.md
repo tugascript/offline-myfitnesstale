@@ -185,7 +185,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 ### Surfaces & Layout (`widgets/surfaces/`, `widgets/layout/`)
 - `AppCard` & `AppCard.listItem` — standard square card (`padding`, `margin`, `onTap`, `borderColor`, `fullWidth`).
 - `AppCallout` — tinted-bordered container (`tone: info | warning | danger | success | accent | neutral`, optional `icon`, `action`, or custom `child`).
-- `AppScaffold` — standard branded scaffold (`scrollable: true` replaces legacy `ResponsiveScaffold` without duplicate `SafeArea`s).
+- `AppScaffold` — standard branded scaffold (`scrollable: true` replaces legacy `ResponsiveScaffold` without duplicate `SafeArea`s). Automatically shows a `Go to Home` icon button before `actions` on deep pushed routes (`showHomeButton` / `homeEnabled` / `onHome` overrides, plus `AppHomeNavigationScope` app-level policy and `AppScaffold.navigateHome(context)` which clears imperative routes and resets the Home shell tab).
 - `AppSection` — titled section with optional `icon`, `trailing`, and `wrapInCard`.
 - `AppFormSectionHeader` — bold Title Case section header (`sectionTitleFontSize`, `colors.textPrimary`) with optional bare monochrome leading `icon` (`sectionTitleIconSize`) and optional `trailing` widget.
 - `AppFormSection` — semi-brutalist form section built on `AppFormSectionHeader` with optional `subtitle` and optional flat borderless square `AppCard` wrapper (inherits theme card elevation; pass `borderColor` only for semantic states such as errors).
@@ -197,9 +197,10 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppTextFormField` — sharp-bordered input with `showClearButton`/`onClear` and `showObscureToggle`.
 - `AppDropdown<T>` — dense-height-compensated sharp dropdown with optional `emptyLabel`.
 - `AppSwitch`, `AppSwitchTile`, `AppIconsSwitch` — square accessible toggle controls with `Semantics` and ≥48dp touch targets.
-- `AppCheckboxTile` — sharp `CheckboxListTile`.
+- `AppCheckbox` — square-cornered accessible checkbox with a sharp mitered check mark, `Semantics(checked:)`, and ≥48dp touch target.
+- `AppCheckboxTile` — tappable list tile composing `AppCheckbox` with `controlAffinity` support.
 - `AppCollapsibleFilters` — square toggleable `"Filters (N)"` container with active-count badge and optional `"Clear"` button for secondary search controls.
-- `AppDynamicListInput<T>` — reorderable add/remove list input. Supply `duplicate` for an item menu with copy, delete and accessible movement. Use `confirmDelete` for destructive actions and `showAdd: false` when the scaffold provides a persistent add action.
+- `AppDynamicListInput<T>` — reorderable add/remove list input with transparent drag proxies (both `ReorderableListView` and `SliverReorderableList`, preserving child state via `GlobalObjectKey` in sliver mode and uniform bottom spacing). Supply `duplicate` for a lazy item menu with copy, delete, and accessible movement. Supports `selectionMode` checkboxes, `confirmDelete`, and post-removal `onDeleted(oldIndex, removed)` for safe Undo snackbars. Use `showAdd: false` when the scaffold provides a persistent add action.
 - `AppSelectionButton` — outlined entity-picker trigger field.
 - `AppNumberWheel`, `AppWheelPickerSheet` / `showAppWheelPicker`, `AppWheelPickerField` — 1..N column Cupertino wheel picker bottom sheets & form fields (320px/200% scale safe).
 - `AppDatePickerField`, `AppTimePickerField`, `AppDateRangeFilterBar` — localized date/time/range pickers.
@@ -226,7 +227,7 @@ import 'package:myfitnesstale/src/ui/core/design_system/design_system.dart';
 - `AppGuardedModal` — `AppModal` wrapper that guards accidental close/back-navigation while `isBusy` or `isDirty` (prompting to discard unsaved changes) and renders an optional top-level `errorMessage` callout.
 - `AppConfirmationDialog` + `showAppConfirmationDialog` — unified confirmation modal (standard or `isDestructive: true`).
 - `AppBottomSheet` + `showAppBottomSheet<T>` — sharp safe-area bottom sheet constrained to 85% viewport height.
-- `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current toast before showing the next; displays a dismiss `X` close icon button by default via `showCloseIcon: true`, overridable with `showCloseIcon: false`, while preserving drag-down dismissal).
+- `AppSnackBar` — `showInfo`, `showSuccess`, `showError` (clears current snackbar queue with a per-messenger monotonic token so rapid back-to-back deletes never trip `controller.close()` assertions; displays a dismiss `X` close icon button by default via `showCloseIcon: true`, overridable with `showCloseIcon: false`, while preserving drag-down dismissal).
 - `AppEmptyState` & `AppEmptyState.list` — card or inline empty state (`illustration:` → `icon:`; `AppEmptyState.list` defaults to `assets/svgs/empty_states/empty_search.svg` when neither `illustration` nor `icon` is provided, and accepts `subtitle:` and `scrollable: false` for `SliverFillRemaining`).
 - `AppErrorState`, `AppEntityErrorScreen`, `AppNotFoundScreen` — standardized error blocks and full-screen fallbacks.
 - `AppSkeleton` — `Skeletonizer` wrapper + `sliver()` (square `TextBoneBorderRadius(BorderRadius.zero)`), `listPlaceholder()`, and `detailPlaceholder()`.
@@ -245,7 +246,7 @@ import 'package:myfitnesstale/src/ui/common/common.dart';
 - **Modals (`modals/`)**: `DuplicateEntityModal`, `showDuplicateEntityModal`.
 - **History & Charts (`history/`)**: `RecordHistorySection` (header + optional chart/list toggle + date-range filter + content), `ChartPointDetailsModal`.
 - **Controls (`controls/`)**: `ExerciseTypeToggle`, `CardioDurationInput`, `FavoriteIconButton`, `FavoriteCheckbox`, `CreatedByIcon`, `CreatedByCheckbox`.
-- **Editors (`editors/`)**: `EditorWorkspace`, `EditorItem` / `EditorItem.action` (with optional `guardSheetDismiss`), `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption`, `showEditorChoiceModal`, `openEditorForm` (supports `initialDirty` and `guardSheetDismiss`).
+- **Editors (`editors/`)**: `EditorWorkspace` (supports `controller`, `sectionTrailingBuilder`, `bottomBarBuilder`, `onBackOverride`, `onBeforeSave`, and draft-safe `onHome`), `EditorWorkspaceController` / `EditorWorkspaceScope` / `EditorWorkspaceHomeBridge`, `EditorItem` / `EditorItem.action` (supports `showChevron`, `guardSheetDismiss`, and `workspaceBridge`), `EditorFormStyle`, `EditorRowNotifier`, `EditorRowsController`, `EditorRowsHost`, `UnpublishedEditors`, `EditorChoiceOption` (supports `enabled` for disabled card/button choices), `showEditorChoiceModal`, `confirmEditorItemDelete`, `EditorUndoSnackBarController`, `openEditorForm` (supports `initialDirty`, `guardSheetDismiss`, and `workspaceBridge`).
 - **Search (`search/`)**: `CommonEntitySearchForm`, `SearchFavoriteForm`, `EntitySearchModal`, `ModalSearchForm`, `ModalSearchCard`, `ModalSearchEntityName`, `LiveSearchField` (debounced-ready search input wrapping `AppTextFormField` in `ValueListenableBuilder<TextEditingValue>` for zero parent rebuilds on keystroke, `TextInputAction.search`, and instant Clear), `LiveSearchResultsFrame` (stable `Stack` overlay showing a top indeterminate `AppLinearProgressBar` and dimmed `0.55` `IgnorePointer` over existing items during same-tab live search refreshes), `LiveSearchFormMixin`.
 - **Muscles (`muscles/`)**: `MusclesDiagram`, `MusclesSvgLoader`, `MusclesData`, `MusclesWrap`, `MusclesCarousel`.
 - **Media (`media/`)**: `AppPicture` (supports `showBorder`, `compactFallback`, `cacheHeight`, `allowNetwork`, and `AppPicture.hasValidPicture`), `EntityPictureFormField` (shared None / URL / Upload+4:3 Crop picker with `keyPrefix`), `AppPictureEditor` + `showPictureEditorDialog`, `AppVideoPlayer`, `YoutubeVideoPlayer`.

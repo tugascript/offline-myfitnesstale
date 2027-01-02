@@ -62,6 +62,9 @@ class AlternativeExercisesInput extends StatelessWidget {
                   isLoading: isLoading,
                   initialMuscleGroup: exerciseData.exerciseMuscleGroup,
                   onExerciseSelected: (exercise) {
+                    if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+                      return;
+                    }
                     if (exercise.id == exerciseData.exerciseId) {
                       Navigator.of(dialogContext).pop();
                       return;
@@ -101,6 +104,9 @@ class AlternativeExercisesInput extends StatelessWidget {
                       isLoading: isLoading,
                       initialMuscleGroup: exerciseData.exerciseMuscleGroup,
                       onExerciseSelected: (exercise) {
+                        if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+                          return;
+                        }
                         if (exercise.id == exerciseData.exerciseId) {
                           Navigator.of(dialogContext).pop();
                           return;

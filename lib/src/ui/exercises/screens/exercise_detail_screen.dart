@@ -216,6 +216,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             title: "Exercise Details",
             isEntity: false,
             showBackButton: true,
+            homeEnabled: false,
             scrollable: true,
             body: AppSkeleton(
               enabled: true,
@@ -234,6 +235,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
           title: isSkeletonLoading ? "Exercise Details" : exercise.name,
           isEntity: !isSkeletonLoading,
           showBackButton: true,
+          homeEnabled: !(exerciseState.isLoading || _isDeleting),
           scrollable: true,
           body: AppSkeleton(
             enabled: isSkeletonLoading,

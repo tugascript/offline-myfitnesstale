@@ -73,7 +73,9 @@ sealed class _PageBuilder {
 class MainNavigationScreen extends StatefulWidget {
   static const name = "main_navigation";
 
-  const MainNavigationScreen({super.key});
+  final Object? homeResetToken;
+
+  const MainNavigationScreen({super.key, this.homeResetToken});
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
@@ -107,6 +109,19 @@ class _MainNavigationScreenState extends State<MainNavigationScreen>
         _triggerBackupReconcileIfNeeded(isStartup: true);
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant MainNavigationScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.homeResetToken != null &&
+        !identical(widget.homeResetToken, oldWidget.homeResetToken) &&
+        _currentIndex != 0) {
+      setState(() {
+        _visitedIndices.add(0);
+        _currentIndex = 0;
+      });
+    }
   }
 
   @override

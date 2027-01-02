@@ -184,6 +184,7 @@ class _EquipmentDetailsScreenState extends State<EquipmentDetailsScreen> {
         final relatedExercises = selectedEquipment.relatedExercises;
         return AppScaffold(
           title: isSkeletonLoading ? 'Equipment details' : equipment.name,
+          homeEnabled: !(state.isLoading || _isDeleting),
           isEntity: !isSkeletonLoading,
           body: AppSkeleton(
             enabled: isSkeletonLoading,

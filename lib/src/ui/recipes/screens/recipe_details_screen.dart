@@ -123,6 +123,7 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
         if ((state.isLoading || _isDeleting) && !isMatchingSelected) {
           return AppScaffold(
             title: 'Recipe Details',
+            homeEnabled: false,
             body: AppSkeleton.detailPlaceholder(),
           );
         }
@@ -140,6 +141,7 @@ class _RecipeDetailsScreenState extends State<RecipeDetailsScreen> {
 
         return AppScaffold(
           title: recipe.name,
+          homeEnabled: !(state.isLoading || _isDeleting),
           isEntity: true,
           body: Padding(
             padding: EdgeInsets.all(sizes.viewPadding),

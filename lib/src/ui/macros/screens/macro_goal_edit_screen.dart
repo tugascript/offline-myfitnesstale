@@ -311,6 +311,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
         return AppScaffold(
           title: 'Edit Macro Goal',
           showBackButton: true,
+          homeEnabled: false,
           scrollable: true,
           body: Padding(
             padding: EdgeInsets.all(sizes.viewPadding),
@@ -329,6 +330,7 @@ class _MacroGoalEditScreenState extends State<MacroGoalEditScreen> {
       return AppScaffold(
         title: widget.isNew ? 'Create Macro Goal' : 'Edit Macro Goal',
         showBackButton: true,
+        homeEnabled: !_isSubmitting,
         scrollable: true,
         body: Padding(
           padding: EdgeInsets.all(sizes.viewPadding),

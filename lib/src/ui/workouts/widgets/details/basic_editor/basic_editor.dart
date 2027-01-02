@@ -30,7 +30,6 @@ import '../../../view_models/states/workout_state.dart';
 import '../../../view_models/workout_cubit.dart';
 import '../editors/exercise_target_editor_data.dart';
 import '../editors/set_exercise_search_modal.dart';
-import '../editors/workout_editor_helpers.dart';
 import '../editors/workout_editor_workspace.dart';
 import '../editors/workout_summary_formatters.dart';
 import './basic_set_editor.dart';
@@ -74,6 +73,8 @@ class BasicEditor extends StatefulWidget {
 
 class _BasicEditorState extends State<BasicEditor>
     with EditorRowsHost<BasicEditor, SetEditorData> {
+  final _workspaceController = EditorWorkspaceController();
+  final _undoSnackBar = EditorUndoSnackBarController();
   late final _rows = EditorRowsController<SetEditorData>(
     isInvalid: _isSetInvalid,
     idOf: (set) => set.internalId,
@@ -84,7 +85,16 @@ class _BasicEditorState extends State<BasicEditor>
   EditorRowsController<SetEditorData> get rows => _rows;
 
   @override
+  void didUpdateWidget(covariant BasicEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.editingHeader && widget.editingHeader) {
+      _undoSnackBar.dismiss();
+    }
+  }
+
+  @override
   void dispose() {
+    _undoSnackBar.dispose();
     _rows.dispose();
     super.dispose();
   }
@@ -209,6 +219,7 @@ class _BasicEditorState extends State<BasicEditor>
   }
 
   Future<void> _addSet(bool isLoading) async {
+    _undoSnackBar.dismiss();
     final lastSet = _rows.lastOrNull;
     final item = SetEditorData(
       id: null,
@@ -230,7 +241,9 @@ class _BasicEditorState extends State<BasicEditor>
       builder: (dialogContext) => SetExerciseSearchModal(
         isLoading: isLoading,
         onExerciseSelected: (exercise) {
-          if (!mounted) return;
+          if (!mounted || ModalRoute.of(dialogContext)?.isCurrent != true) {
+            return;
+          }
           mutateRows(() {
             item.exerciseId = exercise.id;
             item.exerciseName = exercise.name;
@@ -364,18 +377,31 @@ class _BasicEditorState extends State<BasicEditor>
       onAdd: () => _addSet(isLoading),
       showAdd: false,
       duplicate: (row) => _rows.createRow(row.value.copy(clearIds: true)),
-      confirmDelete: (row) async {
-        final oldIndex = _rows.rows.indexOf(row);
-        final snapshot = row.value;
-        showUndoRemoveExerciseSnackBar(context, () {
-          if (mounted &&
-              !_rows.values.any((s) => s.internalId == snapshot.internalId)) {
-            mutateRows(() => _rows.insertData(oldIndex, snapshot));
-            _notifyDraftSetsChanged();
-          }
-        });
-        return true;
+      confirmDelete: (_) => confirmEditorItemDelete(
+        context,
+        title: 'Delete exercise?',
+        content: 'Remove this exercise from the workout?',
+      ),
+      onDeleted: (oldIndex, removedRow) {
+        _undoSnackBar.showRowsUndo<SetEditorData>(
+          context,
+          message: 'Exercise removed',
+          removedEntries: [(oldIndex: oldIndex, data: removedRow.value.copy())],
+          rows: _rows,
+          dbIdOf: (set) => set.id,
+          copy: (set) => set.copy(),
+          canRestore: () =>
+              mounted &&
+              !_isCompleting &&
+              !widget.editingHeader &&
+              (_workspaceController.bridge?.isInteractive ?? true) &&
+              !context.read<WorkoutCubit>().state.isLoading,
+          mutateRows: mutateRows,
+          onAfterRestore: _notifyDraftSetsChanged,
+        );
       },
+      onReorder: (_, _) => _undoSnackBar.dismiss(),
+      onDuplicated: _undoSnackBar.dismiss,
       keyBuilder: (row) => ValueKey(row.value.id ?? row.value.internalId),
       itemBuilder: (context, index, row) {
         final item = row.value;
@@ -405,7 +431,9 @@ class _BasicEditorState extends State<BasicEditor>
         );
       },
       onChanged: (items) {
-        if (isLoading) return;
+        if (_isCompleting || context.read<WorkoutCubit>().state.isLoading) {
+          return;
+        }
         mutateRows(() => _rows.replaceRows(items));
         _notifyDraftSetsChanged();
       },
@@ -421,6 +449,7 @@ class _BasicEditorState extends State<BasicEditor>
         final list = _buildSetsList(isLoading, isBusy);
 
         return WorkoutEditorWorkspace(
+          controller: _workspaceController,
           workoutId: widget.workoutId,
           draftScope: widget.draftScope,
           revision: widget.revision,
@@ -436,11 +465,14 @@ class _BasicEditorState extends State<BasicEditor>
           itemCount: _rows.length,
           addLabel: 'Add exercise',
           onAdd: () => _addSet(isLoading),
+          onBeforeSave: _undoSnackBar.dismiss,
+          onBeforeLeave: _undoSnackBar.dismiss,
           onSave: _onComplete,
           busy: isBusy,
           dataVersion: _rows.dataVersion,
           buildItems: () => _rows.values.map((set) => set.toDraft()).toList(),
           onRestore: (data) {
+            _undoSnackBar.dismiss();
             mutateRows(
               () =>
                   _rows.replaceAll(data.map(SetEditorData.fromDraft).toList()),

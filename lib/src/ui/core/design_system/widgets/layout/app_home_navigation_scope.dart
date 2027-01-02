@@ -17,25 +17,23 @@
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/design_system/design_system.dart';
+/// Optional app-level policy controlling whether [AppScaffold] may display its
+/// automatic deep-navigation Home button for the current route.
+class AppHomeNavigationScope extends InheritedWidget {
+  final bool Function(BuildContext context)? canShowHomeButton;
 
-/// Shows a confirmation dialog before deleting a workout set or activity group.
-Future<bool> confirmDeleteWorkoutItem(BuildContext context) async {
-  return await showAppConfirmationDialog(
-        context: context,
-        title: 'Delete item?',
-        content: 'Remove this item from the workout?',
-        confirmLabel: 'Delete',
-        isDestructive: true,
-      ) ??
-      false;
-}
+  const AppHomeNavigationScope({
+    super.key,
+    this.canShowHomeButton,
+    required super.child,
+  });
 
-/// Shows a snackbar allowing the user to undo removing an exercise.
-void showUndoRemoveExerciseSnackBar(BuildContext context, VoidCallback onUndo) {
-  AppSnackBar.showInfo(
-    context,
-    'Exercise removed',
-    action: SnackBarAction(label: 'Undo', onPressed: onUndo),
-  );
+  static AppHomeNavigationScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<AppHomeNavigationScope>();
+  }
+
+  @override
+  bool updateShouldNotify(covariant AppHomeNavigationScope oldWidget) {
+    return canShowHomeButton != oldWidget.canShowHomeButton;
+  }
 }

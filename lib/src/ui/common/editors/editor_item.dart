@@ -30,6 +30,7 @@ class EditorItem<T> extends StatelessWidget {
   final ValueChanged<T>? _commit;
   final Future<void> Function(BuildContext context)? _onTap;
   final IconData? chevronIcon;
+  final bool showChevron;
   final Widget? trailingBadge;
   final int? index;
   final bool isMuted;
@@ -46,6 +47,7 @@ class EditorItem<T> extends StatelessWidget {
     required this._form,
     required this._commit,
     this.chevronIcon,
+    this.showChevron = true,
     this.trailingBadge,
     this.index,
     this.isMuted = false,
@@ -60,6 +62,7 @@ class EditorItem<T> extends StatelessWidget {
     required this.summary,
     required this._onTap,
     this.chevronIcon,
+    this.showChevron = true,
     this.trailingBadge,
     this.index,
     this.isMuted = false,
@@ -178,12 +181,14 @@ class EditorItem<T> extends StatelessWidget {
     final row = Row(
       children: [
         Expanded(child: body),
-        SizedBox(width: sizes.halfSpacing),
-        Icon(
-          chevronIcon ?? Icons.chevron_right,
-          size: sizes.iconSm,
-          color: colors.textSubtle,
-        ),
+        if (showChevron) ...[
+          SizedBox(width: sizes.halfSpacing),
+          Icon(
+            chevronIcon ?? Icons.chevron_right,
+            size: sizes.iconSm,
+            color: colors.textSubtle,
+          ),
+        ],
       ],
     );
 

@@ -530,6 +530,7 @@ class _ExerciseEditScreenState extends State<ExerciseEditScreen> {
             return AppScaffold(
               title: 'Edit Exercise',
               showBackButton: true,
+              homeEnabled: false,
               scrollable: true,
               body: Padding(
                 padding: EdgeInsets.all(context.appSizes.viewPadding),

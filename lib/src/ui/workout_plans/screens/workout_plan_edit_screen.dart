@@ -349,6 +349,7 @@ class _WorkoutPlanEditScreenState extends State<WorkoutPlanEditScreen> {
             return AppScaffold(
               title: 'Edit Workout Plan',
               showBackButton: true,
+              homeEnabled: false,
               isEntity: true,
               body: Padding(
                 padding: EdgeInsets.all(context.appSizes.viewPadding),

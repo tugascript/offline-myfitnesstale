@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
@@ -36,6 +38,7 @@ class CardioSetEditor extends StatefulWidget {
   final CardioSetEditorData setData;
   final bool isLoading;
   final bool wrapInCard;
+  final ValueChanged<CardioSetEditorData>? onPromoteToPage;
   final ValueChanged<CardioSetEditorData> onChanged;
 
   const CardioSetEditor({
@@ -43,6 +46,7 @@ class CardioSetEditor extends StatefulWidget {
     required this.setData,
     required this.isLoading,
     this.wrapInCard = true,
+    this.onPromoteToPage,
     required this.onChanged,
   });
 
@@ -51,6 +55,7 @@ class CardioSetEditor extends StatefulWidget {
 }
 
 class _CardioSetEditorState extends State<CardioSetEditor> {
+  final _undoSnackBar = EditorUndoSnackBarController();
   late CardioSetEditorData _workingSetData;
   int _setTypeResetCount = 0;
 
@@ -65,8 +70,15 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.setData, widget.setData) &&
         !identical(_workingSetData, widget.setData)) {
+      _undoSnackBar.dismiss();
       _workingSetData = widget.setData.copy();
     }
+  }
+
+  @override
+  void dispose() {
+    _undoSnackBar.dispose();
+    super.dispose();
   }
 
   void _emitSetChange(void Function(CardioSetEditorData setData) update) {
@@ -177,6 +189,11 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
           items: CardioSetType.values,
           labelBuilder: EnumDisplayNames.getCardioSetTypeDisplayName,
           onChanged: (setType) async {
+            if (widget.isLoading ||
+                setType == null ||
+                setType == setData.setType) {
+              return;
+            }
             if (setType == CardioSetType.constant &&
                 (setData.exercises.length > 1 ||
                     setData.rounds > 1 ||
@@ -194,7 +211,15 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
                 return;
               }
             }
-            if (widget.isLoading || setType == null) return;
+            if (widget.onPromoteToPage != null &&
+                setType == CardioSetType.interval) {
+              _undoSnackBar.dismiss();
+              final nextSet = _workingSetData.copy()..setType = setType;
+              setState(() => _setTypeResetCount++);
+              widget.onPromoteToPage!(nextSet);
+              return;
+            }
+            _undoSnackBar.dismiss();
             _emitSetChange((next) {
               next.setType = setType;
               if (setType == CardioSetType.constant) {
@@ -207,12 +232,6 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
                 }
                 next.exercises = _normalizeExercisePositions(next.exercises);
               }
-            });
-          },
-          onSaved: (setType) {
-            if (widget.isLoading || setType == null) return;
-            _emitSetChange((next) {
-              next.setType = setType;
             });
           },
           filled: true,
@@ -266,51 +285,135 @@ class _CardioSetEditorState extends State<CardioSetEditor> {
   }
 
   Widget _buildExercisesList(CardioSetEditorData setData) {
+    final isConstant = setData.setType == CardioSetType.constant;
+    if (isConstant && setData.exercises.length <= 1) {
+      if (setData.exercises.isEmpty) {
+        return AppOutlinedButton(
+          label: 'Add Exercise',
+          icon: Icons.add,
+          uppercase: false,
+          fullWidth: true,
+          isLoading: widget.isLoading,
+          onPressed: widget.isLoading
+              ? null
+              : () => _openAddExerciseModal(context),
+        );
+      }
+      final editor = _buildExerciseEditor(setData, 0, setData.exercises.first);
+      return widget.wrapInCard
+          ? AppCard(fullWidth: true, child: editor)
+          : editor;
+    }
+
     return AppDynamicListInput<CardioSetExerciseEditorData>(
       filled: true,
+      cardWrapped: widget.wrapInCard,
       items: setData.exercises,
       isLoading: widget.isLoading,
       addEnabled: _canAddExercise(setData),
       addLabel: 'Add Exercise',
       keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
-      onAdd: () => _openAddExerciseModal(context),
+      confirmDelete: (_) => confirmEditorItemDelete(
+        context,
+        title: 'Delete exercise?',
+        content: 'Remove this exercise from the activity?',
+      ),
+      onDeleted: (oldIndex, entry) {
+        final snapshot = entry.copy();
+        final postDeleteLength = _workingSetData.exercises.length;
+        final currentCap = _workingSetData.setType == CardioSetType.constant
+            ? 1
+            : _maxIntervalExercises;
+        final restoreLimit = math.max(currentCap, postDeleteLength + 1);
+        final capturedType = _workingSetData.setType;
+        _undoSnackBar.show(
+          context,
+          message: 'Exercise removed',
+          onUndo: () {
+            if (!mounted || widget.isLoading) return;
+            final liveCap = _workingSetData.setType == CardioSetType.constant
+                ? 1
+                : _maxIntervalExercises;
+            final effectiveLimit = _workingSetData.setType == capturedType
+                ? restoreLimit
+                : liveCap;
+            if (_workingSetData.exercises.length >= effectiveLimit ||
+                _workingSetData.exercises.any(
+                  (e) =>
+                      e.internalId == snapshot.internalId ||
+                      (snapshot.id != null && e.id == snapshot.id),
+                )) {
+              return;
+            }
+            _emitSetChange((next) {
+              final restored = snapshot.copy();
+              if (next.setType == CardioSetType.constant) {
+                restored.restSecs = 0;
+              }
+              final insertIdx = oldIndex.clamp(0, next.exercises.length);
+              next.exercises.insert(insertIdx, restored);
+              _normalizeExercisePositions(next.exercises);
+            });
+          },
+        );
+      },
+      onReorder: (_, _) => _undoSnackBar.dismiss(),
+      onAdd: () {
+        _undoSnackBar.dismiss();
+        _openAddExerciseModal(context);
+      },
       onChanged: (items) {
+        final cap = _workingSetData.setType == CardioSetType.constant
+            ? 1
+            : _maxIntervalExercises;
+        if (items.length > _workingSetData.exercises.length &&
+            items.length > cap) {
+          AppSnackBar.showError(context, 'This activity is full.');
+          return;
+        }
         _emitSetChange((next) {
           next.exercises = _normalizeExercisePositions(
             List<CardioSetExerciseEditorData>.from(items),
           );
         });
       },
-      itemBuilder: (context, index, exerciseData) {
-        return CardioSetExerciseEditor(
-          exerciseData: exerciseData,
-          setType: setData.setType,
-          isLoading: widget.isLoading,
-          onExerciseChanged: (exercise) {
-            _updateExerciseAtIndex(index, (target) {
-              _applyExerciseDto(target, exercise);
-            });
-          },
-          onModeChanged: (mode) {
-            _updateExerciseAtIndex(index, (target) {
-              if (target.mode == mode) return;
-              target.mode = mode;
-              target.quantity = mode == CardioBaseMode.time
-                  ? _defaultTimeQuantitySecs
-                  : _defaultUnitsQuantity;
-            });
-          },
-          onQuantityChanged: (quantity) {
-            _updateExerciseAtIndex(index, (target) {
-              target.quantity = quantity;
-            });
-          },
-          onRestSecsChanged: (restSecs) {
-            _updateExerciseAtIndex(index, (target) {
-              target.restSecs = restSecs;
-            });
-          },
-        );
+      itemBuilder: (context, index, exerciseData) =>
+          _buildExerciseEditor(setData, index, exerciseData),
+    );
+  }
+
+  Widget _buildExerciseEditor(
+    CardioSetEditorData setData,
+    int index,
+    CardioSetExerciseEditorData exerciseData,
+  ) {
+    return CardioSetExerciseEditor(
+      exerciseData: exerciseData,
+      setType: setData.setType,
+      isLoading: widget.isLoading,
+      onExerciseChanged: (exercise) {
+        _updateExerciseAtIndex(index, (target) {
+          _applyExerciseDto(target, exercise);
+        });
+      },
+      onModeChanged: (mode) {
+        _updateExerciseAtIndex(index, (target) {
+          if (target.mode == mode) return;
+          target.mode = mode;
+          target.quantity = mode == CardioBaseMode.time
+              ? _defaultTimeQuantitySecs
+              : _defaultUnitsQuantity;
+        });
+      },
+      onQuantityChanged: (quantity) {
+        _updateExerciseAtIndex(index, (target) {
+          target.quantity = quantity;
+        });
+      },
+      onRestSecsChanged: (restSecs) {
+        _updateExerciseAtIndex(index, (target) {
+          target.restSecs = restSecs;
+        });
       },
     );
   }

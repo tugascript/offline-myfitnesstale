@@ -396,6 +396,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
           return const AppScaffold(
             title: 'Targets',
             showBackButton: true,
+            showHomeButton: false,
             isEntity: true,
             scrollable: true,
             body: AppSkeleton(
@@ -416,6 +417,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         if (workout.isCardio) {
           return AppScaffold(
             title: workout.name,
+            showHomeButton: false,
             isEntity: true,
             scrollable: true,
             body: Padding(
@@ -433,6 +435,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
         if (sets.isEmpty) {
           return AppScaffold(
             title: workout.name,
+            showHomeButton: false,
             isEntity: true,
             scrollable: true,
             body: Padding(
@@ -454,6 +457,7 @@ class _WorkoutTargetsScreenState extends State<WorkoutTargetsScreen> {
 
         return AppScaffold(
           title: '${workout.name} Targets',
+          showHomeButton: false,
           isEntity: true,
           scrollable: false,
           body: CustomScrollView(

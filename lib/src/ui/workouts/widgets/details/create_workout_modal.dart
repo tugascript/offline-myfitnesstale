@@ -135,7 +135,10 @@ class _CreateWorkoutDialogState extends State<CreateWorkoutDialog> {
         }
         if (!context.mounted) return;
         final id = cubit.state.selectedWorkout?.id;
-        Navigator.of(context).pop();
+        final route = ModalRoute.of(context);
+        if (route?.isActive == true && route?.isCurrent == true) {
+          Navigator.of(context).pop();
+        }
         if (saved == true && id != null) router.push('/workouts/$id');
       } finally {
         if (mounted) {

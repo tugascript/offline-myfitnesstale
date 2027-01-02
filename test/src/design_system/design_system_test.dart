@@ -15,8 +15,12 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:async';
+import 'dart:ui' show CheckedState, Tristate;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:myfitnesstale/src/data/utils/enums.dart';
@@ -2203,7 +2207,831 @@ void main() {
         }
       },
     );
+
+    testWidgets(
+      'AppScaffold shows Home button only at depth >= 2, respects AppHomeNavigationScope, and resets via navigateHome',
+      (tester) async {
+        Object? receivedExtra;
+        final router = GoRouter(
+          initialLocation: '/',
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, state) {
+                receivedExtra = state.extra;
+                return AppScaffold(
+                  title: 'Home',
+                  body: AppElevatedButton(
+                    label: 'Go List',
+                    onPressed: () =>
+                        GoRouter.of(tester.element(find.text('Home')))
+                            .push('/list'),
+                  ),
+                );
+              },
+            ),
+            GoRoute(
+              path: '/list',
+              builder: (context, _) => AppScaffold(
+                title: 'List',
+                body: AppElevatedButton(
+                  label: 'Go Detail',
+                  onPressed: () => context.push('/detail'),
+                ),
+              ),
+            ),
+            GoRoute(
+              path: '/detail',
+              builder: (_, _) =>
+                  const AppScaffold(title: 'Detail', body: Text('Detail Body')),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: ThemeGenerator.lightTheme,
+            routerConfig: router,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsNothing);
+
+        router.push('/list');
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsNothing);
+
+        router.push('/detail');
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Go to Home'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Home'), findsOneWidget);
+        expect(receivedExtra, isNotNull);
+        expect(find.byTooltip('Go to Home'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppScaffold Home button + Save action render cleanly at 320px/200% text scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: child!,
+            ),
+            home: AppScaffold(
+              title: 'Edit Workout Plan',
+              showBackButton: true,
+              showHomeButton: true,
+              onBack: () {},
+              onHome: () {},
+              actions: [
+                AppTextButton(label: 'Save', isDense: true, onPressed: () {}),
+              ],
+              body: const Text('Body'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Go to Home'), findsOneWidget);
+        expect(find.text('SAVE'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar rapid consecutive calls + dismiss never throw assertion errors',
+      (tester) async {
+        VoidCallback? dismiss1;
+        VoidCallback? dismiss2;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'Show1',
+                      onPressed: () {
+                        dismiss1 = AppSnackBar.showInfo(
+                          context,
+                          'First removed',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () {},
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'Show2',
+                      onPressed: () {
+                        dismiss1?.call();
+                        dismiss2 = AppSnackBar.showInfo(
+                          context,
+                          'Second removed',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () {},
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'Dismiss2',
+                      onPressed: () => dismiss2?.call(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('SHOW1'));
+        await tester.pump();
+        await tester.tap(find.text('SHOW2'));
+        await tester.pump();
+        await tester.tap(find.text('DISMISS2'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppSnackBar settled A -> B -> immediate dismiss B -> later C survives without assertions',
+      (tester) async {
+        VoidCallback? dismissB;
+        var aUndid = false;
+        var bUndid = false;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => Column(
+                  children: [
+                    AppElevatedButton(
+                      label: 'ShowA',
+                      onPressed: () {
+                        AppSnackBar.showInfo(
+                          context,
+                          'Snack A',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () => aUndid = true,
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'ShowB',
+                      onPressed: () {
+                        dismissB = AppSnackBar.showInfo(
+                          context,
+                          'Snack B',
+                          action: SnackBarAction(
+                            label: 'Undo',
+                            onPressed: () => bUndid = true,
+                          ),
+                        );
+                      },
+                    ),
+                    AppElevatedButton(
+                      label: 'DismissB',
+                      onPressed: () => dismissB?.call(),
+                    ),
+                    AppElevatedButton(
+                      label: 'ShowC',
+                      onPressed: () {
+                        AppSnackBar.showInfo(context, 'Snack C');
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Settle A visibly first (NOT a single zero-duration pump).
+        await tester.tap(find.text('SHOWA'));
+        await tester.pumpAndSettle();
+        expect(find.text('Snack A'), findsOneWidget);
+
+        // Replace A with B, immediately dismiss B, pump post-frame callback.
+        await tester.tap(find.text('SHOWB'));
+        await tester.pump();
+        await tester.tap(find.text('DISMISSB'));
+        await tester.pump();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Snack A'), findsNothing);
+        expect(find.text('Snack B'), findsNothing);
+        expect(aUndid, isFalse);
+        expect(bUndid, isFalse);
+
+        // Show B again, show later C before dismissing stale B -> C survives.
+        await tester.tap(find.text('SHOWB'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('SHOWC'));
+        await tester.pump();
+        dismissB?.call();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Snack C'), findsOneWidget);
+
+        // Let C time out; calling stale dismiss afterwards is a safe no-op.
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+        dismissB?.call();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput removes reorder semantics actions in selectionMode and isLoading',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          var items = ['Alpha', 'Beta', 'Gamma'];
+
+          Widget buildList({
+            required bool asSliver,
+            required bool selectionMode,
+            required bool isLoading,
+          }) {
+            final list = AppDynamicListInput<String>(
+              items: items,
+              asSliver: asSliver,
+              selectionMode: selectionMode,
+              isLoading: isLoading,
+              keyBuilder: (item) => ValueKey(item),
+              onChanged: (next) => items = next,
+              onAdd: () {},
+              addLabel: 'Add',
+              itemBuilder: (_, _, item) => Text(item),
+            );
+            return MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: asSliver
+                    ? CustomScrollView(slivers: [list])
+                    : SingleChildScrollView(child: list),
+              ),
+            );
+          }
+
+          for (final asSliver in [false, true]) {
+            await tester.pumpWidget(
+              buildList(
+                asSliver: asSliver,
+                selectionMode: false,
+                isLoading: false,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              asSliver
+                  ? find.byType(SliverReorderableList)
+                  : find.byType(ReorderableListView),
+              findsOneWidget,
+            );
+
+            await tester.pumpWidget(
+              buildList(
+                asSliver: asSliver,
+                selectionMode: true,
+                isLoading: false,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(SliverReorderableList), findsNothing);
+            expect(find.byType(ReorderableListView), findsNothing);
+            expect(find.text('Alpha'), findsOneWidget);
+
+            await tester.pumpWidget(
+              buildList(
+                asSliver: asSliver,
+                selectionMode: false,
+                isLoading: true,
+              ),
+            );
+            await tester.pumpAndSettle();
+            expect(find.byType(SliverReorderableList), findsNothing);
+            expect(find.byType(ReorderableListView), findsNothing);
+            expect(find.text('Alpha'), findsOneWidget);
+          }
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput stays reorderable after rebuild and canceled confirmDelete',
+      (tester) async {
+        for (final asSliver in [false, true]) {
+          var items = ['Alpha', 'Beta', 'Gamma'];
+          var rebuildTick = 0;
+          Completer<bool>? pendingConfirm;
+          late StateSetter triggerRebuild;
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) {
+                    triggerRebuild = setState;
+                    final list = AppDynamicListInput<String>(
+                      items: items,
+                      asSliver: asSliver,
+                      keyBuilder: (item) => ValueKey('$asSliver-$item'),
+                      onChanged: (next) => setState(() => items = next),
+                      onAdd: () {},
+                      addLabel: 'Add ($rebuildTick)',
+                      confirmDelete: (_) {
+                        pendingConfirm = Completer<bool>();
+                        return pendingConfirm!.future;
+                      },
+                      itemBuilder: (_, _, item) => Text(item),
+                    );
+                    return asSliver
+                        ? CustomScrollView(slivers: [list])
+                        : SingleChildScrollView(child: list);
+                  },
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final listFinder = asSliver
+              ? find.byType(SliverReorderableList)
+              : find.byType(ReorderableListView);
+          expect(listFinder, findsOneWidget);
+
+          // Start delete confirmation (sets _isDeleting = true).
+          await tester.tap(find.byIcon(Icons.close).first);
+          await tester.pump();
+          expect(pendingConfirm, isNotNull);
+
+          // Trigger a parent rebuild while confirmation is pending.
+          triggerRebuild(() => rebuildTick = 1);
+          await tester.pump();
+          expect(listFinder, findsOneWidget);
+
+          // Attempt reorder during confirmation -> blocked by _canReorder.
+          final onReorderDuring = asSliver
+              ? tester.widget<SliverReorderableList>(listFinder).onReorderItem
+              : tester.widget<ReorderableListView>(listFinder).onReorderItem;
+          onReorderDuring!(0, 1);
+          await tester.pump();
+          expect(items, ['Alpha', 'Beta', 'Gamma']);
+
+          // Cancel confirmation -> list stays reorderable and moves work again.
+          pendingConfirm!.complete(false);
+          await tester.pumpAndSettle();
+          expect(listFinder, findsOneWidget);
+
+          final onReorderAfter = asSliver
+              ? tester.widget<SliverReorderableList>(listFinder).onReorderItem
+              : tester.widget<ReorderableListView>(listFinder).onReorderItem;
+          onReorderAfter!(0, 1);
+          await tester.pumpAndSettle();
+          expect(items, ['Beta', 'Alpha', 'Gamma']);
+        }
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput transparent drag proxy, popup onReorder, and post-removal onDeleted work properly',
+      (tester) async {
+        var items = ['Alpha', 'Beta', 'Gamma'];
+        (int, int)? reordered;
+        (int, String)? deleted;
+        var duplicatedCount = 0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: StatefulBuilder(
+                  builder: (context, setState) => AppDynamicListInput<String>(
+                    filled: true,
+                    cardWrapped: true,
+                    items: items,
+                    keyBuilder: (item) => ValueKey(item),
+                    addLabel: 'Add',
+                    onAdd: () {},
+                    duplicate: (item) => '$item Copy',
+                    onReorder: (oldIndex, newIndex) =>
+                        reordered = (oldIndex, newIndex),
+                    onDeleted: (oldIndex, item) => deleted = (oldIndex, item),
+                    onDuplicated: () => duplicatedCount++,
+                    onChanged: (next) => setState(() => items = next),
+                    itemBuilder: (_, _, item) => Text(item),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Popup menu Move down triggers onReorder.
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Move down'));
+        await tester.pumpAndSettle();
+        expect(items, ['Beta', 'Alpha', 'Gamma']);
+        expect(reordered, (0, 1));
+
+        // Popup menu Duplicate triggers onDuplicated.
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Duplicate'));
+        await tester.pumpAndSettle();
+        expect(duplicatedCount, 1);
+        expect(items, ['Beta', 'Beta Copy', 'Alpha', 'Gamma']);
+
+        // Popup menu Delete invokes onDeleted with freshly removed item & post-await index.
+        await tester.tap(find.byTooltip('Item actions').at(1));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(items, ['Beta', 'Alpha', 'Gamma']);
+        expect(deleted, (1, 'Beta Copy'));
+
+        // Delete original Beta to keep subsequent drag assertions intact.
+        await tester.tap(find.byTooltip('Item actions').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Delete'));
+        await tester.pumpAndSettle();
+        expect(items, ['Alpha', 'Gamma']);
+        expect(deleted, (0, 'Beta'));
+
+        // Drag proxy uses transparent Material wrapper (no opaque white slab outside card border).
+        final handle = find.byIcon(Icons.drag_indicator).first;
+        final gesture = await tester.startGesture(tester.getCenter(handle));
+        await tester.pump(const Duration(milliseconds: 100));
+        await gesture.moveBy(const Offset(0, 60));
+        await tester.pump(const Duration(milliseconds: 150));
+
+        final proxyMaterials = tester.widgetList<Material>(
+          find.byWidgetPredicate(
+            (w) => w is Material && w.type == MaterialType.transparency,
+          ),
+        );
+        expect(proxyMaterials, isNotEmpty);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppDynamicListInput asSliver preserves child TextEditingController state across drag',
+      (tester) async {
+        var items = ['row-1', 'row-2', 'row-3'];
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeGenerator.lightTheme,
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) => CustomScrollView(
+                  slivers: [
+                    AppDynamicListInput<String>(
+                      filled: true,
+                      asSliver: true,
+                      cardWrapped: true,
+                      items: items,
+                      keyBuilder: (item) => ValueKey(item),
+                      addLabel: 'Add',
+                      onAdd: () {},
+                      onChanged: (next) => setState(() => items = next),
+                      itemBuilder: (_, _, item) => _StatefulNoteField(
+                        key: ValueKey('field-$item'),
+                        initialText: 'note-$item',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        // Edit the first child's TextEditingController directly in-place, then unfocus before drag.
+        await tester.enterText(
+          find.byKey(const ValueKey('field-row-1')),
+          'Edited note!',
+        );
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        expect(find.text('Edited note!'), findsOneWidget);
+
+        // Drag row-1 down across row-2 and release.
+        final handle = find.byIcon(Icons.drag_indicator).first;
+        final gesture = await tester.startGesture(tester.getCenter(handle));
+        await tester.pump(const Duration(milliseconds: 150));
+        await gesture.moveBy(const Offset(0, 120));
+        await tester.pump(const Duration(milliseconds: 150));
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        // Stateful controller text must be preserved without recreating State.
+        expect(find.text('Edited note!'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'AppHomeNavigationScope returning false hides AppScaffold Home button even at deep depth',
+      (tester) async {
+        final router = GoRouter(
+          initialLocation: '/mid/deep',
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) =>
+                  const AppScaffold(title: 'Root', body: Text('Root Body')),
+              routes: [
+                GoRoute(
+                  path: 'mid',
+                  builder: (_, _) =>
+                      const AppScaffold(title: 'Mid', body: Text('Mid Body')),
+                  routes: [
+                    GoRoute(
+                      path: 'deep',
+                      builder: (_, _) => AppHomeNavigationScope(
+                        canShowHomeButton: (_) => false,
+                        child: const AppScaffold(
+                          title: 'Deep',
+                          body: Text('Deep Body'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: ThemeGenerator.lightTheme,
+            routerConfig: router,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Deep Body'), findsOneWidget);
+        expect(find.byTooltip('Go to Home'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AppCheckbox renders sharp square box, toggles, respects disabled state, and exposes semantics',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          var value = false;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (_, setState) => Column(
+                    children: [
+                      AppCheckbox(
+                        key: const ValueKey('cb-active'),
+                        value: value,
+                        semanticLabel: 'Select row',
+                        onChanged: (next) => setState(() => value = next),
+                      ),
+                      AppCheckbox(
+                        key: const ValueKey('cb-disabled'),
+                        value: true,
+                        enabled: false,
+                        semanticLabel: 'Disabled row',
+                        onChanged: (_) =>
+                            fail('Disabled checkbox should not fire'),
+                      ),
+                      const AppCheckbox(
+                        key: ValueKey('cb-null'),
+                        value: false,
+                        semanticLabel: 'Read-only row',
+                        onChanged: null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          final activeFinder = find.byKey(const ValueKey('cb-active'));
+          expect(tester.getSize(activeFinder).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(activeFinder).height, greaterThanOrEqualTo(48));
+
+          final box = tester.widget<AnimatedContainer>(
+            find.descendant(
+              of: activeFinder,
+              matching: find.byType(AnimatedContainer),
+            ),
+          );
+          final decoration = box.decoration! as BoxDecoration;
+          expect(decoration.borderRadius, isNull);
+          expect(decoration.shape, BoxShape.rectangle);
+
+          final activeSemantics = tester.getSemantics(activeFinder);
+          expect(activeSemantics.label, 'Select row');
+          expect(
+            activeSemantics.flagsCollection.isChecked,
+            isNot(CheckedState.none),
+          );
+          expect(
+            activeSemantics.flagsCollection.isChecked,
+            CheckedState.isFalse,
+          );
+
+          await tester.tap(activeFinder);
+          await tester.pumpAndSettle();
+          expect(value, isTrue);
+          expect(
+            tester.getSemantics(activeFinder).flagsCollection.isChecked,
+            CheckedState.isTrue,
+          );
+
+          await tester.tap(find.byKey(const ValueKey('cb-disabled')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('cb-null')));
+          await tester.pumpAndSettle();
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
+
+    testWidgets(
+      'AppCheckboxTile composes AppCheckbox, toggles on tap, respects disabled state, and supports trailing affinity',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        try {
+          var leadingValue = false;
+          var trailingValue = true;
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeGenerator.lightTheme,
+              home: Scaffold(
+                body: StatefulBuilder(
+                  builder: (_, setState) => Column(
+                    children: [
+                      AppCheckboxTile(
+                        key: const ValueKey('tile-leading'),
+                        title: 'Leading item',
+                        subtitle: 'Subtitle text',
+                        value: leadingValue,
+                        onChanged: (next) =>
+                            setState(() => leadingValue = next ?? false),
+                      ),
+                      AppCheckboxTile(
+                        key: const ValueKey('tile-trailing'),
+                        title: 'Trailing item',
+                        value: trailingValue,
+                        controlAffinity: ListTileControlAffinity.trailing,
+                        onChanged: (next) =>
+                            setState(() => trailingValue = next ?? false),
+                      ),
+                      AppCheckboxTile(
+                        key: const ValueKey('tile-disabled'),
+                        title: 'Disabled item',
+                        value: true,
+                        enabled: false,
+                        onChanged: (_) => fail('Disabled tile should not fire'),
+                      ),
+                      const AppCheckboxTile(
+                        key: ValueKey('tile-null'),
+                        title: 'Read-only item',
+                        value: false,
+                        onChanged: null,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+
+          expect(find.byType(CheckboxListTile), findsNothing);
+          expect(find.byType(AppCheckbox), findsNWidgets(4));
+
+          final leadingTile = find.byKey(const ValueKey('tile-leading'));
+          expect(
+            tester.getSemantics(leadingTile).flagsCollection.isChecked,
+            CheckedState.isFalse,
+          );
+          expect(
+            tester.getSemantics(leadingTile).flagsCollection.isEnabled,
+            Tristate.isTrue,
+          );
+
+          await tester.tap(find.text('Leading item'));
+          await tester.pumpAndSettle();
+          expect(leadingValue, isTrue);
+          expect(
+            tester.getSemantics(leadingTile).flagsCollection.isChecked,
+            CheckedState.isTrue,
+          );
+
+          final trailingTile = find.byKey(const ValueKey('tile-trailing'));
+          final trailingCheckboxCenter = tester.getCenter(
+            find.descendant(
+              of: trailingTile,
+              matching: find.byType(AppCheckbox),
+            ),
+          );
+          final trailingTextCenter = tester.getCenter(
+            find.text('Trailing item'),
+          );
+          expect(trailingCheckboxCenter.dx, greaterThan(trailingTextCenter.dx));
+
+          await tester.tap(find.text('Trailing item'));
+          await tester.pumpAndSettle();
+          expect(trailingValue, isFalse);
+
+          final disabledTile = find.byKey(const ValueKey('tile-disabled'));
+          expect(
+            tester.getSemantics(disabledTile).flagsCollection.isEnabled,
+            Tristate.isFalse,
+          );
+          await tester.tap(find.text('Disabled item'));
+          await tester.pumpAndSettle();
+
+          final readOnlyTile = find.byKey(const ValueKey('tile-null'));
+          expect(
+            tester.getSemantics(readOnlyTile).flagsCollection.isEnabled,
+            Tristate.isFalse,
+          );
+          await tester.tap(find.text('Read-only item'));
+          await tester.pumpAndSettle();
+        } finally {
+          semanticsHandle.dispose();
+        }
+      },
+    );
   });
+}
+
+class _StatefulNoteField extends StatefulWidget {
+  final String initialText;
+
+  const _StatefulNoteField({super.key, required this.initialText});
+
+  @override
+  State<_StatefulNoteField> createState() => _StatefulNoteFieldState();
+}
+
+class _StatefulNoteFieldState extends State<_StatefulNoteField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialText,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AppTextFormField(
+      controller: _controller,
+      labelText: 'Note',
+      filled: true,
+    );
+  }
 }
 
 class _CountingSizesLeaf extends StatelessWidget {

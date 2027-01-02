@@ -317,6 +317,7 @@ class _LogNutritionScreenState extends State<LogNutritionScreen>
         child: AppScaffold(
           title: 'Log Nutrition',
           showBackButton: true,
+          showHomeButton: false,
           onBack: _requestClose,
           actions: [
             AppTextButton(

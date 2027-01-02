@@ -265,7 +265,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(find.byKey(const ValueKey('draft-form-save')));
       await harness.pumpUntilFound(tester, find.textContaining('A1 AIR BIKE'));
-      expect(find.text('LOG PROGRESS'), findsNothing);
+      expect(find.text('LOG PROGRESS'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('exercise-create-goal-button')),
         findsOneWidget,

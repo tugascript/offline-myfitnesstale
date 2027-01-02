@@ -46,6 +46,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     return AppScaffold(
       title: "Create Profile",
       showBackButton: true,
+      showHomeButton: false,
       scrollable: true,
       body: Padding(
         padding: EdgeInsets.all(sizes.viewPadding),

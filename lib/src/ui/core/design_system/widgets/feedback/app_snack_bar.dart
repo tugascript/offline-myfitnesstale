@@ -33,6 +33,10 @@ typedef AppSnackBarReporter = void Function(
 /// Centralized toast/snackbar feedback helper replacing raw `ScaffoldMessenger`
 /// + `SnackBar` boilerplate.
 sealed class AppSnackBar {
+  static final Expando<int> _messengerTokens = Expando<int>(
+    'AppSnackBarMessengerToken',
+  );
+
   static VoidCallback _showOnMessenger(
     ScaffoldMessengerState messenger,
     AppColorsExtension colors,
@@ -55,7 +59,12 @@ sealed class AppSnackBar {
       AppSnackBarTone.error => colors.onDanger,
     };
 
-    messenger.hideCurrentSnackBar();
+    final token = (_messengerTokens[messenger] ?? 0) + 1;
+    _messengerTokens[messenger] = token;
+    // Clear queued entries and remove any currently visible/reversing snackbar
+    // synchronously so the new bar becomes head immediately instead of queueing.
+    messenger.clearSnackBars();
+    messenger.removeCurrentSnackBar();
     final controller = messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -73,15 +82,25 @@ sealed class AppSnackBar {
     );
 
     var isClosed = false;
+    var dismissScheduled = false;
     controller.closed.whenComplete(() {
       isClosed = true;
     });
     return () {
-      if (isClosed || !messenger.mounted) return;
-      isClosed = true;
+      if (isClosed ||
+          dismissScheduled ||
+          !messenger.mounted ||
+          _messengerTokens[messenger] != token) {
+        return;
+      }
+      dismissScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (messenger.mounted) {
-          controller.close();
+        if (!isClosed &&
+            messenger.mounted &&
+            _messengerTokens[messenger] == token) {
+          isClosed = true;
+          messenger.clearSnackBars();
+          messenger.removeCurrentSnackBar();
         }
       });
     };
@@ -108,6 +127,10 @@ sealed class AppSnackBar {
       showCloseIcon: showCloseIcon,
       persist: persist,
     );
+  }
+
+  static Object? messengerOf(BuildContext context) {
+    return ScaffoldMessenger.maybeOf(context);
   }
 
   static void hideCurrent(BuildContext context) {

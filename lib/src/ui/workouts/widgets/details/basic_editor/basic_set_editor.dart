@@ -105,6 +105,9 @@ class BasicSetEditor extends StatelessWidget {
                 return SetExerciseSearchModal(
                   isLoading: isLoading,
                   onExerciseSelected: (exercise) {
+                    if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+                      return;
+                    }
                     onExerciseChanged!(exercise);
                     Navigator.of(dialogContext).pop();
                   },

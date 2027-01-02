@@ -15,6 +15,8 @@
 // You should have received a copy of the GNU General Public License
 // along with My Fitness Tale.  If not, see <https://www.gnu.org/licenses/>.
 
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../../data/repositories/exercises/dtos/exercise_dto.dart';
@@ -24,14 +26,16 @@ import '../../../../../data/utils/exercise_details.dart';
 import '../../../../../data/utils/json_data.dart';
 import '../../../../common/common.dart';
 import '../../../../core/design_system/design_system.dart';
+import '../editors/exercise_selection_button.dart';
 import '../editors/exercise_target_editor_data.dart';
 import '../editors/rest_input.dart';
 import '../editors/set_exercise_search_modal.dart';
 import '../editors/sets_input.dart';
-import '../editors/workout_editor_helpers.dart';
 import '../editors/workout_summary_formatters.dart';
+import './alternative_exercises_input.dart';
 import './complex_set_editor_data.dart';
 import './complex_set_editor_rules.dart';
+import './drop_weight_calculator_modal.dart';
 import './set_exercise_editor.dart';
 
 class AdvancedSetEditor extends StatefulWidget {
@@ -57,6 +61,7 @@ class AdvancedSetEditor extends StatefulWidget {
 }
 
 class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
+  final _undoSnackBar = EditorUndoSnackBarController();
   late ComplexSetEditorData _workingSetData;
   int _setTypeResetCount = 0;
 
@@ -71,8 +76,15 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.setData, widget.setData) &&
         !identical(_workingSetData, widget.setData)) {
+      _undoSnackBar.dismiss();
       _workingSetData = widget.setData.copy();
     }
+  }
+
+  @override
+  void dispose() {
+    _undoSnackBar.dispose();
+    super.dispose();
   }
 
   void _emitSetChange(void Function(ComplexSetEditorData setData) update) {
@@ -118,9 +130,6 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
 
   bool _isSingleExercisePickerSetType(WorkoutSetType type) =>
       type == WorkoutSetType.standard || _isSharedExerciseSetType(type);
-
-  void _syncSharedExercise(ComplexSetEditorData setData) =>
-      syncSharedExercise(setData);
 
   Widget _buildExerciseEditor(
     ComplexSetEditorData setData,
@@ -227,6 +236,167 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     );
   }
 
+  int _capacityFor(WorkoutSetType type) => switch (type) {
+    WorkoutSetType.standard => 1,
+    WorkoutSetType.drop => 5,
+    WorkoutSetType.superSet => 3,
+    WorkoutSetType.giant || WorkoutSetType.pyramid => 6,
+    WorkoutSetType.circuit => 10,
+  };
+
+  void _applyTopLevelExercise(ExerciseDto value) {
+    final muscleGroup = value
+        .getDetails<StrengthExerciseDetails>()
+        ?.muscleGroup;
+    final first = _workingSetData.exercises.firstOrNull;
+    if (first != null && first.exerciseId == value.id) {
+      return;
+    }
+    _undoSnackBar.dismiss();
+    _emitSetChange((next) {
+      if (next.exercises.isEmpty) {
+        next.exercises = [
+          ComplexSetExerciseEditorData(
+            id: null,
+            position: 1,
+            minReps: 8,
+            maxReps: 12,
+            toMaxReps: false,
+            exerciseId: value.id,
+            exerciseName: value.name,
+            exerciseMuscleGroup: muscleGroup,
+            alternativeExercises: const {},
+          ),
+        ];
+        return;
+      }
+      final step1 = next.exercises.first;
+      if (step1.exerciseId != null &&
+          step1.exerciseId != value.id &&
+          step1.targets.isNotEmpty) {
+        step1.targets = [];
+        step1.targetsModified = true;
+      }
+      step1.exerciseId = value.id;
+      step1.exerciseName = value.name;
+      step1.exerciseMuscleGroup = muscleGroup;
+      step1.alternativeExercises = Set<AlternativeExerciseData>.from(
+        step1.alternativeExercises,
+      )..removeWhere((alt) => alt.id == value.id);
+      syncSharedExercise(next);
+    });
+  }
+
+  Widget _buildSharedExerciseControls(ComplexSetEditorData setData) {
+    final sizes = context.appSizes;
+    final first = setData.exercises.firstOrNull;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ExerciseSelectionButton(
+          exerciseName: first?.exerciseName,
+          onPressed: () {
+            if (widget.isLoading) return;
+            showAppModal<void>(
+              context: context,
+              builder: (dialogContext) {
+                return SetExerciseSearchModal(
+                  isLoading: widget.isLoading,
+                  onExerciseSelected: (exercise) {
+                    if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+                      return;
+                    }
+                    _applyTopLevelExercise(exercise);
+                    Navigator.of(dialogContext).pop();
+                  },
+                );
+              },
+            );
+          },
+        ),
+        if (first != null && first.exerciseId != null) ...[
+          SizedBox(height: sizes.halfSpacing),
+          AlternativeExercisesInput(
+            exerciseData: first,
+            isLoading: widget.isLoading,
+            onAlternativesChanged: (alternatives) {
+              _emitSetChange((next) {
+                if (next.exercises.isEmpty) return;
+                next.exercises.first.alternativeExercises = alternatives;
+                syncSharedExercise(next);
+              });
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _openDropWeightCalculator(ComplexSetEditorData setData) async {
+    if (widget.isLoading || setData.exercises.length < 2) return;
+    final first = setData.exercises.first;
+    final firstDefault =
+        first.targets.where((t) => t.setNumber == null).firstOrNull ??
+        first.targets.where((t) => t.setNumber == 1).firstOrNull;
+    final hasOverrides = setData.exercises.any(
+      (step) => step.targets.any((t) => t.setNumber != null),
+    );
+    final weights = await showAppModal<List<int>>(
+      context: context,
+      builder: (_) => DropWeightCalculatorModal(
+        dropCount: setData.exercises.length - 1,
+        units: widget.units,
+        initialWorkingWeightGrams: firstDefault?.targetWeight,
+        hasPerSetOverrides: hasOverrides,
+      ),
+    );
+    if (!mounted || weights == null) return;
+    _emitSetChange((next) {
+      for (int i = 0; i < next.exercises.length && i < weights.length; i++) {
+        final step = next.exercises[i];
+        final existing =
+            step.targets.where((t) => t.setNumber == null).firstOrNull ??
+            step.targets.where((t) => t.setNumber == 1).firstOrNull;
+        final resolvedReps = (existing != null && existing.targetReps > 0)
+            ? existing.targetReps
+            : step.minReps.clamp(1, 99);
+        step.targets = [
+          ExerciseTargetEditorData(
+            setNumber: null,
+            targetReps: resolvedReps,
+            targetWeight: weights[i],
+          ),
+        ];
+        step.targetsModified = true;
+      }
+    });
+  }
+
+  String _stepTitle(ComplexSetEditorData setData, int index) {
+    if (setData.setType == WorkoutSetType.drop) {
+      return index == 0 ? 'Working Set' : 'Drop $index';
+    }
+    if (setData.setType == WorkoutSetType.pyramid) {
+      return 'Step ${index + 1}';
+    }
+    return setData.exercises[index].exerciseName ?? 'Select exercise';
+  }
+
+  String _stepSummary(ComplexSetExerciseEditorData exerciseData) {
+    final repsStr = formatRepCountRange(
+      exerciseData.minReps,
+      exerciseData.maxReps,
+      toMaxReps: exerciseData.toMaxReps,
+    );
+    final difficulty = exerciseData.difficulty;
+    final difficultyStr = difficulty == null
+        ? ''
+        : ' · ${difficulty.type.value} ${difficulty.value}${difficulty.type == WorkoutSetExerciseDifficultyType.rmp ? '%' : ''}';
+    return '$repsStr$difficultyStr${formatDraftTargets(exerciseData.targets, widget.units)}';
+  }
+
   Widget _buildSettingsFields(ComplexSetEditorData setData) {
     final sizes = context.appSizes;
 
@@ -273,16 +443,18 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
             }
             if (widget.onPromoteToPage != null &&
                 setType != WorkoutSetType.standard) {
+              _undoSnackBar.dismiss();
               final nextSet = _workingSetData.copy();
               nextSet.setType = setType;
-              _syncSharedExercise(nextSet);
+              syncSharedExercise(nextSet);
               setState(() => _setTypeResetCount++);
               widget.onPromoteToPage!(nextSet);
               return;
             }
+            _undoSnackBar.dismiss();
             _emitSetChange((setData) {
               setData.setType = setType;
-              _syncSharedExercise(setData);
+              syncSharedExercise(setData);
             });
           },
           filled: true,
@@ -309,6 +481,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                   );
                   if (!mounted || yes != true) return;
                 }
+                _undoSnackBar.dismiss();
                 _emitSetChange((setData) {
                   setData.minSets = minSets;
                   setData.maxSets = maxSets;
@@ -352,6 +525,16 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
 
   Widget _buildExercisesList(ComplexSetEditorData setData) {
     final colors = context.appColors;
+    final isShared = _isSharedExerciseSetType(setData.setType);
+    final addLabel = switch (setData.setType) {
+      WorkoutSetType.drop => 'Add Drop',
+      WorkoutSetType.pyramid => 'Add Step',
+      _ => 'Add Exercise',
+    };
+    final deleteTitle = isShared ? 'Delete step?' : 'Delete exercise?';
+    final deleteContent = isShared
+        ? 'Remove this step from the group?'
+        : 'Remove this exercise from the group?';
 
     return AppDynamicListInput<ComplexSetExerciseEditorData>(
       filled: true,
@@ -359,31 +542,71 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
       itemBorderColor: (_) => colors.borderSubtle,
       items: setData.exercises,
       duplicate: (v) => v.copy(clearIds: true),
-      confirmDelete: (entry) async {
-        showUndoRemoveExerciseSnackBar(context, () {
-          if (!mounted ||
-              _remaining(_workingSetData) <= 0 ||
-              _workingSetData.exercises.any(
-                (e) => e.internalId == entry.internalId,
-              )) {
-            return;
-          }
-          _emitSetChange((next) {
-            next.exercises.insert(
-              (entry.position - 1).clamp(0, next.exercises.length),
-              entry,
-            );
-            _normalizeExercisePositions(next.exercises);
-            _syncSharedExercise(next);
-          });
-        });
-        return true;
+      confirmDelete: (_) => confirmEditorItemDelete(
+        context,
+        title: deleteTitle,
+        content: deleteContent,
+      ),
+      onDeleted: (oldIndex, entry) {
+        final snapshot = entry.copy();
+        final postDeleteLength = _workingSetData.exercises.length;
+        final restoreLimit = math.max(
+          _capacityFor(_workingSetData.setType),
+          postDeleteLength + 1,
+        );
+        final capturedType = _workingSetData.setType;
+        _undoSnackBar.show(
+          context,
+          message: isShared ? 'Step removed' : 'Exercise removed',
+          onUndo: () {
+            if (!mounted || widget.isLoading) return;
+            final currentCap = _capacityFor(_workingSetData.setType);
+            final effectiveLimit = _workingSetData.setType == capturedType
+                ? restoreLimit
+                : currentCap;
+            if (_workingSetData.exercises.length >= effectiveLimit ||
+                _workingSetData.exercises.any(
+                  (e) =>
+                      e.internalId == snapshot.internalId ||
+                      (snapshot.id != null && e.id == snapshot.id),
+                )) {
+              return;
+            }
+            _emitSetChange((next) {
+              final restored = snapshot.copy();
+              if (next.setType.sharesSingleExercise &&
+                  next.exercises.isNotEmpty) {
+                final first = next.exercises.first;
+                if (restored.exerciseId != first.exerciseId) {
+                  restored.targets = [];
+                  restored.targetsModified = true;
+                }
+                restored.exerciseId = first.exerciseId;
+                restored.exerciseName = first.exerciseName;
+                restored.exerciseMuscleGroup = first.exerciseMuscleGroup;
+                restored.alternativeExercises =
+                    Set<AlternativeExerciseData>.from(
+                      first.alternativeExercises,
+                    );
+              }
+              final insertIdx = oldIndex.clamp(0, next.exercises.length);
+              next.exercises.insert(insertIdx, restored);
+              _normalizeExercisePositions(next.exercises);
+              syncSharedExercise(next);
+            });
+          },
+        );
       },
+      onReorder: (_, _) => _undoSnackBar.dismiss(),
+      onDuplicated: _undoSnackBar.dismiss,
       isLoading: widget.isLoading,
       addEnabled: _addExerciseButtonEnabled(setData),
-      addLabel: "Add Exercise",
+      addLabel: addLabel,
       keyBuilder: (item) => ValueKey(item.id ?? item.internalId),
-      onAdd: () => _addExerciseLogic(context, setData),
+      onAdd: () {
+        _undoSnackBar.dismiss();
+        _addExerciseLogic(context, setData);
+      },
       onChanged: (items) {
         if (items.length > _workingSetData.exercises.length &&
             _remaining(_workingSetData) <= 0) {
@@ -405,22 +628,16 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               if (targetIndex != -1) {
                 group.exercises[targetIndex] = entry;
                 if (targetIndex == 0) {
-                  _syncSharedExercise(group);
+                  syncSharedExercise(group);
                 }
               }
             });
         if (setData.setType == WorkoutSetType.standard) {
           return _buildExerciseEditor(setData, index, exerciseData);
         }
-        final repsStr = formatRepCountRange(
-          exerciseData.minReps,
-          exerciseData.maxReps,
-          toMaxReps: exerciseData.toMaxReps,
-        );
         return EditorItem<ComplexSetExerciseEditorData>(
-          title: exerciseData.exerciseName ?? 'Select exercise',
-          summary:
-              '$repsStr${formatDraftTargets(exerciseData.targets, widget.units)}',
+          title: _stepTitle(setData, index),
+          summary: _stepSummary(exerciseData),
           style: EditorFormStyle.sheet,
           guardSheetDismiss: true,
           copy: () => exerciseData.copy(),
@@ -431,8 +648,7 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
               index,
               latest,
               readLatest: () => latest,
-              lockExercise:
-                  _isSharedExerciseSetType(setData.setType) && index > 0,
+              lockExercise: isShared,
               padded: false,
               onReplace: (next) {
                 latest = next;
@@ -451,8 +667,13 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
     final sizes = context.appSizes;
     final colors = context.appColors;
     final setData = widget.setData;
+    final isShared = _isSharedExerciseSetType(setData.setType);
+    final showWeightDropsButton =
+        setData.setType == WorkoutSetType.drop &&
+        setData.exercises.length >= 2 &&
+        setData.exercises.first.exerciseId != null;
 
-    final exercisesChild = setData.setType == WorkoutSetType.standard
+    final exercisesBody = setData.setType == WorkoutSetType.standard
         ? (setData.exercises.isEmpty
               ? AppOutlinedButton(
                   label: 'Add Exercise',
@@ -478,7 +699,26 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
                   setData.exercises.first,
                   padded: false,
                 ))
-        : _buildExercisesList(setData);
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showWeightDropsButton) ...[
+                AppOutlinedButton(
+                  key: const ValueKey('weight-drops-calculator-button'),
+                  label: 'Weight drops (%)',
+                  icon: Icons.percent,
+                  isDense: true,
+                  fullWidth: true,
+                  onPressed: widget.isLoading
+                      ? null
+                      : () => _openDropWeightCalculator(setData),
+                ),
+                SizedBox(height: sizes.halfSpacing),
+              ],
+              _buildExercisesList(setData),
+            ],
+          );
 
     if (!widget.wrapInCard) {
       return Column(
@@ -486,10 +726,14 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildSettingsFields(setData),
+          if (isShared) ...[
+            SizedBox(height: sizes.halfSpacing),
+            _buildSharedExerciseControls(setData),
+          ],
           SizedBox(height: sizes.spacing),
           const AppDivider(),
           SizedBox(height: sizes.spacing),
-          exercisesChild,
+          exercisesBody,
         ],
       );
     }
@@ -500,37 +744,44 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
         AppFormSection(
           title: 'Set Settings',
           icon: Icons.tune,
-          child: _buildSettingsFields(setData),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _buildSettingsFields(setData),
+              if (isShared) ...[
+                SizedBox(height: sizes.halfSpacing),
+                _buildSharedExerciseControls(setData),
+              ],
+            ],
+          ),
         ),
         SizedBox(height: sizes.spacing),
         AppFormSection(
           wrapInCard: false,
-          title: 'Exercises',
+          title: isShared ? 'Steps' : 'Exercises',
           icon: Icons.fitness_center,
           trailing: AppBadge(
             label: '${setData.exercises.length}',
             color: colors.textSubtle,
             isCompact: true,
           ),
-          child: exercisesChild,
+          child: exercisesBody,
         ),
       ],
     );
   }
 
   bool _addExerciseButtonEnabled(ComplexSetEditorData setData) {
+    if (_isSharedExerciseSetType(setData.setType) &&
+        setData.exercises.firstOrNull?.exerciseId == null) {
+      return false;
+    }
     return _remaining(setData) > 0;
   }
 
   int _remaining(ComplexSetEditorData data, {WorkoutSetType? type}) =>
-      switch (type ?? data.setType) {
-        WorkoutSetType.standard => 1,
-        WorkoutSetType.drop => 5,
-        WorkoutSetType.superSet => 3,
-        WorkoutSetType.giant || WorkoutSetType.pyramid => 6,
-        WorkoutSetType.circuit => 10,
-      } -
-      data.exercises.length;
+      _capacityFor(type ?? data.setType) - data.exercises.length;
   void _openExercisePicker(
     BuildContext context, {
     required ComplexSetExerciseEditorData? lastExercise,
@@ -577,10 +828,16 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           onSelected: singleSelect
               ? null
               : (values) {
+                  if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+                    return;
+                  }
                   addMany(values);
                   Navigator.of(dialogContext).pop();
                 },
           onExerciseSelected: (e) {
+            if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+              return;
+            }
             addMany([e]);
             Navigator.of(dialogContext).pop();
           },

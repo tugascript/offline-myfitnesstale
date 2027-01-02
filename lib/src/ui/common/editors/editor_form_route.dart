@@ -18,8 +18,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design_system/design_system.dart';
+import 'editor_choice_modal.dart';
+import 'editor_workspace_scope.dart';
 
 enum EditorFormStyle { sheet, page, ownedPage }
+
+enum _NestedHomeChoice { keepOuterDraft, continueEditing, discardAll }
 
 Future<T?> openEditorForm<T>(
   BuildContext context, {
@@ -29,6 +33,8 @@ Future<T?> openEditorForm<T>(
   bool isNew = false,
   bool initialDirty = false,
   bool guardSheetDismiss = false,
+  EditorWorkspaceHomeBridge? workspaceBridge,
+  VoidCallback? Function(T value)? stageForHome,
   bool Function(T value)? canSubmit,
   required Widget Function(
     BuildContext formContext,
@@ -41,15 +47,18 @@ Future<T?> openEditorForm<T>(
   final trackDirty = !isSheet || guardSheetDismiss;
   final scrollable = style == EditorFormStyle.page;
   final rebuildOnChange = style != EditorFormStyle.ownedPage;
+  final parentScope = EditorWorkspaceScope.maybeOf(context);
+  final resolvedBridge = workspaceBridge ?? parentScope?.bridge;
   var value = initialValue;
   var dirty = initialDirty;
-  var confirmingDiscard = false;
+  var isNavigatingOut = false;
 
   Widget buildContent(BuildContext routeContext) => StatefulBuilder(
     builder: (formContext, refresh) {
       final sizes = formContext.appSizes;
       final colors = formContext.appColors;
-      final submitEnabled = canSubmit?.call(value) ?? true;
+      final submitEnabled =
+          (canSubmit?.call(value) ?? true) && !isNavigatingOut;
       final formChild = builder(formContext, value, (next) {
         if (!formContext.mounted) return;
         final becameDirty = trackDirty && !dirty;
@@ -67,12 +76,13 @@ Future<T?> openEditorForm<T>(
       });
 
       Future<void> confirmDiscard() async {
-        if (confirmingDiscard) return;
+        if (isNavigatingOut) return;
         if (!dirty) {
           Navigator.of(formContext).pop();
           return;
         }
-        confirmingDiscard = true;
+        refresh(() => isNavigatingOut = true);
+        var didExit = false;
         try {
           final discard = await showAppConfirmationDialog(
             context: formContext,
@@ -84,10 +94,189 @@ Future<T?> openEditorForm<T>(
             icon: Icons.warning_amber_outlined,
           );
           if (discard == true && formContext.mounted) {
+            didExit = true;
             Navigator.of(formContext).pop();
           }
         } finally {
-          confirmingDiscard = false;
+          if (!didExit && formContext.mounted) {
+            refresh(() => isNavigatingOut = false);
+          }
+        }
+      }
+
+      VoidCallback? stageCurrentAndAncestors() {
+        final rollbacks = <VoidCallback>[];
+        final ancestorRollback = parentScope?.stageDirtyAncestorsForHome
+            ?.call();
+        if (ancestorRollback != null) {
+          rollbacks.add(ancestorRollback);
+        }
+        if (dirty && stageForHome != null) {
+          final selfRollback = stageForHome(value);
+          if (selfRollback != null) {
+            rollbacks.add(selfRollback);
+          }
+        }
+        if (rollbacks.isEmpty) return null;
+        return () {
+          for (final rollback in rollbacks.reversed) {
+            rollback();
+          }
+        };
+      }
+
+      final ancestorHasDirtyUnflushable =
+          parentScope?.hasDirtyNestedAncestor ?? false;
+      final ancestorHasDirtyFlushable =
+          parentScope?.hasDirtyFlushableAncestor ?? false;
+      final canFlushSelf = stageForHome != null;
+      final nextDirtyUnflushable =
+          ancestorHasDirtyUnflushable || (dirty && !canFlushSelf);
+      final nextDirtyFlushable =
+          ancestorHasDirtyFlushable || (dirty && canFlushSelf);
+      final nextStageAncestors = nextDirtyFlushable
+          ? stageCurrentAndAncestors
+          : parentScope?.stageDirtyAncestorsForHome;
+
+      Future<void> handleGoHome() async {
+        if (isNavigatingOut) return;
+        if (resolvedBridge != null &&
+            (!resolvedBridge.isMounted || !resolvedBridge.isInteractive)) {
+          return;
+        }
+        final anyNestedDirty = nextDirtyUnflushable;
+        final outerDirty =
+            resolvedBridge != null &&
+            resolvedBridge.isMounted &&
+            (resolvedBridge.isDirtyOrPending || nextDirtyFlushable);
+
+        refresh(() => isNavigatingOut = true);
+        var didExit = false;
+        try {
+          if (anyNestedDirty) {
+            final choice = await showEditorChoiceModal<_NestedHomeChoice>(
+              formContext,
+              title: 'Discard edits & go Home?',
+              message: outerDirty
+                  ? 'Uncommitted edits on this form will be discarded. Keep your earlier draft or discard everything?'
+                  : 'Uncommitted edits on this form will be discarded.',
+              icon: Icons.home_outlined,
+              dismissible: false,
+              options: outerDirty
+                  ? const [
+                      EditorChoiceOption(
+                        label: 'Discard form edits, keep outer draft',
+                        value: _NestedHomeChoice.keepOuterDraft,
+                        isPrimary: true,
+                      ),
+                      EditorChoiceOption(
+                        label: 'Continue editing',
+                        value: _NestedHomeChoice.continueEditing,
+                      ),
+                      EditorChoiceOption(
+                        label: 'Discard everything & go Home',
+                        value: _NestedHomeChoice.discardAll,
+                        isDestructive: true,
+                      ),
+                    ]
+                  : const [
+                      EditorChoiceOption(
+                        label: 'Discard & go Home',
+                        value: _NestedHomeChoice.discardAll,
+                        isDestructive: true,
+                      ),
+                      EditorChoiceOption(
+                        label: 'Continue editing',
+                        value: _NestedHomeChoice.continueEditing,
+                      ),
+                    ],
+            );
+            if (!formContext.mounted) return;
+            if (choice == null || choice == _NestedHomeChoice.continueEditing) {
+              return;
+            }
+            if (outerDirty) {
+              if (choice == _NestedHomeChoice.keepOuterDraft) {
+                final rollback = nextDirtyFlushable
+                    ? nextStageAncestors?.call()
+                    : null;
+                final ok = await resolvedBridge.flushDraftForHome(formContext);
+                if (!ok) {
+                  rollback?.call();
+                  return;
+                }
+                if (!formContext.mounted) return;
+              } else if (resolvedBridge.isDirtyOrPending) {
+                final ok = await resolvedBridge.discardDraftForHome(
+                  formContext,
+                );
+                if (!ok || !formContext.mounted) return;
+              }
+            }
+            didExit = true;
+            AppScaffold.navigateHome(formContext);
+            return;
+          }
+
+          if (outerDirty) {
+            if (nextDirtyFlushable) {
+              final choice = await showEditorChoiceModal<_NestedHomeChoice>(
+                formContext,
+                title: 'Go to Home?',
+                message: 'Keep a local draft to resume later, continue editing, or discard your changes.',
+                icon: Icons.home_outlined,
+                dismissible: false,
+                options: const [
+                  EditorChoiceOption(
+                    label: 'Keep draft & go Home',
+                    value: _NestedHomeChoice.keepOuterDraft,
+                    isPrimary: true,
+                  ),
+                  EditorChoiceOption(
+                    label: 'Continue editing',
+                    value: _NestedHomeChoice.continueEditing,
+                  ),
+                  EditorChoiceOption(
+                    label: 'Discard',
+                    value: _NestedHomeChoice.discardAll,
+                    isDestructive: true,
+                  ),
+                ],
+              );
+              if (!formContext.mounted ||
+                  choice == null ||
+                  choice == _NestedHomeChoice.continueEditing) {
+                return;
+              }
+              if (choice == _NestedHomeChoice.keepOuterDraft) {
+                final rollback = nextStageAncestors?.call();
+                final ok = await resolvedBridge.flushDraftForHome(formContext);
+                if (!ok) {
+                  rollback?.call();
+                  return;
+                }
+                if (!formContext.mounted) return;
+              } else if (resolvedBridge.isDirtyOrPending) {
+                final ok = await resolvedBridge.discardDraftForHome(
+                  formContext,
+                );
+                if (!ok || !formContext.mounted) return;
+              }
+              didExit = true;
+              AppScaffold.navigateHome(formContext);
+              return;
+            }
+            await resolvedBridge.leaveToHome(formContext);
+            didExit = !formContext.mounted;
+            return;
+          }
+
+          didExit = true;
+          AppScaffold.navigateHome(formContext);
+        } finally {
+          if (!didExit && formContext.mounted) {
+            refresh(() => isNavigatingOut = false);
+          }
         }
       }
 
@@ -119,53 +308,77 @@ Future<T?> openEditorForm<T>(
             ),
           ),
         );
-        if (!guardSheetDismiss) return sheetContent;
-        return PopScope(
-          canPop: !dirty,
+        final guarded = !guardSheetDismiss
+            ? sheetContent
+            : PopScope(
+                canPop: !dirty && !isNavigatingOut,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (!didPop) {
+                    confirmDiscard();
+                  }
+                },
+                child: sheetContent,
+              );
+        return EditorWorkspaceScope(
+          bridge: resolvedBridge,
+          hasDirtyNestedAncestor: nextDirtyUnflushable,
+          hasDirtyFlushableAncestor: nextDirtyFlushable,
+          stageDirtyAncestorsForHome: nextStageAncestors,
+          child: guarded,
+        );
+      }
+
+      return EditorWorkspaceScope(
+        bridge: resolvedBridge,
+        hasDirtyNestedAncestor: nextDirtyUnflushable,
+        hasDirtyFlushableAncestor: nextDirtyFlushable,
+        stageDirtyAncestorsForHome: nextStageAncestors,
+        child: PopScope(
+          canPop: !dirty && !isNavigatingOut,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop) {
               confirmDiscard();
             }
           },
-          child: sheetContent,
-        );
-      }
-
-      return PopScope(
-        canPop: !dirty,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) {
-            confirmDiscard();
-          }
-        },
-        child: AppScaffold(
-          title: title,
-          showBackButton: true,
-          onBack: confirmDiscard,
-          actions: [
-            Padding(
-              padding: EdgeInsets.only(right: sizes.halfPadding),
-              child: AppTextButton(
-                label: 'Done',
-                isDense: true,
-                fontWeight: dirty || isNew ? FontWeight.w700 : FontWeight.w500,
-                color: dirty || isNew
-                    ? colors.primaryEmphasis
-                    : colors.textPrimary,
-                onPressed: submitEnabled
-                    ? () => Navigator.of(formContext).pop(value)
-                    : null,
+          child: AppScaffold(
+            title: title,
+            showBackButton: true,
+            showHomeButton: resolvedBridge != null
+                ? (AppHomeNavigationScope.maybeOf(formContext)
+                          ?.canShowHomeButton
+                          ?.call(formContext) ??
+                      true)
+                : null,
+            homeEnabled: !isNavigatingOut,
+            onBack: confirmDiscard,
+            onHome: handleGoHome,
+            actions: [
+              Padding(
+                padding: EdgeInsets.only(right: sizes.halfPadding),
+                child: AppTextButton(
+                  label: 'Done',
+                  isDense: true,
+                  fontWeight: dirty || isNew
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  color: dirty || isNew
+                      ? colors.primaryEmphasis
+                      : colors.textPrimary,
+                  onPressed: submitEnabled
+                      ? () => Navigator.of(formContext).pop(value)
+                      : null,
+                ),
               ),
-            ),
-          ],
-          body: scrollable
-              ? SingleChildScrollView(
-                  child: Padding(
-                    padding: EdgeInsets.all(sizes.viewPadding),
-                    child: formChild,
-                  ),
-                )
-              : formChild,
+            ],
+            body: scrollable
+                ? SingleChildScrollView(
+                    child: Padding(
+                      padding: EdgeInsets.all(sizes.viewPadding),
+                      child: formChild,
+                    ),
+                  )
+                : formChild,
+          ),
         ),
       );
     },

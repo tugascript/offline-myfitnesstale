@@ -18,6 +18,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../tokens/build_context_tokens.dart';
+import 'app_checkbox.dart';
 
 class AppCheckboxTile extends StatelessWidget {
   final String title;
@@ -43,24 +44,68 @@ class AppCheckboxTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final isInteractive = enabled && onChanged != null;
+    final checkbox = ExcludeSemantics(
+      child: ExcludeFocus(
+        child: IgnorePointer(
+          child: AppCheckbox(
+            value: value,
+            enabled: enabled,
+            onChanged: onChanged,
+          ),
+        ),
+      ),
+    );
+    final isTrailing = controlAffinity == ListTileControlAffinity.trailing;
 
-    return CheckboxListTile(
-      value: value,
-      enabled: enabled,
-      onChanged: enabled ? onChanged : null,
-      controlAffinity: controlAffinity,
-      contentPadding: contentPadding ?? EdgeInsets.zero,
-      checkboxShape: const BeveledRectangleBorder(),
-      title: Text(title, style: TextStyle(fontSize: sizes.fontSize)),
-      subtitle: subtitle != null
-          ? Text(
-              subtitle!,
-              style: TextStyle(
-                fontSize: sizes.smallFontSize,
-                color: colors.textSubtle,
+    return Semantics(
+      checked: value,
+      enabled: isInteractive,
+      child: InkWell(
+        onTap: isInteractive ? () => onChanged!(!value) : null,
+        child: Padding(
+          padding: contentPadding ?? EdgeInsets.zero,
+          child: Row(
+            children: [
+              if (!isTrailing) ...[
+                checkbox,
+                SizedBox(width: sizes.quarterSpacing),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: sizes.fontSize,
+                        color: isInteractive ? null : colors.disabled,
+                      ),
+                    ),
+                    if (subtitle != null) ...[
+                      SizedBox(height: sizes.quarterSpacing),
+                      Text(
+                        subtitle!,
+                        style: TextStyle(
+                          fontSize: sizes.smallFontSize,
+                          color: isInteractive
+                              ? colors.textSubtle
+                              : colors.disabled,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            )
-          : null,
+              if (isTrailing) ...[
+                SizedBox(width: sizes.quarterSpacing),
+                checkbox,
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

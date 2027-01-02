@@ -371,6 +371,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
           return const AppScaffold(
             title: "Workout details",
             isEntity: false,
+            homeEnabled: false,
             scrollable: true,
             body: AppSkeleton(
               enabled: true,
@@ -424,6 +425,7 @@ class _WorkoutDetailScreenState extends State<WorkoutDetailScreen> {
         return AppScaffold(
           title: isSkeletonLoading ? "Workout details" : workout.name,
           isEntity: !isSkeletonLoading,
+          homeEnabled: !isSkeletonLoading,
           scrollable: false,
           body: AppSkeleton(
             enabled: isSkeletonLoading,

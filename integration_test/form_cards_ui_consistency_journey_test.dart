@@ -88,7 +88,7 @@ void main() {
         'Targeting & Progression',
         Icons.track_changes,
       );
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(tester, within: find.byType(ExerciseEditScreen));
 
       // Switch to Cardio and verify Cardio Tracking section
       await tester.tap(
@@ -165,7 +165,7 @@ void main() {
         wrapInCard: false,
       );
       _expectFormSection(tester, 'Portions', Icons.scale_outlined);
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(tester, within: find.byType(FoodEditScreen));
 
       await _enterByKey(
         tester,
@@ -231,7 +231,7 @@ void main() {
 
       _expectFormSection(tester, 'Details', Icons.menu_book_outlined);
       _expectFormSection(tester, 'Ingredients', Icons.kitchen_outlined);
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(tester, within: find.byType(RecipeEditScreen));
 
       await _enterByKey(
         tester,
@@ -270,7 +270,7 @@ void main() {
 
       _expectFormSection(tester, 'Goal Settings', Icons.flag_outlined);
       _expectFormSection(tester, 'Daily Targets', Icons.track_changes);
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(tester, within: find.byType(MacroGoalEditScreen));
 
       // Switch to Calorie Cycling and verify Weekly Schedule + flat borderless day group cards
       final cyclingToggle = find.byKey(
@@ -296,7 +296,7 @@ void main() {
       ]) {
         _expectFlatBorderlessCard(tester, cardFinder);
       }
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(tester, within: find.byType(MacroGoalEditScreen));
 
       // Switch back to Flat Week and save
       final flatToggle = find.byKey(const ValueKey('macro-goal-type-flat'));
@@ -372,7 +372,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(tester, within: find.byType(EditorWorkspace));
       await tester.tap(find.byTooltip('Close editor'));
       await harness.pumpUntilAbsent(tester, find.byType(EntityHeaderEditCard));
       expect(tester.takeException(), isNull);
@@ -418,7 +418,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(tester, within: find.byType(PlanBlockOverview));
       expect(tester.takeException(), isNull);
 
       // 8. Workout Record Logging — Session Time & Set/Block AppFormSection cards
@@ -466,7 +466,10 @@ void main() {
             )
             .first,
       );
-      _expectNoNestedAppCards(tester);
+      _expectNoNestedAppCards(
+        tester,
+        within: find.byType(CreateWorkoutRecordScreen),
+      );
       expect(tester.takeException(), isNull);
     },
     timeout: const Timeout(Duration(minutes: 8)),
@@ -524,11 +527,20 @@ void _expectFlatBorderlessCard(WidgetTester tester, Finder appCardFinder) {
   expect((materialCard.shape! as BeveledRectangleBorder).side, BorderSide.none);
 }
 
-void _expectNoNestedAppCards(WidgetTester tester) {
-  final allCards = find.byType(AppCard, skipOffstage: false);
+void _expectNoNestedAppCards(WidgetTester tester, {Finder? within}) {
+  final scopeElement = within == null ? null : tester.element(within.first);
+  final allCards = within == null
+      ? find.byType(AppCard, skipOffstage: true)
+      : find.descendant(
+          of: within,
+          matching: find.byType(AppCard, skipOffstage: false),
+        );
   expect(allCards, findsWidgets);
   for (final element in allCards.evaluate()) {
     element.visitAncestorElements((ancestor) {
+      if (identical(ancestor, scopeElement)) {
+        return false;
+      }
       expect(
         ancestor.widget is AppCard,
         isFalse,

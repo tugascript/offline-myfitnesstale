@@ -27,6 +27,7 @@ final class EditorChoiceOption<T> {
   final bool isPrimary;
   final bool isDestructive;
   final bool showLabel;
+  final bool enabled;
 
   const EditorChoiceOption({
     required this.label,
@@ -36,6 +37,7 @@ final class EditorChoiceOption<T> {
     this.isPrimary = false,
     this.isDestructive = false,
     this.showLabel = true,
+    this.enabled = true,
   });
 }
 
@@ -57,6 +59,10 @@ Future<T?> showEditorChoiceModal<T>(
         (option) => option.leading != null || option.subtitle != null,
       );
 
+      VoidCallback? popOption(EditorChoiceOption<T> option) => option.enabled
+          ? () => Navigator.of(modalContext).pop(option.value)
+          : null;
+
       return PopScope(
         canPop: dismissible,
         child: AppModal(
@@ -77,24 +83,22 @@ Future<T?> showEditorChoiceModal<T>(
                 ),
                 SizedBox(height: sizes.betweenSpacing),
               ],
-              for (int i = 0; i < options.length; i++) ...[
+              for (final (i, option) in options.indexed) ...[
                 if (i > 0) SizedBox(height: sizes.halfSpacing),
                 if (hasCards)
-                  _ChoiceOptionCard<T>(option: options[i])
-                else if (options[i].isPrimary)
+                  _ChoiceOptionCard<T>(option: option)
+                else if (option.isPrimary)
                   AppElevatedButton(
-                    label: options[i].label,
+                    label: option.label,
                     fullWidth: true,
-                    onPressed: () =>
-                        Navigator.of(modalContext).pop(options[i].value),
+                    onPressed: popOption(option),
                   )
                 else
                   AppOutlinedButton(
-                    label: options[i].label,
+                    label: option.label,
                     fullWidth: true,
-                    isDestructive: options[i].isDestructive,
-                    onPressed: () =>
-                        Navigator.of(modalContext).pop(options[i].value),
+                    isDestructive: option.isDestructive,
+                    onPressed: popOption(option),
                   ),
               ],
             ],
@@ -114,58 +118,71 @@ class _ChoiceOptionCard<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final sizes = context.appSizes;
     final colors = context.appColors;
+    final isEnabled = option.enabled;
 
-    return AppCard(
-      fullWidth: true,
-      borderColor: colors.borderSubtle,
-      padding: EdgeInsets.symmetric(
-        horizontal: sizes.padding,
-        vertical: sizes.halfPadding + sizes.quarterPadding,
-      ),
-      onTap: () => Navigator.of(context).pop(option.value),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: sizes.minTapTarget),
-        child: Row(
-          children: [
-            if (option.leading != null) ...[
-              option.leading!,
-              SizedBox(width: sizes.halfSpacing),
-            ],
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (option.showLabel)
-                    Text(
-                      option.label,
-                      style: TextStyle(
-                        fontSize: sizes.fontSize,
-                        fontWeight: FontWeight.w600,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  if (option.subtitle != null) ...[
+    return Semantics(
+      button: true,
+      enabled: isEnabled,
+      child: AppCard(
+        fullWidth: true,
+        borderColor: colors.borderSubtle,
+        padding: EdgeInsets.symmetric(
+          horizontal: sizes.padding,
+          vertical: sizes.halfPadding + sizes.quarterPadding,
+        ),
+        onTap: isEnabled ? () => Navigator.of(context).pop(option.value) : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: sizes.minTapTarget),
+          child: Row(
+            children: [
+              if (option.leading != null) ...[
+                if (isEnabled)
+                  option.leading!
+                else
+                  IconTheme.merge(
+                    data: IconThemeData(color: colors.disabled),
+                    child: option.leading!,
+                  ),
+                SizedBox(width: sizes.halfSpacing),
+              ],
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     if (option.showLabel)
-                      SizedBox(height: sizes.quarterSpacing),
-                    Text(
-                      option.subtitle!,
-                      style: TextStyle(
-                        fontSize: sizes.smallFontSize,
-                        color: colors.textMuted,
+                      Text(
+                        option.label,
+                        style: TextStyle(
+                          fontSize: sizes.fontSize,
+                          fontWeight: FontWeight.w600,
+                          color: isEnabled
+                              ? colors.textPrimary
+                              : colors.disabled,
+                        ),
                       ),
-                    ),
+                    if (option.subtitle != null) ...[
+                      if (option.showLabel)
+                        SizedBox(height: sizes.quarterSpacing),
+                      Text(
+                        option.subtitle!,
+                        style: TextStyle(
+                          fontSize: sizes.smallFontSize,
+                          color: isEnabled ? colors.textMuted : colors.disabled,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            SizedBox(width: sizes.halfSpacing),
-            Icon(
-              Icons.chevron_right,
-              size: sizes.iconSm,
-              color: colors.textSubtle,
-            ),
-          ],
+              SizedBox(width: sizes.halfSpacing),
+              Icon(
+                Icons.chevron_right,
+                size: sizes.iconSm,
+                color: isEnabled ? colors.textSubtle : colors.disabled,
+              ),
+            ],
+          ),
         ),
       ),
     );

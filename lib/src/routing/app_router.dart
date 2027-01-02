@@ -65,7 +65,8 @@ sealed class AppRouter {
   static final List<GoRoute> _routes = <GoRoute>[
     GoRoute(
       path: Routes.home.name,
-      builder: (context, state) => const MainNavigationScreen(),
+      builder: (context, state) =>
+          MainNavigationScreen(homeResetToken: state.extra),
     ),
     GoRoute(
       path: Routes.createProfile.name,

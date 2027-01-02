@@ -930,6 +930,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen>
                 ? 'Loading...'
                 : activeState.workout?.name ?? 'Active Workout',
             showBackButton: true,
+            showHomeButton: false,
             onBack: () => _handleBackPressed(activeState),
             isEntity: true,
             scrollable: false,
