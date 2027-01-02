@@ -251,7 +251,7 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
         final duplicate = widget.duplicate;
         if (currentIndex == -1 || duplicate == null) return;
         final next = List<T>.of(widget.items);
-        next.insert(currentIndex + 1, duplicate(item));
+        next.insert(currentIndex + 1, duplicate(next[currentIndex]));
         widget.onChanged(next);
         widget.onDuplicated?.call();
       case _ListItemAction.delete:
@@ -264,8 +264,8 @@ class _AppDynamicListInputState<T> extends State<AppDynamicListInput<T>> {
             currentIndex + (action == _ListItemAction.moveUp ? -1 : 1);
         if (targetIndex < 0 || targetIndex >= widget.items.length) return;
         final next = List<T>.of(widget.items);
-        next.removeAt(currentIndex);
-        next.insert(targetIndex, item);
+        final moved = next.removeAt(currentIndex);
+        next.insert(targetIndex, moved);
         widget.onChanged(next);
         widget.onReorder?.call(currentIndex, targetIndex);
     }

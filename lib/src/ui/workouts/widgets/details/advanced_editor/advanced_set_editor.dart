@@ -828,10 +828,16 @@ class _AdvancedSetEditorState extends State<AdvancedSetEditor> {
           onSelected: singleSelect
               ? null
               : (values) {
+                  if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+                    return;
+                  }
                   addMany(values);
                   Navigator.of(dialogContext).pop();
                 },
           onExerciseSelected: (e) {
+            if (ModalRoute.of(dialogContext)?.isCurrent != true) {
+              return;
+            }
             addMany([e]);
             Navigator.of(dialogContext).pop();
           },

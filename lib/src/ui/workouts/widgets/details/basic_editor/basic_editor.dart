@@ -241,7 +241,9 @@ class _BasicEditorState extends State<BasicEditor>
       builder: (dialogContext) => SetExerciseSearchModal(
         isLoading: isLoading,
         onExerciseSelected: (exercise) {
-          if (!mounted) return;
+          if (!mounted || ModalRoute.of(dialogContext)?.isCurrent != true) {
+            return;
+          }
           mutateRows(() {
             item.exerciseId = exercise.id;
             item.exerciseName = exercise.name;

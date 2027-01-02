@@ -300,20 +300,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace>
   }
 
   void _exitEditor({bool goHome = false}) {
-    widget.onBeforeLeave?.call();
     if (goHome) {
+      widget.onBeforeLeave?.call();
       _phase = _Phase.closing;
       AppScaffold.navigateHome(context);
       return;
     }
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
+      widget.onBeforeLeave?.call();
       _phase = _Phase.closing;
       navigator.pop();
       return;
     }
     final router = GoRouter.maybeOf(context);
     if (router != null) {
+      widget.onBeforeLeave?.call();
       _phase = _Phase.closing;
       router.go('/');
       return;
